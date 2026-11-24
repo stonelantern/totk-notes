@@ -47,7 +47,7 @@ check('with Show undiscovered off, an unopened chest says nothing', !V.lootShown
 const pinned = new Set(['c1']);
 const ms = { markers: [{ type: 'chest', layer: 'surface', pos: [0, 0, 0], k: 'c1' }, { type: 'chest', layer: 'surface', pos: [9, 0, 9], k: 'c2' }],
              layer: 'surface', enabled: { chest: false }, solo: null, done: '00', states: [], scale: 5, hideDone: false, showUndiscovered: true };
-const M = loadParts(['markers.js'], ['pinnedHere', 'markerShown'],
+const M = loadParts(['markers.js'], ['pinnedHere', 'togglesShow', 'markerShown'],
                    { state: ms, TYPES: { chest: { zoom: 0.3 } }, HIDE_DONE_KINDS: new Set(), discovered: () => true,
                      focusActive: () => true, isFocused: (m) => pinned.has(m.k), focusKeeps: (m) => pinned.has(m.k) });
 check('a pinned chest shows with Chests off in the Legend', !!M.markerShown(0));

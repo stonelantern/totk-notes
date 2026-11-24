@@ -108,8 +108,14 @@ $('hidedone').checked = state.hideDone;
 $('hidedone').onchange = (e) => {
   state.hideDone = e.target.checked;
   try { localStorage.setItem('totknotes.hidedone', e.target.checked ? '1' : '0'); } catch (err) { /* not kept */ }
-  draw();
+  togglesChanged();
 };
+
+// Hide completed and Show undiscovered also decide what Quick search finds: an open search is run again.
+function togglesChanged() {
+  if ($('search').value.trim()) runSearch();
+  draw();
+}
 
 // The main window and the compact one show the same choices: what one keeps (the legend, Hide completed, Show
 // undiscovered, the dragons' look, the pins) the other takes up the moment it changes (the browser tells every other
@@ -125,13 +131,13 @@ addEventListener('storage', (e) => {
   } else return;
   if (typeof labelLayout !== 'undefined') labelLayout.key = '';
   if (typeof renderFilters === 'function') renderFilters();
-  draw();
+  togglesChanged();
 });
 $('undiscovered').checked = state.showUndiscovered;
 $('undiscovered').onchange = (e) => {
   state.showUndiscovered = e.target.checked;
   try { localStorage.setItem('totknotes.undiscovered', e.target.checked ? '1' : '0'); } catch (err) { /* not kept */ }
-  draw();
+  togglesChanged();
 };
 // Follow Link is a mode: moving the map, zooming out to look around or picking another layer pauses it. It picks up
 // again by itself once Link moves: at once if he was standing still when the map was last touched, else after

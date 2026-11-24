@@ -156,10 +156,7 @@ function visibleMarkers() {
       const done = state.done[i] === '1';
       if (solo ? solo !== pi.group : !state.enabled[pi.group] && !pinnedHere(m, done)) continue;
       if (!solo && state.scale < pi.zoom && !pinnedHere(m, done)) continue;
-      // As the game's map: a place it marks with an icon of its own once the flag the location table names holds (the
-      // Crystal Refinery once its Steward Construct is talked to, a Forge Construct once activated: server.py
-      // show_tests, state.mapShown), the others once visited.
-      if (!state.showUndiscovered && !(m.gate ? state.mapShown[i] === '1' : done)) continue;
+      if (!togglesShow(m, pi.group, done, 0, i)) continue;
       if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) continue;
       out.push([m, done, 0, i]);
       continue;
@@ -189,6 +186,17 @@ function lootHtml(m) {
   return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(lootOf(m))}</span></div>`;
 }
 
+// Whether Hide completed and Show undiscovered leave a marker of this kind (its Legend kind: a place's icon group)
+// shown: the map and Quick search ask the same (the player, 2026-11-24: a search listed what the map hid).
+// As the game's map: a place it marks with an icon of its own shows once the flag the location table names holds (the
+// Crystal Refinery once its Steward Construct is talked to, a Forge Construct once activated: server.py show_tests,
+// state.mapShown), the other places once visited; any other marker as discovered() says.
+function togglesShow(m, kind, done, st, i) {
+  if (done && state.hideDone && HIDE_DONE_KINDS.has(kind)) return false;
+  if (state.showUndiscovered) return true;
+  return m.type === 'location' ? (m.gate ? state.mapShown[i] === '1' : done) : discovered(m, done, st, i);
+}
+
 // One marker that is not a place (state.markers[i]) as visibleMarkers takes it: [m, done, state, i] if the map shows
 // it now, else null. Also used alone for the few markers a feature follows each frame (korok.js, the puzzle lines).
 // A pinned icon shows whether or not its kind is on in the Legend: pinning asks for it (the treasure chests are off by
@@ -200,8 +208,7 @@ function markerShown(i) {
   const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
   if (solo ? solo !== m.type : !state.enabled[m.type] && !pinnedHere(m, done)) return null;
   if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) return null;
-  if (done && state.hideDone && HIDE_DONE_KINDS.has(m.type)) return null;
-  if (!state.showUndiscovered && !discovered(m, done, st, i)) return null;
+  if (!togglesShow(m, m.type, done, st, i)) return null;
   if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) return null;
   return [m, done, st, i];
 }

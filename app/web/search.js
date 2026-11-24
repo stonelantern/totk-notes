@@ -11,7 +11,8 @@
 // Compendium's entries placed in the world (all their places pinned, as from their cards). An icon's region is the
 // nearest of the game's 16 region names on its layer (the Depths take the surface's above them): the location table
 // ties places only to their Skyview Tower's area and most icons to nothing, so near a border it can be the
-// neighbour's.
+// neighbour's. Hide completed and Show undiscovered apply as on the map (markers.js togglesShow): with Show
+// undiscovered off, what the game's map would not show yet is not found either.
 const SEARCH_ROWS = 8;
 const searchText = new WeakMap();      // marker -> its words, lower case
 let regionLabels = null;
@@ -70,7 +71,9 @@ function runSearch() {
   for (let i = 0; i < state.markers.length; i++) {
     const m = state.markers[i], s = searchable(m);
     if (!s) continue;
-    const t = searchWords(m, s), done = state.done[i] === '1', loot = lootShown(m, done);
+    const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
+    if (!togglesShow(m, s.kind, done, st, i)) continue;
+    const t = searchWords(m, s), loot = lootShown(m, done);
     // (a word naming a kind still finds a chest that holds it: "shield", "old map")
     if (!words.every((w, k) => (kindWord[k] ? t.kind : t.all).includes(w) || (loot && t.loot.includes(w)))) continue;
     const d = Math.hypot(m.pos[0] - from[0], m.pos[2] - from[2]);
