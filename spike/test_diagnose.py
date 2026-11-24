@@ -6,6 +6,7 @@ the report names the app's version, the data's and the setup's state. In a tempo
   test_diagnose.py     runs every check; exit code 1 if one fails
 """
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -85,7 +86,7 @@ def main():
               home.lower() not in report.lower() and home.replace('\\', '\\\\').lower() not in report.lower()
               and home.replace('\\', '/').lower() not in report.lower()
               and (not login or login.lower() not in report.lower()), [ln for ln in report.splitlines() if 'a file' in ln or 'slashes' in ln])
-        check('the report names the app\'s version and the data\'s', 'app version: source (data version' in report, report[:300])
+        check('the report names the app\'s version and the data\'s', re.search(r'app version: source \(\d+\.\d+\.\d+\) \(data version', report) is not None, report[:300])
         check('the report carries the failed readings', 'test reading: IndexError' in report)
         check('the report carries the log\'s last lines', "the log's last" in report and 'hello from a step' in report)
         check('the report: no home folder', home not in report)

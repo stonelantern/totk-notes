@@ -12,6 +12,8 @@ game, else one picked in a folder dialog. The first run builds the app's data fr
       --browser  open in the default browser instead of an app window
       --chrome   an app window of Edge, Chrome or Brave instead of WebView2
       --choose   pick the game folder again
+  totknotes.py --finish-update PID FOLDER
+      the second half of an update, run by the new version's program (updates.py: the contract between versions)
 """
 import ctypes
 import ctypes.wintypes as wt
@@ -21,6 +23,10 @@ import sys
 import time
 import webbrowser
 import winreg
+
+# Imported before anything below changes the environment: an update starts the new program with the environment this
+# one started with (updates.START_ENV).
+import updates  # noqa: E402
 
 # numpy's linear algebra (OpenBLAS) with one thread, set before numpy (server.py sets it too) is first imported: with one thread for each of
 # this PC's 24 cores it committed 792 MB at import, which nothing here needs (17 MB with one), and its threads made the
@@ -125,6 +131,14 @@ def window_hooks(server):
     server.WINDOWS.update(topmost=lambda q: set_topmost(q.get('on', ['1'])[0] == '1'))
 
 
+def close_app_windows():
+    """Closes the app windows of Edge, Chrome or Brave (for an update: server.close_app). By the app's own two titles
+    only: a browser's ordinary window shows "TotK Notes - Google Chrome" and the like, and must not be closed with all
+    its other tabs (the default-browser mode has no such hook: the program just ends)."""
+    for hwnd in find_windows(TITLE) + find_windows(COMPACT_TITLE, prefix=True):
+        ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)       # WM_CLOSE
+
+
 def set_window_icon(title, path, prefix=False):
     """Gives the app's windows (WebView2's, which show their program's icon, Python's when run from source) the icon
     at path, big and small."""
@@ -180,6 +194,8 @@ def webview_app(server):
         return True
 
     server.WINDOWS.update(compact=compact, topmost=topmost, software=software)
+    # (for an update: webview.start returns once every window is gone, and main with it)
+    server.CLOSE_WINDOWS = lambda: [w.destroy() for w in list(shown.values())]
     if t.load_config().get('software_drawing'):
         # SwiftShader, Chromium's own software renderer: WebGL2 with float render targets without the graphics card
         # (checked on this PC, 2026-11-17: ANGLE on SwiftShader, EXT_color_buffer_float there).
@@ -189,7 +205,10 @@ def webview_app(server):
     # The windows' icon: the program's own (app/web/app.ico, tools/make_icon.py), the player's choice over the game's
     # Travel Medallion marker the first run used to make (2026-11-24).
     icon_path = os.path.join(server.WEB, 'app.ico')
-    shown['main'] = webview.create_window(TITLE, server.entry_url(), width=1400, height=900, background_color='#0a0d0c')
+    # (TOTKNOTES_TEST_HIDDEN=1: the update's end-to-end test, spike/update_e2e.py, starts the program while the player
+    # may be playing; its window must not show or take the focus)
+    shown['main'] = webview.create_window(TITLE, server.entry_url(), width=1400, height=900, background_color='#0a0d0c',
+                                          hidden=os.environ.get('TOTKNOTES_TEST_HIDDEN') == '1')
 
     shown['main'].events.shown += lambda: set_window_icon(TITLE, icon_path)
     try:
@@ -199,12 +218,25 @@ def webview_app(server):
         webview.start(gui='edgechromium', private_mode=False, storage_path=os.path.join(t.DATA, 'webview'))
     except Exception:
         server.WINDOWS.clear()
+        server.CLOSE_WINDOWS = None
         return False
     return True
 
 
+def ended(server):
+    """The windows are closed. Closed for an update, the program ends at once: the new version waits for it, and an
+    end through Python's own shutdown (with .NET's and WebView2's) could take long or hang."""
+    if server.CLOSING:
+        os._exit(0)
+
+
 def main():
     args = sys.argv[1:]
+    if args[:1] == ['--finish-update']:
+        # The new version finishing an update: it must not take the app's place (the old one may still hold it), its
+        # log or the game; it starts the app itself once the folders are swapped.
+        updates.finish(args[1:])
+        return
     if not single_instance():
         return
     # Everything printed and every error from here on goes to the data folder's log.txt (the program has no console).
@@ -227,17 +259,21 @@ def main():
     import server
     port = int(args[args.index('--port') + 1]) if '--port' in args else 0
     server.serve(port)
+    updates.started()       # (an update's new program waits for this; the old folder is removed after it)
     url = server.entry_url()
     if '--browser' not in args and '--chrome' not in args and webview_app(server):
-        return
+        return ended(server)
     exe = None if '--browser' in args else app_browser()
     profile = os.path.join(t.DATA, 'browser-profile')
     window_hooks(server)
     if exe:
+        server.CLOSE_WINDOWS = close_app_windows
+        # (started in the data folder: a browser that stays running in the background would otherwise keep the program
+        # folder as its working folder, and an update could not rename it)
         subprocess.Popen([exe, f'--app={url}', f'--user-data-dir={profile}', '--window-size=1400,900',
-                          '--no-first-run', '--no-default-browser-check'])
+                          '--no-first-run', '--no-default-browser-check'], cwd=t.DATA)
         wait_for_windows()
-        return
+        return ended(server)
     webbrowser.open(url)
     print(f'TotK Notes on {url} (Ctrl+C to stop)')
     try:

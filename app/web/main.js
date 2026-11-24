@@ -398,6 +398,7 @@ function setSetup(on) {
   clearInterval(gameTimer);
   if (on) {
     loadGame();
+    loadUpdate();
     // (the running state follows the game; not while a field is being typed in)
     gameTimer = setInterval(() => { if (!$('gamecards').contains(document.activeElement)) loadGame(); }, 3000);
   }
@@ -413,6 +414,62 @@ $('gamecards').addEventListener('click', (e) => {
   else if (b.id === 'gamehardware') gameAction('/api/game/hardware', b);
   else if (b.id === 'gameprogadd') gameProgram($('gameprog').value, false);
   else if (b.id === 'togstatus') { setSetup(false); setPane('s'); }
+});
+
+// TotK Notes itself, the last card (server.py /api/update, updates.py): its version, the check for a newer release
+// on GitHub, and the update in one click. The check is made once a start, at the first call (from main, 3 s in) while
+// the setting is on; nothing about the player is sent. The gear shows a dot while an update is waiting, or after one
+// that did not finish.
+const UPDATE_CHECK = 'totknotes.updatecheck';
+let updateTimer = 0;
+function loadUpdate() {
+  getJSON('/api/update').then((u) => {
+    $('gearbtn').classList.toggle('news', u.state === 'available' || !!(u.result && !u.result.ok));
+    if (!$('gamesetup').hidden) renderUpdate(u);
+    clearTimeout(updateTimer);
+    if (['checking', 'downloading'].includes(u.state)) updateTimer = setTimeout(loadUpdate, u.state === 'checking' ? 1500 : 400);
+  }, () => {});
+}
+function renderUpdate(u) {
+  const l = u.latest, r = u.result, mb = (n) => (n / 1e6).toFixed(1);
+  const btn = (id, text, title) => `<button class="btn" id="${id}" title="${title}">${text}</button>`;
+  const check = btn('updatenow', 'Check now', 'Ask GitHub for the newest version now');
+  const notes = l && l.notes.trim() ? `<div class="gnotes">${escapeHtml(l.notes.trim())}</div>` : '';
+  // Each state's tag, warning, buttons, and what comes under them (a note, the release's notes).
+  const say = (text) => `<div class="gs">${text}</div>`;
+  const rel = l ? escapeHtml(l.release) : '';
+  const [tag, warn, buttons, more] = {
+    source: ['from the source', '', '', say('Running from the source: update it with git.')],
+    off: ['not checked', '', check, ''],
+    checking: ['checking…', '', '', ''],
+    current: ['up to date', '', check, ''],
+    none: ['not checked', '', check, say('No release was found on GitHub.')],
+    offline: ['not checked', `Could not check for updates (${escapeHtml(u.error)}).`, check, ''],
+    available: [`${rel} is out`, '', btn('updateinstall', `Update to ${rel}`, 'Download it, close TotK Notes and open the new version (your data and settings stay)'), notes],
+    downloading: ['updating…', '', '', say(l ? `Downloading ${rel}: ${mb(u.got)} of ${mb(l.size)} MB` : '')],
+    closing: ['updating…', '', '', say(`TotK Notes closes now and opens again as ${rel}.`)],
+    failed: ['update failed', `The update to ${rel} did not work: ${escapeHtml(u.error)}`, btn('updateinstall', 'Try again', 'Download the new version again'), notes],
+  }[u.state] || ['', '', check, ''];
+  const done = !r ? '' : r.ok ? (r.release === u.release ? `<div class="gs">Updated to ${escapeHtml(r.release)}.</div>` : '')
+    : `<div class="gp warn">The update to ${escapeHtml(r.release)} did not finish: ${escapeHtml(r.error)}</div>`;
+  const on = u.state !== 'source';
+  let auto = true;
+  try { auto = localStorage.getItem(UPDATE_CHECK) !== '0'; } catch (e) { /* (no storage: the default) */ }
+  $('appcard').innerHTML = gameCard(u.state !== 'available' && u.state !== 'failed', 'TotK Notes', tag, false, `Version ${u.release}`, '',
+    warn, buttons, more + done +
+    (on ? `<label class="sw gsw"><input type="checkbox" id="updatecheck"${auto ? ' checked' : ''}><u></u><span>Check for updates` +
+          '<small>Asks GitHub for the newest version when the app starts. Nothing about you is sent.</small></span></label>' : ''));
+}
+$('appcard').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  b.disabled = true;
+  postJSON(b.id === 'updateinstall' ? '/api/update/install' : '/api/update/check').then(loadUpdate, loadUpdate);
+});
+$('appcard').addEventListener('change', (e) => {
+  if (e.target.id !== 'updatecheck') return;
+  try { localStorage.setItem(UPDATE_CHECK, e.target.checked ? '1' : '0'); } catch (err) { /* (not kept) */ }
+  if (e.target.checked) postJSON('/api/update/check').then(loadUpdate, loadUpdate);
 });
 
 // The programs the player named as the game (server.py game_program).
@@ -581,6 +638,7 @@ async function main() {
   setTimeout(renderFilters, 800);
   setTimeout(warmTextures, 1200);
   setTimeout(warmTextures, 6000);     // the pictures that had not arrived yet the first time
+  if (!COMPACT) setTimeout(loadUpdate, 3000);     // (the update check: after the map's own start)
   // Labels are drawn once into sprites: those drawn before the game's fonts arrived are drawn again.
   Promise.all([document.fonts.load('30px NTLG'), document.fonts.load('20px Hylian'), document.fonts.ready]).then(() => {
     dropSprites(labelSprites);

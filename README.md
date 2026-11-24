@@ -18,6 +18,8 @@ files. Not affiliated with or endorsed by Nintendo.
   run, climb, swim, glide and fall).
 - **Notes, Legend and Status tabs;** the Hyrule Compendium, the Adventure Log and the Character Profiles.
 - **A compact window** that stays on top of the game.
+- **Updates in one click** from this repository's GitHub releases (the gear's TotK Notes card; the check sends the
+  app's version only, and can be turned off).
 - **It writes into the game only what you ask:** stamps and pins from the map's Stamp Box, and Autobuild builds from
   a share code or QR picture, both only once the app has proved it reads the game correctly (`mapmarks.write_proof`).
 
@@ -43,6 +45,19 @@ found by itself) and builds the app's data from it into `%LOCALAPPDATA%\TotK Not
 The shared program: `build/venv/Scripts/python build.py` makes `dist/TotK Notes/` and `dist/TotK-Notes.zip`, with
 the third-party notices generated from what actually ships (`tools/notices.py`). See `build.py`'s docstring.
 
+### Making a release
+
+1. Raise `RELEASE` in `app/updates.py` (three numbers; the only place the version's number is kept).
+2. `build/venv/Scripts/python build.py`: it writes the number into `version.txt`, and `dist/TotK-Notes.zip.sha256`
+   beside the zip.
+3. Publish a GitHub release tagged `v` + that number (not a draft, not a prerelease) with both files,
+   `TotK-Notes.zip` and `TotK-Notes.zip.sha256`, under exactly those names. The release's text is what the app shows
+   as what is new.
+
+Every installed copy checks `releases/latest` and updates itself from it (`app/updates.py`). Its docstring holds the
+contract between versions (the asset's name and layout, the `--finish-update` arguments, `result.json`), which every
+later version must keep, since the version already installed does the first half of each update.
+
 ## How it fits together
 
 - **`app/`** is everything the app ships (and nothing else ships):
@@ -51,6 +66,7 @@ the third-party notices generated from what actually ships (`tools/notices.py`).
     What it serves comes from `savestate.py` (a save's progress), `livegame.py` (reading the running game) and
     `livedata.py` (what the page is sent live), `mapmarks.py` (stamps, pins, the Autobuild put-in), `health.py`
     (the Status tab), `gamereport.py` (Game setup, the report), `gameassets.py`, sharing `appstate.py`.
+  - `updates.py`: the update check and the update in one click (and the version's number, `RELEASE`).
   - The game's formats and the first run's build: `totkfmt.py` (romfs, zstd, SARC), `save.py`, `importer.py`,
     `iconparts.py`, `layout.py`, `tiles.py`, `dragonmodel.py`, `firstrun.py` ...
   - Reading a running game on any build, by matching your save and by code signatures rather than fixed addresses:

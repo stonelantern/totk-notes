@@ -129,6 +129,9 @@ h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 #gearbtn { position: absolute; top: -4px; right: -6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px;
            background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
 #gearbtn:hover, #gearbtn.on { color: var(--gold); }
+/* An update waiting, or one that did not finish (main.js loadUpdate): a dot on the gear, which opens the TotK Notes card. */
+#gearbtn.news::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%;
+                       background: var(--glow); box-shadow: 0 0 6px rgba(255, 228, 138, .8); }
 section { margin-top: 18px; }
 
 .row { display: flex; align-items: center; gap: 8px; }
@@ -676,5 +679,8 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 #gameprogs button { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; }
 .gf { margin-top: 4px; color: var(--muted); font-size: 12px; }
 .gf a { color: #e8a86a; text-decoration: underline dotted; cursor: pointer; }
+.gnotes { margin-top: 8px; max-height: 140px; overflow-y: auto; white-space: pre-wrap; color: var(--muted); font-size: 12px;
+          border-left: 2px solid var(--line); padding-left: 8px; scrollbar-width: thin; }
+.gc .gsw { margin-top: 8px; }
 #gamereporttext { width: 100%; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .3);
                   color: var(--text); font: 11px/1.35 Consolas, monospace; }

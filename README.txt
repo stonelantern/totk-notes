@@ -25,7 +25,17 @@ What it changes
   Those go into the running game's memory, as if you had done it in the game; your save changes only when the game
   saves.
 - It never changes the game's files or your save files.
-- It needs no internet. It talks only to its own window, on your PC (address 127.0.0.1).
+- It talks to its own window on your PC (address 127.0.0.1), and goes online for one thing only: when it starts,
+  it asks GitHub whether a newer version is out. That request carries the app's version and nothing about you.
+  Turn it off in the gear's TotK Notes card ("Check for updates"); the app works the same without internet.
+
+Updates
+-------
+When a new version is out, the gear (top right of the panel) shows a dot, and its TotK Notes card an "Update"
+button: the app downloads the new version from its GitHub page, checks it, closes, puts it in place of the program
+folder and opens again. Your data and settings stay. If anything goes wrong, the old version opens again and says
+why. The update replaces the whole program folder: it is refused while that folder holds files of your own,
+so keep TotK Notes in a folder of its own.
 
 Where its files are
 -------------------

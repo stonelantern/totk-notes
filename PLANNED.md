@@ -14,8 +14,14 @@ important first:
    program folder while the player's data in %LOCALAPPDATA%/TotK Notes stays, and restarts the app. A failed
    update leaves the old version running. The releases are published on GitHub, in the player's organization
    `stonelantern` (repository `totk-notes`; decided 2026-11-23), so the check is GitHub's public releases API (no
-   account or key needed). Needs: a version the
-   app can compare (version.txt holds the build's date, 2026.11.23.2006: a release number is to be added beside it).
+   account or key needed).
+   DONE 2026-11-24: `app/updates.py` (release 1.0.0, `RELEASE`; README.md "Making a release"), the gear's TotK Notes
+   card, the dot on the gear. Checked: `spike/test_updates.py` (every case on a made-up release), and
+   `spike/update_e2e.py` on two real builds (1.0.0 updated to 1.0.1 in a temporary folder: 26 MB downloaded and
+   unzipped in 0.6 s, folders swapped, the new program started, leftovers removed). Not yet checked: the real GitHub
+   (the repository is private, so GitHub answers 404 and the card says no release was found), and the old program
+   closing its own window (the end-to-end check ended it instead): the player's checklist row ui3. When the build
+   moves into GitHub Actions (4.), the workflow should stop a release whose tag is not `v` + `RELEASE`.
 2. **A first-start tour.** A few short tips on the first start, over the real panel: Follow Link, the Find tab and
    pins, the Legend and Show undiscovered, the Compact window, the Status tab when something does not work. Skippable,
    shown once (kept in prefs), and opened again from the panel's gear.

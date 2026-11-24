@@ -11,6 +11,7 @@ mc_decode built from MeshCodec at MESHCODEC (tools/mc_decode/build.sh):
 The program holds no game data: on first run it asks for the recomp's folder (or takes it from a running totk.exe)
 and builds its data from that folder's game files into %LOCALAPPDATA%/TotK Notes.
 """
+import hashlib
 import os
 import shutil
 import sys
@@ -22,7 +23,9 @@ import PyInstaller.__main__
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
+sys.path.insert(1, os.path.join(ROOT, 'app'))
 import notices  # noqa: E402
+import updates  # noqa: E402    (its RELEASE: the version's number, kept in one place)
 
 NAME = 'TotK Notes'
 # The MeshCodec commit mc_decode is built from, whose source ships beside it (GPL-2.0): tools/mc_decode/build.sh checks it
@@ -55,7 +58,8 @@ def meshcodec_checked(src):
         sys.exit(f'build stopped: MeshCodec in {src} is at {head}, not {MESHCODEC}: mc_decode and its source must match')
 MODULES = ['server', 'tilestore', 'firstrun', 'actors', 'importer', 'iconparts', 'layout', 'tiles', 'save', 'totkfmt',
            'memprobe', 'tilerules', 'appicon', 'gamecode', 'dragonscan', 'compendium', 'areas', 'dragonmodel', 'bfres', 'adventure', 'livestamps', 'boolexp', 'autobuild', 'gamedata', 'partmodel', 'applog',
-           'appstate', 'savefields', 'gamereport', 'savestate', 'livegame', 'gameassets', 'livedata', 'health', 'mapmarks']
+           'appstate', 'savefields', 'gamereport', 'savestate', 'livegame', 'gameassets', 'livedata', 'health', 'mapmarks',
+           'updates']
 
 
 def main():
@@ -94,14 +98,19 @@ def main():
     with open(os.path.join(dst, 'MeshCodec', 'COMMIT.txt'), 'w', encoding='utf-8') as f:
         f.write(f'https://github.com/dt-12345/MeshCodec at commit {MESHCODEC}\n')
     shutil.copytree(os.path.join(ROOT, 'tools', 'mc_decode'), os.path.join(dst, 'mc_decode'))
-    # The build's version, the time it was made (applog.version reads it; the report carries it).
+    # The build's version: the release number and the time it was made (applog.version reads it; the report carries it).
     with open(os.path.join(dist, NAME, 'version.txt'), 'w', encoding='utf-8') as f:
-        f.write(time.strftime('%Y.%m.%d.%H%M') + '\n')
+        f.write(f"{updates.RELEASE} ({time.strftime('%Y.%m.%d.%H%M')})\n")
     # The app's licence, the player's one page (README.txt), and the notices of what ships, made from the build's own
     # record of it (tools/notices.py: it stops the build when something ships undescribed or with no licence text).
     for f in ('LICENSE', 'README.txt'):
         shutil.copy2(os.path.join(ROOT, f), os.path.join(dist, NAME, f))
     notices.write(os.path.join(work, NAME, 'Analysis-00.toc'), os.path.join(dist, NAME, 'THIRD_PARTY_NOTICES.txt'), src)
+    # An update replaces the program folder only while it holds nothing but TotK Notes' own entries (updates.KNOWN): a
+    # build that ships a new one must add its name there first, or every update after it would be refused.
+    other = [n for n in os.listdir(os.path.join(dist, NAME)) if n.lower() not in updates.KNOWN]
+    if other:
+        sys.exit(f'build stopped: the program folder ships {other}, which updates.KNOWN does not list')
     out = os.path.join(dist, 'TotK-Notes.zip')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         base = os.path.join(dist, NAME)
@@ -109,7 +118,15 @@ def main():
             for n in names:
                 full = os.path.join(d, n)
                 z.write(full, os.path.join(NAME, os.path.relpath(full, base)))
-    print(f'{out}: {os.path.getsize(out) / 1e6:.1f} MB')
+    # Its SHA-256 beside it, published with the release as updates.ASSET + '.sha256': what the app checks a download
+    # against where GitHub gives no digest of its own (updates.py, the contract between versions).
+    h = hashlib.sha256()
+    with open(out, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    with open(out + '.sha256', 'w', encoding='utf-8', newline='\n') as f:
+        f.write(f'{h.hexdigest()}  {os.path.basename(out)}\n')
+    print(f'{out}: {os.path.getsize(out) / 1e6:.1f} MB, release {updates.RELEASE}, sha256 {h.hexdigest()}')
 
 
 if __name__ == '__main__':

@@ -55,6 +55,7 @@ import livedata  # noqa: E402
 import livegame  # noqa: E402
 import mapmarks  # noqa: E402
 import savestate  # noqa: E402
+import updates  # noqa: E402
 
 
 WEB = os.path.join(HERE, 'web')
@@ -77,6 +78,8 @@ def init_data():
 
 
 WINDOWS = {}         # name -> fn(query) -> bool: topmost (keep the compact window on top)
+CLOSE_WINDOWS = None  # fn() that closes the app's windows, so that it ends (totknotes.py; for an update: close_app)
+CLOSING = False       # set by close_app: the program ends once its windows are closed (totknotes.ended)
 
 
 PREFS_LOCK = threading.Lock()
@@ -384,7 +387,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/prefs': 'post_prefs',
         **{f'/api/game/{k}': 'post_game' for k in ('choose', 'forget', 'program', 'saves', 'saves/reset', 'hardware')},
     }
-    POST_PREFIXES = (('/api/window/', 'post_window'),)
+    POST_PREFIXES = (('/api/window/', 'post_window'), ('/api/update/', 'post_update'))
 
     def do_POST(self):
         if not self.guard(post=True):
@@ -438,6 +441,15 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, ValueError, AttributeError) as e:
             return self.send_json({'ok': False, 'note': str(e)}, 400)
 
+    def post_update(self, q, p):
+        """POST /api/update/check or /api/update/install: the gear's TotK Notes card (updates.py)."""
+        self.read_json(4096)
+        if p == '/api/update/check':
+            return self.send_json({'ok': updates.check_now()})
+        if p == '/api/update/install':
+            return self.send_json({'ok': updates.install(close_app)})
+        return self.send_error(404)
+
     def post_window(self, q, p):
         """POST /api/window/<name>?...: the app's windows (totknotes.py sets WINDOWS); not available when only the
         server runs."""
@@ -451,6 +463,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/prefs': 'get_prefs',
         '/api/game': 'get_game',
         '/api/game/report': 'get_game_report',
+        '/api/update': 'get_update',
         '/api/markers': 'get_markers',
         '/api/progress': 'get_progress',
         '/api/heights': 'get_heights',
@@ -518,6 +531,11 @@ class Handler(BaseHTTPRequestHandler):
     def get_game(self, q, p):
         """GET /api/game"""
         return self.send_json(gamereport.game_info())
+
+    def get_update(self, q, p):
+        """GET /api/update: this version, the newest release, an update under way (updates.status). The check of this
+        run starts with the first call while the page's setting "Check for updates" is on."""
+        return self.send_json(updates.status(auto=prefs().get('totknotes.updatecheck') != '0'))
 
     def get_game_report(self, q, p):
         """GET /api/game/report"""
@@ -816,6 +834,23 @@ def start_data():
 # and every setting lived only in the server's copy (prefs.js). Taken when free; when another program holds it, any free
 # port, as before. A number no common program uses (none in IANA's list).
 APP_PORT = 47231
+
+
+def close_app():
+    """Ends the app for an update: its windows are closed (CLOSE_WINDOWS), and with them the program; where that
+    cannot be done (a tab of the default browser) or has not ended it within 10 s, the program ends outright. Its
+    settings are already written: every change is, as it is made (prefs_change)."""
+    global CLOSING
+    CLOSING = True
+    if CLOSE_WINDOWS:
+        try:
+            CLOSE_WINDOWS()
+        except Exception as e:
+            import applog
+            applog.note('closing the windows for an update', e)
+    timer = threading.Timer(10 if CLOSE_WINDOWS else 0.5, lambda: os._exit(0))
+    timer.daemon = True
+    timer.start()
 
 
 def serve(port=0):

@@ -137,10 +137,11 @@ def tail(lines=40):
 
 
 def version():
-    """The app's version: the time its build was made (version.txt beside the program, written by build.py), or
-    'source' when it runs from the scripts."""
+    """The app's version: its release number and the time its build was made, "1.0.0 (2026.11.24.1530)" (version.txt
+    beside the program, written by build.py), or "source (1.0.0)" when it runs from the scripts."""
     if not getattr(sys, 'frozen', False):
-        return 'source'
+        import updates
+        return f'source ({updates.RELEASE})'
     try:
         with open(os.path.join(os.path.dirname(sys.executable), 'version.txt'), encoding='utf-8') as f:
             return f.read().strip() or 'unknown'
