@@ -458,7 +458,7 @@ function renderUpdate(u) {
   $('appcard').innerHTML = gameCard(u.state !== 'available' && u.state !== 'failed', 'TotK Notes', tag, false, `Version ${u.release}`, '',
     warn, buttons, more + done +
     (on ? `<label class="sw gsw"><input type="checkbox" id="updatecheck"${auto ? ' checked' : ''}><u></u><span>Check for updates` +
-          '<small>Asks GitHub for the newest version when the app starts. Nothing about you is sent.</small></span></label>' : ''));
+          '<small>Asks GitHub for the newest version when the app starts. It sends nothing about you.</small></span></label>' : ''));
 }
 $('appcard').addEventListener('click', (e) => {
   const b = e.target.closest('button');

@@ -522,14 +522,28 @@ def _finish(pid, prog):
     end = time.time() + WAIT_NEW
     while proc and not os.path.exists(_marker()) and proc.poll() is None and time.time() < end:
         time.sleep(0.25)
-    # Ended before its server was up, with an error (an error nothing caught ends the program with exit code 1): the
-    # old one is put back. A clean end (0: the player closed the game-folder dialog, or another copy of the app was
-    # already running and was brought to the front) is not the new version failing.
-    if proc is None or (not os.path.exists(_marker()) and proc.poll() not in (None, 0)):
-        _remove(prog)
-        if not _retry(lambda: os.rename(old, prog)):
-            return _fail(prog, f'{why}, and the old one could not be put back: it is in {old}.', restart=False)
-        return _fail(prog, f'{why}; the old one is back.')
-    _remove(old)
-    write_result(True)
-    return {'ok': True}
+    # No server up: the old one is put back. The new one either ended with an error (one nothing caught ends the
+    # program with exit code 1), or still runs after WAIT_NEW without its server: hung, or showing the error dialog of
+    # PyInstaller's loader (an error before the app's log starts), which keeps the process alive. A program that
+    # never started a server is no working update, so it is ended and the old one kept. Only a clean end (0: the
+    # player closed the game-folder dialog, or another copy of the app was already running and was brought to the
+    # front) is not the new version failing.
+    if proc is not None and not os.path.exists(_marker()) and proc.poll() is None:
+        why = f'The new version did not start within {WAIT_NEW} s'
+        try:
+            proc.kill()
+            proc.wait(10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    elif proc is not None and (os.path.exists(_marker()) or proc.poll() == 0):
+        _remove(old)
+        write_result(True)
+        return {'ok': True}
+
+    def put_back():
+        if os.path.exists(prog):
+            shutil.rmtree(prog)          # (raises while a file is still held: retried)
+        os.rename(old, prog)
+    if not _retry(put_back):
+        return _fail(prog, f'{why}, and the old one could not be put back: it is in {old}.', restart=False)
+    return _fail(prog, f'{why}; the old one is back.')

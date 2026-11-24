@@ -26,7 +26,8 @@ What it changes
   saves.
 - It never changes the game's files or your save files.
 - It talks to its own window on your PC (address 127.0.0.1), and goes online for one thing only: when it starts,
-  it asks GitHub whether a newer version is out. That request carries the app's version and nothing about you.
+  it asks GitHub whether a newer version is out. That request carries the app's version and nothing about you
+  beyond what any web request shows (your internet address).
   Turn it off in the gear's TotK Notes card ("Check for updates"); the app works the same without internet.
 
 Updates

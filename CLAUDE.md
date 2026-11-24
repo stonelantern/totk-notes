@@ -54,7 +54,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   <folder>` handled at the top of `totknotes.main`, `update/result.json`) is frozen from 1.0.0 on: the installed
   version runs the first half of every later update. `spike/test_updates.py` checks every case on a made-up
   release; `spike/update_e2e.py OLD_FOLDER NEW_ZIP` swaps two real builds in a temporary folder (windows hidden by
-  `TOTKNOTES_TEST_HIDDEN=1`). From the first release on, every data file the app keeps (prefs.json, config.json,
+  `TOTKNOTES_TEST_HIDDEN=1`; `--rollback` with a build made to hang). The organization, repository and asset names
+  are frozen with it: renamed, every installed copy would refuse the downloads. From the first release on, every data file the app keeps (prefs.json, config.json,
   layouts.json, guide.json, the notes) must still be read by the next version: the "no old formats" rule of before
   the release ends there.
 - `app/gamesetup.py`: finding the game folder at start and the picker for a game the app has no layout for (also the panel's gear, `gamereport.game_choose`).

@@ -2,7 +2,7 @@
 it needs the builds, and the app's data to copy). Everything happens in a temporary folder; the program's windows are
 hidden (TOTKNOTES_TEST_HIDDEN), so a player in the game is not disturbed.
 
-  update_e2e.py OLD_FOLDER NEW_ZIP
+  update_e2e.py OLD_FOLDER NEW_ZIP [--rollback]
 
 OLD_FOLDER: a built program folder (dist/TotK Notes, copied away first), the version that runs. NEW_ZIP: the zip of a
 build with a higher updates.RELEASE (build.py, with RELEASE raised for the test). What it does:
@@ -12,6 +12,8 @@ build with a higher updates.RELEASE (build.py, with RELEASE raised for the test)
     updates.py (latest, stage, the new program started with the contract's arguments), then ends the old program;
  3. waits for the new program's result.json and checks the swap: the new version in the folder, the old one gone,
     the new program running from it, the unzipped release removed after.
+With --rollback, NEW_ZIP is a build made not to start (a deliberate hang or error near the top of totknotes.main,
+after the --finish-update branch): the old version must be back in its folder, running, and the result say why.
 Exit code 1 if a check fails. The checks of every case (bad downloads, a new version that does not start) are in
 test_updates.py.
 """
@@ -57,6 +59,7 @@ def running_from(folder):
 
 def main():
     old_src, new_zip = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+    rollback = '--rollback' in sys.argv
     root = tempfile.mkdtemp(prefix='totknotes-e2e-')
     data, apps = os.path.join(root, 'data'), os.path.join(root, 'apps')
     prog = os.path.join(apps, 'TotK Notes')
@@ -109,13 +112,20 @@ def main():
         result = os.path.join(data, 'update', 'result.json')
         check('the new program writes its result', wait(lambda: os.path.exists(result), updates.WAIT_OLD + updates.WAIT_NEW + 10))
         r = json.load(open(result)) if os.path.exists(result) else {}
-        check('the result says it worked, as the new release', r.get('ok') is True and r.get('release') == new_release, r)
         got = open(os.path.join(prog, 'version.txt')).read().split()[0]
-        check('the program folder holds the new version', got == new_release, got)
-        check('the old folder is removed', not os.path.exists(prog + '.old'))
-        check('the new program runs from the program folder', bool(running_from(prog)), running_from(prog))
-        check('the unzipped release is removed once the finishing program has ended',
-              wait(lambda: not os.path.exists(os.path.join(data, 'update', new_release)), 30))
+        if rollback:
+            print(f'result: {r}', flush=True)
+            check('the result says it did not work', r.get('ok') is False and r.get('error'), r)
+            check('the program folder holds the old version again', got == updates.RELEASE, got)
+            check('no .old or .new folder is left', not os.path.exists(prog + '.old') and not os.path.exists(prog + '.new'))
+            check('the old program runs again from the program folder', wait(lambda: bool(running_from(prog)), 20))
+        else:
+            check('the result says it worked, as the new release', r.get('ok') is True and r.get('release') == new_release, r)
+            check('the program folder holds the new version', got == new_release, got)
+            check('the old folder is removed', not os.path.exists(prog + '.old'))
+            check('the new program runs from the program folder', bool(running_from(prog)), running_from(prog))
+            check('the unzipped release is removed once the finishing program has ended',
+                  wait(lambda: not os.path.exists(os.path.join(data, 'update', new_release)), 30))
         log = open(os.path.join(data, 'log.txt'), encoding='utf-8', errors='replace').read()
         check('no error in the log', 'Traceback' not in log, log[-2000:])
     finally:

@@ -136,14 +136,24 @@ def checks_release(base, tmp):
 class Proc:
     """A made-up started program: poll() is None while it runs; it writes the start marker if it starts well, else
     ends with code (1: an error, 0: a clean end, as a closed dialog)."""
-    def __init__(self, cmd, ok, code=1):
-        self.cmd, self.ok, self.code = cmd, ok, code
+    def __init__(self, cmd, ok, code=1, hang=False):
+        self.cmd, self.ok, self.code, self.hang, self.killed = cmd, ok, code, hang, False
         if ok:
             with open(updates._marker(), 'w') as f:
                 f.write('1')
 
     def poll(self):
-        return None if self.ok else self.code
+        return None if (self.ok or self.hang) and not self.killed else self.code
+
+    def kill(self):
+        self.killed = True
+        KILLED.append(self.cmd)
+
+    def wait(self, seconds=None):
+        return self.code
+
+
+KILLED = []
 
 
 def folder(path, files):
@@ -164,7 +174,7 @@ def checks_finish(tmp):
     retry = updates._retry
 
     # (the old version's own README.txt, the new one's own LICENSE: names a program folder may hold, updates.KNOWN)
-    def run(new_starts=True, old_closes=True, hold=None, extra=None, code=1, start_fails=False):
+    def run(new_starts=True, old_closes=True, hold=None, extra=None, code=1, start_fails=False, hang=False):
         import shutil
         for p in (prog, prog + '.old', prog + '.new', new):
             shutil.rmtree(p, ignore_errors=True)
@@ -176,7 +186,7 @@ def checks_finish(tmp):
             started.append(exe)
             if start_fails and read(exe) == 'new':
                 raise OSError('access denied')
-            return Proc(exe, new_starts or read(exe) == 'old', code)
+            return Proc(exe, new_starts or read(exe) == 'old', code, hang and read(exe) == 'new')
         held = open(os.path.join(prog, hold), 'a') if hold else None
         try:
             with patched(updates, start=start, _wait_pid=lambda pid, s: old_closes, WAIT_NEW=2,
@@ -201,6 +211,12 @@ def checks_finish(tmp):
           and os.path.exists(os.path.join(prog, 'README.txt')) and not os.path.exists(prog + '.old'))
     check('... and started again', started == [os.path.join(prog, 'TotK Notes.exe')] * 2, started)
     check('... and the result says why', r and not r['ok'] and 'stopped' in r['error'], r)
+
+    KILLED.clear()
+    res, r, started = run(new_starts=False, hang=True)
+    check('a new version that never starts its server (hung, or an error dialog): it is ended and the old one put back',
+          KILLED == [os.path.join(prog, 'TotK Notes.exe')] and read(os.path.join(prog, 'TotK Notes.exe')) == 'old'
+          and not os.path.exists(prog + '.old') and r and not r['ok'] and 'did not start' in r['error'], (KILLED, r))
 
     res, r, started = run(new_starts=False, code=0)
     check('a new version that ends cleanly at start (a closed dialog) is kept', read(os.path.join(prog, 'TotK Notes.exe')) == 'new'
