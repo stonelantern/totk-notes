@@ -41,11 +41,22 @@ def markers():
 
 def dungeon_maps():
     # The pictures of the temples' and the Castle's maps (app/dungeonmaps.py), as the markers step found them: 27 of
-    # 3000 x 3000, 30 MB, 10 s (2026-11-24).
+    # 3000 x 3000, 30 MB, 10 s (2026-11-24). Optional as the dragons are: a picture another build's files do not have
+    # or that does not decode leaves the app without the dungeon maps (markers.json written again without them; the
+    # markers keep their floors, unused), noted in the stamp, instead of stopping the build.
     import dungeonmaps
-    with open(os.path.join(t.DATA, 'markers.json'), encoding='utf-8') as f:
-        dungeons = json.load(f).get('dungeons') or []
-    dungeonmaps.export(t.RomFS(), dungeons, os.path.join(t.DATA, 'dungeons'))
+    path = os.path.join(t.DATA, 'markers.json')
+    with open(path, encoding='utf-8') as f:
+        data = json.load(f)
+    try:
+        dungeonmaps.export(t.RomFS(), data.get('dungeons') or [], os.path.join(t.DATA, 'dungeons'))
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()
+        import applog
+        data['dungeons'] = []
+        t.write_json(path, data, ensure_ascii=False, separators=(',', ':'))
+        return f"the temples' maps are not shown: {applog.describe(ex)}"
 
 
 def ui():

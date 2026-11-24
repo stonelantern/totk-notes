@@ -377,8 +377,9 @@ function panOf(mc, f) {
 function applyPan() {
   const mc = mapChange;
   if (!mc || !mc.pan) return;
-  state.cx -= mc.pan.x / state.scale;
-  state.cz -= mc.pan.y / state.scale;
+  const [dx, dz] = screenDelta(mc.pan.x, mc.pan.y);
+  state.cx -= dx;
+  state.cz -= dz;
 }
 
 // One frame of the map change: true while it holds the view (the map then does not follow Link).

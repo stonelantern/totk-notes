@@ -55,7 +55,8 @@ function pinEntry(e, how) {
     // Following Link, the auto-zoom takes it in (followToPin); else the map goes to it.
     if (!followToPin(p[3], [p[0], p[2]])) {
       pauseFollow();
-      if (p[3] !== state.layer) setLayer(p[3]);
+      if (typeof dungeonGoTo === 'function') dungeonGoTo(p);
+      if (p[3] !== state.layer && !state.dungeon) setLayer(p[3]);
       state.cx = p[0];
       state.cz = p[2];
       state.scale = Math.max(state.scale, 0.6);
@@ -150,6 +151,7 @@ function showPlaces(e) {
   const near = e.places.filter((p) => p[3] === layer)
     .sort((a, b) => Math.hypot(a[0] - from[0], a[2] - from[2]) - Math.hypot(b[0] - from[0], b[2] - from[2]))[0];
   pauseFollow();
+  if (near && typeof dungeonGoTo === 'function') dungeonGoTo(near);
   if (near) { state.cx = near[0]; state.cz = near[2]; }
   const hl = $('highlight');
   hl.hidden = false;

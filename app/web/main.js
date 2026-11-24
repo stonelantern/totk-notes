@@ -640,7 +640,8 @@ async function main() {
   const res = await getJSON('/api/markers');
   state.markers = res.markers;
   state.depths = res.depths || { extend: [] };
-  if (typeof setDungeons === 'function') setDungeons(res.dungeons);
+  state.dungeonList = res.dungeons || [];
+  if (typeof setDungeons === 'function') setDungeons(state.dungeonList);   // (else dungeon.js takes them as it loads)
   state.finishedTiles = res.finished || null;
   state.done = '0'.repeat(state.markers.length);
   renderFilters();

@@ -101,7 +101,7 @@ function renderGL() {
   ctx.clearRect(0, 0, cw, ch);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (!dg) drawDragons(w, h);
-  if (typeof drawHighlights === 'function') drawHighlights(w, h);
+  if (typeof drawHighlights === 'function' && !dg) drawHighlights(w, h);      // (the Compendium's places, the route)
   if (typeof drawTowerArea === 'function' && !dg) drawTowerArea();     // (the hovered tower region's outline: towerarea.js)
 
   const m = state.mouse ? toWorld(...state.mouse) : [state.cx, state.cz];

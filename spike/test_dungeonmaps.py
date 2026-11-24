@@ -163,6 +163,27 @@ with patched(dm, build=lambda *a: (_ for _ in ()).throw(KeyError('no table'))):
     imp.add_dungeons()
 check('add_dungeons: a game without the files: no maps, no failure', imp.dungeons == [])
 
+# ---- the build's step for the pictures is optional (firstrun.dungeon_maps): a failure leaves no dungeon maps
+import firstrun  # noqa: E402
+import totkfmt  # noqa: E402
+from testkit import scratch  # noqa: E402
+
+with scratch() as tmp:
+    path = os.path.join(tmp, 'markers.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump({'markers': [{'type': 'chest', 'dungeon': 'LargeDungeonX', 'floor': 0}], 'dungeons': made}, f)
+
+    def broken(*a):
+        raise ValueError('LargeDungeonX_1F: texture format 0x1234 not read')
+    with patched(totkfmt, DATA=tmp, RomFS=lambda *a: None), patched(dm, export=broken):
+        note = firstrun.dungeon_maps()
+    with open(path, encoding='utf-8') as f:
+        after = json.load(f)
+    check('a picture that does not decode: the build goes on, with a note', isinstance(note, str) and 'not read' in note, note)
+    check('... and no dungeon maps for the page', after['dungeons'] == [] and after['markers'][0]['dungeon'] == 'LargeDungeonX', after)
+    with patched(totkfmt, DATA=tmp, RomFS=lambda *a: None), patched(dm, export=lambda *a: 3):
+        check('pictures written: no note', firstrun.dungeon_maps() is None)
+
 # ---- the app's own data, where it was built here: no chest of the unplayed scenes (named after their dungeon)
 data = os.path.join(HERE, '..', 'cache', 'markers.json')
 if os.path.exists(data):

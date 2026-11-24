@@ -344,6 +344,8 @@ function followHero() {
   if (!heroPath || !heroPath.length) return;
   const n = heroPath.length / 3, i = Math.max(0, Math.min(n - 1, Math.floor(play.at))), j = Math.min(n - 1, i + 1);
   const layer = hpLayerName(i);
+  // (Hero's Path is drawn on the world's map: its points have no height to place them on a dungeon's floor)
+  if (state.dungeon && typeof leaveDungeon === 'function') leaveDungeon();
   if (layer && layer !== state.layer) setLayer(layer);
   const f = hpFlags(i) || hpFlags(j) ? 0 : play.at - i, p = heroPath;
   state.cx = p[3 * i] + (p[3 * j] - p[3 * i]) * f;

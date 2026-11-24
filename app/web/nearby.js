@@ -406,7 +406,8 @@ function focusMarker(i) {
   const m = state.markers[i];
   if (!m) return;
   pauseFollow();
-  if (m.layer !== state.layer) setLayer(m.layer);
+  if (typeof dungeonGoTo === 'function') dungeonGoTo(m.pos, m);
+  if (m.layer !== state.layer && !state.dungeon) setLayer(m.layer);
   state.cx = m.pos[0];
   state.cz = m.pos[2];
   state.scale = Math.max(state.scale, 0.6);

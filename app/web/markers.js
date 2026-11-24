@@ -206,8 +206,9 @@ function togglesShow(m, kind, done, st, i) {
 // soloed kind still apply.
 function markerShown(i) {
   const m = state.markers[i], t = TYPES[m.type], solo = state.solo;
-  if (m.layer !== state.layer || t.text) return null;
-  if (state.dungeon && !dungeonShows(m)) return null;      // (a dungeon's map: what is on its floor on view)
+  if (t.text) return null;
+  // (a dungeon's map: what is on its floor on view, whatever layer the importer gave it; the world's: its layer's)
+  if (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer) return null;
   const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
   if (solo ? solo !== m.type : !state.enabled[m.type] && !pinnedHere(m, done)) return null;
   if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) return null;

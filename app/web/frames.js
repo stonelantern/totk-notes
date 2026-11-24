@@ -107,7 +107,8 @@ function animate() {
     if (!held && following() && state.shown) {
       // (On a fast travel the arrow, and so the map, stays where he left until the map change: travelStep.)
       const lay = state.shown.layer || layerOf(state.live);
-      if (lay !== state.layer) setLayer(lay);
+      // (on a dungeon's map its layer stays: dungeon.js shows the world's again when he leaves)
+      if (lay !== state.layer && !state.dungeon) setLayer(lay);
       // From a pin the map shows first, it eases onto Link (as the auto-zoom eases its scale).
       const e = followEase, k = e ? Math.exp(-(t - e.t) / PIN_ZOOM_EASE) : 0;
       if (e && k < 0.002) followEase = null;

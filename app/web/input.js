@@ -236,7 +236,9 @@ function zoomToPin(now) {
   if (!m) return;
   // Link stays in the middle: the icon (and its ring) must fit between him and the edge on its side, less what the
   // page covers there.
-  const pad = iconSize(m.type) + 24, c = pinZoom.cover, dx = m.pos[0] - s.x, dz = m.pos[2] - s.z;
+  // (dx, dz: the icon from Link as on screen, turned with a dungeon's map)
+  const [ix, iy] = toScreen(m.pos[0], m.pos[2]), [lx, ly] = toScreen(s.x, s.z);
+  const pad = iconSize(m.type) + 24, c = pinZoom.cover, dx = (ix - lx) / state.scale, dz = (iy - ly) / state.scale;
   const room = (half, cover) => Math.max(40, half - cover - pad);
   const fit = Math.min(room(mapView.w / 2, dx < 0 ? c.left : 0) / Math.max(1, Math.abs(dx)),
                        room(mapView.h / 2, dz < 0 ? c.top : c.bottom) / Math.max(1, Math.abs(dz)));
@@ -302,6 +304,7 @@ followUI();
 $('toggle').onclick = () => $('panel').classList.toggle('hidden');
 
 function centerOnLink() {
+  if (typeof dungeonGoTo === 'function') dungeonGoTo(state.live);
   const where = layerOf(state.live);
   if (where !== state.layer) setLayer(where);
   state.cx = state.live[0];

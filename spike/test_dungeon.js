@@ -41,8 +41,8 @@ const els = {};
 const $ = (id) => (els[id] = els[id] || { hidden: true, textContent: '', dataset: {}, innerHTML: '', querySelectorAll: () => [] });
 let entered = 0, left = 0, paused = 0;
 const D = loadParts(['dungeon.js'], ['DUNGEONS', 'dungeonView', 'setDungeons', 'shapeLocal', 'inShape', 'shapeDistance',
-  'dungeonAt', 'addedWhere', 'markerDungeon', 'dungeonShows', 'linkDungeon', 'enterDungeon', 'leaveDungeon', 'showFloor',
-  'noteDungeon'], {
+  'dungeonAt', 'dungeonAtXZ', 'ADDED_KINDS', 'markerDungeon', 'dungeonShows', 'dungeonGoTo', 'linkDungeon', 'enterDungeon',
+  'leaveDungeon', 'showFloor', 'noteDungeon'], {
   state, TYPES, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, WeakMap,
   document: { body: { classList: { toggle() {} } } },
   setLayer: (l) => { state.layer = l; }, draw() {}, escapeHtml: (s) => s,
@@ -65,13 +65,25 @@ check('link: no list: his position', D.linkDungeon({ pos: [0, 5, 0] }).key === '
 check('link: outside: none', D.linkDungeon({ pos: [900, 5, 0], place: { keys: ['Kakariko'] } }) === null);
 check('link: no position: none', D.linkDungeon({ pos: null }) === null);
 
-// ---- what the view shows: the importer's tag, or for a stamp its place
+// ---- what the view shows: the importer's tag, or for what the page adds its place seen from above
 state.dungeon = { key: 'LargeDungeonX', floor: 0 };
 check('a marker on the floor on view is shown', D.dungeonShows({ type: 'chest', dungeon: 'LargeDungeonX', floor: 0, pos: [0, 0, 0] }));
 check('a marker on another floor is not', !D.dungeonShows({ type: 'chest', dungeon: 'LargeDungeonX', floor: 1, pos: [0, 0, 0] }));
 check('a marker of no dungeon is not', !D.dungeonShows({ type: 'chest', pos: [0, 5, 0] }));
-check('a stamp placed inside, on this floor, is', D.dungeonShows({ type: 'stamp', pos: [0, 5, 0] }));
-check('a pin on another floor is not', !D.dungeonShows({ type: 'pin', pos: [0, 18, 0] }));
+// (a stamp's height is 0 in the page, notes.js: the dungeon's areas here start at 0, so -300, far under them)
+check('a stamp inside seen from above, at height 0 far below the areas, is shown', D.dungeonShows({ type: 'stamp', pos: [10, -300, 10] }));
+state.dungeon.floor = 1;
+check('... on every floor', D.dungeonShows({ type: 'stamp', pos: [10, -300, 10] }));
+check('a stamp outside it seen from above is not', !D.dungeonShows({ type: 'stamp', pos: [500, -300, 10] }));
+check('a tracked quest inside is shown', D.dungeonShows({ type: 'quest', pos: [5, 900, 5] }));
+check('an importer marker with no tag is not placed by its place', !D.dungeonShows({ type: 'korok', pos: [0, 5, 0] }));
+// Going to a place from the panel: its floor in this dungeon, else the world map.
+D.dungeonGoTo([0, 5, 0], { type: 'chest', dungeon: 'LargeDungeonX', floor: -1 });
+check('go to a marker in this dungeon: its floor', state.dungeon && state.dungeon.floor === -1, state.dungeon);
+D.dungeonGoTo([0, 18, 0]);
+check('go to a place in this dungeon: its floor', state.dungeon && state.dungeon.floor === 1, state.dungeon);
+D.dungeonGoTo([900, 5, 0]);
+check('go to a place outside it: the world map', state.dungeon === null && state.turn === null);
 state.dungeon = null;
 
 // ---- switching: in when Link goes in (following), floor to floor with him, out when he leaves
@@ -105,4 +117,23 @@ D.noteDungeon({ pos: [800, 5, 0] });
 check('opened by hand: it stays when Link moves outside', state.dungeon && state.dungeon.key === 'LargeDungeonX');
 D.enterDungeon('LargeDungeonX', 7);
 check('a floor it has not: its default', state.dungeon.floor === 0);
+// Follow Link picks up again by itself (input.js resumeFollow) with Link still outside: the world map, where he is.
+paused = 0;
+D.noteDungeon({ pos: [810, 5, 0] });
+check('Follow Link resumes, Link outside: the world map again', state.dungeon === null && state.turn === null, state.dungeon);
+// A dungeon opened by hand while Link is in another, then Follow Link resumes: his.
+const dy = { ...dx, key: 'LargeDungeonY', areas: [{ ...area, c: [1000, 50, 0] }], floorAreas: [{ ...f1, c: [1000, 10, 0] }] };
+D.setDungeons([dx, dy]);
+D.noteDungeon({ pos: [1000, 5, 0] });
+check('following, Link in another dungeon: that one', state.dungeon && state.dungeon.key === 'LargeDungeonY', state.dungeon);
+D.enterDungeon('LargeDungeonX', 0);
+paused = 0;
+D.noteDungeon({ pos: [1000, 6, 0] });
+check('Follow Link resumes: back to his dungeon', state.dungeon && state.dungeon.key === 'LargeDungeonY', state.dungeon);
+
+// ---- the dungeons arrive before dungeon.js loads (main.js keeps them in state.dungeonList): taken as it loads
+const { loadScript } = require('./jskit');
+const late = loadScript('dungeon.js', { state: { dungeonList: [dx], dungeon: null }, $, LINEAR: new Float32Array(256),
+                                        document: { body: { classList: { toggle() {} } } } });
+check('loaded after the reply: the dungeons are there', late.DUNGEONS.size === 1 && late.DUNGEONS.has('LargeDungeonX'), late.DUNGEONS.size);
 done();

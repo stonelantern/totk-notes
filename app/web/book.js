@@ -301,6 +301,7 @@ function wireBook(body) {
       if (!r) return;
       closeBook();
       pauseFollow();
+      if (state.dungeon && typeof leaveDungeon === 'function') leaveDungeon();     // (a region: the world map's)
       if (layer !== state.layer) setLayer(layer);
       state.cx = r.x / r.n;
       state.cz = r.z / r.n;

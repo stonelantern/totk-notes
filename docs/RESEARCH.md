@@ -851,9 +851,15 @@ made, all from the game's files except where said:
 - **Link.** The game's place list (`places.py`, the live sample's `place.keys`) where it names the dungeon, and its
   floor where it holds a floor area's place; else his position in the same areas. Not seen in the game yet: whether
   the list holds these places (the player's saves have no temple done and the Gerudo one is closed to them).
-- **What the page does** (`web/dungeon.js`): with Follow Link on, the map turns to a dungeon's when Link goes in, and
-  follows his floor; back to the world map when he leaves. A temple's or the Castle's icon on the world map opens its
-  map (its tooltip says so); "World map" leaves it (and it does not come back until Link leaves and goes in again).
+- **What the page does** (`web/dungeon.js`): while the map follows Link it shows where he is: his dungeon's map
+  when he is in one, his floor when he changes floor (a floor picked by hand stays till then), the world map when he
+  is in none. A temple's or the Castle's icon on the world map opens its map (its tooltip says so) and pauses Follow
+  Link if he is elsewhere; when following picks up again, the map goes back to where he is. "World map" leaves it (and
+  it does not come back until Link leaves and goes in again). Going to a place from the panel (Find, the Compendium)
+  goes to its floor, or to the world map for a place outside. The markers the page adds (stamps, pins, quests,
+  medallions, the horse) have no true height (a stamp's is 0), so they are on a dungeon's map when their place lies
+  in it seen from above, on every floor. Only the pictures drawn are loaded, three at most kept (36 MB each decoded).
+  The build's step for the pictures is optional (as the dragons'): a failure leaves no dungeon maps and a note.
   The view is turned as the scene lies (`view.js toScreen`, `state.turn`), so the pictures stand as drawn and the
   markers, Link (his arrow turned with it) and the mouse follow; drawn on the layout's background colour (0, 2, 13),
   the outline under the floor. Not drawn there: the world's tiles, labels, Hero's Path and the Korok lines (drawn in
