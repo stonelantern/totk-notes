@@ -128,8 +128,9 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      stone block, its friend), "From Link: 6.4 km west". A line at the foot of the map while Link stands within 6 m of
      an unsolved race's or glide's start, or a Korok to carry.
    - Not built: clicking the start in the tooltip (the tooltip cannot be clicked; the line shows it on the map).
-   - For the in-game session (step 2 of "The order of the work"): words for CeilingClipper (23: one Korok at -87, 401,
-     the app's coordinates) and StickWall (18: -1403, -1523); and a look at one of each kind worded from its name
+   - CeilingClipper worded by the player (2026-11-24): Ascend up through the wooden log in the ceiling.
+   - For the in-game session (step 2 of "The order of the work"): words for StickWall (18, six Koroks, each with a
+     stump 5 m away: -1402, -1522 in the sky over Central Hyrule; -1662, 3285 in Hebra; the player looks at them); and a look at one of each kind worded from its name
      only, to confirm the words: LeafEffect (1) 821, -330; Diving (2) -284, 609; InvisibleKorok (5) 246, -822;
      RepairAbandonedBuilding (13) 762, 11; KorokCatch (17) 285, 1960. The rocks' textures (Mt_Rock_WhiteRock_A: in
      which file the game keeps them) for their picture.

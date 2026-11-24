@@ -51,8 +51,8 @@ PUZZLE_OBJECTS = {
     'PetitKorokCatch': ({'FldObj_KorokCatchSeed_A_01'}, 5),
     'PullOutPlug': ({'FldObj_KorokBottle_A_02'}, 2),
     'ReturnPushRock': ({'FldObj_KorokStonePlace_A_01'}, 12),
-    # (StickWall and CeilingClipper, whose words wait for a look in the game: their object's picture already shows
-    # what is there; KorokCatch's stump and BelRings' bell, worded from their names)
+    # (StickWall, whose words wait for a look in the game: its object's picture already shows what is there;
+    # CeilingClipper's log, KorokCatch's stump and BelRings' bell)
     'StickWall': ({'FldObj_KorokGoalBlock_A_01'}, 12),
     'CeilingClipper': ({'FldObj_KorokTooreRoofTree_Bottom_A_01', 'SkyObj_KorokTooreRoofTree_Bottom_A_01'}, 5),
     'KorokCatch': ({'FldObj_KorokStartingBlock_A_01'}, 12),

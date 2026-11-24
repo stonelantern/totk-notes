@@ -17,8 +17,9 @@ const KOROK_END = { TimeLimitRing: 'Its start', AirlyJump: 'Its start', Silhouet
 
 // Each kind's words: the app's own, saying what the game's name for it says (importer.py HIDE_TYPES), checked against
 // the objects the game places at those Koroks and their models (docs/RESEARCH.md 'Korok puzzles'). TimeLimitRing's
-// goals have a time limit; AirlyJump's start is always 3 to 65 m above its goal. StickWall and CeilingClipper have no
-// words yet (what to do is not clear from their names and objects): their picture shows what is there.
+// goals have a time limit; AirlyJump's start is always 3 to 65 m above its goal. CeilingClipper: what to do told by
+// the player, who solved them in the game (2026-11-24). StickWall has no words yet (not clear from its name and
+// object): its picture shows what is there.
 const KOROK_PUZZLES = {
   LiftUpRock: 'Under a rock: lift it.',
   LeafEffect: 'Look for swirling leaves nearby and go to them.',
@@ -39,6 +40,7 @@ const KOROK_PUZZLES = {
   KorokCatch: 'Catch the Korok.',
   PetitKorokCatch: 'Catch the dandelion seed.',
   PullOutPlug: 'A Korok in a bottle: pull out the plug.',
+  CeilingClipper: 'Use Ascend to rise up through the wooden log in the ceiling.',
   ReturnPushRock: 'Push the rock back to its place by the forked stick.',
   BelRings: 'Ring the bell.',
   KorokCarry: 'Carry this Korok to its friend.',

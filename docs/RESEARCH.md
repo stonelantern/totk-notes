@@ -792,7 +792,8 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
     two. 5 InvisibleKorok (38): its Korok moves on a rail (the Korok's `HiddenKorok_RailMove` condition: HideType 5).
   - 1 LeafEffect (75), 2 Diving (26, in water: fish near), 13 RepairAbandonedBuilding (8), 17 KorokCatch (11, a
     starting stump near): their names only.
-  - Words left out, for a look in the game: 23 CeilingClipper (34: `FldObj_KorokTooreRoofTree_Bottom_A_01`, a curved
+  - 23 CeilingClipper: Ascend up through the wooden log set in the ceiling (the player, who solved them, 2026-11-24).
+  - Words left out, for a look in the game: 18 StickWall; and 23 CeilingClipper's objects, for the record (34: `FldObj_KorokTooreRoofTree_Bottom_A_01`, a curved
     panel of bark, within 5 m of all; the Korok links a `DestinationAnchor` 8 to 53 m away, its logic's
     `CeilingClipperGoalPos`) and 18 StickWall (6: `FldObj_KorokGoalBlock_A_01`, a stump with a leaf mark, within
     12 m of all, linking nothing). Their objects' pictures show in the tooltip.
