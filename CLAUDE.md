@@ -293,6 +293,10 @@ For simple tasks, skip unnecessary delegation and reviews.
 
 ### Safety and change management
 
-- No git here, so before editing a file in a substantial change, note what changed so it can be reviewed.
+- The project is a git repository (2026-11-24), on GitHub as `stonelantern/totk-notes` (private until the release):
+  commit each finished piece of work with a message saying what and why (git config already commits as
+  "stonelantern"; never change it to the user's own name or email), and push to `origin main` only when the user
+  agrees. Never commit `cache/`, `build/`, `dist/` or `CLAUDE.local.md` (.gitignore). Several chats may work at
+  once: commit only the files of your own change (`git add <files>`), never `git add -A` over another chat's work.
 - Do not make changes to the game's code without user approval.
 - Report failures honestly; never call something verified if it was not run.
