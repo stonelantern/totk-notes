@@ -765,6 +765,23 @@ own text: `ActorMsg/*.msbt` `<actor>_Name`, the pouch's first (1323 of them dire
   (`TreasureBox`) lists `TreasureBox_Normal_Normal`, whose only element is `KeySmall` at 100%. Whether these chests
   really give a small key (the temples are not known to use keys) is not shown: left for a look in the game. The app
   says "Holds: unknown" for them (`web/markers.js lootOf`), so that searching "unknown" lists all 41 (to Pin all).
+  The player looked at the 6 on the surface (2026-11-24): the three `TBox_Field_Iron_Opened` are in Misko's Cave of
+  Chests, already opened by Priceen and Domidak in that quest; the `_Zonau_Opened` one stands behind a Zonai shutter
+  in a Popla Foothills cave (a door opened from the other side, with a rock on a pressure plate); each
+  `_CanNotOpen` shares its place with a real chest (a bow, arrows) that opens after the Kara Kara Bazaar part of
+  Riju's quest. None of the 6 is a chest to open: the app leaves them out (`importer.NOT_CHESTS`), and "unknown"
+  lists the 35 in the temples and the Castle.
+
+### Chasms (`importer.py`, `web/core.js` TYPES.chasm, 2026-11-24)
+
+The game's map draws a chasm with an icon of its own, not a cave's (the player, 2026-11-24). Both are the cave icon
+part `PaMapIconCave_00`, whose `Pattern` animation shows `MapIconCaveS_72x72` (frame 0, a well's ring),
+`MapIconCaveM_72x72` (1, a cave's arch) or `MapIconCaveL_72x72` (2, a burst-shaped hole). The location table
+(`RSDB/Location.Product.143.rstbl.byml`) gives each entrance's place a category: `CaveEntranceWell` (58),
+`CaveEntranceNormal` (147) and `CaveEntranceSpecial` (36, the `DeepHole_*` places, every one named "... Chasm"). Chasms
+were taken for caves (their entrance areas are tracked by the same `IsVisitLocationArea_CaveEntrance`); they are now
+their own kind, with pattern 2, a Legend entry, a row in the Status tab and an Achievements goal of their own, and the
+Caves goal no longer counts them.
 
 ### Korok puzzles (`importer.py korok_puzzles`, `web/korok.js`, 2026-11-24)
 
@@ -820,7 +837,9 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
     count of what stands within 25 m of every Korok of a kind).
   - 2 Diving (26): the Korok floats 4 m over a ring of pads, 9 water lilies (`Obj_Plant_WaterLily_A_01/02`, 17) or 15
     lotus pads (`Obj_Plant_Lotus_A_02/03`, 6; one ring of 16 with another lotus), laid out the same way each time,
-    within 8.8 m across (the nearest other pad 10.3 m off); 2 have none. The pads are not in the map's own files but
+    within 8.8 m across (the nearest other pad 10.3 m off); the 2 in rivers (Faron Grasslands -105, 3439 and the
+    Lanayru Great Spring 4188, 811) over 9 seaweeds (`Obj_Plant_WaterSeaweed_A_01`, 4 m below: the player's
+    screenshot of one, 2026-11-24), which a search for lilies and lotus had missed. The pads are not in the map's own files but
     in its merged groups (`Banc/MainField/Merged/Mrg_<section>_MrgD100_*.bcett.byml`, 75,940 files, named by the
     `MergedActorD100` actors' `BancPath`: grouped plants and stones, each actor placed from the group's Translate; the
     65,958 groups are never turned or scaled), which a count over the map files alone did not see. The picture is the

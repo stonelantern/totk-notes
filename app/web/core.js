@@ -65,6 +65,9 @@ const TYPES = {
                  frames: () => ({ Pattern: 1 }), checkUnlessDone: CAVE_CHECK },
   well:        { label: 'Wells', part: 'PaMapIconCave_00', size: 38, scale: 1, on: true, zoom: FAR_SCALE,
                  frames: () => ({ Pattern: 0 }), checkUnlessDone: CAVE_CHECK },
+  // Chasms: the game's cave icon in its third pattern (MapIconCaveL: a burst-shaped hole), importer.py.
+  chasm:       { label: 'Chasms', part: 'PaMapIconCave_00', size: 38, scale: 1, on: true, zoom: FAR_SCALE,
+                 frames: () => ({ Pattern: 2 }), checkUnlessDone: CAVE_CHECK },
   // No map icon of their own in the game: drawn as the game draws cave stamps, with the portrait of Hudson painted on
   // the sign boards Addison holds up (the boards' own texture, importer: HudsonSign_00).
   addison:     { label: 'Addison signs', part: 'PaMapIconCave_00', size: 38, scale: 1, on: true, zoom: FAR_SCALE,

@@ -142,7 +142,7 @@ function placeName(m) {
 // state.solo: a legend entry under the mouse, shown alone, at every zoom and even when switched off. Pinned icons
 // (focus.js) show at every zoom too, as the quest the game points out does.
 // What "Hide completed" hides once it is done: the things collected in numbers (not the shrines, towers, places).
-const HIDE_DONE_KINDS = new Set(['korok', 'korok_carry', 'chest', 'cave', 'well', 'bubbul', 'addison', 'oldmap']);
+const HIDE_DONE_KINDS = new Set(['korok', 'korok_carry', 'chest', 'cave', 'well', 'chasm', 'bubbul', 'addison', 'oldmap']);
 function pinnedHere(m, done) {
   return typeof isFocused === 'function' && focusActive() && isFocused(m, done);
 }

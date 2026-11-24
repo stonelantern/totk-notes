@@ -97,7 +97,14 @@ PUZZLE_OBJECTS_ELSE = {
 # (Obj_Plant_Lotus_A_02/03) laid out the same way at every one of them, within 8.8 m across and 4 m below the Korok
 # (24 of the 26; the nearest other pad 10.3 m off), kept in the map's merged groups of plants
 # (Banc/MainField/Merged: each group's actors placed from the group's position, which is never turned or scaled).
-DIVE_PADS = ('Obj_Plant_WaterLily_', 'Obj_Plant_Lotus_')
+# (the two dives in rivers, Faron Grasslands -105, 3439 and the Lanayru Great Spring 4188, 811, float over 9 seaweeds
+# laid out the same way: the player's screenshot of one, 2026-11-24)
+# Chests that are not there to be opened (the 6 in the game, all on the surface; checked in the game by the player,
+# 2026-11-24): TBox_*_Opened stand open from the start (the three in Misko's Cave of Chests, opened by Priceen and
+# Domidak in the quest, and one behind a Zonai shutter in a Popla Foothills cave), and TBox_*_CanNotOpen is the locked
+# stand-in of the chest at the very same place, until Riju's Kara Kara Bazaar part of the quest (two in the bazaar).
+NOT_CHESTS = ('_Opened', '_CanNotOpen')
+DIVE_PADS = ('Obj_Plant_WaterLily_', 'Obj_Plant_Lotus_', 'Obj_Plant_WaterSeaweed_')
 DIVE_RING = (9.5, 2.0, 6.0)          # within 9.5 m across, 2 to 6 m below the Korok
 # (Swirling leaves, an invisible Korok and a Korok to carry have no object: no picture. The Korok itself,
 # Npc_Korogu_M_000, would be one, but its bark is coloured at run time by its UMii skin colour (the material animation
@@ -405,7 +412,7 @@ class Import:
                 cave = dyn.get('LocationName', '')
                 fld = self.member('IsGetCaveMasterMedal', cave)
                 self.add('bubbul', f'Bubbul Frog · {self.loc.get(cave, cave)}', lay, pos, fld and {'bool': fld})
-            elif gy.startswith('TBox_'):
+            elif gy.startswith('TBox_') and not gy.endswith(NOT_CHESTS):
                 tests = []
                 fld = self.member('IsTreasureBoxOpen', ah)
                 if fld:
@@ -424,7 +431,11 @@ class Import:
                 fld = self.member('IsVisitLocationArea_CaveEntrance', ah)
                 if fld:
                     # One per entrance; a cave with several entrances gets several markers. Wells are caves too.
-                    kind = 'well' if name.startswith('Well_') else 'cave'
+                    # A chasm (the location table's category CaveEntranceSpecial: the 36 'DeepHole_' places) is one
+                    # as well, with an icon of its own on the game's map (the cave icon's Pattern 2,
+                    # MapIconCaveL_72x72; wells 0, caves 1, as the categories CaveEntranceWell and CaveEntranceNormal).
+                    cat = (self.loc_info.get(name) or {}).get('Category')
+                    kind = 'well' if name.startswith('Well_') else 'chasm' if cat == 'CaveEntranceSpecial' else 'cave'
                     self.add(kind, self.loc.get(name, name), lay, pos, {'bool': fld})
                 elif name.startswith('Well_') and (name, m) not in seen_loc:
                     seen_loc.add((name, m))

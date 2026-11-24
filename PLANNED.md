@@ -140,7 +140,8 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      object (75 swirling leaves, 38 invisible, 26 diving, 100 to carry, 2 with nothing near): the Korok itself would
      be one, but its bark colour is applied by its own shader at run time (docs/RESEARCH.md "Korok puzzles").
      Left: 75 swirling leaves and 38 invisible Koroks (particle effects: their leaf, sparkle and glow textures are
-     read, docs/RESEARCH.md; the effect itself would mean the game's effect system), 2 dives with no ring.
+     read, docs/RESEARCH.md; the effect itself would mean the game's effect system). The 2 river dives float over
+     seaweed (found from the player's screenshot): all 26 dives have their ring.
    - The 8 Autobuild parts with a BC5 normal map (format byte 7: `DungeonWater01_Nrm` and the like) are read as BC5
      since 2026-11-24 (they were noise before); their blue, which build3d.js takes as the gloss, is the file's own
      channel order's one (full gloss). Where their materials take the gloss from was not read: a frame dump of the
@@ -154,7 +155,7 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    `Drop__DropActor` (checked: all 36 chests of three map sections have one), named by the game's item names. The
    game's map never shows it: only with Show undiscovered on, or once the chest is opened.
    DONE 2026-11-24 (`importer.py chest_loot`, `web/markers.js lootShown`, docs/RESEARCH.md "Chest contents"): 1531
-   of the 1572 chests named (the other 41 name nothing), "Holds: Falcon Bow" in the tooltip, and Quick search finds
+   of the 1572 chests named (the other 41 name nothing; 6 of those, props and locked stand-ins, are left out since), "Holds: Falcon Bow" in the tooltip, and Quick search finds
    a chest by what it holds ("hylian shield", "old map"), both only with Show undiscovered on or the chest opened.
    Dishes named as the game names them ("Energizing Elixir": the effect from their ingredients' CureParam), and
    every one of the 1531 shows the game's item icons in the tooltip and in Quick search (2026-11-24,

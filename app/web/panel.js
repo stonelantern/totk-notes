@@ -107,7 +107,7 @@ function fitIcon(g, draw, core = null) {
 // The legend's presets: what each shows. Places are the icons of places and of the game's map; collectibles the things
 // collected in numbers. The player's own marks (R.I.P., Last Location, horse, stamps, quests, Hero's Path, dragons) stay as
 // they are under Places, Collectibles and None, and Everything turns them on.
-const LEGEND_PLACES = new Set(['shrine', 'lightroot', 'tower', 'cave', 'well', 'dispenser', 'location']);
+const LEGEND_PLACES = new Set(['shrine', 'lightroot', 'tower', 'cave', 'well', 'chasm', 'dispenser', 'location']);
 const LEGEND_COLLECT = new Set(['korok', 'korok_carry', 'bubbul', 'chest', 'addison', 'oldmap']);
 function legendKinds() {
   return Object.entries(TYPES).filter(([, t]) => t.legend !== false).map(([k]) => k);
@@ -176,6 +176,7 @@ function renderStats(st) {
     ['Bubbul gems', pair('bubbul')],
     ['Caves', pair('cave')],
     ['Wells', pair('well')],
+    ['Chasms', pair('chasm')],
     ['Addison signs', pair('addison')],
     ['Treasure chests', pair('chest')],
     ['Places visited', frac(st.places[0], st.places[1])],

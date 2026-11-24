@@ -118,6 +118,13 @@ def main():
     check('a pad turned a quarter about y, twice the size, 3 m east',
           len(ring) == 2 and close(ring[1][1], [0, 0, 2, 3, 0, 2, 0, 0, -2, 0, 0, 0]), ring[1:])
     check('a dive with no pads near: its kind only', d.get(103) == {'puzzle': 'Diving'}, d.get(103))
+    # The river dives float over seaweed (Obj_Plant_WaterSeaweed_A_01, 9 of them, 4 m below: the player's screenshot of
+    # the one in Faron Grasslands).
+    weed = [{'Gyaml': 'Obj_Plant_WaterSeaweed_A_01', 'Translate': [10 + dx, 6, dz]} for dx, dz in ((0, 3), (3, 0), (0, -3))]
+    d = run([(FLY, 101, (9000, 10, 0), {'HideType': 2}), ('MergedActorD100', 102, (8990, 0, 0), {'BancPath': path})],
+            {}, {path: weed})
+    ring = d.get(101, {}).get('scene') or []
+    check('a river dive: its ring of seaweed', [a for a, _ in ring] == ['Obj_Plant_WaterSeaweed_A_01'] * 3, ring)
     done()
 
 

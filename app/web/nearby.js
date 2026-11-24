@@ -72,7 +72,7 @@ function loadDefaultOrder() {
 // How far each kind counts in its tier, in metres. Towers, shrines, dispensers, Bubbul gems, caves and Koroks as
 // agreed with the player; the rest chosen to match (a Korok friends' walk is longer than a Korok's puzzle).
 const NEAR_REACH = {
-  tower: 1500, shrine: 1000, lightroot: 1000, dispenser: 600, questall: 1500, bubbul: 400, cave: 400, well: 400,
+  tower: 1500, shrine: 1000, lightroot: 1000, dispenser: 600, questall: 1500, bubbul: 400, cave: 400, well: 400, chasm: 400,
   oldmap: 400, korok: 150, korok_carry: 300, addison: 300, chest: 150, place: 500,
 };
 
@@ -124,7 +124,7 @@ function nearBefore(a, b) {
 // `clusterMin` or more of a kind within `clusterRadius` metres of a row's one make one row that pins them all.
 const NEAR_WEIGHT = { climb: 15, up: 2, down: 0.25, facing: 0.3, wayWidth: 120, way: 0.75, clusterRadius: 100, clusterMin: 3 };
 // The kinds collected in numbers, which make clusters.
-const CLUSTER_KINDS = new Set(['korok', 'korok_carry', 'cave', 'well', 'oldmap', 'addison', 'chest', 'bubbul']);
+const CLUSTER_KINDS = new Set(['korok', 'korok_carry', 'cave', 'well', 'chasm', 'oldmap', 'addison', 'chest', 'bubbul']);
 // The way's end: the nearest pin found by the window's last list (250 ms old at most), else the tracked quest.
 const nearWayPin = new Map();     // compact or not -> marker
 
@@ -156,7 +156,7 @@ addEventListener('storage', (e) => {
 
 // The chips under the list pick the kinds it lists (All: every kind shown on the map, as before); kept in the browser.
 const NEAR_CHIPS = [['all', 'All', null], ['shrines', 'Shrines', ['shrine', 'lightroot', 'tower']], ['koroks', 'Koroks', ['korok', 'korok_carry']],
-  ['chests', 'Chests', ['chest']], ['caves', 'Caves', ['cave', 'well']], ['gems', 'Gems', ['bubbul']], ['quests', 'Quests', ['quest', 'questall']]];
+  ['chests', 'Chests', ['chest']], ['caves', 'Caves', ['cave', 'well', 'chasm']], ['gems', 'Gems', ['bubbul']], ['quests', 'Quests', ['quest', 'questall']]];
 const NEAR_CHIP_KEY = 'totknotes.nearchip';
 let nearChip = (() => {
   try { const k = localStorage.getItem(NEAR_CHIP_KEY); return NEAR_CHIPS.some((c) => c[0] === k) ? k : 'all'; } catch (e) { return 'all'; }

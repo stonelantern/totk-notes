@@ -97,7 +97,7 @@ function renderBook() {
 
 // Counts per region: the game's map areas (app/areas.py), each with how many of every kind are done there, on one
 // layer at a time. A region's row goes to it on the map.
-const REGION_KINDS = ['shrine', 'lightroot', 'tower', 'korok', 'korok_carry', 'bubbul', 'cave', 'well', 'addison', 'chest',
+const REGION_KINDS = ['shrine', 'lightroot', 'tower', 'korok', 'korok_carry', 'bubbul', 'cave', 'well', 'chasm', 'addison', 'chest',
                       'location'];
 
 function regionStats(layer) {
@@ -240,6 +240,7 @@ function goalsOf(st) {
     ['Korok seeds', 'Enough to fill every inventory slot', st.korok_seeds[0], 421, false],
     ['Caves', 'Enter every cave', got('cave'), all('cave'), true],
     ['Wells', 'Enter every well', got('well'), all('well'), true],
+    ['Chasms', 'Visit every chasm', got('chasm'), all('chasm'), true],
     ['Bubbul gems', 'Every Bubbul frog', got('bubbul'), all('bubbul'), true],
     ['Every chest', 'Open every chest on the map', got('chest'), all('chest'), true],
     ['Old maps', 'Open every chest an old map marks', got('oldmap'), all('oldmap'), true],
