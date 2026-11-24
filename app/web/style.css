@@ -683,5 +683,22 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
           border-left: 2px solid var(--line); padding-left: 8px; scrollbar-width: thin; }
 .gc .gsw { margin-top: 8px; }
 .gc .gsw.off { opacity: .45; }
+
+/* The first-start tour (tour.js): a ring round what a tip is about, the rest dimmed by the ring's own shadow, and the
+   tip's card beside it. #tour covers the page and takes the clicks meant for the map and panel under it (they do
+   nothing while a tip shows): the tour ends by its own buttons, or Esc. */
+#tour { position: fixed; inset: 0; z-index: 50; }
+#tourring { position: fixed; border: 2px solid var(--glow); border-radius: 9px; pointer-events: none;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, .55), 0 0 14px rgba(255, 228, 138, .55);
+            transition: left .2s, top .2s, width .2s, height .2s; }
+#tourring.none { left: 50% !important; top: 50% !important; width: 0 !important; height: 0 !important; border: 0; }
+#tourcard { position: fixed; padding: 12px 14px 12px; background: var(--glass-hi); border: 1px solid rgba(255, 228, 138, .45);
+            border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .6); overflow-y: auto; }
+#tourcard .tc-n { color: var(--muted); font-size: 11px; }
+#tourcard .tc-t { display: block; margin-top: 2px; color: var(--gold); font-size: 15px; }
+#tourcard .tc-x { margin: 6px 0 12px; line-height: 1.5; }
+#tourcard .tc-a { display: flex; gap: 6px; align-items: center; }
+#tourcard .tc-a span { flex: 1; }
+#tourcard .tc-skip { border-color: transparent; color: var(--muted); padding-left: 0; padding-right: 0; background: none; }
 #gamereporttext { width: 100%; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .3);
                   color: var(--text); font: 11px/1.35 Consolas, monospace; }

@@ -32,6 +32,8 @@ important first:
 2. **A first-start tour.** A few short tips on the first start, over the real panel: Follow Link, the Find tab and
    pins, the Legend and Show undiscovered, the Compact window, the Status tab when something does not work. Skippable,
    shown once (kept in prefs), and opened again from the panel's gear.
+   DONE 2026-11-24: `app/web/tour.js`, 8 tips with a ring round each target; the gear's "Show the tour";
+   `spike/test_tour.py` checks every target is still in the page. To check: the player's checklist row ui4.
 3. **A "not affiliated with Nintendo" notice** in README.txt and the gear's About, with the note that everything the
    map shows is built from the player's own game files (the zip ships none: checked 2026-11-23, 341 files, no game
    pictures, models or fonts).
