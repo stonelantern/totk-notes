@@ -171,8 +171,13 @@ function visibleMarkers() {
 
 // What a chest holds (m.loot, the game's words: importer.py chest_loot), where it may be told: the game's map never
 // says, so only with Show undiscovered on, or once the chest is opened (done). The tooltip and Quick search ask this.
+// A chest whose contents the game's files do not name (41: in the temples and Hyrule Castle, and 6 not to be opened;
+// docs/RESEARCH.md "Chest contents") holds "unknown", which a search finds ("unknown": all of them, to look at in the
+// game and Pin all).
+const LOOT_UNKNOWN = 'unknown';
+const lootOf = (m) => m.loot || (m.type === 'chest' ? LOOT_UNKNOWN : '');
 function lootShown(m, done) {
-  return !!m.loot && (state.showUndiscovered || done);
+  return !!lootOf(m) && (state.showUndiscovered || done);
 }
 // The game's item icon of what it holds (m.items: the item, then a weapon's fused attachment; importer.py loot_items),
 // as the first run exported it (icons/Item_<actor>.png).
@@ -180,7 +185,7 @@ const lootIconUrl = (actor) => `/assets/icons/${encodeURIComponent(`Item_${actor
 function lootHtml(m) {
   // (an icon the first run could not export is left out, not shown broken)
   const pics = (m.items || []).map((a) => `<img src="${lootIconUrl(a)}" alt="" onerror="this.remove()">`).join('');
-  return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(m.loot)}</span></div>`;
+  return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(lootOf(m))}</span></div>`;
 }
 
 // One marker that is not a place (state.markers[i]) as visibleMarkers takes it: [m, done, state, i] if the map shows

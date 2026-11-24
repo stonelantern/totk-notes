@@ -763,7 +763,8 @@ own text: `ActorMsg/*.msbt` `<actor>_Name`, the pouch's first (1323 of them dire
   (`TBox_Field_Stone_CanNotOpen` 2, `TBox_Field_Iron_Opened` 3, `TBox_Field_Iron_Zonau_Opened` 1). Their map entries
   have no `Dynamic` at all, and no other actor links to them. A chest's own pack has a default: its `DropParam`
   (`TreasureBox`) lists `TreasureBox_Normal_Normal`, whose only element is `KeySmall` at 100%. Whether these chests
-  really give a small key (the temples are not known to use keys) is not shown: left for a look in the game.
+  really give a small key (the temples are not known to use keys) is not shown: left for a look in the game. The app
+  says "Holds: unknown" for them (`web/markers.js lootOf`), so that searching "unknown" lists all 41 (to Pin all).
 
 ### Korok puzzles (`importer.py korok_puzzles`, `web/korok.js`, 2026-11-24)
 
@@ -806,15 +807,34 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
     `FldObj_KorokStonePlace_A_01` (a forked stick) within 12 m of all. 12 JizoUnderTheRoof (7):
     `HiddenKorokCheckRoofActor` (its logic asks ExistRoof / NotExistRoof) at all. 25 BelRings (3): a village bell near
     two. 5 InvisibleKorok (38): its Korok moves on a rail (the Korok's `HiddenKorok_RailMove` condition: HideType 5).
-  - 13 RepairAbandonedBuilding (8): the broken-down shelter `FldObj_HyliaWoodRuinShelter_{A,B,C}_01` within 0.7 m of
-    7 (the Korok sits in it; its loose boards `AsbObj_HyliaWoodRuinShelter_Wood_*` beside it); the eighth has none
-    near. 12 JizoUnderTheRoof (7): the little statue `Obj_TravelersGuardianDeity_A_02` within 2.5 m of all (and
+  - 13 RepairAbandonedBuilding (8): each is two models at one place and turn (read from the map files: same
+    Translate and Rotate), the whole shelter `FldObj_HyliaWoodRuinShelter_A_01` (`FldObj_SnowHyliaWoodRuinShelter_A_01`
+    in Tabantha) and one with a gap in its roof, `_B_01`, `_C_01` or `_C_02`, within 1.8 m of the Korok; the loose
+    plank `AsbObj_HyliaWoodRuinShelter_Wood_*` lies 4 to 15 m off and its `_Anchor`, where it goes, 3 to 4 m off.
+    Drawn, `A_01` is the roof complete (alone or with the other: it covers the gap) and the other the broken roof the
+    player finds (to "move the broken plank on top so it completes the roof": the player, 2026-11-24); so the picture
+    is the broken one, and `A_01` is most likely what shows once solved (not seen). 12 JizoUnderTheRoof (7): the little statue `Obj_TravelersGuardianDeity_A_02` within 2.5 m of all (and
     `FldObj_HyliaWoodRuinShelter_D_02`, its roof's boards). 25 BelRings (3): the bells of two villages and Hyrule
     Castle's (`TwnObj_HyruleCastle_Bell_A_01`, 4.9 m). These, and the farthest of each kind above (flowers 17 m,
     pinwheels 14, a pattern's rocks 10, plates 7, pots 6), set `importer.PUZZLE_OBJECTS`' distances (2026-11-24, a
     count of what stands within 25 m of every Korok of a kind).
-  - 1 LeafEffect (75), 2 Diving (26, in water: fish near), 5 InvisibleKorok, KorokCarry: no object of their own
-    (nothing stands at most of them but the Korok). 17 KorokCatch (11): a starting stump near.
+  - 2 Diving (26): the Korok floats 4 m over a ring of pads, 9 water lilies (`Obj_Plant_WaterLily_A_01/02`, 17) or 15
+    lotus pads (`Obj_Plant_Lotus_A_02/03`, 6; one ring of 16 with another lotus), laid out the same way each time,
+    within 8.8 m across (the nearest other pad 10.3 m off); 2 have none. The pads are not in the map's own files but
+    in its merged groups (`Banc/MainField/Merged/Mrg_<section>_MrgD100_*.bcett.byml`, 75,940 files, named by the
+    `MergedActorD100` actors' `BancPath`: grouped plants and stones, each actor placed from the group's Translate; the
+    65,958 groups are never turned or scaled), which a count over the map files alone did not see. The picture is the
+    ring as it lies (each pad's Rotate and Scale, `importer.dive_ring`, the marker's `scene`): it matches the player's
+    screenshot of one. Their words ("dive into the water here") stand.
+  - Offering: one (East Necluda, 1847, -3342) has no plate model near; its offering goes before a stone owl statue
+    (`FldObj_RuinStatueOwl_A_01`, 10.2 m off, a Mighty Banana `Item_Fruit_H` by it; the player: put a Mighty Banana on
+    the plate in front of the statue). Its picture is the statue (`importer.PUZZLE_OBJECTS_ELSE`).
+  - 1 LeafEffect (75), 5 InvisibleKorok, KorokCarry: no object of their own. The leaves and the invisible Korok's
+    trail are particle effects (`Effect/HiddenKorok.esetb`: emitter sets `Npc_HiddenKorok_InvisibleMove_Sign`,
+    `Korog_Sign` ..., textures `Korok_TreeLeaf_01_Fia`, `KiraKiraAnim` ..., the particle binary `PtclBin`), drawn by
+    the game's effect system frame by frame; no picture. 17 KorokCatch (11): a starting stump near.
+  - The Koroks' own looks are in their map entries: `KorokSkinColor`, `KorokMask`, `KorokLeftPlant`,
+    `KorokRightPlant` (the dive at -2677, -892: skin 4, mask 2), the `UMiiParam`'s Dynamic values.
   - 23 CeilingClipper: Ascend up through the wooden log set in the ceiling; 18 StickWall: cling onto the Korok
     platform on the side of the wall (the player, who solved them, 2026-11-24). Their objects: 34
     `FldObj_KorokTooreRoofTree_Bottom_A_01` (a curved panel of bark) within 5 m of all, the Korok linking a

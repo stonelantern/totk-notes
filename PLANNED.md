@@ -130,11 +130,14 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    - Not built: clicking the start in the tooltip (the tooltip cannot be clicked; the line shows it on the map).
    - CeilingClipper and StickWall worded by the player (2026-11-24): Ascend up through the wooden log in the ceiling;
      cling onto the Korok platform on the side of the wall. Every kind has words now.
-   - Pictures for every Korok with an object (2026-11-24, 659 of the 900): the rocks drawn in their own stone (the
+   - Pictures for 685 of the 900 (2026-11-24): every Korok with an object, and the 24 dives' rings of lilies or lotus
+     pads drawn as they lie (from the map's merged groups). Before that, 659: the rocks drawn in their own stone (the
      ground's texture array, `partmodel.py terrain_albedo`), the broken shelters, the little statues, the Castle's
      bell, and the strays farther from their objects (the distances measured again). No picture for the 241 with no
      object (75 swirling leaves, 38 invisible, 26 diving, 100 to carry, 2 with nothing near): the Korok itself would
      be one, but its bark colour is applied by its own shader at run time (docs/RESEARCH.md "Korok puzzles").
+     Left: 100 to carry and the Korok itself (the frame dump below), 75 swirling leaves and 38 invisible Koroks
+     (particle effects: drawing them would mean the game's effect system), 2 dives with no ring.
    - For the in-game session (step 2 of "The order of the work"): a look at one of each kind worded from its name
      only, to confirm the words: LeafEffect (1) 821, -330; Diving (2) -284, 609; InvisibleKorok (5) 246, -822;
      RepairAbandonedBuilding (13) 762, 11; KorokCatch (17) 285, 1960. A frame dump with a Korok on screen

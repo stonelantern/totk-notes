@@ -8,7 +8,8 @@
 const { check, done, loadParts } = require('./jskit');
 
 const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const V = loadParts(['view.js', 'markers.js'], ['layerOf', 'lootIconUrl', 'lootHtml'], { escapeHtml });
+const state0 = { showUndiscovered: true };
+const V = loadParts(['view.js', 'markers.js'], ['layerOf', 'lootIconUrl', 'LOOT_UNKNOWN', 'lootOf', 'lootShown', 'lootHtml'], { escapeHtml, state: state0 });
 
 check('by height: 907 is the surface', V.layerOf([0, 907, 0]) === 'surface');
 check('by height: the Depths under -150', V.layerOf([0, -400, 0]) === 'depths');
@@ -34,4 +35,11 @@ check('a chest: its item\'s icon, its attachment\'s, then its words',
       at('Item_Weapon_Sword_112.png') >= 0 && at('Item_Weapon_Sword_112.png') < at('Item_Item_Enemy_168.png')
       && at('Item_Item_Enemy_168.png') < at('Holds: Soldier'), html);
 check('a chest whose item has no icon: its words alone', !V.lootHtml({ loot: 'Arrow' }).includes('<img'), V.lootHtml({ loot: 'Arrow' }));
+// A chest whose contents the game's files do not name: "unknown", which a search finds (to look at in the game).
+check('a chest naming nothing: unknown', V.lootOf({ type: 'chest' }) === 'unknown' && V.lootShown({ type: 'chest' }, false));
+check('...said in its tooltip', V.lootHtml({ type: 'chest' }).includes('Holds: unknown'), V.lootHtml({ type: 'chest' }));
+check('anything else naming nothing: no contents', V.lootOf({ type: 'korok' }) === '' && !V.lootShown({ type: 'korok' }, true));
+check('a named chest keeps its name', V.lootOf({ type: 'chest', loot: 'Opal' }) === 'Opal');
+state0.showUndiscovered = false;
+check('with Show undiscovered off, an unopened chest says nothing', !V.lootShown({ type: 'chest' }, false) && V.lootShown({ type: 'chest' }, true));
 done();

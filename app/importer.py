@@ -9,6 +9,7 @@ Each marker: {type, name, layer (sky|surface|depths), pos [x, y, z], done: <save
 Fields are murmur3 hashes, as in the save. Needs gdl.pkl (GameDataList) and actors.pkl (actors.py).
 """
 import json
+import math
 import os
 import pickle
 import re
@@ -77,15 +78,32 @@ PUZZLE_OBJECTS = {
     'CeilingClipper': ({'FldObj_KorokTooreRoofTree_Bottom_A_01', 'SkyObj_KorokTooreRoofTree_Bottom_A_01'}, 5),
     'KorokCatch': ({'FldObj_KorokStartingBlock_A_01'}, 12),
     'BelRings': ({'TwnObj_Village_IchikaraBell_A_01', 'TwnObj_Village_HatenoBell_A_01', 'TwnObj_HyruleCastle_Bell_A_01'}, 12),
-    # (the broken-down shelter the Korok sits in; the little statue that wants a roof)
-    'RepairAbandonedBuilding': ({'FldObj_HyliaWoodRuinShelter_A_01', 'FldObj_HyliaWoodRuinShelter_B_01',
-                                 'FldObj_HyliaWoodRuinShelter_C_01'}, 2),
+    # (the broken-down shelter the Korok sits in: each of the 8 is two models at one place and turn, the whole
+    # shelter FldObj_[Snow]HyliaWoodRuinShelter_A_01 and one with a gap in its roof, B_01, C_01 or C_02, where the
+    # loose plank goes (its _Anchor 3 to 4 m off): drawn, the first is the roof complete, the second the broken one the
+    # player finds, so the second is the picture (2026-11-24, 1.8 m from the Korok at most); the little statue that
+    # wants a roof)
+    'RepairAbandonedBuilding': ({'FldObj_HyliaWoodRuinShelter_B_01', 'FldObj_HyliaWoodRuinShelter_C_01',
+                                 'FldObj_HyliaWoodRuinShelter_C_02'}, 2),
     'JizoUnderTheRoof': ({'Obj_TravelersGuardianDeity_A_02'}, 3),
 }
-# (Swirling leaves, an invisible Korok, a dive and a Korok to carry have no object: no picture. The Korok itself,
+# Where a kind's object is not there, another the game places at some of its Koroks: one offering is set before a
+# stone owl statue (East Necluda, 1847, -3342: no plate model near, the fruit by the statue 10 m from the Korok; the
+# player, 2026-11-24: put a Mighty Banana on the plate in front of the statue).
+PUZZLE_OBJECTS_ELSE = {
+    'Offering': ({'FldObj_RuinStatueOwl_A_01'}, 11),
+}
+# A dive's picture is the ring the Korok floats over: 9 water lilies (Obj_Plant_WaterLily_A_01/02) or 15 lotus pads
+# (Obj_Plant_Lotus_A_02/03) laid out the same way at every one of them, within 8.8 m across and 4 m below the Korok
+# (24 of the 26; the nearest other pad 10.3 m off), kept in the map's merged groups of plants
+# (Banc/MainField/Merged: each group's actors placed from the group's position, which is never turned or scaled).
+DIVE_PADS = ('Obj_Plant_WaterLily_', 'Obj_Plant_Lotus_')
+DIVE_RING = (9.5, 2.0, 6.0)          # within 9.5 m across, 2 to 6 m below the Korok
+# (Swirling leaves, an invisible Korok and a Korok to carry have no object: no picture. The Korok itself,
 # Npc_Korogu_M_000, would be one, but its bark is coloured at run time by its UMii skin colour (the material animation
 # UMii_Korogu_Body_ColorChange_fcl, two colours a skin) through its own shader, which the build renderer does not do:
-# drawn as it is, it is white. docs/RESEARCH.md 'Korok puzzles'.)
+# drawn as it is, it is white. The leaves and the invisible Korok's trail are particle effects
+# (Effect/HiddenKorok.esetb). docs/RESEARCH.md 'Korok puzzles'.)
 
 
 class Import:
@@ -125,6 +143,7 @@ class Import:
         self.msg['StaticMsg/CookEffect.msbt'] = t.msbt(mals['StaticMsg/CookEffect.msbt']) \
             if 'StaticMsg/CookEffect.msbt' in mals else {}
         self.cures, self.icons = {}, None       # (cook_effect's and loot_items' look-ups, filled as they are asked)
+        self.merged = {}                        # (merged_group's files, read once)
         # Every actor's name in the game's text (ActorMsg/*.msbt, <actor>_Name), the pouch's first: what a chest holds
         # is named from here (chest_loot).
         self.names = {}
@@ -185,6 +204,43 @@ class Import:
             out[name] = (pos, self.layer(m, f, pos), self.loc.get(name, name))
         return out
 
+    def merged_group(self, path):
+        """The actors of one of the map's merged groups (Banc/MainField/Merged/...bcett.byml, read once)."""
+        if path not in self.merged:
+            try:
+                self.merged[path] = t.byml(self.romfs.read(path + '.zs')).get('Actors', [])
+            except Exception:      # (a group this build keeps otherwise: no ring from it, not a failed build)
+                self.merged[path] = []
+        return self.merged[path]
+
+    def dive_ring(self, pos, groups):
+        """The pads of the ring under a diving Korok at pos (DIVE_PADS, DIVE_RING), as [[actor, 12 floats]]: each one's
+        rotation and scale (bfres.euler_matrix: the map files' Rotate, X then Y then Z) and its place from the point
+        under the Korok at the pads' height; [] if there is none."""
+        import bfres
+        import numpy as np
+        across, low, high = DIVE_RING
+        pads = []
+        for at, path in groups:
+            if abs(at[0] - pos[0]) > 150 or abs(at[2] - pos[2]) > 150:
+                continue
+            for a in self.merged_group(path):
+                if not str(a.get('Gyaml', '')).startswith(DIVE_PADS):
+                    continue
+                tr = a.get('Translate') or (0.0, 0.0, 0.0)
+                w = [at[k] + tr[k] for k in range(3)]
+                if math.hypot(w[0] - pos[0], w[2] - pos[2]) <= across and low <= pos[1] - w[1] <= high:
+                    pads.append((a['Gyaml'], w, a.get('Rotate') or (0.0, 0.0, 0.0), a.get('Scale') or (1.0, 1.0, 1.0)))
+        if not pads:
+            return []
+        y = sum(w[1] for _, w, _, _ in pads) / len(pads)
+        ring = []
+        for actor, w, rot, scale in sorted(pads, key=lambda p: (p[0], p[1])):
+            m = bfres.euler_matrix(*rot[:3]) * np.asarray(scale[:3])[None, :]
+            off = (w[0] - pos[0], w[1] - y, w[2] - pos[2])
+            ring.append([actor, [round(float(v), 4) for r in range(3) for v in (*m[r], off[r])]])
+        return ring
+
     def korok_puzzles(self):
         """What each Korok's puzzle is, the object it is about and, where the map files link its two ends, the other end:
         {actor hash: {'puzzle': kind, 'obj': actor name, 'link': [x, y, z], 'from': [x, y, z]}} for the hidden Koroks
@@ -211,11 +267,20 @@ class Import:
             if not name:
                 continue
             out[ah] = {'puzzle': name}
-            if name in PUZZLE_OBJECTS:
-                names, radius = PUZZLE_OBJECTS[name]
-                obj = nearest(names, pos, radius)
-                if obj:
-                    out[ah]['obj'] = obj
+            for table in (PUZZLE_OBJECTS, PUZZLE_OBJECTS_ELSE):
+                if name in table and 'obj' not in out[ah]:
+                    obj = nearest(table[name][0], pos, table[name][1])
+                    if obj:
+                        out[ah]['obj'] = obj
+        # Dives: the ring of pads, as it lies ('scene': [actor, its 3 x 4 matrix from the point below the Korok]).
+        divers = [(ah, pos) for ah, pos, k in koroks if k == 'Diving']
+        if divers:
+            groups = [(pos, dyn['BancPath']) for gy, ah, pos, dyn in here
+                      if gy.startswith('MergedActor') and isinstance(dyn.get('BancPath'), str)]
+            for ah, pos in divers:
+                ring = self.dive_ring(pos, groups)
+                if ring:
+                    out[ah]['scene'] = ring
 
         def pair(ends, ht, obj_of, reach=12):
             """ends: [(the position of the actor beside a Korok, {the hashes its link names})]. Each end is taken for

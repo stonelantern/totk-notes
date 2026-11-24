@@ -77,28 +77,32 @@ function korokTipRows(m) {
   return rows;
 }
 
-// The picture of a Korok's puzzle object (m.obj, an actor the first run found at it), drawn from the game's model by
-// the Autobuild renderer (build3d.js, as the game draws its build pictures), once per kind of object and kept. The
-// tooltip shows it once drawn: the first hover asks for it and the tooltip is filled again when it is ready.
-const korokPics = new Map();         // actor -> data URL ('' if it cannot be drawn), or the promise while it is drawn
+// The picture of a Korok's puzzle object (m.obj, an actor the first run found at it; for a dive, m.scene: the ring of
+// pads it floats over, each model where the map places it), drawn from the game's models by the Autobuild renderer
+// (build3d.js, as the game draws its build pictures), once per object (per ring) and kept. The tooltip shows it once
+// drawn: the first hover asks for it and the tooltip is filled again when it is ready.
+const KOROK_ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+const korokPics = new Map();         // obj or ring -> data URL ('' if it cannot be drawn), or the promise while it is drawn
 function korokPicture(m) {
-  if (!m.obj || typeof build3dPicture !== 'function') return '';
-  const got = korokPics.get(m.obj);
+  if (!(m.obj || m.scene) || typeof build3dPicture !== 'function') return '';
+  const parts = m.scene ? m.scene.map(([actor, mm]) => ({ actor, m: mm })) : [{ actor: m.obj, m: KOROK_ONE }];
+  const key = m.scene ? JSON.stringify(m.scene) : m.obj;
+  const got = korokPics.get(key);
   if (typeof got === 'string') return got ? `<img class="kpic" src="${got}" alt="">` : '';
   if (!got) {
-    const obj = m.obj;
     // A model with a shape whose colour cannot be had would be drawn plain white, which is not how the game shows it:
     // no picture then. (The Korok rocks' colour is a layer of the ground's texture array, which partmodel.py exports
     // since 2026-11-24.)
-    korokPics.set(obj, getJSON(`/api/autobuild/part?a=${encodeURIComponent(obj)}`)
-      .then((info) => (info && info.shapes && info.shapes.every((sh) => sh.albedo)
-        ? build3dPicture(`korok:${obj}`, [{ actor: obj, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] }]) : ''))
+    const actors = [...new Set(parts.map((p) => p.actor))];
+    korokPics.set(key, Promise.all(actors.map((a) => getJSON(`/api/autobuild/part?a=${encodeURIComponent(a)}`)))
+      .then((infos) => (infos.every((info) => info && info.shapes && info.shapes.every((sh) => sh.albedo))
+        ? build3dPicture(`korok:${key}`, parts) : ''))
       .then((url) => {
-        korokPics.set(obj, url || '');
+        korokPics.set(key, url || '');
         try {
           if (url && state.mouse && !$('tip').hidden) hoverAt(...state.mouse);
         } catch (e) { /* (the tooltip is filled again at the next mouse move) */ }
-      }, () => korokPics.delete(obj)));       // (the server not reached: asked again at the next hover)
+      }, () => korokPics.delete(key)));       // (the server not reached: asked again at the next hover)
   }
   return '';
 }

@@ -48,7 +48,7 @@ function searchWords(m, s) {
   let t = searchText.get(m);
   if (t === undefined) {
     t = { all: `${s.name} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase(),
-          loot: (m.loot || '').toLowerCase() };
+          loot: lootOf(m).toLowerCase() };
     searchText.set(m, t);
   }
   return t;
@@ -74,7 +74,7 @@ function runSearch() {
     // (a word naming a kind still finds a chest that holds it: "shield", "old map")
     if (!words.every((w, k) => (kindWord[k] ? t.kind : t.all).includes(w) || (loot && t.loot.includes(w)))) continue;
     const d = Math.hypot(m.pos[0] - from[0], m.pos[2] - from[2]);
-    markers.push({ i, m, kind: s.kind, name: loot ? `${s.name}: ${m.loot}` : s.name, loot, done, d, far: m.layer !== layer });
+    markers.push({ i, m, kind: s.kind, name: loot ? `${s.name}: ${lootOf(m)}` : s.name, loot, done, d, far: m.layer !== layer });
   }
   markers.sort((a, b) => a.far - b.far || a.d - b.d);
   const entries = (book.entries || []).filter((e) => e.places.length &&

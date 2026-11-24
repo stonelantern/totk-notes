@@ -17,11 +17,16 @@ import importer  # noqa: E402
 FLY, GROUND = 'Npc_HiddenKorokFly', 'Npc_HiddenKorokGround'
 
 
-def run(actors, links):
+def run(actors, links, merged=None):
     imp = importer.Import.__new__(importer.Import)        # (no game: only what korok_puzzles reads)
     imp.actors = [('MainField', 'x.bcett.byml.zs', gy, ah, pos, dyn) for gy, ah, pos, dyn in actors]
     imp.links = links
+    imp.merged = dict(merged or {})                       # (the merged groups' actors, by path: as if read)
     return imp.korok_puzzles()
+
+
+def close(a, b):
+    return len(a) == len(b) and all(abs(x - y) < 1e-3 for x, y in zip(a, b))
 
 
 def main():
@@ -56,7 +61,7 @@ def main():
         ('KorokCarryPassenger_Pair', 81, (6000, 0, 0), {}), ('KorokCarryProgressKeeper', 82, (6002, 0, 0), {}),
         ('KorokCarry_Destination', 83, (6300, 10, 0), {}),
         # a broken shelter with its Korok in it, and a little statue under its roof
-        (GROUND, 91, (7000, 0, 0), {'HideType': 13}), ('FldObj_HyliaWoodRuinShelter_B_01', 92, (7000.5, 0, 0), {}),
+        (GROUND, 91, (7000, 0, 0), {'HideType': 13}), ('FldObj_HyliaWoodRuinShelter_A_01', 96, (7000, 0, 0), {}), ('FldObj_HyliaWoodRuinShelter_B_01', 92, (7000.5, 0, 0), {}),
         (GROUND, 93, (7500, 0, 0), {'HideType': 12}), ('Obj_TravelersGuardianDeity_A_02', 94, (7502, 0, 0), {}),
         # swirling leaves: no object of its own
         (FLY, 95, (8000, 0, 0), {'HideType': 1}),
@@ -90,6 +95,29 @@ def main():
     p2 = run(A, {**L, 2: [3, 3]})
     check('a start linked twice is still one start', p2.get(1) == p.get(1), p2.get(1))
     check('nothing else is given a puzzle', set(p) == {1, 11, 21, 31, 32, 41, 51, 53, 61, 63, 71, 82, 91, 93, 95}, sorted(p))
+
+    # A dive: the Korok floats 4 m over a ring of pads kept in a merged group of the map's plants (placed from the
+    # group's position).
+    path = 'Banc/MainField/Merged/Mrg_X'
+    group = [
+        {'Gyaml': 'Obj_Plant_WaterLily_A_01', 'Translate': [10, 6, 0]},                         # under the Korok
+        {'Gyaml': 'Obj_Plant_WaterLily_A_02', 'Translate': [13, 6, 0], 'Rotate': [0, 1.5707963, 0],
+         'Scale': [2, 2, 2]},                                                                     # 3 m off, turned, larger
+        {'Gyaml': 'Obj_Plant_WaterLily_A_01', 'Translate': [30, 6, 0]},                         # 20 m off: another pond
+        {'Gyaml': 'Obj_Plant_WaterLily_A_01', 'Translate': [10, 9.5, 0]},                       # 0.5 m below: not the ring
+        {'Gyaml': 'Obj_Plant_Weed_A', 'Translate': [11, 6, 0]},                                 # not a pad
+    ]
+    D = [(FLY, 101, (9000, 10, 0), {'HideType': 2}), ('MergedActorD100', 102, (8990, 0, 0), {'BancPath': path}),
+         (FLY, 103, (9500, 10, 0), {'HideType': 2})]
+    d = run(D, {}, {path: group})
+    ring = d.get(101, {}).get('scene') or []
+    check('a dive: its ring of pads (two of the five in the group)', [a for a, _ in ring] ==
+          ['Obj_Plant_WaterLily_A_01', 'Obj_Plant_WaterLily_A_02'], ring)
+    check('a pad under the Korok: at the ring\'s centre, unturned',
+          len(ring) == 2 and close(ring[0][1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]), ring[:1])
+    check('a pad turned a quarter about y, twice the size, 3 m east',
+          len(ring) == 2 and close(ring[1][1], [0, 0, 2, 3, 0, 2, 0, 0, -2, 0, 0, 0]), ring[1:])
+    check('a dive with no pads near: its kind only', d.get(103) == {'puzzle': 'Diving'}, d.get(103))
     done()
 
 
