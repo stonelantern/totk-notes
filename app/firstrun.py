@@ -42,11 +42,8 @@ def markers():
 def ui():
     import importer
     import iconparts
-    import appicon
     importer.import_ui()
     iconparts.main(t.DATA)
-    # The app window's icon: the game's Travel Medallion marker, from the icons just written (app/appicon.py).
-    appicon.main(t.DATA)
 
 
 def compendium():
@@ -153,7 +150,9 @@ def invalidate(recomp):
 # What a build leaves that nothing reads afterwards: the placed actors the markers and the Compendium were made from
 # (58 MB; gdl.pkl stays, the server reads it), and files an earlier version of the app wrote (tile_regions.json, before
 # tile_rules.json).
-LEFTOVERS = [os.path.join('work', 'actors.pkl'), 'tile_regions.json']
+# (app.ico and app.png: the window's icon was made here from the game's Travel Medallion marker until 2026-11-24;
+# the windows and the page now use the program's own icon, app/web/app.ico, the player's choice.)
+LEFTOVERS = [os.path.join('work', 'actors.pkl'), 'tile_regions.json', 'app.ico', 'app.png']
 
 
 def clear_tiles():

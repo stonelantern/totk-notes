@@ -730,9 +730,6 @@ class Handler(BaseHTTPRequestHandler):
         parts = p.split('/')[2:]
         if parts == ['icon_parts.json']:
             return self.send_file(os.path.join(appstate.CACHE, 'icon_parts.json'))
-        if parts == ['app.png']:
-            # The window icon made from the game's Travel Medallion marker (app/appicon.py), as the page's icon.
-            return self.send_file(os.path.join(appstate.CACHE, 'app.png'))
         if len(parts) == 2 and parts[0] in ('icons', 'fonts', 'compendium', 'dragons', 'profiles'):
             return self.send_file(inside(os.path.join(appstate.CACHE, parts[0]), unquote(parts[1])))
         return self.send_error(404)

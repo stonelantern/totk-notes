@@ -554,7 +554,12 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 #panel > .t { display: block; position: absolute; z-index: 0; pointer-events: none; color: var(--gold); background: currentColor;
               -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 #panel > .t.band { left: 0; right: 0; top: 0; height: 58px; opacity: .13; -webkit-mask-image: url("/assets/icons/AppLine_00~s.png"); mask-image: url("/assets/icons/AppLine_00~s.png");
-                   -webkit-mask-size: auto 100%; mask-size: auto 100%; -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; }
+                   -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x;
+                   /* The strip's picture (384 x 120) is empty in its top 32 rows (measured 2026-11-24: alpha 0 there, the
+                      pattern from row 32 on), which left a 15 px gap above the pattern at the panel's top edge. Its
+                      88 inked rows fill the band's 58 px instead, from the top edge down. */
+                   -webkit-mask-size: auto calc(58px * 120 / 88); mask-size: auto calc(58px * 120 / 88);
+                   -webkit-mask-position: 0 calc(-58px * 32 / 88); mask-position: 0 calc(-58px * 32 / 88); }
 #panel > .t.rip { right: -60px; bottom: -40px; width: 300px; height: 400px; opacity: .07; -webkit-mask-image: url("/assets/icons/DecoPatternRipplesL800~s.png");
                   mask-image: url("/assets/icons/DecoPatternRipplesL800~s.png"); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
 #panel header { position: relative; padding-right: 30px; }

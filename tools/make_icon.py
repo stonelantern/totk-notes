@@ -1,4 +1,4 @@
-"""Draws tools/app.ico, the program file's icon: TotK Notes' own picture (no game art, as it ships with the program):
+"""Draws app/web/app.ico (and app.png), the app's icon: TotK Notes' own picture (no game art, as it ships with the program):
 a glowing cyan diamond and a map pin on a dark round tile. The window uses the game's own Travel Medallion marker
 instead, made from the player's game files on the first run (app/appicon.py)."""
 import os
@@ -45,8 +45,8 @@ def draw():
 if __name__ == '__main__':
     big = draw()
     images = {n: resize(big, n) for n in SIZES}
-    with open(os.path.join(HERE, 'app.ico'), 'wb') as f:
+    with open(os.path.join(HERE, '..', 'app', 'web', 'app.ico'), 'wb') as f:
         f.write(ico(images))
-    with open(os.path.join(HERE, 'app.png'), 'wb') as f:
+    with open(os.path.join(HERE, '..', 'app', 'web', 'app.png'), 'wb') as f:
         f.write(png(images[256]))
-    print('tools/app.ico')
+    print('app/web/app.ico')

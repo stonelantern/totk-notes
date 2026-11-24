@@ -18,7 +18,6 @@ import ctypes.wintypes as wt
 import os
 import subprocess
 import sys
-import threading
 import time
 import webbrowser
 import winreg
@@ -187,18 +186,12 @@ def webview_app(server):
         # (after any the player set themselves; the Game setup's "Use the graphics card again" turns it off: gamereport.game_hardware)
         had = os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '')
         os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = f'{had} {SOFTWARE_ARGS}'.strip()
-    # The window's icon: the game's Travel Medallion marker, made from the player's own game files on the first run.
-    icon_path = os.path.join(t.DATA, 'app.ico')
+    # The windows' icon: the program's own (app/web/app.ico, tools/make_icon.py), the player's choice over the game's
+    # Travel Medallion marker the first run used to make (2026-11-24).
+    icon_path = os.path.join(server.WEB, 'app.ico')
     shown['main'] = webview.create_window(TITLE, server.entry_url(), width=1400, height=900, background_color='#0a0d0c')
 
-    def icon_when_ready():
-        # On the first run the setup makes the icon while the window shows its progress.
-        for _ in range(600):
-            if os.path.isfile(icon_path):
-                set_window_icon(TITLE, icon_path)
-                return
-            time.sleep(1)
-    shown['main'].events.shown += lambda: threading.Thread(target=icon_when_ready, daemon=True).start()
+    shown['main'].events.shown += lambda: set_window_icon(TITLE, icon_path)
     try:
         # Not private, so the window's own cache and storage outlive a page reload. The settings themselves are kept
         # by the server (prefs.json, web/prefs.js), as the port and with it the page's storage may change between starts

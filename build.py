@@ -64,7 +64,7 @@ def main():
     meshcodec_checked(src)
     sep = os.pathsep
     args = [os.path.join(ROOT, 'app', 'totknotes.py'), '--name', NAME, '--noconsole', '--noconfirm', '--clean',
-            '--icon', os.path.join(ROOT, 'tools', 'app.ico'),   # the program's own icon (tools/make_icon.py)
+            '--icon', os.path.join(ROOT, 'app', 'web', 'app.ico'),   # the app's own icon (tools/make_icon.py)
             '--distpath', dist, '--workpath', work, '--specpath', work,
             '--paths', os.path.join(ROOT, 'app'),      # (spike/ is research only: nothing of it ships)
             '--add-data', f'{os.path.join(ROOT, "app", "web")}{sep}web',
