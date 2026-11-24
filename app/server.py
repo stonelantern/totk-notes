@@ -534,7 +534,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_update(self, q, p):
         """GET /api/update: this version, the newest release, an update under way (updates.status). The check of this
-        run starts with the first call while the page's setting "Check for updates" is on, and with "Update by itself" (off
+        run starts with the first call while the page's setting "Check for updates" is on, and with "Auto Update" (off
         by default) the update follows when it finds a new version."""
         kept = prefs()
         return self.send_json(updates.status(auto=kept.get('totknotes.updatecheck') != '0',

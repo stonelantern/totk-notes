@@ -20,6 +20,14 @@ const TOUR = [
   { at: '#ptabs button[data-pane="f"]', also: '.pane[data-pane="f"]', pane: 'f', title: 'Find',
     text: 'The nearest things you have not found yet, and a search for any place, kind or region. Click one to pin it: ' +
           'the map shows a walking route to what you pinned.' },
+  { at: '#ptabs button[data-pane="n"]', also: '.pane[data-pane="n"] .books', pane: 'n', title: 'Notes',
+    text: 'Your progress, and the game\'s own books from your save: each region, the Hyrule Compendium, your album, the ' +
+          'Adventure Log, the character profiles and your achievements. Click a book to open it over the map.' },
+  { at: '.pane[data-pane="n"] [data-view="autobuild"]', pane: 'n', title: 'Autobuild',
+    text: 'Your builds as the game keeps them: favorites, schematics and history. "Copy code" or "QR" gives a code for ' +
+          'a build that anyone with TotK Notes can use. Paste a code someone shared, or open their QR picture, then ' +
+          '"Put it in the game": it goes into the Autobuild history as a favorite, ready to build. Save in the game to ' +
+          'keep it.' },
   { at: '#ptabs button[data-pane="l"]', also: 'label:has(#undiscovered)', pane: 'l', title: 'Legend',
     text: 'Show or hide each kind of icon. "Show undiscovered" shows everything, also what you have not found yet.' },
   { at: '#opencompact', title: 'Compact window',

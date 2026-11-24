@@ -419,7 +419,7 @@ $('togstatus').onclick = () => { setSetup(false); setPane('s'); };
 // TotK Notes itself, the last card (server.py /api/update, updates.py): its version, the check for a newer release
 // on GitHub, and the update in one click. The check is made once a start, at the first call (from main, 3 s in) while
 // the setting is on; nothing about the player is sent. The gear shows a dot while an update is waiting, or after one
-// that did not finish. With "Update by itself" (off by default) the server goes on to update as soon as that check
+// that did not finish. With "Auto Update" (off by default) the server goes on to update as soon as that check
 // finds a new version: the setup is then opened, so that the player sees why the app closes.
 const UPDATE_CHECK = 'totknotes.updatecheck', UPDATE_AUTO = 'totknotes.autoupdate';
 let updateTimer = 0;
@@ -463,9 +463,9 @@ function renderUpdate(u) {
   $('appcard').innerHTML = gameCard(u.state !== 'available' && u.state !== 'failed', 'TotK Notes', tag, false, `Version ${u.release}`, '',
     warn, buttons, more + done +
     (on ? `<label class="sw gsw"><input type="checkbox" id="updatecheck"${check1 ? ' checked' : ''}><u></u><span>Check for updates` +
-          '<small>Asks GitHub for the newest version when the app starts. It sends nothing about you.</small></span></label>' +
+          '<small>Asks GitHub for the newest version when the app starts.</small></span></label>' +
           `<label class="sw gsw${check1 ? '' : ' off'}"><input type="checkbox" id="updateauto"${auto && check1 ? ' checked' : ''}${check1 ? '' : ' disabled'}><u></u>` +
-          '<span>Update by itself<small>When the app starts and finds a new version, it updates right away: it closes and opens ' +
+          '<span>Auto Update<small>When the app starts and finds a new version, it updates right away: it closes and opens ' +
           'again as the new version a few seconds later. Off: it asks you first.</small></span></label>' : ''));
 }
 $('appcard').addEventListener('click', (e) => {

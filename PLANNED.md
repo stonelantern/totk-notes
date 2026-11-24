@@ -21,7 +21,7 @@ important first:
    unzipped in 0.6 s, folders swapped, the new program started, leftovers removed; and with a 1.0.1 made to hang at
    start: ended after 90 s, the old version put back and started, the result saying why). The review's findings were
    fixed: the update is refused while the program folder holds anything not the app's (`KNOWN`), the new version is
-   copied beside the folder first, and the program ends once its windows close. "Update by itself" (off by default,
+   copied beside the folder first, and the program ends once its windows close. "Auto Update" (off by default,
    the player, 2026-11-24): the start's check goes straight on to the update, except to a release whose update failed.
    **Gate on release day, before announcing:** publish v1.0.0 (public repository), then start a local build with
    `RELEASE = '0.9.9'` normally (a visible window) and press Update in the gear: it must update itself from the real
@@ -32,7 +32,7 @@ important first:
 2. **A first-start tour.** A few short tips on the first start, over the real panel: Follow Link, the Find tab and
    pins, the Legend and Show undiscovered, the Compact window, the Status tab when something does not work. Skippable,
    shown once (kept in prefs), and opened again from the panel's gear.
-   DONE 2026-11-24: `app/web/tour.js`, 8 tips with a ring round each target; the gear's "Show the tour";
+   DONE 2026-11-24: `app/web/tour.js`, 10 tips with a ring round each target; the gear's "Show the tour";
    `spike/test_tour.py` checks every target is still in the page. To check: the player's checklist row ui4.
 3. **A "not affiliated with Nintendo" notice** in README.txt and the gear's About, with the note that everything the
    map shows is built from the player's own game files (the zip ships none: checked 2026-11-23, 341 files, no game

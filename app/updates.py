@@ -286,7 +286,7 @@ def _set(**kw):
 
 def status(auto, update_with=None):
     """What the gear's TotK Notes card shows. The first call with auto (the setting "Check for updates") starts the
-    check of this run; given update_with (the setting "Update by itself": close_app), that check goes on to update when
+    check of this run; given update_with (the setting "Auto Update": close_app), that check goes on to update when
     it finds a new version, as the Update button would."""
     with _LOCK:
         if _S['state'] is None:
@@ -324,7 +324,7 @@ def _check(update_with=None):
     # Updating by itself, except to a release whose update already failed here (the result says so, however old):
     # that one waits for the player's button, or it would be tried again at every start.
     if update_with is not None and not failed_before(rel['release']):
-        print(f'update: {rel["release"]} found, updating by itself (the setting "Update by itself")')
+        print(f'update: {rel["release"]} found, updating by itself (the setting "Auto Update")')
         install(update_with)
 
 
