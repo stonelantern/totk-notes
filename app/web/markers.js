@@ -151,7 +151,8 @@ function visibleMarkers() {
   for (let i = 0; i < state.markers.length; i++) {
     const m = state.markers[i];
     if (m.type === 'location') {
-      const pi = m.layer === state.layer && placeIcon(m);
+      // (a dungeon's map names no places: the world map's)
+      const pi = m.layer === state.layer && !state.dungeon && placeIcon(m);
       if (!pi) continue;
       const done = state.done[i] === '1';
       if (solo ? solo !== pi.group : !state.enabled[pi.group] && !pinnedHere(m, done)) continue;
@@ -169,9 +170,10 @@ function visibleMarkers() {
 
 // What a chest holds (m.loot, the game's words: importer.py chest_loot), where it may be told: the game's map never
 // says, so only with Show undiscovered on, or once the chest is opened (done). The tooltip and Quick search ask this.
-// A chest whose contents the game's files do not name (41: in the temples and Hyrule Castle, and 6 not to be opened;
-// docs/RESEARCH.md "Chest contents") holds "unknown", which a search finds ("unknown": all of them, to look at in the
-// game and Pin all).
+// A chest whose contents the game's files do not name holds "unknown", which a search finds ("unknown": all of them, to
+// look at in the game and Pin all). On 1.4.3 there is none since 2026-11-24: the 35 there were were copies from the
+// temples' and the Castle's own scenes, which the game does not play, and the 6 others are not there to be opened
+// (docs/RESEARCH.md "Chest contents", "Dungeon maps"); another build's files may still have some.
 const LOOT_UNKNOWN = 'unknown';
 const lootOf = (m) => m.loot || (m.type === 'chest' ? LOOT_UNKNOWN : '');
 function lootShown(m, done) {
@@ -205,6 +207,7 @@ function togglesShow(m, kind, done, st, i) {
 function markerShown(i) {
   const m = state.markers[i], t = TYPES[m.type], solo = state.solo;
   if (m.layer !== state.layer || t.text) return null;
+  if (state.dungeon && !dungeonShows(m)) return null;      // (a dungeon's map: what is on its floor on view)
   const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
   if (solo ? solo !== m.type : !state.enabled[m.type] && !pinnedHere(m, done)) return null;
   if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) return null;
@@ -596,10 +599,13 @@ function drawLink(now) {
   if (!state.live) return;
   const where = (state.shown && state.shown.layer) || layerOf(state.live);   // where he left, on a fast travel
   const hint = $('hint');
-  // On another layer the game still shows him, as the hollow arrow of its IsCurrentLayer frame 0.
-  const here = where === state.layer;
-  hint.hidden = here;
-  if (!here) {
+  // On another layer the game still shows him, as the hollow arrow of its IsCurrentLayer frame 0; on a dungeon's map,
+  // hollow on another floor, and not at all outside it (dungeon.js).
+  const ld = state.linkDungeon, dg = state.dungeon;
+  if (dg && (!ld || ld.key !== dg.key)) { hint.hidden = true; return; }
+  const here = dg ? ld.floor === dg.floor : where === state.layer;
+  hint.hidden = here || !!dg;
+  if (!here && !dg) {
     hint.textContent = `Link is ${{ sky: 'in the sky', depths: 'in the Depths', surface: 'on the surface' }[where]} — show`;
     hint.onclick = () => setLayer(where);
   }
@@ -611,7 +617,7 @@ function drawLink(now) {
   if (!look) return;
   drawPart(PLAYER.part, x, y, playerScale() * iconScale() * look.scale, {
     frames: { ...PLAYER.frames, IsCurrentLayer: here ? 1 : 0 }, time: now / 1000, alpha: look.alpha,
-    turns: { N_PlayerRotate_00: s.angle, P_Light_00: s.cam },
+    turns: { N_PlayerRotate_00: s.angle + viewAngle(), P_Light_00: s.cam == null ? s.cam : s.cam + viewAngle() },
     hide: s.cam == null ? ['P_Light_00', 'P_Light_01'] : null,
   });
 }

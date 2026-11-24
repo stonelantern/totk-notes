@@ -23,7 +23,8 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               object, and every request needs this run's key (Handler.guard, entry_url)
   GET /tiles/<layer>/<zoom>/<col>-<row>.png?v=<variant>, /tiles/<layer>/0s/<col>-<row>-<i>-<j>.png?v=<variant>
       (zoom-0 pieces): the variant a save calls for (progress's "tiles"), decoded from the game's files on first use
-      (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, and the page under web/
+      (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, /assets/dungeons/<texture>.png (the
+      temples' and the Castle's maps: dungeonmaps.py), and the page under web/
 """
 import glob
 import hmac
@@ -549,6 +550,7 @@ class Handler(BaseHTTPRequestHandler):
         # finished: each map tile's finished version (every tower's region surveyed, every story change made),
         # which "Show undiscovered" shows on every layer.
         return self.send_json({'markers': appstate.STATE.public, 'depths': appstate.STATE.depths,
+                               'dungeons': appstate.STATE.dungeons,
                                'finished': appstate.TILES.choose(None) if appstate.TILES else None})
 
     def get_progress(self, q, p):
@@ -751,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
         parts = p.split('/')[2:]
         if parts == ['icon_parts.json']:
             return self.send_file(os.path.join(appstate.CACHE, 'icon_parts.json'))
-        if len(parts) == 2 and parts[0] in ('icons', 'fonts', 'compendium', 'dragons', 'profiles'):
+        if len(parts) == 2 and parts[0] in ('icons', 'fonts', 'compendium', 'dragons', 'profiles', 'dungeons'):
             return self.send_file(inside(os.path.join(appstate.CACHE, parts[0]), unquote(parts[1])))
         return self.send_error(404)
 

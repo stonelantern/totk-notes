@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 import totkfmt as t      # noqa: E402
 
 # Bumped when a step changes what it writes, so that an existing install builds again.
-VERSION = 44
+VERSION = 45
 STAMP = os.path.join(t.DATA, 'built.json')
 
 
@@ -37,6 +37,15 @@ def markers():
     imp = importer.Import()
     imp.run()
     imp.write()
+
+
+def dungeon_maps():
+    # The pictures of the temples' and the Castle's maps (app/dungeonmaps.py), as the markers step found them: 27 of
+    # 3000 x 3000, 30 MB, 10 s (2026-11-24).
+    import dungeonmaps
+    with open(os.path.join(t.DATA, 'markers.json'), encoding='utf-8') as f:
+        dungeons = json.load(f).get('dungeons') or []
+    dungeonmaps.export(t.RomFS(), dungeons, os.path.join(t.DATA, 'dungeons'))
 
 
 def ui():
@@ -82,7 +91,7 @@ def regions():
 
 
 STEPS = [('Reading the game data list', gdl), ('Collecting the map\'s actors', actors), ('Building the markers', markers),
-         ('Map icons and fonts', ui), ('The Hyrule Compendium', compendium),
+         ("The temples' maps", dungeon_maps), ('Map icons and fonts', ui), ('The Hyrule Compendium', compendium),
          ('The Adventure Log and Character Profiles', adventure),
          ("The dragons' models", dragons), ('Tower regions of the map tiles', regions)]
 

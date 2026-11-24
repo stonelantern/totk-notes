@@ -106,6 +106,12 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   point's layer while it is at him (`livedata.link_layer`, sample key `layer`; the page reads it through
   `view.js layerOf`, which takes `pos.layer` first), else the nearest ground (`mapmarks.ground_layer`). Markers outside
   the game's `Sky/` files go by the nearest ground at heights both layers share (`importer.Import.layer`).
+- `app/dungeonmaps.py`: the temples' and Hyrule Castle's own maps (`UI/Map/LargeDungeon`, docs/RESEARCH.md "Dungeon
+  maps"): each dungeon is in the files twice, as a scene of its own (`Banc/LargeDungeon/`, not played: the importer
+  leaves it out) and as the copy placed in the world (played); the maps are drawn round the scene, so a world point
+  goes to a picture's pixel through the copy's turn and shift (worked out by pairing the two) and 6 x MapImageScale
+  pixels a unit. An area's Translate is the middle of its bottom, its Scale its half size. `web/dungeon.js` shows them
+  (`state.dungeon`, `state.turn` turns `view.js toScreen`); `spike/test_dungeonmaps.py`, `spike/test_dungeon.js`.
 - `app/places.py`: the places Link is inside, read from the game's own `LocationMgr` list (docs/RESEARCH.md "The current place"):
   found in any build by the string 'LocationMgr', its name method and vtable slot, validated by the object's structure
   (`places.parse`); `spike/test_places.py`. It also holds a live base location (a `MapArea_*` string that follows Link but changes 500 to
@@ -131,7 +137,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   The map (was `app.js`, split 2026-11-23): `core.js` (TYPES, state, helpers) → `images.js` → `tiles.js` → `view.js`
   → `frames.js` (draw, the frame loop, the fps setting) → `travel.js` (fast travel) → `markers.js` (what is drawn,
   render) → `korok.js` (Korok puzzles: words, lines, the hint at a start; data from `importer.py korok_puzzles`) → `input.js` → `dragons.js` → `panel.js` (Legend) → `main.js` (server calls, live readings, tabs, main()).
-  Then `mapgl.js` + `gl.js` (the WebGL renderer), `towerarea.js` (a tower's region outlined on hover), `dragon3d.js`, `build3d.js`, and the panel's features (was
+  Then `mapgl.js` + `gl.js` (the WebGL renderer), `towerarea.js` (a tower's region outlined on hover), `dungeon.js` (the temples' maps), `dragon3d.js`, `build3d.js`, and the panel's features (was
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
   `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), and

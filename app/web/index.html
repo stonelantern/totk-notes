@@ -17,6 +17,10 @@
     <button data-layer="depths" title="Depths"><img src="/assets/icons/MapTabIcon_Cave~s.png" alt=""><span>Depths</span></button>
     <button id="followchip"></button>
   </nav>
+  <!-- a dungeon's own map (dungeon.js): its name and the way back to the world map, and its floors, as the game's
+       map has them -->
+  <div id="dungeonbar" hidden><span id="dungeonname"></span><button id="dungeonback" title="Back to the map of Hyrule">World map</button></div>
+  <nav id="floors" hidden></nav>
 
 
   <aside id="panel">
@@ -189,6 +193,7 @@
 <script src="main.js"></script>
 <script src="mapgl.js"></script>
 <script src="towerarea.js"></script>
+<script src="dungeon.js"></script>
 <script src="dragon3d.js"></script>
 <script src="build3d.js"></script>
 <script src="book.js"></script>

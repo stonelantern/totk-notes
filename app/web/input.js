@@ -13,7 +13,15 @@ canvas.addEventListener('mousedown', (e) => {
 });
 addEventListener('mouseup', (e) => {
   // A click (no drag) on an icon: the flash of light the game's map shows when an icon is chosen.
-  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) decideEffect();
+  if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) {
+    decideEffect();
+    // A temple's or the Castle's icon opens its own map (dungeon.js).
+    const m = state.selected >= 0 ? state.markers[state.selected] : null;
+    if (m && m.type === 'location' && typeof DUNGEONS !== 'undefined' && DUNGEONS.has(m.key)) {
+      const ld = state.linkDungeon;
+      enterDungeon(m.key, ld && ld.key === m.key ? ld.floor : DUNGEONS.get(m.key).default);
+    }
+  }
   drag = null;
   canvas.classList.remove('drag');
 });
@@ -25,8 +33,9 @@ function decideEffect() {
 canvas.addEventListener('mousemove', (e) => {
   state.mouse = [e.clientX, e.clientY];
   if (drag) {
-    state.cx = drag.cx - (e.clientX - drag.x) / state.scale;
-    state.cz = drag.cz - (e.clientY - drag.y) / state.scale;
+    const [dx, dz] = screenDelta(e.clientX - drag.x, e.clientY - drag.y);
+    state.cx = drag.cx - dx;
+    state.cz = drag.cz - dz;
     pauseFollow();
     inputAt = performance.now() / 1000;
     $('tip').hidden = true;
@@ -46,8 +55,9 @@ canvas.addEventListener('wheel', (e) => {
   if (following() && pinZoom.pin) pinZoom.off = true;      // your zoom, until Follow Link is clicked again
   // While the map follows Link it zooms on him; else on the mouse.
   if (!following()) {
-    state.cx = wx - (e.clientX - canvas.clientWidth / 2) / state.scale;
-    state.cz = wz - (e.clientY - canvas.clientHeight / 2) / state.scale;
+    const [dx, dz] = screenDelta(e.clientX - canvas.clientWidth / 2, e.clientY - canvas.clientHeight / 2);
+    state.cx = wx - dx;
+    state.cz = wz - dz;
   }
   hoverAt(e.clientX, e.clientY);
   draw();
@@ -65,7 +75,7 @@ function hoverAt(sx, sy) {
   // The nearest icon under the mouse is the selected one.
   state.selected = hits.length ? hits.reduce((a, b) => (b[2] < a[2] ? b : a))[3] : -1;
   // No icon: a Skyview Tower's region not revealed yet, with Show undiscovered off (towerarea.js), outlined and named.
-  const area = hits.length || typeof towerAreaAt !== 'function' ? null : towerAreaAt(...toWorld(sx, sy));
+  const area = hits.length || state.dungeon || typeof towerAreaAt !== 'function' ? null : towerAreaAt(...toWorld(sx, sy));
   if ((area && area.tower) !== (areaHover && areaHover.tower)) areaHover = area;
   if (!hits.length && !area) { tip.hidden = true; return; }
   if (area) {
@@ -84,7 +94,8 @@ function hoverAt(sx, sy) {
     // (a Korok's puzzle, the other end of its line, and where it is from Link, and for the first one under the mouse
     // its puzzle object's picture: korok.js)
     (m.type === 'korok' || m.type === 'korok_carry'
-      ? (k === 0 ? korokPicture(m) : '') + korokTipRows(m).map((r) => `<div class="more">${escapeHtml(r)}</div>`).join('') : ''));
+      ? (k === 0 ? korokPicture(m) : '') + korokTipRows(m).map((r) => `<div class="more">${escapeHtml(r)}</div>`).join('') : '') +
+    (m.type === 'location' && typeof DUNGEONS !== 'undefined' && DUNGEONS.has(m.key) ? '<div class="more">Click: its map</div>' : ''));
   if (hits.length > 8) rows.push(`<div class="more">and ${hits.length - 8} more</div>`);
   rows.push(`<div class="more coord">${gameCoords(hits[0][0].pos)}</div>`);
   tip.innerHTML = rows.join('');
@@ -93,7 +104,9 @@ function hoverAt(sx, sy) {
   tip.style.top = `${Math.min(sy + 16, innerHeight - tip.offsetHeight - 10)}px`;
 }
 
-function setLayer(layer) {
+// keep: a dungeon's map stays on view (dungeon.js sets its layer); else the world map is shown.
+function setLayer(layer, keep = false) {
+  if (!keep && state.dungeon && typeof leaveDungeon === 'function') leaveDungeon();
   state.layer = layer;
   for (const b of document.querySelectorAll('#layers button[data-layer]')) b.classList.toggle('on', b.dataset.layer === layer);
   preload(layer);

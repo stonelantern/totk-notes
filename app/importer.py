@@ -206,22 +206,13 @@ class Import:
         return map_layer(m, f, pos, self.romfs)
 
     def anchors(self):
-        """World position, layer and name of each shrine (Dungeon000 ...) and temple (LargeDungeonFire ...), for
-        actors inside them, whose maps have their own coordinates."""
-        out, temples = {}, {}
+        """World position, layer and name of each shrine (Dungeon000 ...), for the chests inside it: a shrine's
+        interior is a map of its own (SmallDungeon), with its own coordinates."""
+        out = {}
         for m, f, gy, ah, pos, dyn in self.actors:
-            if m not in ('MainField', 'MinusField') or not dyn:
-                continue
-            if gy == 'DgnObj_ZonauShrineEntrance_A_01':
+            if m in ('MainField', 'MinusField') and dyn and gy == 'DgnObj_ZonauShrineEntrance_A_01':
                 key = dyn['DungeonIndexStr']
                 out[key] = (pos, self.layer(m, f, pos), self.loc.get(key, key))
-            elif gy == 'LocationArea' and str(dyn.get('Location', '')).startswith('LargeDungeon') \
-                    and '_' not in dyn['Location']:
-                temples.setdefault(dyn['Location'], []).append((m, f, pos))
-        for name, places in temples.items():
-            m, f, _ = places[0]
-            pos = tuple(sum(p[2][i] for p in places) / len(places) for i in range(3))
-            out[name] = (pos, self.layer(m, f, pos), self.loc.get(name, name))
         return out
 
     def merged_group(self, path):
@@ -375,8 +366,14 @@ class Import:
         for m, f, gy, ah, pos, dyn in self.actors:
             dyn = dyn or {}
             where = ''
-            if m in ('SmallDungeon', 'LargeDungeon'):
-                # Interiors: only chests matter, placed at the shrine or temple on the world map.
+            if m == 'LargeDungeon':
+                # The temples' and the Castle's scenes of their own, which the game does not play: it plays their
+                # copies placed in the world (MainField/LargeDungeon, MainField/Castle, MinusField/LargeDungeon), read
+                # where they stand. The copy is the scene turned and moved; the scene's chests have hashes of their
+                # own and hold nothing for 35 of 59 (docs/RESEARCH.md 'Dungeon maps'; dungeonmaps.py).
+                continue
+            if m == 'SmallDungeon':
+                # Shrine interiors: only chests matter, placed at the shrine on the world map.
                 key = f.split('_')[0]
                 if not gy.startswith('TBox_') or key not in anchors:
                     continue
@@ -465,6 +462,33 @@ class Import:
         self.add_dispensers()
         self.add_old_maps()
         self.add_geoglyphs()
+        self.add_dungeons()
+
+    def add_dungeons(self):
+        """The game's maps of the temples and Hyrule Castle (dungeonmaps.py), and for each marker inside one of them its
+        dungeon ('dungeon': the place, LargeDungeonFire) and floor ('floor': the map's FloorNumber, 0 the 1F), where its
+        map shows it. Place names and labels stay on the world map only."""
+        import dungeonmaps
+        try:
+            self.dungeons = dungeonmaps.build(self.romfs, t.byml, self.actors, self.loc)
+        except (KeyError, OSError, ValueError, TypeError) as e:
+            # (a game version without these files or of another layout: no dungeon maps, the markers as before)
+            print(f'dungeon maps not read: {e!r}')
+            self.dungeons = []
+        # Each map's layer: its place's icon's on the world map (the Fire Temple's in the Depths, Water and Wind in
+        # the sky); the floors' names as the game's map writes them (LayoutMsg/AppMap_00 Floor_B1F: "B1").
+        layers = {m.get('key'): m['layer'] for m in self.markers if m['type'] == 'location'}
+        words = self.msg['LayoutMsg/AppMap_00.msbt']
+        for d in self.dungeons:
+            d['layer'] = layers.get(d['key'], 'surface')
+            for f in d['floors']:
+                f['label'] = str(words.get(f'Floor_{f["label"]}', f['label']))
+        for m in self.markers:
+            if m['type'] in ('location', 'well'):
+                continue
+            where = dungeonmaps.locate(self.dungeons, m['pos'])
+            if where:
+                m['dungeon'], m['floor'] = where
 
     def chest_loot(self, dyn):
         """What a chest holds, in the game's words ("Large Zonai Charge", "Arrow x10", "Soldier's Spear + Horriblin
@@ -721,7 +745,8 @@ class Import:
         os.makedirs(CACHE, exist_ok=True)
         path = os.path.join(CACHE, 'markers.json')
         with open(path, 'w', encoding='utf-8') as f:
-            json.dump({'format': 1, 'game': '1.4.3', 'markers': self.markers, 'depths': self.depths}, f, ensure_ascii=False, separators=(',', ':'))
+            json.dump({'format': 1, 'game': '1.4.3', 'markers': self.markers, 'depths': self.depths,
+                       'dungeons': getattr(self, 'dungeons', [])}, f, ensure_ascii=False, separators=(',', ':'))
         try:
             self.write_schematics()
         except (KeyError, OSError, ValueError, TypeError) as e:

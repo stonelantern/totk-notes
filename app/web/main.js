@@ -551,6 +551,7 @@ function applyLive(res) {
   if (!res.pos && res.running && state.live && now - lastSeen < HOLD) return;
   if (res.pos) lastSeen = now;
   noteLinkPosition(res.pos);
+  if (typeof noteDungeon === 'function') noteDungeon(res);
   noteWarp(res);
   if (res.pos && !res.facing) res.facing = state.facing;
   addReading(res);
@@ -639,6 +640,7 @@ async function main() {
   const res = await getJSON('/api/markers');
   state.markers = res.markers;
   state.depths = res.depths || { extend: [] };
+  if (typeof setDungeons === 'function') setDungeons(res.dungeons);
   state.finishedTiles = res.finished || null;
   state.done = '0'.repeat(state.markers.length);
   renderFilters();

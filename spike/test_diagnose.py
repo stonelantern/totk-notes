@@ -94,7 +94,7 @@ def main():
         appstate.SETUP = type('P', (), {'error': "The Adventure Log: KeyError: 'x' at adventure.py:97", 'done': False, 'step': 6, 'name': 'The Adventure Log'})()
         report = gamereport.game_report()
         appstate.SETUP = None
-        check('the report carries a setup that stopped', 'setup: step 6 of 8 (The Adventure Log); stopped: The Adventure Log: KeyError' in report)
+        check('the report carries a setup that stopped', 'setup: step 6 of 9 (The Adventure Log); stopped: The Adventure Log: KeyError' in report)
     finally:
         sys.stdout, sys.stderr = real_out, real_err
         import applog

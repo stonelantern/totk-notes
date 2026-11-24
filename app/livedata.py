@@ -571,10 +571,13 @@ def live_sample():
         warp = health._try('warp', livegame.LIVE.warping) if livegame.LIVE.proc is not None else None
         load = health._try('load', livegame.LIVE.loading_screen) if livegame.LIVE.proc is not None else None
         # The places Link is inside now, the game's own list (places.py): what the game would answer as the current one
-        # ('here', with its text) and all of them, in the list's order; 'base' is the area of his last arrival.
+        # ('here', with its text) and all of them, in the list's order; 'base' is the area of his last arrival. 'keys':
+        # the places' own names (LargeDungeonThunder, LargeDungeonThunder_2F: the dungeon map and its floor he is on,
+        # web/dungeon.js).
         spot = health._try('place', livegame.LIVE.place_now) if livegame.LIVE.proc is not None else None
         place = None if spot is None else {'here': spot['here'], 'name': spot['name'], 'base': spot['baseName'],
-                                           'all': [p['name'] or p['key'] for p in spot['places']]}
+                                           'all': [p['name'] or p['key'] for p in spot['places']],
+                                           'keys': [p['key'] for p in spot['places']]}
         # The map area he is in, from the game's own area grid (areagrid.py): exact, with no delay.
         layer = health._try('layer', lambda: link_layer(pos)) if pos else None
         where =health._try('map', livegame.LIVE.map_name) if pos else None

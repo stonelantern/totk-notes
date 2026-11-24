@@ -25,11 +25,15 @@ class SaveState:
         self.markers = data['markers']
         # The Depths mask's extra points (the importer's `depths`), for the page's reveal (web/mapgl.js).
         self.depths = data.get('depths') or {'extend': []}
+        # The temples' and the Castle's own maps (dungeonmaps.py), for the page's dungeon view (web/dungeon.js).
+        self.dungeons = data.get('dungeons') or []
         # What the page needs: no save tests; a place's category and type decide how the map names it.
         self.public = [{k: m[k] for k in ('type', 'name', 'layer', 'pos', 'cat', 'loctype', 'incity', 'icon', 'zpos', 'region',
                                           'contents', 'devices', 'glyph', 'key', 'ball', 'mask',
                                           # (a Korok's puzzle and the other end of its line: web/korok.js)
-                                          'puzzle', 'link', 'from', 'obj', 'scene', 'loot', 'items') if k in m} for m in self.markers]
+                                          'puzzle', 'link', 'from', 'obj', 'scene', 'loot', 'items',
+                                          # (the dungeon map it is on, and its floor: web/dungeon.js)
+                                          'dungeon', 'floor') if k in m} for m in self.markers]
         import pickle
         with open(os.path.join(t.WORK, 'gdl.pkl'), 'rb') as f:
             gdl = pickle.load(f)

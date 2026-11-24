@@ -3,6 +3,15 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); the audit
 these releases follow is `AUDIT 2026-11-17.md` (its section 0.3 is the order of work).
 
+## Unreleased: after the audit (2026-11-24 on)
+
+- **Temple and Castle maps:** Hyrule Castle and the Wind, Fire, Water and Lightning Temples show the game's own map of
+  the place, a floor at a time, with each chest and Korok inside on its floor. The map turns to it when Link goes in
+  (with Follow Link on) and back when he leaves; a temple's icon on the world map opens it too.
+- **No more doubled temple chests:** the 59 chests drawn in a pile at each temple's middle (35 of them "Holds:
+  unknown") were copies from versions of the temples the game does not play. They are gone; the temples' real chests
+  were already on the map where they stand.
+
 ## Unreleased: getting ready for the first release (2026-11-17 to 2026-11-23)
 
 The audit's plan, step by step:

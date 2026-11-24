@@ -18,6 +18,7 @@ game readers until 2026-11-23; `server.py` was split into modules the same day: 
 - [Dragon models (`app/dragonmodel.py`, `app/bfres.py`, `tools/mc_decode`)](#dragon-models-appdragonmodelpy-appbfrespy-toolsmc_decode)
 - [Cache (`cache/`)](#cache-cache)
   - [`markers.json`](#markersjson)
+  - [Dungeon maps (`app/dungeonmaps.py`, `web/dungeon.js`, 2026-11-24)](#dungeon-maps-appdungeonmapspy-webdungeonjs-2026-11-24)
   - [Map tiles (`app/tilestore.py`, `vtiles/`)](#map-tiles-apptilestorepy-vtiles)
 - [Reading the game's code (`spike/xref.py`)](#reading-the-games-code-spikexrefpy)
 - [Save format notes (progress.sav)](#save-format-notes-progresssav)
@@ -771,6 +772,98 @@ own text: `ActorMsg/*.msbt` `<actor>_Name`, the pouch's first (1323 of them dire
   `_CanNotOpen` shares its place with a real chest (a bow, arrows) that opens after the Kara Kara Bazaar part of
   Riju's quest. None of the 6 is a chest to open: the app leaves them out (`importer.NOT_CHESTS`), and "unknown"
   lists the 35 in the temples and the Castle.
+- **The 35 were copies, gone** (2026-11-24, 'Dungeon maps' below): every temple and the Castle is in the game's files
+  twice, as a scene of its own (`Banc/LargeDungeon/`, the map the 35 came from) and as the copy placed in the world
+  that the game plays (`MainField/LargeDungeon`, `MainField/Castle`, `MinusField/LargeDungeon`). The copies' 57 chests
+  were already on the map where they stand, each with its contents; the scenes' 59 were drawn a second time at their
+  temple's middle (24 of them naming contents, often other contents than the copy's chest at the same spot). The
+  importer leaves the scenes out: 1,507 chests, none "unknown" on 1.4.3.
+
+### Dungeon maps (`app/dungeonmaps.py`, `web/dungeon.js`, 2026-11-24)
+
+While Link is inside Hyrule Castle or a temple, the game's map is the place's own map, a floor at a time. How it is
+made, all from the game's files except where said:
+
+- **Which places have one.** `UI/Map` holds only `MainField` (the world's tiles), `MainFieldOpenMask` (the towers'
+  regions), `HeightMap` and `LargeDungeon`. `UI/Map/LargeDungeon/` holds five maps: `LargeDungeonHyruleCastle` (1F,
+  B1F, B2F, B3F), `LargeDungeonWind` (1F, B1F, B2F), `LargeDungeonFire` (1F to 5F), `LargeDungeonWater` (1F, B1F) and
+  `LargeDungeonElectric` (the Lightning Temple: B1F, 1F to 7F), each with an `Outline`; `LargeDungeonSoul_data` (the
+  Spirit Temple) is empty, so it has no map. No other place has a map of its own: shrines (`SmallDungeon`), caves,
+  wells and the Depths show the world's map. So the list of "other areas where the game shows a different map" is
+  these five, and nothing else in the files.
+- **The pictures.** `<prefix>_<floor>.bntx` (3000 x 3000, ASTC, with alpha), the outline likewise, and a `_L` twin of
+  each at 2100 x 2100 with thicker lines (the same picture, for a far zoom; when the game uses it is not known: the
+  app draws the 3000 one). The program loads them by `UI/Map/LargeDungeon/%s.bntx` and `%s_L.bntx` (main 0x20f421c).
+- **Floors.** `<prefix>_data.byml`: `Floor_1F` ... with `FloorNumber` (0 the 1F, -1 the B1F), `Texture.Opened` and
+  `Type` 0; `Outline` with `Type` 1. `AreaInstanceIds` is empty in all. The game's floor tabs: the map layout
+  `AppMap_00`'s `N_MapFloorTab_00`, nine `Pa_FloorTab_NN` parts 68 units apart, the top floor first; their words
+  `LayoutMsg/AppMap_00` `Floor_B1F` "B1", `Floor_2F` "2F".
+- **The settings.** `Game/LargeDungeonFloorDefaultSettingTable`: per dungeon its prefix (`DungeonType`), `ClearFlag`,
+  `EnableWarpFlag` (`OpenWarpPoint_LargeDungeonThunder`: the only place that ties the `Electric` maps to the
+  `Thunder` place; the Castle's is `IsVisitLocation.LargeDungeonHyruleCastle`), `DefaultZoomLevel` Near, zoom rates
+  and `MapImageScale`: Water 1.4, Wind 1.5, Lightning 1.6, Castle 1.25, Fire none. The parser (main 0x207fb5c, the
+  field filled at 0x207ff24) takes 1.0 for a missing one (its default at 0x2d14f38; the defaults before it are the
+  zoom rates' 0.1, 0.28, 1.0). The Castle's row alone has a `DefaultFloor` (Floor_1F).
+- **The dungeons are in the files twice.** `Banc/LargeDungeon/<place>_Static|Dynamic` is each dungeon as a scene of
+  its own (`Work/Banc/Scene/LargeDungeon/...`, with a `GameBancParam` of its own), round its own origin. The game plays
+  a copy placed in the world: `Banc/MainField/LargeDungeon/LargeDungeonThunder_*`, `..._LargeDungeonWater_AllinArea_*`,
+  `..._LargeDungeonWind_*`, `Banc/MainField/Castle/Set_HyruleCastle_IslandGround_A_*` and
+  `Banc/MinusField/LargeDungeon/LargeDungeonFire_*`, whose header names them prefabs
+  (`Work/Banc/Scene/Prefab/LargeDungeonWind.bcett.json`). The copies have hashes of their own (none shared), their
+  chests name their contents (the scenes' do for 24 of 59), and a few things were moved (three Castle chests 4.7
+  units, two Castle chests not in the copy at all). The temples are entered with no load in the game, the copies are
+  where the game has them, and the map pictures fit the scenes turned as the copies are (below); so the copies are
+  the dungeons played, and the importer leaves the scenes out (it had drawn their 59 chests at each temple's middle,
+  35 of them "Holds: unknown").
+- **The copy is the scene turned and moved.** Pairing the actors the two have alone of their kind and size (85 to
+  280 pairs a dungeon), one turn about the vertical and one shift fit them all within 0.05 units (Water within
+  0.0004): Fire 45 degrees, Wind 45, Lightning 90, Water 160, Castle 0; the scene's origin lies in the world at Fire
+  (1348.751, -618, -2822.751), Wind (-2859.5, 1485.434, -3005.5) (the middle of its main area), Lightning (-4538.554,
+  28.665, 3611.561), Water (3382.432, 1827.395, -732.192), Castle (-213.999, 214.781, -1021.368). `placement` works it
+  out at each build, so another build's files give their own. Where the game keeps this turn and shift was not found:
+  none of the five shifts is a float of the program (searched to 0.05), nothing in the world's copy stands at the
+  scene's origin (but the Wind Temple's areas), the location table and the scene files hold no transform, and the
+  copies' `PhiveHeader` placement groups are of single groups. To confirm with a frame of the game's own (below).
+- **The pictures are drawn round the scene, not the world.** Fitting each outline over the actors (a score that falls
+  both when the actors leave the drawn part and when they cover too little of it): in the scenes' frame Fire fits at
+  6.0 pixels a unit centred on the origin (0.655), in the world's frame at best 0.134; Fire's world extent (218 x 538
+  units) cannot fill its square picture at one scale. In the scene's frame the scale is 6 x MapImageScale, centred on
+  the origin to the 2-unit step of the search: Fire 6.0, Castle 7.5 (fit 7.5 to 7.6), Lightning 9.6, Water 8.4, Wind
+  9.0 (its long axis lies along the picture's diagonal, where the outline fit is loose (9.6 at (14, 14) scores 0.981
+  against 0.973); fitted floor by floor along that axis, the origin wins at 0.91). 6 = the main map's 3 layout units
+  a world unit (the dungeon map layout `PaLargeDungeonMap_00`'s background `P_BG_00` is 36000 x 30000, the world's
+  12,000 x 10,000 at 3) x 2; the 2 is measured, not read from the code. So a world point's pixel is
+  1500 + 6 x MapImageScale x R^T (world - origin) (`to_texture`), and drawn over the pictures, the copies' chests lie
+  in their rooms (51 of 54 on drawn pixels of their floor; the other three on parts of the dungeon its floor's
+  picture does not draw, two of them the Wind Temple's outer platforms).
+- **Areas.** An area actor's `Translate` is the middle of its bottom and its `Scale` its half size. The Lightning
+  Temple's floor areas stack exactly so (1F from 128.7 up 2 x 7, 2F from 142.7 up 2 x 6, ... 7F from 230.7), and its
+  place areas too (51.67 + 2 x 44 = 139.67, the next from 138.67, each one unit into the next); read as boxes round
+  their Translate, 3 of the 48 chests of the Fire, Water, Wind and Castle copies lay in their place's areas, read so
+  all 48. `RigidBodyShapeType` 3 is taken as an upright cylinder of radius Scale x (every such area has equal x and z);
+  this reading is not checked against the game's own code, and other uses of areas in the app (the place list) read
+  the game's live list instead.
+- **Which floor.** The copies' `LargeDungeonFloorArea` actors (`FloorNumber`, none = 0; `Location`
+  `LargeDungeonThunder_2F`, also a place of the location table, category SpotMiddle, under the dungeon's own place).
+  A marker inside the dungeon's place areas is on the floor of the floor area it is in (of two that overlap, the one
+  whose bottom is higher), else of the nearest (Wind's chests stand 1 unit below their floor area). 60 chests, 8
+  Koroks and a shrine (the Castle's area takes in its grounds) are on a dungeon map.
+- **Link.** The game's place list (`places.py`, the live sample's `place.keys`) where it names the dungeon, and its
+  floor where it holds a floor area's place; else his position in the same areas. Not seen in the game yet: whether
+  the list holds these places (the player's saves have no temple done and the Gerudo one is closed to them).
+- **What the page does** (`web/dungeon.js`): with Follow Link on, the map turns to a dungeon's when Link goes in, and
+  follows his floor; back to the world map when he leaves. A temple's or the Castle's icon on the world map opens its
+  map (its tooltip says so); "World map" leaves it (and it does not come back until Link leaves and goes in again).
+  The view is turned as the scene lies (`view.js toScreen`, `state.turn`), so the pictures stand as drawn and the
+  markers, Link (his arrow turned with it) and the mouse follow; drawn on the layout's background colour (0, 2, 13),
+  the outline under the floor. Not drawn there: the world's tiles, labels, Hero's Path and the Korok lines (drawn in
+  the world's frame), the dragons. Not done: the background's fibre and cloud textures, the Fire Temple's rails
+  (`PaMapLargeDungeonFireRail_00`), the floor tabs' own pictures (`PaMapFloorTab_00`, with IsPlayerIcon and
+  IsCheckPoint), the `_L` pictures, the game's zoom rates (the app opens the map whole), and whether the game shows
+  the map only after `MapData.LargeDungeon.<Label>.IsGetMap` (`Scene/Component/LargeDungeonParam`).
+- **To confirm in the game:** with the recomp's frame dump (`TOTK_DUMP`, CLAUDE.md), the Castle's map open: the
+  `P_Field_00` draw's constant buffer against Link's icon gives the scale and the turn the game uses; whether the game
+  shows the map turned as the scene (as here) or north up is the one choice here not read from its files.
 
 ### Chasms (`importer.py`, `web/core.js` TYPES.chasm, 2026-11-24)
 

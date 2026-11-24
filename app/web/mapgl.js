@@ -71,17 +71,21 @@ function drawPartGL(name, x, y, px, opts, key = null) {
 
 function renderGL() {
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio, now = performance.now();
-  GLR.begin(w, h, dpr, MAP_BG);
-  drawTilesGL(w, h);
-  if (!state.hideIcons) drawGeoglyphsGL();
-  if (typeof drawHeroPathGL === 'function') drawHeroPathGL();
-  if (!state.hideIcons) drawKorokLinesGL();       // (the Korok puzzles' lines, under the icons: korok.js)
+  // A dungeon's map (dungeon.js) in place of the world's: its pictures on its background, the markers on its floor,
+  // Link; nothing drawn in the world's own frame (the tiles, the lines, the labels, the towers' regions, the dragons).
+  const dg = !!state.dungeon;
+  GLR.begin(w, h, dpr, dg ? DUNGEON_BG : MAP_BG);
+  if (dg) dungeonDrawGL();
+  else drawTilesGL(w, h);
+  if (!state.hideIcons && !dg) drawGeoglyphsGL();
+  if (typeof drawHeroPathGL === 'function' && !dg) drawHeroPathGL();
+  if (!state.hideIcons && !dg) drawKorokLinesGL();       // (the Korok puzzles' lines, under the icons: korok.js)
   // The pinned icons' rings under the icons, as the quest part draws its own (focus.js).
   if (!state.hideIcons && typeof drawFocusGL === 'function') drawFocusGL(now / 1000);
-  if (!state.hideIcons) {
+  if (!state.hideIcons && !dg) {
     drawLabelsGL(w, h);
   }
-  drawTowerFxGL();
+  if (!dg) drawTowerFxGL();
   if (!state.hideIcons) {
     drawMarkersGL(w, h, now / 1000);
   }
@@ -96,9 +100,9 @@ function renderGL() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawDragons(w, h);
+  if (!dg) drawDragons(w, h);
   if (typeof drawHighlights === 'function') drawHighlights(w, h);
-  if (typeof drawTowerArea === 'function') drawTowerArea();     // (the hovered tower region's outline: towerarea.js)
+  if (typeof drawTowerArea === 'function' && !dg) drawTowerArea();     // (the hovered tower region's outline: towerarea.js)
 
   const m = state.mouse ? toWorld(...state.mouse) : [state.cx, state.cz];
   $('coords').textContent = `${gameNum(m[0])}, ${gameNum(-m[1])}`;
