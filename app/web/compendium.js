@@ -66,10 +66,52 @@ function pinEntry(e, how) {
   closeBook();
 }
 
-// The pinned places' dots: the gold dot this map shows an entry's places with (drawHighlights), under the pins' ring.
+// A pinned entry's picture on the map: its own Compendium picture in a round frame with a soft glow, drawn as the dragons'
+// pictures are (dragons.js dragonSprite), the glow in the gold of the pins' rings. The picture is the page's
+// /assets/compendium/<actor>.png (the game's own, from the first run); until it has come, the place is the gold dot.
+const ENTRY_PIN_SIZE = 36;                     // CSS pixels across at a 1080-pixel-high window (iconScale): a little over half a dragon's 64
+const ENTRY_GLOW = [255, 228, 138];
+const entryPictures = new Map();               // actor -> Image (loading, loaded, or .failed)
+const entrySprites = new Map();                // actor|size -> {c, half}
+function entrySprite(actor, s) {
+  const key = `${actor}|${Math.round(s * 10)}`;
+  if (entrySprites.has(key)) return entrySprites.get(key);
+  let img = entryPictures.get(actor);
+  if (!img) {
+    img = new Image();
+    img.onload = () => draw();
+    img.onerror = () => { img.failed = true; };
+    img.src = `/assets/compendium/${encodeURIComponent(actor)}.png`;
+    entryPictures.set(actor, img);
+  }
+  if (img.failed || !img.complete || !img.naturalWidth) return null;
+  const dpr = devicePixelRatio, half = Math.ceil(s / 2 + 14), rad = s / 2;
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(half * 2 * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
+  const [r, gr, b] = ENTRY_GLOW;
+  g.shadowColor = `rgba(${r}, ${gr}, ${b}, .8)`;
+  g.shadowBlur = 11;
+  g.fillStyle = '#000';
+  for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.fill(); }
+  g.shadowColor = 'transparent';
+  g.fillStyle = 'rgba(0, 0, 0, .75)';
+  g.beginPath(); g.arc(0, 0, rad + 1, 0, Math.PI * 2); g.fill();
+  g.save();
+  g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.clip();
+  g.drawImage(img, -rad, -rad, s, s);
+  g.restore();
+  const sp = { c, half };
+  entrySprites.set(key, sp);
+  return sp;
+}
+
+// The pinned places (drawHighlights), under the pins' ring: each its entry's picture (entrySprite), or the gold dot
+// this map showed them with while the picture has not come (or there is none).
 function drawEntryPins() {
   if (state.hideIcons || !Object.keys(focus.entries).length) return;
-  const s = 7 * iconScale();
+  const s = ENTRY_PIN_SIZE * iconScale(), dot = 7 * iconScale();
   ctx.save();
   ctx.lineWidth = 2;
   ctx.fillStyle = 'rgba(255, 228, 138, .35)';
@@ -79,8 +121,13 @@ function drawEntryPins() {
     if (m.type !== 'entrypin' || m.layer !== state.layer) continue;
     const [x, y] = toScreen(m.pos[0], m.pos[2]);
     if (x < -s || y < -s || x > w + s || y > h + s) continue;
+    const sp = m.actor && entrySprite(m.actor, s);
+    if (sp) {
+      ctx.drawImage(sp.c, x - sp.half, y - sp.half, sp.half * 2, sp.half * 2);
+      continue;
+    }
     ctx.beginPath();
-    ctx.arc(x, y, s, 0, Math.PI * 2);
+    ctx.arc(x, y, dot, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
   }

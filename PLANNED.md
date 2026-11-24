@@ -148,6 +148,8 @@ and screenshots are their own), and no screenshots are taken by hand (the player
 6. Bosses: no legend kind. Pinning a Compendium entry (a boss, or any other placed one) draws each place with the
    entry's own Compendium picture in a round frame with a soft glow, as the dragons' pictures are drawn
    (`dragonSprite`), instead of today's gold dot (`entrypin`). Quick search already finds the entries.
+   DONE 2026-11-24 (`web/compendium.js entrySprite`): 36 px (at a 1080-pixel window), the pins' gold as the glow; the
+   gold dot until the picture has come.
 7. Goddess Statues (`TwnObj_GoddesStatue_*`), cooking pots (`Item_CookSetOnFire`), cherry trees (`Obj_TreeCherry_*`),
    Zonaite and ore deposits: not legend kinds (the rule: no more legend entries), so nothing new shows by itself. They
    are found through Quick search ("cooking pot": Pin nearest / Pin all), and the ores and Zonaite join the item finder

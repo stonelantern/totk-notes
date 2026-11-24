@@ -98,7 +98,7 @@ const TYPES = {
   // Compendium entries' places pinned from their cards (focus.js focus.entries, compendium.js updateEntryPins): the game's
   // map has no icon for them, so drawn as this app shows an entry's places (compendium.js drawHighlights' gold dot) with the
   // pins' beam ring. Not in the legend; there only while pinned.
-  entrypin:    { label: 'Pinned Compendium places', dot: true, legend: false, size: 26, scale: 1, on: true, zoom: 0 },
+  entrypin:    { label: 'Pinned Compendium places', dot: true, legend: false, size: 36, scale: 1, on: true, zoom: 0 },
   // Where each quest under way points next (its current step's destination), with the game's quest icon.
   // The quest the player tracks, as the game's map shows it (its only quest marker); the others under way are an
   // extra the game does not have, off at first. Without the turning beam ring (P_Effect_00), which the game shows
