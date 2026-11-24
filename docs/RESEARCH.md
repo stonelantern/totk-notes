@@ -734,6 +734,21 @@ they use, and every other frame's skinning matrices) and the textures; `web/drag
 - `puzzle`, `obj`, `link`, `from` (korok and korok_carry only): the Korok's puzzle kind (the game's name), its
   object (an actor, drawn in the tooltip), the other end of its line, and where a carried Korok sits; see below.
 
+### Chest contents (`importer.py chest_loot`, 2026-11-24)
+
+What a chest holds is its actor's `Dynamic.Drop__DropActor` (1531 of the 1572 chests over every map the app reads;
+the other 41 name nothing), with `Drop__DropActor_Attachment` the material fused to a weapon (97). Named by the game's
+own text: `ActorMsg/*.msbt` `<actor>_Name`, the pouch's first (1323 of them directly). The rest:
+- Bundles and piles (`BombFruit_Bundle_B`, `LightBall_Large_Pile_A_01`, `SpObj_Rocket_Capsule_A_01_Bundle_A`, 208 in
+  all, most with no actor pack of their own) are rows of `RSDB/PouchActorInfo.Product.143.rstbl.byml`: `BundleActor`
+  (the item) and `BundleActorNum` (how many: 5 Bomb Flowers, 3 Rockets, 10 arrows). An actor pack's own
+  `PouchContentParam` says the same where there is one.
+- Old Maps (`Obj_TreasureMap_NN`, 31): the game names only `Obj_TreasureMap_00` ("Old Map").
+- Ready-made dishes (`Item_Cook_C_17_Stamina_Lv2` ..., 24): the pouch table gives their ingredients
+  (`ReadyMadeCookRawMaterials`), not their effect; the effect words ("Energizing ", `StaticMsg/CookEffect.msbt`) are
+  keyed by effect names that the actors' suffixes do not match (Stamina against StaminaRecover, Silent against
+  QuietnessUp), and the effect comes from cooking the ingredients. Named by their kind (`Item_Cook_C_17`: "Elixir").
+
 ### Korok puzzles (`importer.py korok_puzzles`, `web/korok.js`, 2026-11-24)
 
 What a Korok's puzzle is, its object, and its two ends, from the game's files alone (spike scripts over every MainField actor,

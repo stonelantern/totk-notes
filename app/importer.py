@@ -93,6 +93,17 @@ class Import:
         self.missing = {}
         self.romfs = r
         self.msg = {k: t.msbt(mals[k]) for k in ('ActorMsg/PouchContent.msbt', 'LayoutMsg/AppMap_00.msbt')}
+        # Every actor's name in the game's text (ActorMsg/*.msbt, <actor>_Name), the pouch's first: what a chest holds
+        # is named from here (chest_loot).
+        self.names = {}
+        for k in sorted(mals, key=lambda k: k != 'ActorMsg/PouchContent.msbt'):
+            if k.startswith('ActorMsg/') and k.endswith('.msbt'):
+                for key, text in t.msbt(mals[k]).items():
+                    if key.endswith('_Name') and str(text).strip():
+                        self.names.setdefault(key[:-5], str(text).strip())
+        # The pouch's table: what each item is, and for a bundle the item it holds and how many (BundleActor,
+        # BundleActorNum: a pile of 5 Large Brightbloom Seeds, 10 arrows, 3 Rocket capsules).
+        self.pouch = {row['__RowId']: row for row in t.byml(r.read('RSDB/PouchActorInfo.Product.143.rstbl.byml.zs'))}
 
     def member(self, struct, key):
         """Field hash of a struct member, by member name or by an actor hash (members keyed by its decimal)."""
@@ -289,8 +300,9 @@ class Import:
                 if ah in self.b64:
                     tests.append({'flag': ah})
                 if tests:
+                    loot = self.chest_loot(dyn)
                     self.add('chest', f'Treasure chest · {where}' if where else 'Treasure chest', lay, pos,
-                             tests[0] if len(tests) == 1 else {'any': tests})
+                             tests[0] if len(tests) == 1 else {'any': tests}, extra={'loot': loot} if loot else None)
             elif gy == 'LocationArea':
                 name = dyn.get('Location', '')
                 fld = self.member('IsVisitLocationArea_CaveEntrance', ah)
@@ -314,6 +326,32 @@ class Import:
         self.add_dispensers()
         self.add_old_maps()
         self.add_geoglyphs()
+
+    def chest_loot(self, dyn):
+        """What a chest holds, in the game's words ("Large Zonai Charge", "Arrow x10", "Soldier's Spear + Horriblin
+        Horn"), from its Drop__DropActor (and the attachment fused to a weapon, Drop__DropActor_Attachment), or None
+        where it names nothing or nothing the game's text names. A bundle is its item and count (the pouch table); a
+        ready-made dish is named by its kind (Item_Cook_C_17: "Elixir"), as its effect comes from cooking its
+        ingredients and is in no table."""
+        actor = dyn.get('Drop__DropActor')
+        if not isinstance(actor, str) or not actor:
+            return None
+        row, count = self.pouch.get(actor) or {}, 1
+        bundle = row.get('BundleActor')
+        if isinstance(bundle, str) and bundle.startswith('Work/Actor/'):
+            actor, count = bundle[len('Work/Actor/'):].split('.')[0], row.get('BundleActorNum') or 1
+        name = self.names.get(actor)
+        if name is None and actor.startswith('Item_Cook_'):
+            name = self.names.get('_'.join(actor.split('_')[:4]))
+        if name is None and re.fullmatch(r'Obj_TreasureMap_\d+', actor):
+            name = self.names.get('Obj_TreasureMap_00')      # (each Old Map: the game names only the first, "Old Map")
+        if name is None:
+            return None
+        loot = f'{name} \u00d7{count}' if isinstance(count, int) and count > 1 else name
+        att = dyn.get('Drop__DropActor_Attachment')
+        if isinstance(att, str) and self.names.get(att):
+            loot += f' + {self.names[att]}'
+        return loot
 
     def item_name(self, actor):
         return self.msg['ActorMsg/PouchContent.msbt'].get(f'{actor}_Name', actor)

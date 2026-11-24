@@ -136,6 +136,10 @@ and screenshots are their own), and no screenshots are taken by hand (the player
 4. What is in a chest, in its tooltip and in Quick search ("Hylian Shield" finds its chest): each chest's
    `Drop__DropActor` (checked: all 36 chests of three map sections have one), named by the game's item names. The
    game's map never shows it: only with Show undiscovered on, or once the chest is opened.
+   DONE 2026-11-24 (`importer.py chest_loot`, `web/markers.js lootShown`, docs/RESEARCH.md "Chest contents"): 1531
+   of the 1572 chests named (the other 41 name nothing), "Holds: Falcon Bow" in the tooltip, and Quick search finds
+   a chest by what it holds ("hylian shield", "old map"), both only with Show undiscovered on or the chest opened.
+   Dishes (24 chests) show their kind only ("Elixir"): their effect comes from cooking their ingredients.
 5. Collectibles not on the map yet: Sage's Wills, Yiga schematics, the Autobuild schematic stones, paraglider fabrics.
    Each needs its found flag, recorded during a walk as for the dispensers (log every flag with Link's position).
 

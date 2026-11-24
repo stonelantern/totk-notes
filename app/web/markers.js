@@ -169,6 +169,12 @@ function visibleMarkers() {
   return out;
 }
 
+// What a chest holds (m.loot, the game's words: importer.py chest_loot), where it may be told: the game's map never
+// says, so only with Show undiscovered on, or once the chest is opened (done). The tooltip and Quick search ask this.
+function lootShown(m, done) {
+  return !!m.loot && (state.showUndiscovered || done);
+}
+
 // One marker that is not a place (state.markers[i]) as visibleMarkers takes it: [m, done, state, i] if the map shows
 // it now, else null. Also used alone for the few markers a feature follows each frame (korok.js, the puzzle lines).
 function markerShown(i) {

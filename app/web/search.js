@@ -3,7 +3,8 @@
 // ---- quick search
 
 // Type a name, a kind or a region ("bubbul", "hebra shrine", "hylian shroom"): every word must be in an icon's name,
-// its kind (the legend's label) or its region, and the matches are pinned as the legend pins (focus.js): Pin all, or
+// its kind (the legend's label) or its region, or in what a chest holds where that may be told ("hylian shield", "old
+// map": markers.js lootShown), and the matches are pinned as the legend pins (focus.js): Pin all, or
 // only the ones not done (the icons; Compendium entries by their rows, or when nothing else was found); a row pins
 // that one and shows it; Enter pins all, Escape clears. Searched: the icons the map
 // draws (the places with an icon of their own, not the place names, whose shrines would come twice) and the
@@ -46,7 +47,8 @@ function searchable(m) {
 function searchWords(m, s) {
   let t = searchText.get(m);
   if (t === undefined) {
-    t = { all: `${s.name} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase() };
+    t = { all: `${s.name} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase(),
+          loot: (m.loot || '').toLowerCase() };
     searchText.set(m, t);
   }
   return t;
@@ -68,10 +70,11 @@ function runSearch() {
   for (let i = 0; i < state.markers.length; i++) {
     const m = state.markers[i], s = searchable(m);
     if (!s) continue;
-    const t = searchWords(m, s);
-    if (!words.every((w, k) => (kindWord[k] ? t.kind : t.all).includes(w))) continue;
+    const t = searchWords(m, s), done = state.done[i] === '1', loot = lootShown(m, done);
+    // (a word naming a kind still finds a chest that holds it: "shield", "old map")
+    if (!words.every((w, k) => (kindWord[k] ? t.kind : t.all).includes(w) || (loot && t.loot.includes(w)))) continue;
     const d = Math.hypot(m.pos[0] - from[0], m.pos[2] - from[2]);
-    markers.push({ i, m, kind: s.kind, name: s.name, done: state.done[i] === '1', d, far: m.layer !== layer });
+    markers.push({ i, m, kind: s.kind, name: loot ? `${s.name}: ${m.loot}` : s.name, done, d, far: m.layer !== layer });
   }
   markers.sort((a, b) => a.far - b.far || a.d - b.d);
   const entries = (book.entries || []).filter((e) => e.places.length &&

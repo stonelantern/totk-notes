@@ -70,6 +70,7 @@ function hoverAt(sx, sy) {
     `<div><span class="${done ? 'done' : 'todo'}">${done ? '✓' : '◇'}</span> ${escapeHtml(placeName(m))}</div>` +
     (m.contents ? `<div class="more devs">${dispenserHtml(m, i)}</div>` : '') +
     (m.detail ? `<div class="more">${escapeHtml(m.detail)}</div>` : '') +
+    (lootShown(m, done) ? `<div class="more">Holds: ${escapeHtml(m.loot)}</div>` : '') +
     // (a Korok's puzzle, the other end of its line, and where it is from Link, and for the first one under the mouse
     // its puzzle object's picture: korok.js)
     (m.type === 'korok' || m.type === 'korok_carry'
