@@ -863,6 +863,33 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
   `UMii_Korogu_Body_ColorChange_fcl` (5 skin colours, two colour parameters each, 0x2141b30325ea0319 and
   0xc330a3b6b40f27f3) through the Korok's own shader, which the build renderer does not have. So no picture for
   those yet; how the shader mixes the two colours into the texture is to be read from a frame dump of a Korok.
+- **How the game colours a Korok** (frame dump of a Korok friend with its backpack, 2026-11-24, frame 25777, the
+  character G-buffer pass 61; shaders decompiled with `spike/spvdec.py`):
+  - The body (fs 184560bdb433b81a): the material's constant buffer c11 holds the skin's two colours at [12] and [13]
+    (this Korok: (0.05, 0.07, 0.09) and (0.04, 0.06, 0.07), the fcl's frame 3, as its `KorokSkinColor` says). The
+    albedo written is, per channel, `tex * c11[12] + (1 - tex) * c11[13]`: a mix of the two colours weighted by the
+    texture in sampler slot 15 (64x64 BC1 sRGB, read as linear), the colours themselves linear. Slots 16 (64x64 BC4)
+    and 17 (1x1) are the normal map and another mask.
+  - The backpack (fs 752c4591fa34e9f6): c11[13] is the `Favorite_Color` frame and c11[14] the `Sub_Color_1` frame,
+    both 9 for this one, its `KorokBackpackColor` ((0.164, 0.088, 0.078) and (0.286, 0.212, 0.181)). Albedo =
+    `base * lerp(1, c11[13], maskB) * lerp(1, c11[14], maskA)` per channel: base slot 15 (512x512 BC1 sRGB), maskB
+    the red of slot 18 and maskA the red of slot 19 (both 128x128 BC4).
+  - Which texture of each material sits in each slot is still to be matched by name (the material's samplers).
+  The G-buffer's albedo target (pass 63's t1, sRGB) shows the Korok blue-grey, the leaf mask green, the backpack
+  brown: the frame's whole look, kept in the scratch folder only (it is the user's game).
+- **The hint effects of the swirling leaves and the invisible Korok** (2026-11-24). The hidden Korok's AI
+  (`Pack/Actor/Npc_HiddenKorokFly`, `AI/HiddenKorok.brain.root.ainb`) shows a sign for both kinds
+  (`ShowSignByHomePos`, `ShowSignFromHiddenKorok`; `HiddenKorokParam` names LeafEffect and InvisibleKorok): the
+  emitter sets `Korog_Sign` (emitters Grass and Kira) and `Npc_HiddenKorok_InvisibleMove_Sign` (Grass_00,
+  CrossStar_00, Glow_00) in `Effect/HiddenKorok.Nin_NX_NVN.esetb.byml.zs`. That file is a BYML of `Esets`, `Textures`
+  (name and guid) and `PtclBin` (VFXB: ESTA, ESET, EMTR ..., no textures inside); an emitter names its textures by
+  the guid (found by searching each EMTR for the `Textures` guids). The textures are ordinary `TexToGo/<name>.txtg`:
+  the leaves `TreeLeaf_Alb` (112 x 177, format byte 0x3C 2: BC1 with see-through edges, a green leaf in its own
+  colours), the sparkle `KiraKiraAnim` (384 x 128: three 128 x 128 frames, 0x3C 7) and the glow `Glow07` (0x3C 5),
+  both BC5: red the shape, green the soft alpha. `dragonmodel.decode_txtg` misreads all three (its byte 0x13 test calls
+  them one-channel, and 16 bytes a block is taken for BC3): read by the format byte, they come out right. The
+  emitters' colours and motion are in each EMTR, whose sections differ in length between emitters (not decoded; a
+  green (0.2918, 0.5317, 0.1646) stands in both Grass emitters, its role unknown).
 - **The puzzles' hub.** `KorokAnswerResponce` (589) links a puzzle's parts (303 to Korok stones, 49 to rocks, 42 to
   plates, 33 to Koroks) and 66 Koroks link back to it; it does not lead from a Korok to a start, so it is not used.
 - **Korok friends.** Each `KorokCarryPassenger_Pair` (the Korok to carry) links to its keeper (the save's
