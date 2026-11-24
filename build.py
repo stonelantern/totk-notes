@@ -62,12 +62,40 @@ MODULES = ['server', 'tilestore', 'firstrun', 'actors', 'importer', 'iconparts',
            'updates']
 
 
+def write_version_info(path):
+    """The program's version details (PyInstaller's --version-file, Windows' VS_VERSIONINFO): its name, publisher,
+    description and the release number, updates.RELEASE."""
+    v = tuple(int(x) for x in updates.RELEASE.split('.')) + (0,)
+    # (FileDescription is the name Task Manager shows for the running program: the name alone)
+    strings = {'CompanyName': 'stonelantern', 'FileDescription': NAME,
+               'Comments': 'A live map and notebook for Tears of the Kingdom on PC',
+               'FileVersion': updates.RELEASE, 'InternalName': NAME, 'OriginalFilename': f'{NAME}.exe',
+               'ProductName': NAME, 'ProductVersion': updates.RELEASE,
+               'LegalCopyright': 'MIT licence. A fan-made app, not affiliated with Nintendo.'}
+    items = ',\n          '.join(f'StringStruct({k!r}, {s!r})' for k, s in strings.items())
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(f"""VSVersionInfo(
+  ffi=FixedFileInfo(filevers={v}, prodvers={v}, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0,
+                    date=(0, 0)),
+  kids=[StringFileInfo([StringTable('040904B0', [
+          {items}])]),
+        VarFileInfo([VarStruct('Translation', [1033, 1200])])])
+""")
+
+
 def main():
     dist, work = os.path.join(ROOT, 'dist'), os.path.join(ROOT, 'build', 'pyinstaller')
     src = os.path.join(ROOT, 'build', 'third_party', 'MeshCodec')
     meshcodec_checked(src)
     sep = os.pathsep
+    os.makedirs(work, exist_ok=True)
+    version_file = os.path.join(work, 'version_info.txt')
+    write_version_info(version_file)
     args = [os.path.join(ROOT, 'app', 'totknotes.py'), '--name', NAME, '--noconsole', '--noconfirm', '--clean',
+            # Antivirus scanners flag PyInstaller programs more often when they are packed with UPX (never used here,
+            # said outright so that a UPX on the PATH cannot change it) or carry no version details (the program's
+            # name, publisher and version, shown in its Properties: write_version_info).
+            '--noupx', '--version-file', version_file,
             '--icon', os.path.join(ROOT, 'app', 'web', 'app.ico'),   # the app's own icon (tools/make_icon.py)
             '--distpath', dist, '--workpath', work, '--specpath', work,
             '--paths', os.path.join(ROOT, 'app'),      # (spike/ is research only: nothing of it ships)

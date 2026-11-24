@@ -46,6 +46,24 @@ important first:
    the public repository and the program built from it by GitHub Actions, so the build moves into a workflow first.
    A signed program still shows the "Windows protected your PC" screen to some players until enough people have run
    it (Windows' reputation), but no longer as an unknown publisher.
+   DONE 2026-11-24, the parts that need no one else:
+   - Windows Defender (signatures 1.463.443.0, 2026-11-23) finds nothing in the program folder or the zip
+     (`MpCmdRun.exe -Scan -ScanType 3 -File <dist folder> -DisableRemediation`, a local scan: nothing is sent).
+   - The exe carries version details (name, publisher stonelantern, version from `RELEASE`, build.py
+     `write_version_info`) and is never UPX-packed (`--noupx`): both are common causes of false alarms on PyInstaller
+     programs.
+   - `.github/workflows/build.yml` builds the program on GitHub's Windows machines (by hand, or from a tag `v` +
+     `RELEASE`, which also makes a draft release); README.md "Making a release". Not run yet: its first run is the
+     check (mc_decode with MSYS2's CLANG64 is the part most likely to need a fix).
+   Left, the player's:
+   - Whether to upload the zip to an online multi-scanner (VirusTotal: about 70 scanners; it sends the program, which
+     then becomes downloadable by security researchers, not any of the player's data). If one flags it, the next
+     step is building PyInstaller's loader from source in the workflow (a fresh loader is not in the scanners' lists of
+     known PyInstaller loaders).
+   - SignPath Foundation: once the repository is public, apply on signpath.org for the open-source programme (the
+     project's page, its MIT licence, the workflow that builds it). They then give the project a SignPath organization
+     and the details for their GitHub action; a signing step goes into build.yml between the build and the release,
+     with their key kept as a repository secret. Check their current conditions when applying.
 5. **The player's bulk test** (Features and Test Checklist.html) and the fixes it brings.
 6. **Running on another PC** (the last step, the player, 2026-11-16).
 Already in place: README.txt for the zip (start, the Windows warning, what the app writes), LICENSE and

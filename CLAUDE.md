@@ -146,6 +146,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
 - `tools/astc/astc.c`: the source of `app/astc.dll` (the map tiles' ASTC decoder).
 - `cache/`: data built from the user's game files (markers, icons, tiles, dragons); regenerable. `cache/work/`:
   `main.bin`/`main.json` (decompressed main, for xref.py), `names.tsv` (known field names), `gdl.pkl`.
+- `.github/workflows/build.yml`: the same build on GitHub's Windows machines (by hand, or a tag `v` + `RELEASE`, which
+  also makes a draft release; README.md "Making a release"). What SignPath signs must come from it.
 - `build.py` → `dist/TotK Notes/` and `dist/TotK-Notes.zip` (the shared build; it keeps its data in
   `%LOCALAPPDATA%/TotK Notes`, built on first run from the recomp's game files).
 

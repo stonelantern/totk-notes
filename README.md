@@ -48,12 +48,16 @@ the third-party notices generated from what actually ships (`tools/notices.py`).
 
 ### Making a release
 
-1. Raise `RELEASE` in `app/updates.py` (three numbers; the only place the version's number is kept).
-2. `build/venv/Scripts/python build.py`: it writes the number into `version.txt`, and `dist/TotK-Notes.zip.sha256`
-   beside the zip.
-3. Publish a GitHub release tagged `v` + that number (not a draft, not a prerelease) with both files,
-   `TotK-Notes.zip` and `TotK-Notes.zip.sha256`, under exactly those names. The release's text is what the app shows
-   as what is new.
+1. Raise `RELEASE` in `app/updates.py` (three numbers; the only place the version's number is kept), commit, push.
+2. Push the tag `v` + that number (`git tag v1.0.1`, `git push origin v1.0.1`). The workflow
+   `.github/workflows/build.yml` builds the program on GitHub's Windows machines (`build.py`: the number goes into
+   `version.txt` and the exe's version details, and `TotK-Notes.zip.sha256` is written beside the zip), stops if the
+   tag is not `v` + `RELEASE`, and makes a **draft** release with both files.
+3. On GitHub, write the draft's text (the app shows it as what is new) and publish it: not as a prerelease, and with
+   the files' names unchanged.
+
+A build to try without releasing: Actions, "Build", Run workflow (its zip is kept with the run). Locally,
+`build/venv/Scripts/python build.py` makes the same files in `dist/`.
 
 Every installed copy checks `releases/latest` and updates itself from it (`app/updates.py`). Its docstring holds the
 contract between versions (the asset's name and layout, the `--finish-update` arguments, `result.json`), which every
