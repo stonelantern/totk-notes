@@ -891,8 +891,14 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
     translation, (0, 0.5016, 0) in the body's space; the backpack's root the same for Spine_1, to 1e-4. So each part
     sits at the posed bone in the model's own axes (the bones' axes are turned against the model's). The Korok's
     leaves (`KorokLeftPlant`, `KorokRightPlant`): this one has 0 and 0 and no leaf was drawn on it (the sprout on top
-    is the backpack's `Fruit_1`); where a 1 puts one is not known (the flying Korok holds its propeller leaf
-    `UMii_Korogu_PlantL_C_002` on `Weapon_L` as an accessory, `EquipmentUserParam`).
+    is the backpack's `Fruit_1`). A second dump (frame 1764 of a fresh start, the friend at (523, 161, 2196): skin 3,
+    mask 0, backpack 5, leaves 1 and 1) has two leaf draws in one pipeline (rigid, the 64x64 `PlantL_C_000_Alb`): the
+    one listed stands on the posed `Weapon_L` bone (Arm_2_L's skin matrix x Weapon_L's bind matrix) to 1e-4 in
+    position, its axes within 25 degrees of that bone's (the hand's own pose), as the flying Korok holds its propeller
+    leaf `UMii_Korogu_PlantL_C_002` on `Weapon_L` (`EquipmentUserParam`, an accessory). So 1 is a leaf in that hand,
+    on the bone with its own axes (unlike the mask and backpack); the right one on `Weapon_R` (its matrix is not
+    listed: the dump lists one draw's constants a pipeline). `PlantL_C_000` and `_C_001` (509 and 776 vertices, the
+    same 1638 indices) cannot be told apart from the dump: `_C_000` is drawn.
   - The pose: no frame of the Korok's animations matched the dump's bones exactly (blended, and the head turns toward
     Link); the friend's actor plays 'Wait' by itself (`Component/ASInfo/DefaultPlayWait`), its passenger animation's
     `Default_Wait`.

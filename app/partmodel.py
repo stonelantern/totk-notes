@@ -275,15 +275,20 @@ def _write(romfs, actor, out, items, baked=None):
 # UMiiParam: Body Type C, Number0), its mask (UMii_Korogu_Face_M_<KorokMask>, on the body's Head bone: the mask's draw
 # stood exactly at the posed Head) and its backpack (UMii_Korogu_BackPack_C_000, its root on Spine_1: the backpack's
 # first matrix in the dump is the body's posed Spine_1 to 1e-4). Each look is in the Korok's own map entry
-# (KorokSkinColor 0-4, KorokMask 0-8, KorokBackpackColor 0-11). Its leaves (KorokLeftPlant, KorokRightPlant) are not
-# drawn: the Korok of the dump has 0 and 0 and no leaf was drawn on it, and where a 1 puts one is not known yet.
+# (KorokSkinColor 0-4, KorokMask 0-8, KorokBackpackColor 0-11). Its leaves: KorokLeftPlant and KorokRightPlant 1 put
+# a leaf in that hand (UMii_Korogu_Plant<L|R>_C_000), 0 none (a second dump, 2026-11-24, at a friend with 1 and 1: two
+# leaf draws, one exactly on the posed Weapon_L bone, with its axes; the friend of the first dump, 0 and 0, had none).
+# (C_000 or C_001 for a 1: the dump cannot tell them apart, both 1638 indices; their shapes are nearly the same.)
 #
 # Three kinds of part, each exported as an object of its own with its colours baked into its albedo (build3d.js draws
 # a texture as it is):
 #   KorokFig_Body_<skin>          the body, posed (POSE)
 #   KorokFig_Face_<mask>_<skin>   the mask and its nose, at the Head bone's place
 #   KorokFig_Pack_<colour>        the backpack, at Spine_1's place
-KOROK_PART = re.compile(r'KorokFig_(Body|Face|Pack)_(\d+)(?:_(\d+))?$')
+#   KorokFig_Plant_<0 left, 1 right>  a hand's leaf, on its Weapon_L or Weapon_R bone
+KOROK_PART = re.compile(r'KorokFig_(Body|Face|Pack|Plant)_(\d+)(?:_(\d+))?$')
+KOROK_PLANTS = (('KorokLeftPlant', 'UMii_Korogu_PlantL_C_000', 'Weapon_L'),
+                ('KorokRightPlant', 'UMii_Korogu_PlantR_C_000', 'Weapon_R'))
 KOROK_BODY = 'UMii_Korogu_BodyC_M_000'
 KOROK_FACE = 'UMii_Korogu_Face_M_{:03d}'
 KOROK_PACK = 'UMii_Korogu_BackPack_C_000'
@@ -445,17 +450,25 @@ def korok_figure(romfs, dyn):
     names = [b['name'] for b in model.skeleton['bones']]
     bind = dm.bind_world(model.skeleton)
 
-    def at(bone):
+    def at(bone, axes=False):
         # The part at the bone's posed place without the bone's own axes: posed x inverse bind, then the bone's bind
         # position (the dump: the mask's matrix is the body's skin matrix for Head with Head's bind translation, the
         # backpack's root the same for Spine_1, both to 1e-4; the bones' axes are turned against the model's).
+        # A leaf in a hand takes the bone's own axes too (axes: the posed bone's matrix as it is; the second dump's
+        # leaf sat on Weapon_L's posed origin to 1e-4, its axes within the hand's pose).
         i = names.index(bone)
+        if axes:
+            return [round(float(v), 5) for v in world[i][:3].reshape(-1)]
         m = world[i] @ np.linalg.inv(bind[i])
         m[:3, 3] += m[:3, :3] @ bind[i][:3, 3]
         return [round(float(v), 5) for v in m[:3].reshape(-1)]
     one = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
-    return [[f'KorokFig_Body_{skin}', one], [f'KorokFig_Face_{mask}_{skin}', at('Head')],
-            [f'KorokFig_Pack_{colour}', at('Spine_1')]]
+    parts = [[f'KorokFig_Body_{skin}', one], [f'KorokFig_Face_{mask}_{skin}', at('Head')],
+             [f'KorokFig_Pack_{colour}', at('Spine_1')]]
+    for side, (key, _, bone) in enumerate(KOROK_PLANTS):
+        if str(dyn.get(key)) == '1':
+            parts.append([f'KorokFig_Plant_{side}', at(bone, axes=True)])
+    return parts
 
 
 def korok_export(romfs, name, out):
@@ -473,6 +486,8 @@ def korok_export(romfs, name, out):
         items = [s for s in dm.skinned_shapes(_korok_model(romfs, KOROK_FACE.format(a))) if s['material']['textures']]
     elif kind == 'Pack' and a < KOROK_PACKS and b is None:
         items = dm.skinned_shapes(_korok_model(romfs, KOROK_PACK))
+    elif kind == 'Plant' and a < len(KOROK_PLANTS) and b is None:
+        items = dm.skinned_shapes(_korok_model(romfs, KOROK_PLANTS[a][1]))
     else:
         return None
     skin = a if kind == 'Body' else b

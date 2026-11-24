@@ -131,8 +131,8 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    - CeilingClipper and StickWall worded by the player (2026-11-24): Ascend up through the wooden log in the ceiling;
      cling onto the Korok platform on the side of the wall. Every kind has words now.
    - Pictures for 785 of the 900 (2026-11-24): the 100 Korok friends drawn as the Korok to carry itself, each with its
-     own skin, mask and backpack colours (its map entry's looks, coloured by the game's own shader formulas read from
-     a frame dump: `partmodel.korok_figure`; its hand leaves not drawn, where a leaf goes not known yet). Before that,
+     own skin, mask, backpack colours and hand leaves (its map entry's looks, coloured by the game's own shader formulas
+     read from two frame dumps: `partmodel.korok_figure`). Before that,
      685: every Korok with an object, and the 24 dives' rings of lilies or lotus
      pads drawn as they lie (from the map's merged groups). Before that, 659: the rocks drawn in their own stone (the
      ground's texture array, `partmodel.py terrain_albedo`), the broken shelters, the little statues, the Castle's
@@ -140,8 +140,7 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      object (75 swirling leaves, 38 invisible, 26 diving, 100 to carry, 2 with nothing near): the Korok itself would
      be one, but its bark colour is applied by its own shader at run time (docs/RESEARCH.md "Korok puzzles").
      Left: 75 swirling leaves and 38 invisible Koroks (particle effects: their leaf, sparkle and glow textures are
-     read, docs/RESEARCH.md; the effect itself would mean the game's effect system), 2 dives with no ring, and the
-     Korok friends' hand leaves (a second frame dump at a friend with KorokLeftPlant 1 would show where they go).
+     read, docs/RESEARCH.md; the effect itself would mean the game's effect system), 2 dives with no ring.
    - The 8 Autobuild parts with a BC5 normal map (format byte 7: `DungeonWater01_Nrm` and the like) are read as BC5
      since 2026-11-24 (they were noise before); their blue, which build3d.js takes as the gloss, is the file's own
      channel order's one (full gloss). Where their materials take the gloss from was not read: a frame dump of the

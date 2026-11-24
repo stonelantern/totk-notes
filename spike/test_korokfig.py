@@ -87,8 +87,11 @@ def main():
     perm = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)
     def bone(name, parent, t):
         return {'name': name, 'parent': parent, 'scale': (1, 1, 1), 'rotate': (0, 0, 0, 1), 'translate': t}
-    skel = {'bones': [bone('Root', -1, (0, 0, 0)), bone('Spine_1', 0, (0, 0.2552, 0)), bone('Head', 1, (0, 0.5016, 0))]}
-    bind = [np.eye(4), perm.copy(), perm.copy()]
+    skel = {'bones': [bone('Root', -1, (0, 0, 0)), bone('Spine_1', 0, (0, 0.2552, 0)), bone('Head', 1, (0, 0.5016, 0)),
+                      bone('Weapon_L', 1, (0.351, 0.3955, 0)), bone('Weapon_R', 1, (-0.3434, 0.3949, 0))]}
+    bind = [np.eye(4), perm.copy(), perm.copy(), perm.copy(), perm.copy()]
+    bind[3][:3, 3] = (0.351, 0.3955, 0)
+    bind[4][:3, 3] = (-0.3434, 0.3949, 0)
     bind[1][:3, 3] = (0, 0.2552, 0)
     bind[2][:3, 3] = (0, 0.5016, 0)
     turn = np.array([[0, 0, 1, 0], [0, 1, 0, 0], [-1, 0, 0, 0], [0, 0, 0, 1]], float)    # 90 degrees about y
@@ -107,12 +110,25 @@ def main():
         want = turn @ np.array([[1, 0, 0, 0], [0, 1, 0, 0.2552], [0, 0, 1, 0], [0, 0, 0, 1]])
         check("the backpack: at Spine_1's place", np.allclose(spine, want[:3], atol=1e-4), spine)
         check('the body: as posed', fig[0][1] == [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+        check('no leaves named: none held', len(fig) == 3, fig)
+        # A leaf in a hand (KorokLeftPlant / KorokRightPlant 1) sits on the posed Weapon bone with that bone's own
+        # axes (the second dump's leaf on Weapon_L); 0 holds none.
+        both = pm.korok_figure(None, {'KorokSkinColor': 3, 'KorokMask': 0, 'KorokBackpackColor': 5,
+                                      'KorokLeftPlant': 1, 'KorokRightPlant': 1})
+        check('leaves 1 and 1: one in each hand', [p for p, _ in both[3:]] == ['KorokFig_Plant_0', 'KorokFig_Plant_1'], both)
+        check('the left leaf on the posed Weapon_L, its axes kept',
+              np.allclose(np.array(both[3][1]).reshape(3, 4), world[3][:3], atol=1e-4), both[3][1])
+        check('the right leaf on Weapon_R', np.allclose(np.array(both[4][1]).reshape(3, 4), world[4][:3], atol=1e-4), both[4][1])
+        left = pm.korok_figure(None, {'KorokSkinColor': 3, 'KorokMask': 0, 'KorokBackpackColor': 5,
+                                      'KorokLeftPlant': 1, 'KorokRightPlant': 0})
+        check('leaves 1 and 0: the left one only', [p for p, _ in left[3:]] == ['KorokFig_Plant_0'], left)
         check('a look missing: no picture', pm.korok_figure(None, {'KorokSkinColor': 3, 'KorokMask': 1}) is None)
         check('a look out of range: no picture',
               pm.korok_figure(None, {'KorokSkinColor': 5, 'KorokMask': 1, 'KorokBackpackColor': 9}) is None
               and pm.korok_figure(None, {'KorokSkinColor': 0, 'KorokMask': 9, 'KorokBackpackColor': 9}) is None
               and pm.korok_figure(None, {'KorokSkinColor': 0, 'KorokMask': 0, 'KorokBackpackColor': 12}) is None)
-    check('part names: only the three kinds', bool(pm.KOROK_PART.match('KorokFig_Face_8_4'))
+    check('part names: only the four kinds', bool(pm.KOROK_PART.match('KorokFig_Face_8_4'))
+          and bool(pm.KOROK_PART.match('KorokFig_Plant_1'))
           and not pm.KOROK_PART.match('KorokFig_Hat_1') and not pm.KOROK_PART.match('Obj_KorokFig_Body_1'))
 
     # Every Korok friend's marker gets its own parts; one whose looks give none gets no 'scene'.
