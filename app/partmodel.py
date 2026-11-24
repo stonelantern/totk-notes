@@ -31,7 +31,7 @@ import totkfmt as t   # noqa: E402
 
 OUT = os.path.join(t.DATA, 'parts')
 TEXTURES = 6         # the textures' own format (the .textures marker): 6, every mip level the file holds
-FORMAT = 8           # in each <actor>.json: bumped when what is written changes, so the app exports it again
+FORMAT = 9           # in each <actor>.json: bumped when what is written changes, so the app exports it again
 TEXTURE_MAX = 256
 
 
@@ -69,6 +69,11 @@ def decode_map(data, largest=TEXTURE_MAX):
     img = dm.decode_txtg(data, single=data[0x13] in (0, 3, 4), largest=largest)
     if not img:
         return None
+    return _channels(data, img)
+
+
+def _channels(data, img):
+    """img (width, height, RGBA) with the header's channel order (bytes 0x14 to 0x17, decode_map) applied."""
     w, h, rgba = img
     src = np.frombuffer(rgba, np.uint8).reshape(-1, 4)
     out = np.empty_like(src)
@@ -76,6 +81,78 @@ def decode_map(data, largest=TEXTURE_MAX):
         c = code & 7
         out[:, k] = src[:, c] if c < 4 else (0 if c == 4 else 255)
     return w, h, out.tobytes()
+
+
+# The ground's own materials (TexToGo/MaterialAlb.txtg: 121 layers of 1024 x 1024, 11 mip levels each), which some
+# objects take their colour from instead of a texture of their own: the Korok rocks (Obj_LiftRock*_A_01, material
+# Mt_Rock_WhiteRock_A, samplers tma MaterialAlb and tmc MaterialCmb). Which layer is in the material's parameters: 5, 6
+# and 25 hold it alike for the three rocks (white 4, Gerudo 21, Eldin 31; found 2026-11-24 by comparing the three
+# models, whose material and geometry are otherwise the same, and checked by the layers' look: grey stone, sandy brown).
+# A layer is exported as its own texture, <array>_Layer<NNN>.
+TERRAIN_ARRAYS = {'MaterialAlb'}
+LAYER_PARAM = 5
+
+
+def terrain_albedo(mat, bound):
+    """The name a material's colour is exported by when it takes it from the ground's texture array ('MaterialAlb_Layer004'
+    for layer 4: bound to the sampler tma, the layer its parameter LAYER_PARAM), else None."""
+    params = mat.get('params') or ()
+    if bound.get('tma') not in TERRAIN_ARRAYS or len(params) <= LAYER_PARAM:
+        return None
+    layer = float(params[LAYER_PARAM])
+    whole = np.isfinite(layer) and layer == int(layer) and 0 <= layer < 1000
+    return f"{bound['tma']}_Layer{int(layer):03d}" if whole else None
+
+
+def txtg_surfaces(data):
+    """{(layer, mip): (offset, size)} of a texture file's compressed pieces: a 0x50-byte header (the u16 at 0 its size;
+    width, height and layers u16 at 8, 10 and 12; mip levels the byte at 14), then (u16 layer, u8 mip, u8 count) for each
+    piece, then (u32 size, u32 flags) for each, then the pieces (zstd frames) in that order."""
+    import struct
+    hs = struct.unpack_from('<H', data, 0)[0]
+    layers, mips = struct.unpack_from('<H', data, 12)[0], data[14]
+    n = layers * mips
+    at, out = hs + 12 * n, {}
+    for i in range(n):
+        layer, mip, _ = struct.unpack_from('<HBB', data, hs + 4 * i)
+        size = struct.unpack_from('<I', data, hs + 4 * n + 8 * i)[0]
+        out[(layer, mip)] = (at, size)
+        at += size
+    return out
+
+
+def decode_layer(data, layer, largest=TEXTURE_MAX):
+    """(width, height, RGBA) of one layer of an array texture at its largest mip no larger than `largest`, or None.
+    Only the format these arrays are in (byte 0x3C 1: ASTC 8 x 8 blocks, block-linear as the GPU lays them out; each
+    piece's size checked against it)."""
+    import ctypes
+    import struct
+    import tiles
+    try:
+        from compression import zstd
+    except ImportError:
+        from backports import zstd
+    if data[0x3C] != 1:
+        return None
+    w0, h0 = struct.unpack_from('<HH', data, 8)
+    pieces = txtg_surfaces(data)
+    mip = 0
+    while max(w0 >> mip, h0 >> mip) > largest and (layer, mip + 1) in pieces:
+        mip += 1
+    if (layer, mip) not in pieces:
+        return None
+    at, size = pieces[(layer, mip)]
+    raw = zstd.ZstdDecompressor().decompress(data[at:at + size])
+    w, h = max(1, w0 >> mip), max(1, h0 >> mip)
+    if len(raw) < ((w + 7) // 8) * ((h + 7) // 8) * 16:
+        return None
+    gobs = 1
+    while gobs < 16 and gobs * 8 < (h + 7) // 8:
+        gobs *= 2
+    out = ctypes.create_string_buffer(w * h * 4)
+    if tiles._dll.astc_decode_swizzled(raw, len(raw), w, h, 8, 8, gobs.bit_length() - 1, 1, out) != 0:
+        return None
+    return _channels(data, (w, h, out.raw))
 
 
 def export(romfs, actor, out=OUT):
@@ -108,6 +185,7 @@ def export(romfs, actor, out=OUT):
         # Each map by the sampler the material binds it to (bfres 'samplers'), else by its name's suffix.
         bound = dict(zip(mat.get('samplers') or (), mat['textures']))
         albedo = bound.get('_a0') or dm.texture_of(mat, ('_Alb',), {})
+        albedo = albedo or terrain_albedo(mat, bound)
         emission = bound.get('_e0') or dm.texture_of(mat, ('_Emm',), {})
         normal = bound.get('_n0') or dm.texture_of(mat, ('_Nrm',), {})
         metal = bound.get('_mt0') or dm.texture_of(mat, ('_Mtl',), {})
@@ -142,9 +220,12 @@ def export(romfs, actor, out=OUT):
         # Every mip level the file holds, from the largest kept (<name>.png) down to 1 pixel (<name>.<level>.png): the
         # game samples its own levels, whose cut-out alpha keeps its coverage (the fan's fence: a quarter of the texels
         # below half alpha at every level), where levels made by averaging lose it and the holes stop being cut.
+        base, _, layer = name.partition('_Layer')
+        arr = base in TERRAIN_ARRAYS and layer.isdigit()
+        dec = (lambda d, largest=TEXTURE_MAX: decode_layer(d, int(layer), largest)) if arr else decode_map
         try:
-            data = romfs.read(f'TexToGo/{name}.txtg')
-            img = decode_map(data)
+            data = romfs.read(f'TexToGo/{base if arr else name}.txtg')
+            img = dec(data)
         except (KeyError, OSError):
             img = None
         if img:
@@ -152,7 +233,7 @@ def export(romfs, actor, out=OUT):
             level, size = 1, max(w, h)
             while size > 1:
                 size //= 2
-                sub = decode_map(data, largest=size)
+                sub = dec(data, largest=size)
                 if not sub or max(sub[0], sub[1]) != size:
                     break
                 tiles.write_png(os.path.join(out, f'{name}.{level}.png'), sub[0], sub[1], sub[2], alpha=True)

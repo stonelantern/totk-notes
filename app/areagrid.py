@@ -45,11 +45,12 @@ class AreaGrid:
         except Exception as e:      # (whatever it was: this thread must end with a reason, not silently)
             self.status, self.why = 'unsupported', f"the game's area grid could not be read ({e.__class__.__name__}: {e})"
 
-    def at(self, pos):
-        """The area's name at a position [x, y, z], or None (not ready, or outside the map)."""
+    def at(self, pos, layer=None):
+        """The area's name at a position [x, y, z] on a layer (by its height where not given), or None (not ready, or
+        outside the map)."""
         if self.status != 'ready' or not pos:
             return None
-        name = self.areas.at(layer_of(pos), pos[0], pos[2])
+        name = self.areas.at(layer or layer_of(pos), pos[0], pos[2])
         if name:
             self.named = name
         return name

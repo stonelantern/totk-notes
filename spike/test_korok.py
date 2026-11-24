@@ -55,6 +55,11 @@ def main():
         # a Korok friend: the one to carry links to its keeper (the marker) and to its friend
         ('KorokCarryPassenger_Pair', 81, (6000, 0, 0), {}), ('KorokCarryProgressKeeper', 82, (6002, 0, 0), {}),
         ('KorokCarry_Destination', 83, (6300, 10, 0), {}),
+        # a broken shelter with its Korok in it, and a little statue under its roof
+        (GROUND, 91, (7000, 0, 0), {'HideType': 13}), ('FldObj_HyliaWoodRuinShelter_B_01', 92, (7000.5, 0, 0), {}),
+        (GROUND, 93, (7500, 0, 0), {'HideType': 12}), ('Obj_TravelersGuardianDeity_A_02', 94, (7502, 0, 0), {}),
+        # swirling leaves: no object of its own
+        (FLY, 95, (8000, 0, 0), {'HideType': 1}),
     ]
     L = {2: [3], 12: [13], 22: [24], 23: [24], 33: [34], 42: [43], 62: [64], 81: [82, 83]}
     p = run(A, L)
@@ -76,10 +81,15 @@ def main():
     check('a HideType the game does not name: nothing', 75 not in p, p.get(75))
     check('a Korok friend: the keeper gets the line, from the Korok itself to its friend',
           p.get(82) == {'puzzle': 'KorokCarry', 'link': [6300, 10, 0], 'from': [6000, 0, 0]}, p.get(82))
+    check('a broken shelter: the shelter for its picture',
+          p.get(91) == {'puzzle': 'RepairAbandonedBuilding', 'obj': 'FldObj_HyliaWoodRuinShelter_B_01'}, p.get(91))
+    check('a statue to give a roof: the statue for its picture',
+          p.get(93) == {'puzzle': 'JizoUnderTheRoof', 'obj': 'Obj_TravelersGuardianDeity_A_02'}, p.get(93))
+    check('swirling leaves (no object): its kind only', p.get(95) == {'puzzle': 'LeafEffect'}, p.get(95))
     # The same actor met twice in the map files (its links listed twice): still one start.
     p2 = run(A, {**L, 2: [3, 3]})
     check('a start linked twice is still one start', p2.get(1) == p.get(1), p2.get(1))
-    check('nothing else is given a puzzle', set(p) == {1, 11, 21, 31, 32, 41, 51, 53, 61, 63, 71, 82}, sorted(p))
+    check('nothing else is given a puzzle', set(p) == {1, 11, 21, 31, 32, 41, 51, 53, 61, 63, 71, 82, 91, 93, 95}, sorted(p))
     done()
 
 

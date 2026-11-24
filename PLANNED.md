@@ -128,19 +128,29 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      stone block, its friend), "From Link: 6.4 km west". A line at the foot of the map while Link stands within 6 m of
      an unsolved race's or glide's start, or a Korok to carry.
    - Not built: clicking the start in the tooltip (the tooltip cannot be clicked; the line shows it on the map).
-   - CeilingClipper worded by the player (2026-11-24): Ascend up through the wooden log in the ceiling.
-   - For the in-game session (step 2 of "The order of the work"): words for StickWall (18, six Koroks, each with a
-     stump 5 m away: -1402, -1522 in the sky over Central Hyrule; -1662, 3285 in Hebra; the player looks at them); and a look at one of each kind worded from its name
+   - CeilingClipper and StickWall worded by the player (2026-11-24): Ascend up through the wooden log in the ceiling;
+     cling onto the Korok platform on the side of the wall. Every kind has words now.
+   - Pictures for every Korok with an object (2026-11-24, 659 of the 900): the rocks drawn in their own stone (the
+     ground's texture array, `partmodel.py terrain_albedo`), the broken shelters, the little statues, the Castle's
+     bell, and the strays farther from their objects (the distances measured again). No picture for the 241 with no
+     object (75 swirling leaves, 38 invisible, 26 diving, 100 to carry, 2 with nothing near): the Korok itself would
+     be one, but its bark colour is applied by its own shader at run time (docs/RESEARCH.md "Korok puzzles").
+   - For the in-game session (step 2 of "The order of the work"): a look at one of each kind worded from its name
      only, to confirm the words: LeafEffect (1) 821, -330; Diving (2) -284, 609; InvisibleKorok (5) 246, -822;
-     RepairAbandonedBuilding (13) 762, 11; KorokCatch (17) 285, 1960. The rocks' textures (Mt_Rock_WhiteRock_A: in
-     which file the game keeps them) for their picture.
+     RepairAbandonedBuilding (13) 762, 11; KorokCatch (17) 285, 1960. A frame dump with a Korok on screen
+     (CLAUDE.md, the recomp's frame dump): how its shader colours the bark (`UMii_Korogu_Body_ColorChange_fcl`), to
+     draw the Korok for the kinds with no object.
 4. What is in a chest, in its tooltip and in Quick search ("Hylian Shield" finds its chest): each chest's
    `Drop__DropActor` (checked: all 36 chests of three map sections have one), named by the game's item names. The
    game's map never shows it: only with Show undiscovered on, or once the chest is opened.
    DONE 2026-11-24 (`importer.py chest_loot`, `web/markers.js lootShown`, docs/RESEARCH.md "Chest contents"): 1531
    of the 1572 chests named (the other 41 name nothing), "Holds: Falcon Bow" in the tooltip, and Quick search finds
    a chest by what it holds ("hylian shield", "old map"), both only with Show undiscovered on or the chest opened.
-   Dishes (24 chests) show their kind only ("Elixir"): their effect comes from cooking their ingredients.
+   Dishes named as the game names them ("Energizing Elixir": the effect from their ingredients' CureParam), and
+   every one of the 1531 shows the game's item icons in the tooltip and in Quick search (2026-11-24,
+   `importer.py loot_items`). For the in-game session: the 41 that name nothing (35 in the temples and Hyrule Castle,
+   6 surface chests already open or not to be opened): what one of the temple chests gives (the chests' own default
+   is a Small Key; docs/RESEARCH.md "Chest contents").
 5. Collectibles not on the map yet: Sage's Wills, Yiga schematics, the Autobuild schematic stones, paraglider fabrics.
    Each needs its found flag, recorded during a walk as for the dispensers (log every flag with Link's position).
 

@@ -174,6 +174,13 @@ function visibleMarkers() {
 function lootShown(m, done) {
   return !!m.loot && (state.showUndiscovered || done);
 }
+// The game's item icon of what it holds (m.items: the item, then a weapon's fused attachment; importer.py loot_items),
+// as the first run exported it (icons/Item_<actor>.png).
+const lootIconUrl = (actor) => `/assets/icons/${encodeURIComponent(`Item_${actor}`)}.png`;
+function lootHtml(m) {
+  const pics = (m.items || []).map((a) => `<img src="${lootIconUrl(a)}" alt="">`).join('');
+  return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(m.loot)}</span></div>`;
+}
 
 // One marker that is not a place (state.markers[i]) as visibleMarkers takes it: [m, done, state, i] if the map shows
 // it now, else null. Also used alone for the few markers a feature follows each frame (korok.js, the puzzle lines).

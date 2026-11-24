@@ -17,9 +17,9 @@ const KOROK_END = { TimeLimitRing: 'Its start', AirlyJump: 'Its start', Silhouet
 
 // Each kind's words: the app's own, saying what the game's name for it says (importer.py HIDE_TYPES), checked against
 // the objects the game places at those Koroks and their models (docs/RESEARCH.md 'Korok puzzles'). TimeLimitRing's
-// goals have a time limit; AirlyJump's start is always 3 to 65 m above its goal. CeilingClipper: what to do told by
-// the player, who solved them in the game (2026-11-24). StickWall has no words yet (not clear from its name and
-// object): its picture shows what is there.
+// goals have a time limit; AirlyJump's start is always 3 to 65 m above its goal. CeilingClipper and StickWall: what to
+// do told by the player, who solved them in the game (2026-11-24; StickWall's object is a Korok platform,
+// FldObj_KorokGoalBlock_A_01, on the side of a wall).
 const KOROK_PUZZLES = {
   LiftUpRock: 'Under a rock: lift it.',
   LeafEffect: 'Look for swirling leaves nearby and go to them.',
@@ -41,6 +41,7 @@ const KOROK_PUZZLES = {
   PetitKorokCatch: 'Catch the dandelion seed.',
   PullOutPlug: 'A Korok in a bottle: pull out the plug.',
   CeilingClipper: 'Use Ascend to rise up through the wooden log in the ceiling.',
+  StickWall: 'Cling onto the Korok platform on the side of the wall.',
   ReturnPushRock: 'Push the rock back to its place by the forked stick.',
   BelRings: 'Ring the bell.',
   KorokCarry: 'Carry this Korok to its friend.',
@@ -86,8 +87,9 @@ function korokPicture(m) {
   if (typeof got === 'string') return got ? `<img class="kpic" src="${got}" alt="">` : '';
   if (!got) {
     const obj = m.obj;
-    // A model whose material's textures its own files do not hold (the Korok rocks' Mt_Rock_WhiteRock_A, 2026-11-24)
-    // would be drawn plain white, which is not how the game shows it: no picture then.
+    // A model with a shape whose colour cannot be had would be drawn plain white, which is not how the game shows it:
+    // no picture then. (The Korok rocks' colour is a layer of the ground's texture array, which partmodel.py exports
+    // since 2026-11-24.)
     korokPics.set(obj, getJSON(`/api/autobuild/part?a=${encodeURIComponent(obj)}`)
       .then((info) => (info && info.shapes && info.shapes.every((sh) => sh.albedo)
         ? build3dPicture(`korok:${obj}`, [{ actor: obj, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] }]) : ''))

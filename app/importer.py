@@ -21,6 +21,7 @@ import totkfmt as t
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = t.DATA
 SKY_Y = 950.0   # surface actors above this height are on sky islands
+SKY_LOWEST, SURFACE_HIGHEST = 422.6, 993.5     # the sky's lowest ground and the surface's highest (mapmarks.PIN_Y)
 
 
 def h(s):
@@ -37,27 +38,36 @@ HIDE_TYPES = ('LiftUpRock', 'LeafEffect', 'Diving', 'TrackingFlower', 'TimeLimit
               'PetitKorokCatch', 'PullOutPlug', 'Compass', 'StealthStatue', 'CeilingClipper', 'ReturnPushRock', 'BelRings',
               'MakeFire')
 # The object each kind is about (its picture in the Korok's tooltip, web/korok.js), the nearest within this many metres
-# of the Korok: the distances measured over all 800 (2 m where the Korok is in or under it, 5 m among a puzzle's parts,
-# 12 m for a rock's place). Races, glides and silhouettes take theirs from their links (korok_puzzles).
+# of the Korok: the farthest each kind's object stands from its Korok, measured over all 800 (2026-11-24: rocks to
+# lift 2 m, flowers to follow 17, rocks of a pattern 10, plates 7, pinwheels 14, pots 6, the broken shelters 0.7 and the
+# little statues 2.5), rounded up. The objects found by looking at what the map files place at every Korok of a kind
+# (docs/RESEARCH.md 'Korok puzzles'). Races, glides and silhouettes take theirs from their links (korok_puzzles).
 PUZZLE_OBJECTS = {
     'LiftUpRock': ({'Obj_LiftRockWhite_Korok_A_01', 'Obj_LiftRockGerudo_Korok_A_01', 'Obj_LiftRockEldin_Korok_A_01'}, 2),
-    'TrackingFlower': ({'Obj_Plant_Korok_A_01'}, 5),
+    'TrackingFlower': ({'Obj_Plant_Korok_A_01'}, 18),
     'MissingRock': ({'Obj_DecorationLiftRockWhite_Korok_A_01', 'Obj_DecorationLiftRockGerudo_Korok_A_01',
-                     'Obj_DecorationLiftRockEldin_Korok_A_01'}, 5),
-    'Offering': ({'Obj_KorokPlate_A_01'}, 5),
-    'KorokTarget': ({'FldObj_KorokPinwheel_A_01'}, 5),
+                     'Obj_DecorationLiftRockEldin_Korok_A_01'}, 11),
+    'Offering': ({'Obj_KorokPlate_A_01'}, 8),
+    'KorokTarget': ({'FldObj_KorokPinwheel_A_01'}, 15),
     'QuietlyTarget': ({'FldObj_KorokTarget_A_01'}, 2),
-    'QuietlyPot': ({'Obj_KorokPot_A_01'}, 5),
+    'QuietlyPot': ({'Obj_KorokPot_A_01'}, 7),
     'PetitKorokCatch': ({'FldObj_KorokCatchSeed_A_01'}, 5),
     'PullOutPlug': ({'FldObj_KorokBottle_A_02'}, 2),
     'ReturnPushRock': ({'FldObj_KorokStonePlace_A_01'}, 12),
-    # (StickWall, whose words wait for a look in the game: its object's picture already shows what is there;
-    # CeilingClipper's log, KorokCatch's stump and BelRings' bell)
+    # (StickWall's platform on the wall, CeilingClipper's log, KorokCatch's stump and BelRings' bell)
     'StickWall': ({'FldObj_KorokGoalBlock_A_01'}, 12),
     'CeilingClipper': ({'FldObj_KorokTooreRoofTree_Bottom_A_01', 'SkyObj_KorokTooreRoofTree_Bottom_A_01'}, 5),
     'KorokCatch': ({'FldObj_KorokStartingBlock_A_01'}, 12),
-    'BelRings': ({'TwnObj_Village_IchikaraBell_A_01', 'TwnObj_Village_HatenoBell_A_01'}, 12),
+    'BelRings': ({'TwnObj_Village_IchikaraBell_A_01', 'TwnObj_Village_HatenoBell_A_01', 'TwnObj_HyruleCastle_Bell_A_01'}, 12),
+    # (the broken-down shelter the Korok sits in; the little statue that wants a roof)
+    'RepairAbandonedBuilding': ({'FldObj_HyliaWoodRuinShelter_A_01', 'FldObj_HyliaWoodRuinShelter_B_01',
+                                 'FldObj_HyliaWoodRuinShelter_C_01'}, 2),
+    'JizoUnderTheRoof': ({'Obj_TravelersGuardianDeity_A_02'}, 3),
 }
+# (Swirling leaves, an invisible Korok, a dive and a Korok to carry have no object: no picture. The Korok itself,
+# Npc_Korogu_M_000, would be one, but its bark is coloured at run time by its UMii skin colour (the material animation
+# UMii_Korogu_Body_ColorChange_fcl, two colours a skin) through its own shader, which the build renderer does not do:
+# drawn as it is, it is white. docs/RESEARCH.md 'Korok puzzles'.)
 
 
 class Import:
@@ -92,7 +102,9 @@ class Import:
         self.markers = []
         self.missing = {}
         self.romfs = r
-        self.msg = {k: t.msbt(mals[k]) for k in ('ActorMsg/PouchContent.msbt', 'LayoutMsg/AppMap_00.msbt')}
+        self.msg = {k: t.msbt(mals[k]) for k in ('ActorMsg/PouchContent.msbt', 'LayoutMsg/AppMap_00.msbt',
+                                                  'StaticMsg/CookEffect.msbt')}
+        self.cures, self.icons = {}, None       # (cook_effect's and loot_items' look-ups, filled as they are asked)
         # Every actor's name in the game's text (ActorMsg/*.msbt, <actor>_Name), the pouch's first: what a chest holds
         # is named from here (chest_loot).
         self.names = {}
@@ -131,11 +143,21 @@ class Import:
             m.update(extra)
         self.markers.append(m)
 
-    @staticmethod
-    def layer(m, f, pos):
+    def layer(self, m, f, pos):
+        """The map layer of a thing placed in map m's file f at pos. The game's files keep the sky islands' things in
+        their own folder (Sky/): those are on the sky, whatever their height (a low island at 423). Anything else at a
+        height where both layers have ground (the sky's lowest, 422.6, to the surface's highest, 993.5: mapmarks.PIN_Y's
+        measurement) is on the layer whose ground under it is nearest (mapmarks.ground_layer): two Device Dispensers,
+        placed by their own table with no file, stand on sky islands at 860 and 933 and were put on the surface by
+        height alone (found 2026-11-24)."""
         if m == 'MinusField':
             return 'depths'
-        return 'sky' if f.startswith('Sky/') or pos[1] >= SKY_Y else 'surface'
+        if f.startswith('Sky/'):
+            return 'sky'
+        if m == 'MainField' and SKY_LOWEST <= pos[1] <= SURFACE_HIGHEST:
+            import mapmarks
+            return mapmarks.ground_layer(pos, self.romfs)
+        return 'sky' if pos[1] >= SKY_Y else 'surface'
 
     def anchors(self):
         """World position, layer and name of each shrine (Dungeon000 ...) and temple (LargeDungeonFire ...), for
@@ -303,8 +325,11 @@ class Import:
                     tests.append({'flag': ah})
                 if tests:
                     loot = self.chest_loot(dyn)
+                    # items: the icons of what it holds (loot_items; web/input.js shows them beside the words)
+                    items = self.loot_items(dyn) if loot else []
                     self.add('chest', f'Treasure chest · {where}' if where else 'Treasure chest', lay, pos,
-                             tests[0] if len(tests) == 1 else {'any': tests}, extra={'loot': loot} if loot else None)
+                             tests[0] if len(tests) == 1 else {'any': tests},
+                             extra={'loot': loot, **({'items': items} if items else {})} if loot else None)
             elif gy == 'LocationArea':
                 name = dyn.get('Location', '')
                 fld = self.member('IsVisitLocationArea_CaveEntrance', ah)
@@ -333,18 +358,20 @@ class Import:
         """What a chest holds, in the game's words ("Large Zonai Charge", "Arrow x10", "Soldier's Spear + Horriblin
         Horn"), from its Drop__DropActor (and the attachment fused to a weapon, Drop__DropActor_Attachment), or None
         where it names nothing or nothing the game's text names. A bundle is its item and count (the pouch table); a
-        ready-made dish is named by its kind (Item_Cook_C_17: "Elixir"), as its effect comes from cooking its
-        ingredients and is in no table."""
+        ready-made dish is named as the game names a cooked one: its effect's word (StaticMsg/CookEffect
+        <Effect>_Name, "Energizing ") before its kind (Item_Cook_C_17: "Elixir"), the effect being its ingredients'
+        (cook_effect)."""
         actor = dyn.get('Drop__DropActor')
         if not isinstance(actor, str) or not actor:
             return None
-        row, count = self.pouch.get(actor) or {}, 1
-        bundle = row.get('BundleActor')
-        if isinstance(bundle, str) and bundle.startswith('Work/Actor/'):
-            actor, count = bundle[len('Work/Actor/'):].split('.')[0], row.get('BundleActorNum') or 1
+        actor, count = self.bundle_item(actor)
         name = self.names.get(actor)
         if name is None and actor.startswith('Item_Cook_'):
             name = self.names.get('_'.join(actor.split('_')[:4]))
+            effect = self.cook_effect(actor)
+            word = self.msg['StaticMsg/CookEffect.msbt'].get(f'{effect}_Name') if effect else None
+            if name and word and str(word).strip():
+                name = f'{str(word).strip()} {name}'
         if name is None and re.fullmatch(r'Obj_TreasureMap_\d+', actor):
             name = self.names.get('Obj_TreasureMap_00')      # (each Old Map: the game names only the first, "Old Map")
         if name is None:
@@ -354,6 +381,66 @@ class Import:
         if isinstance(att, str) and self.names.get(att):
             loot += f' + {self.names[att]}'
         return loot
+
+    def bundle_item(self, actor):
+        """(the item, how many) of a pouch actor: a bundle's item and count (the pouch table's BundleActor and
+        BundleActorNum), else (actor, 1)."""
+        row = self.pouch.get(actor) or {}
+        bundle = row.get('BundleActor')
+        if isinstance(bundle, str) and bundle.startswith('Work/Actor/'):
+            return bundle[len('Work/Actor/'):].split('.')[0], row.get('BundleActorNum') or 1
+        return actor, 1
+
+    def cook_effect(self, dish):
+        """The effect of a ready-made dish (Item_Cook_C_17_Stamina_Lv2: 'StaminaRecover'), or None: the first of its
+        ingredients (the pouch table's ReadyMadeCookRawMaterials) whose CureParam has an EffectType (each ingredient's
+        pack, GameParameter/CureParam/<actor>). Checked on all 14 of the game's ready-made elixirs: each one's effect
+        has an icon of that name (Item_Cook_C_17_<Effect>)."""
+        for path in (self.pouch.get(dish) or {}).get('ReadyMadeCookRawMaterials') or ():
+            if not isinstance(path, str) or not path.startswith('Work/Actor/'):
+                continue
+            actor = path[len('Work/Actor/'):].split('.')[0]
+            if actor not in self.cures:
+                self.cures[actor] = None
+                try:
+                    pack = t.sarc_files(self.romfs.read(f'Pack/Actor/{actor}.pack.zs'))
+                except (KeyError, OSError):
+                    pack = {}
+                for k, v in pack.items():
+                    if k.startswith('GameParameter/CureParam/'):
+                        effect = t.byml(v).get('EffectType')
+                        self.cures[actor] = effect if isinstance(effect, str) and effect != 'None' else None
+            if self.cures[actor]:
+                return self.cures[actor]
+        return None
+
+    def loot_items(self, dyn):
+        """The actors whose item icons (UI/Tex/Icon/<actor>, exported by import_ui as icons/Item_<actor>.png) picture
+        what a chest holds: its item (a bundle's item), then the attachment fused to a weapon; [] where none has an
+        icon. Where the game has one icon for a set: a ready-made dish has its effect's (Item_Cook_C_17_<Effect>, as
+        cooked ones do) or else its kind's, every Old Map the first map's (Obj_TreasureMap_00) and every Yiga Schematic the first
+        schematic's (Obj_AutoBuilderDraftAssassin_00): the game's icons hold no other of them."""
+        if self.icons is None:
+            self.icons = {f[len('UI/Tex/Icon/'):-len('.bntx.zs')] for f in self.romfs.files
+                          if f.startswith('UI/Tex/Icon/') and f.endswith('.bntx.zs')}
+        out = []
+        for actor in (dyn.get('Drop__DropActor'), dyn.get('Drop__DropActor_Attachment')):
+            if not isinstance(actor, str) or not actor:
+                continue
+            item = self.bundle_item(actor)[0]
+            tries = [item, actor]
+            if item.startswith('Item_Cook_'):
+                kind = '_'.join(item.split('_')[:4])
+                if self.cook_effect(item):
+                    tries.append(f'{kind}_{self.cook_effect(item)}')
+                tries.append(kind)          # (a dish of no effect: its kind's, Item_Cook_C_16 for the Fairy Tonic)
+            series = re.fullmatch(r'(Obj_TreasureMap|Obj_AutoBuilderDraftAssassin)_\d+', item)
+            if series:
+                tries.append(f'{series.group(1)}_00')
+            icon = next((x for x in tries if x in self.icons), None)
+            if icon:
+                out.append(icon)
+        return out
 
     def item_name(self, actor):
         return self.msg['ActorMsg/PouchContent.msbt'].get(f'{actor}_Name', actor)
@@ -654,7 +741,13 @@ def import_ui():
     capsules = sorted({a for m in ('MainField', 'MinusField')
                        for e in t.byml(r.read(f'Banc/{m}/RecycleBox/{m}.recyclebox.byml.zs')).values()
                        for a in e['Contents']})
-    for item in ITEM_ICONS + tuple(capsules):
+    # And what the chests hold (the markers' items, importer.loot_items: written by the step before this one).
+    try:
+        with open(os.path.join(CACHE, 'markers.json'), encoding='utf-8') as f:
+            held = {a for m in json.load(f)['markers'] for a in m.get('items', ())}
+    except (OSError, ValueError, KeyError):
+        held = set()
+    for item in sorted(set(ITEM_ICONS) | set(capsules) | held):
         data = r.read(f'UI/Tex/Icon/{item}.bntx.zs')
         sources += [(data, f'Item_{item}', tex) for _, *tex in tiles.bntx_textures(data)]
     for kind in DRAGON_ICONS:

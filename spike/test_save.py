@@ -182,7 +182,7 @@ def test_progress():
         with open(os.path.join(os.path.dirname(slot[0]), 'footprint.sav'), 'wb') as f:
             f.write(save_bytes({'Vector3': {savefields.DEAD_POS: (1.0, -300.0, 2.0)}}))
         real_tiles = appstate.TILES = object()        # (a value of its own, to see that it is put back)
-        with patched(appstate, CACHE=cache, TILES=None), patched(mapmarks, map_height=lambda layer, x, z: None), \
+        with patched(appstate, CACHE=cache, TILES=None), patched(mapmarks, map_height=lambda layer, x, z, romfs=None: None), \
                 patched(t, WORK=work, save_files=lambda root: list(slot.values()) if os.path.exists(slot[1]) else [slot[0]]):
             ss = savestate.SaveState()
             r = ss.evaluate(slot[0])

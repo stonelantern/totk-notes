@@ -108,6 +108,8 @@ const SHRINE_WAIT = 12;          // (not measured: longer than a shrine's loadin
 let rawLast = null, insideShrine = null, shrineWait = null;     // shrineWait: {t, into: true when waiting for the name}
 function placeLive(res) {
   if (!res.pos) return res;
+  // (the layer the game has Link on, carried by his position: view.js layerOf)
+  if (res.layer) res.pos.layer = res.layer;
   const prev = rawLast, now = performance.now() / 1000;
   rawLast = res.pos;
   const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -137,7 +139,9 @@ function placeLive(res) {
     insideShrine = insideShrine ? null : beside();
     shrineWait = null;
   }
-  return insideShrine ? { ...res, pos: insideShrine.pos.slice(), camera: null, shrine: insideShrine.name } : res;
+  if (!insideShrine) return res;
+  const pos = Object.assign(insideShrine.pos.slice(), { layer: insideShrine.layer });
+  return { ...res, pos, layer: insideShrine.layer, camera: null, shrine: insideShrine.name };
 }
 
 // The quest the game tracks, read live (livegame.Live.TRACKED): an Adventure Log index, -1 for none, null if unknown.

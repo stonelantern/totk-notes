@@ -102,6 +102,10 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
 - The game folder's files are listed at every start (`totkfmt.RomFS`): with loose files (SkyboundTOTK, 304,207 of
   them) that took 24 s through os.walk and takes 0.7 s through os.scandir (`_files_under`). Time the start with a
   profile before blaming new code.
+- Link's map layer is the game's own, not his height (a sky island stands as low as 423): the newest Hero's Path
+  point's layer while it is at him (`livedata.link_layer`, sample key `layer`; the page reads it through
+  `view.js layerOf`, which takes `pos.layer` first), else the nearest ground (`mapmarks.ground_layer`). Markers outside
+  the game's `Sky/` files go by the nearest ground at heights both layers share (`importer.Import.layer`).
 - `app/places.py`: the places Link is inside, read from the game's own `LocationMgr` list (docs/RESEARCH.md "The current place"):
   found in any build by the string 'LocationMgr', its name method and vtable slot, validated by the object's structure
   (`places.parse`); `spike/test_places.py`. It also holds a live base location (a `MapArea_*` string that follows Link but changes 500 to

@@ -60,8 +60,9 @@ _MARKS = None
 _HEIGHTS = {}
 
 
-def map_height(layer, x, z):
-    """The ground's height under (x, z) on a layer as the game's map has it (see PIN_HEIGHT), or None."""
+def map_height(layer, x, z, romfs=None):
+    """The ground's height under (x, z) on a layer as the game's map has it (see PIN_HEIGHT), or None. romfs: the game's
+    files where the caller has them listed (a new listing takes 0.7 s: the first run's importer passes its own)."""
     if not (math.isfinite(x) and math.isfinite(z)):
         return None
     col, row = int((x - MAP_X0) // MAP_SECTION), int((z - MAP_Z0) // MAP_SECTION)
@@ -70,7 +71,7 @@ def map_height(layer, x, z):
     key = (HEIGHT_LAYER[layer], col, row)
     if key not in _HEIGHTS:
         try:
-            b = (appstate.TILES.r if appstate.TILES else t.RomFS()).read(f'UI/Map/HeightMap/{key[0]}_{col:02d}-{row:02d}.bhtmp.zs')
+            b = (romfs or (appstate.TILES.r if appstate.TILES else t.RomFS())).read(f'UI/Map/HeightMap/{key[0]}_{col:02d}-{row:02d}.bhtmp.zs')
             w, h = struct.unpack_from('<II', b, 0)
             _HEIGHTS[key] = (w, h, b)
         except (OSError, KeyError, struct.error, ValueError):
@@ -102,13 +103,13 @@ def height_tile(layer, col, row):
     return bytes(out)
 
 
-def ground_layer(pos):
+def ground_layer(pos, romfs=None):
     """The layer a thing standing at pos is on: the one whose ground (map_height) is nearest its height; by height
     alone where no layer has ground there."""
     x, y, z = pos
     best = None
     for layer in ('sky', 'surface', 'depths'):
-        g = map_height(layer, x, z)
+        g = map_height(layer, x, z, romfs)
         if g is not None and (best is None or abs(y - g) < best[0]):
             best = (abs(y - g), layer)
     if best and best[0] < 150:

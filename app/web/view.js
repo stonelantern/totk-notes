@@ -55,8 +55,11 @@ function drawingOrder(list) {
 // By height alone. Measured on the game's own markers (markers.json, 2026-11-23): the surface's lie between -122 and
 // 933, the Depths' between -1,110 and -161, so -150 parts them exactly; the sky's start at 480, and 62 of its 431 lie
 // below 950, which height alone takes for the surface (where it matters, the ground's heights decide: server
-// mapmarks.ground_layer, and Hero's Path's own layer).
+// mapmarks.ground_layer, and Hero's Path's own layer). Link's position as a live reading brings the layer the game has
+// him on (pos.layer, set by main.js placeLive from the reading's layer: livedata.link_layer), which decides: on a low sky
+// island the game's map is on the sky while his height is the surface's (2026-11-24, 907 up).
 function layerOf(pos) {
+  if (pos.layer) return pos.layer;
   if (pos[1] < -150) return 'depths';
   return pos[1] >= 950 ? 'sky' : 'surface';
 }

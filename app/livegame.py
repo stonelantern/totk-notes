@@ -528,9 +528,10 @@ class Live:
         """The places Link is in now (places.Places.poll): None where the game's location manager is not read."""
         return self.places.poll() if self.places is not None and self.proc is not None else None
 
-    def area_now(self, pos):
-        """The game's map area at Link's position (areagrid.AreaGrid.at): None where its grid is not read."""
-        return self.areagrid.at(pos) if self.areagrid is not None and self.proc is not None else None
+    def area_now(self, pos, layer=None):
+        """The game's map area at Link's position on his layer (areagrid.AreaGrid.at): None where its grid is not
+        read."""
+        return self.areagrid.at(pos, layer) if self.areagrid is not None and self.proc is not None else None
 
     def camera(self, pos):
         """Horizontal direction the camera looks in, [x, z] (unit length), or None: the camera's own forward vector

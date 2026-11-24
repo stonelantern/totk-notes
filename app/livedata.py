@@ -523,6 +523,28 @@ def _slow(name, fn, default=None):
     return v
 
 
+# Link's map layer as the game has it: the layer of the newest point of Hero's Path, which the game keeps at Link as he
+# moves (it is rewritten in place until the next point is added: live_heropath) with the layer it has him on (bits 3
+# and 4: 0 sky, 1 surface, 2 depths, SaveState.hero_path). His height alone does not tell: on a sky island at 907 (below
+# the 950 the height rule took for the sky's start) the game's map and that point said sky while the app said surface
+# (found 2026-11-24, Link standing at -1398, 907, 1525). Taken only while the point is at Link (LINK_LAYER_NEAR across:
+# both are read in the same sample, and the point's coordinates are whole units); else, as on a build where the path
+# is not read, the layer whose ground is nearest under him (mapmarks.ground_layer).
+LINK_LAYER_NEAR = 30.0
+
+
+def link_layer(pos):
+    """'sky', 'surface' or 'depths': the layer Link is on (see LINK_LAYER_NEAR)."""
+    last = livegame.LIVE.field('Int', savefields.FOOTPRINT_LAST)
+    gd = livegame.LIVE._gamedata('UIntArray') if last is not None and last >= 0 else None
+    got = gd.array_range('UIntArray', savefields.FOOTPRINT, last, 1) if gd is not None else None
+    if got and got[1] and got[1][0]:
+        x, z, bits = savefields.footprint_points(got[1][:1], 0)
+        if abs(x - pos[0]) <= LINK_LAYER_NEAR and abs(z - pos[2]) <= LINK_LAYER_NEAR and bits & 3 < 3:
+            return savefields.LAYER_ENUM_NAMES[bits & 3]
+    return mapmarks.ground_layer(pos)
+
+
 def live_sample():
     with livegame.LIVE_LOCK:
         if livegame.LIVE.proc is not None or appstate.STATE and appstate.STATE.played is not None:
@@ -547,7 +569,8 @@ def live_sample():
         place = None if spot is None else {'here': spot['here'], 'name': spot['name'], 'base': spot['baseName'],
                                            'all': [p['name'] or p['key'] for p in spot['places']]}
         # The map area he is in, from the game's own area grid (areagrid.py): exact, with no delay.
-        area = health._try('area', lambda: livegame.LIVE.area_now(pos)) if pos else None
+        layer = health._try('layer', lambda: link_layer(pos)) if pos else None
+        area = health._try('area', lambda: livegame.LIVE.area_now(pos, layer)) if pos else None
         where =health._try('map', livegame.LIVE.map_name) if pos else None
         quest = _slow('quest', livegame.LIVE.tracked_quest) if pos else None
         horse, horse_gone = health._try('riding', lambda: livegame.LIVE.horse_now(pos), (None, False)) if pos else (None, False)
@@ -557,7 +580,7 @@ def live_sample():
                                                                  livegame.LIVE.field_array('IntArray', savefields.MEDALLION_SET))) if pos else None
         spots = _slow('spots', live_spots) if pos else None
         blocked_for = time.time() - livegame.LIVE.blocked[1] if livegame.LIVE.blocked and livegame.LIVE.proc is None else 0
-        sample = {'running': livegame.LIVE.proc is not None, 'pos': pos, 'facing': facing, 'camera': camera, 'warp': warp, 'load': load, 'place': place, 'area': area,
+        sample = {'running': livegame.LIVE.proc is not None, 'pos': pos, 'layer': layer, 'facing': facing, 'camera': camera, 'warp': warp, 'load': load, 'place': place, 'area': area,
                   'map': where, 'horse': horse, 'horseGone': horse_gone, 'horseOut': horse_out, 'riding': riding,
                   'medallions': medallions, 'spots': spots, 'vals': vals, 'seen': seen, 'dv': dv,
                   'tracked': appstate.STATE.quest_index(quest) if quest is not None and appstate.STATE else None,

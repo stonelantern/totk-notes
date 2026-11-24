@@ -1,0 +1,37 @@
+// Checks which layer the page puts Link on (app/web/view.js layerOf, main.js placeLive) and how a chest's contents are
+// shown (markers.js lootHtml): a live position brings the layer the game has him on (livedata.link_layer), which
+// decides over his height (a sky island at 907 is the sky); inside a shrine he is on the shrine's layer; any other
+// position goes by height. A chest's tooltip line shows the game's icons of what it holds before its words.
+//
+//   node spike/test_layerof.js        (spike/run_tests.py runs it with the others)
+'use strict';
+const { check, done, loadParts } = require('./jskit');
+
+const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const V = loadParts(['view.js', 'markers.js'], ['layerOf', 'lootIconUrl', 'lootHtml'], { escapeHtml });
+
+check('by height: 907 is the surface', V.layerOf([0, 907, 0]) === 'surface');
+check('by height: the Depths under -150', V.layerOf([0, -400, 0]) === 'depths');
+check('by height: the sky from 950', V.layerOf([0, 1200, 0]) === 'sky');
+check("a live position with the game's layer: that layer", V.layerOf(Object.assign([-1398, 907.2, 1525], { layer: 'sky' })) === 'sky');
+check("the game's layer over any height", V.layerOf(Object.assign([0, 1200, 0], { layer: 'surface' })) === 'surface');
+
+// placeLive: the reading's layer goes onto the position; inside a shrine, the shrine's.
+const shrine = { type: 'shrine', key: 'Dungeon050', name: 'Jinodok Shrine', pos: [-1257, 1113, 1486], layer: 'sky' };
+const state = { markers: [shrine] };
+// (rawLast, insideShrine and shrineWait are declared together, which loadParts does not cut: given here)
+const P = loadParts(['main.js'], ['SHRINE_WAIT', 'placeLive'],
+                    { state, JUMP: 60, SHRINE_REACH: 30, atTravelPoint: () => false, performance: { now: () => 0 },
+                      rawLast: null, insideShrine: null, shrineWait: null });
+const out = P.placeLive({ pos: [-1398, 907.2, 1525], layer: 'sky', map: 'MainField' });
+check("placeLive: the position carries the reading's layer", out.pos.layer === 'sky' && V.layerOf(out.pos) === 'sky', out);
+const inside = P.placeLive({ pos: [0, -2000, 0], layer: 'surface', map: 'Dungeon050' });
+check("inside a shrine: the shrine's place and layer", inside.layer === 'sky' && inside.pos.layer === 'sky' && inside.pos[1] === 1113, inside);
+
+const html = V.lootHtml({ loot: "Soldier's Broadsword + Horriblin Horn", items: ['Weapon_Sword_112', 'Item_Enemy_168'] });
+const at = (s) => html.indexOf(s);
+check('a chest: its item\'s icon, its attachment\'s, then its words',
+      at('Item_Weapon_Sword_112.png') >= 0 && at('Item_Weapon_Sword_112.png') < at('Item_Item_Enemy_168.png')
+      && at('Item_Item_Enemy_168.png') < at('Holds: Soldier'), html);
+check('a chest whose item has no icon: its words alone', !V.lootHtml({ loot: 'Arrow' }).includes('<img'), V.lootHtml({ loot: 'Arrow' }));
+done();

@@ -745,9 +745,25 @@ own text: `ActorMsg/*.msbt` `<actor>_Name`, the pouch's first (1323 of them dire
   `PouchContentParam` says the same where there is one.
 - Old Maps (`Obj_TreasureMap_NN`, 31): the game names only `Obj_TreasureMap_00` ("Old Map").
 - Ready-made dishes (`Item_Cook_C_17_Stamina_Lv2` ..., 24): the pouch table gives their ingredients
-  (`ReadyMadeCookRawMaterials`), not their effect; the effect words ("Energizing ", `StaticMsg/CookEffect.msbt`) are
-  keyed by effect names that the actors' suffixes do not match (Stamina against StaminaRecover, Silent against
-  QuietnessUp), and the effect comes from cooking the ingredients. Named by their kind (`Item_Cook_C_17`: "Elixir").
+  (`ReadyMadeCookRawMaterials`), not their effect, and the actors' suffixes are not the effects' names (Stamina against
+  StaminaRecover, Silent against QuietnessUp). The effect is the ingredients': each ingredient's pack has
+  `GameParameter/CureParam/<actor>` with an `EffectType` (`Animal_Insect_H`: StaminaRecover); the first ingredient that
+  has one gives it (2026-11-24: all 14 of the game's ready-made elixirs get one this way, and each has an icon of that
+  name). Named as the game names a cooked dish: the effect's word (`StaticMsg/CookEffect.msbt` `<Effect>_Name`,
+  "Energizing ") before the kind (`Item_Cook_C_17`: "Elixir"): "Energizing Elixir", "Sneaky Elixir". The Fairy Tonic
+  (`Item_Cook_C_16_ReadyMade`) has no effect: its kind's name.
+- **Pictures** (`importer.py loot_items`, the tooltip and Quick search): the game's own item icons,
+  `UI/Tex/Icon/<actor>.bntx` (6,891 of them), exported by the first run for what the chests hold (283, 2 s more) as
+  `icons/Item_<actor>.png`. Every one of the 1531 has one: the item's (a bundle's item), then the fused attachment's;
+  a ready-made dish its effect's (`Item_Cook_C_17_StaminaRecover`, as cooked ones) or its kind's; every Old Map the
+  first map's (`Obj_TreasureMap_00`) and every Yiga Schematic (`Obj_AutoBuilderDraftAssassin_NN`, 33) the first
+  schematic's: the game's icons hold no other of them.
+- **The 41 that name nothing** (all looked at, 2026-11-24): 35 inside temples and Hyrule Castle (`LargeDungeon`
+  maps: Castle 16, Fire 6, Water 6, Wind 5, Lightning 2) and 6 on the surface that are not meant to be opened
+  (`TBox_Field_Stone_CanNotOpen` 2, `TBox_Field_Iron_Opened` 3, `TBox_Field_Iron_Zonau_Opened` 1). Their map entries
+  have no `Dynamic` at all, and no other actor links to them. A chest's own pack has a default: its `DropParam`
+  (`TreasureBox`) lists `TreasureBox_Normal_Normal`, whose only element is `KeySmall` at 100%. Whether these chests
+  really give a small key (the temples are not known to use keys) is not shown: left for a look in the game.
 
 ### Korok puzzles (`importer.py korok_puzzles`, `web/korok.js`, 2026-11-24)
 
@@ -790,16 +806,43 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
     `FldObj_KorokStonePlace_A_01` (a forked stick) within 12 m of all. 12 JizoUnderTheRoof (7):
     `HiddenKorokCheckRoofActor` (its logic asks ExistRoof / NotExistRoof) at all. 25 BelRings (3): a village bell near
     two. 5 InvisibleKorok (38): its Korok moves on a rail (the Korok's `HiddenKorok_RailMove` condition: HideType 5).
-  - 1 LeafEffect (75), 2 Diving (26, in water: fish near), 13 RepairAbandonedBuilding (8), 17 KorokCatch (11, a
-    starting stump near): their names only.
-  - 23 CeilingClipper: Ascend up through the wooden log set in the ceiling (the player, who solved them, 2026-11-24).
-  - Words left out, for a look in the game: 18 StickWall; and 23 CeilingClipper's objects, for the record (34: `FldObj_KorokTooreRoofTree_Bottom_A_01`, a curved
-    panel of bark, within 5 m of all; the Korok links a `DestinationAnchor` 8 to 53 m away, its logic's
-    `CeilingClipperGoalPos`) and 18 StickWall (6: `FldObj_KorokGoalBlock_A_01`, a stump with a leaf mark, within
-    12 m of all, linking nothing). Their objects' pictures show in the tooltip.
+  - 13 RepairAbandonedBuilding (8): the broken-down shelter `FldObj_HyliaWoodRuinShelter_{A,B,C}_01` within 0.7 m of
+    7 (the Korok sits in it; its loose boards `AsbObj_HyliaWoodRuinShelter_Wood_*` beside it); the eighth has none
+    near. 12 JizoUnderTheRoof (7): the little statue `Obj_TravelersGuardianDeity_A_02` within 2.5 m of all (and
+    `FldObj_HyliaWoodRuinShelter_D_02`, its roof's boards). 25 BelRings (3): the bells of two villages and Hyrule
+    Castle's (`TwnObj_HyruleCastle_Bell_A_01`, 4.9 m). These, and the farthest of each kind above (flowers 17 m,
+    pinwheels 14, a pattern's rocks 10, plates 7, pots 6), set `importer.PUZZLE_OBJECTS`' distances (2026-11-24, a
+    count of what stands within 25 m of every Korok of a kind).
+  - 1 LeafEffect (75), 2 Diving (26, in water: fish near), 5 InvisibleKorok, KorokCarry: no object of their own
+    (nothing stands at most of them but the Korok). 17 KorokCatch (11): a starting stump near.
+  - 23 CeilingClipper: Ascend up through the wooden log set in the ceiling; 18 StickWall: cling onto the Korok
+    platform on the side of the wall (the player, who solved them, 2026-11-24). Their objects: 34
+    `FldObj_KorokTooreRoofTree_Bottom_A_01` (a curved panel of bark) within 5 m of all, the Korok linking a
+    `DestinationAnchor` 8 to 53 m away (its logic's `CeilingClipperGoalPos`); 6 `FldObj_KorokGoalBlock_A_01` (a stump
+    with a leaf mark, the platform) within 12 m of all, linking nothing.
   The objects were looked at drawn from their own models (the Autobuild renderer, `web/build3d.js`), which is also how
-  the tooltip shows them. The Korok rocks' material (`Mt_Rock_WhiteRock_A`) has no textures in the rocks' own model
-  files, so they would be drawn plain white: no picture for them (`web/korok.js korokPicture`).
+  the tooltip shows them.
+- **The rocks' colour** (found 2026-11-24, `partmodel.py terrain_albedo`, `decode_layer`). The Korok rocks
+  (`Obj_LiftRock{White,Gerudo,Eldin}_A_01`, also the patterns' `Obj_DecorationLiftRock*`) share one material,
+  `Mt_Rock_WhiteRock_A`, whose samplers are `tma` = `MaterialAlb`, `tmc` = `MaterialCmb` and `bake0`: the ground's own
+  materials, `TexToGo/MaterialAlb.txtg` (121 layers of 1024 x 1024 px, 11 mip levels, ASTC 8 x 8) and
+  `MaterialCmb.txtg` (121 layers, 10 levels). The vertices carry no layer number; the material's parameters do:
+  floats 5, 6 and 25 are 4 for the white rock, 21 for the Gerudo one and 31 for Eldin's, the only parameters that
+  differ between the three (the models are otherwise the same). Layer 4 is grey stone, 21 sandy brown, 31 reddish:
+  the rocks' look in the game. The array file: a 0x50-byte header (width, height and layers u16 at 8, 10 and 12, mip
+  levels byte 14, format byte 0x3C: 1 for these arrays, where the ordinary textures have 2 and 6 for 4 bits a pixel and
+  5 and 7 for 8), then (u16 layer, u8 mip, u8 count) per piece, then (u32 size, u32 flags 6) per piece, then the zstd
+  pieces, each mip's layers in turn. The layer is exported as `MaterialAlb_Layer004` and drawn with the model's own
+  UVs; the `MaterialCmb` layer (normals and the like, its channels not known) is not used.
+- **No picture of the Korok itself** (2026-11-24). For the kinds with no object, the Korok who appears would be the
+  picture: the game has a whole Korok model, `Npc_Korogu_M_000` (body `UMii_Korogu_BodyC_M_000`, the hidden Koroks'
+  own Body Type C Number0 in their `UMiiParam`; leaf mask, leaves, fruit) and the Korok backpack
+  `UMii_Korogu_BackPack_C_000`, whose root bone stands for the Korok's `Spine_1` (its clavicles at the same
+  (0.155, 0, +-0.09)). Drawn as they are, the body is white: a Korok's bark is coloured at run time by its skin
+  colour (`UMiiParam` Korog SkinColor Dynamic; blackboard `KorokSkinColor` 5), the material animation
+  `UMii_Korogu_Body_ColorChange_fcl` (5 skin colours, two colour parameters each, 0x2141b30325ea0319 and
+  0xc330a3b6b40f27f3) through the Korok's own shader, which the build renderer does not have. So no picture for
+  those yet; how the shader mixes the two colours into the texture is to be read from a frame dump of a Korok.
 - **The puzzles' hub.** `KorokAnswerResponce` (589) links a puzzle's parts (303 to Korok stones, 49 to rocks, 42 to
   plates, 33 to Koroks) and 66 Koroks link back to it; it does not lead from a Korok to a start, so it is not used.
 - **Korok friends.** Each `KorokCarryPassenger_Pair` (the Korok to carry) links to its keeper (the save's
@@ -809,6 +852,26 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
   (-696, 1574) and (-1025, 1857).
 - **Links.** An actor's `Links` are `{Dst: hash, Name: 'Reference', ...}` on the source; `actors.py` keeps them as
   `links.pkl` (`{hash: [dst, ...]}`), a first-run leftover like `actors.pkl`.
+
+### Link's map layer (`livedata.link_layer`, `web/view.js layerOf`, 2026-11-24)
+
+The player, standing on a sky island at (-1398, 907, 1525): the game's map was on the sky, the app's (following Link)
+on the surface, and the Link card named the surface's area (Hyrule Field). The app took the layer from his height
+alone (the sky from 950); this island is at 907 and the sky's ground goes down to 422.6 (`mapmarks.PIN_Y`). The game's
+own answer is in Hero's Path: its newest point is kept at Link as he moves (`live_heropath`: rewritten in place until
+the next is added) and carries the layer the game has him on (bits 3 and 4: 0 sky, 1 surface, 2 depths). There it
+was (-1397, 1525) with layer 0, the sky, read live. So Link's layer is that point's while it is within 30 units of him
+across (both read in the same sample, the point's coordinates whole units); else (no path, a build where it is not
+read, the point elsewhere) the layer whose ground under him is nearest (`mapmarks.ground_layer`), the rule the Travel
+Medallions already used. The reading sends it as `layer`; the page puts it on Link's position (`pos.layer`, `main.js
+placeLive`; inside a shrine the shrine's layer), which `layerOf` takes first, and the card's area is read on that
+layer ("Central Hyrule Sky"). Not yet seen: the moment the game's layer changes while Link falls from an island to the
+surface (whatever it is, the map now follows the game's).
+
+The map's markers had the same rule for things outside the game's `Sky/` files (whose things are on the sky at any
+height): a height from 422.6 to 993.5, where both layers have ground, now goes by the nearest ground
+(`importer.Import.layer`). It moved 6 Device Dispensers (placed by their own table, with no file: at 522 to 933, each on
+a sky island) and one chest (692 up, 10 m under a sky island's ground, 324 m over the surface's) onto the sky.
 
 ### Map tiles (`app/tilestore.py`, `vtiles/`)
 
