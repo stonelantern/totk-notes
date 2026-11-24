@@ -1,8 +1,11 @@
 # TotK Notes
 
-A live map and notebook for **The Legend of Zelda: Tears of the Kingdom** on PC (the TotK PC recomp, game 1.4.3;
-other recomps and game versions work as "experimental"), in the spirit of Nintendo's Zelda Notes. It shows what you
-have found and what is left, from your own saves, and follows Link while you play.
+A live map and notebook for **The Legend of Zelda: Tears of the Kingdom** on PC, in the spirit of Nintendo's Zelda
+Notes. It shows what you have found and what is left, from your own saves, and follows Link while you play.
+
+It has been heavily tested on [valentderah's TotK PC recomp](https://github.com/valentderah/totk-pc-recomp) with game
+version 1.4.3. Other recomps and game versions work as "experimental": the app finds what it needs on them by itself
+and walks you through a short check, but they have been tested much less.
 
 Everything it shows is built from **your own copy of the game's files** on its first run, and drawn the way the game
 draws it (icons, fonts, animations, colours, from the game's own layouts and code). The app ships none of the game's
