@@ -14,10 +14,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from testkit import check, done, patched  # noqa: E402
+from testkit import check, done, patched, scratch  # noqa: E402
 import importer  # noqa: E402
 import partmodel as pm  # noqa: E402
 import dragonmodel as dm  # noqa: E402
+import appicon  # noqa: E402
 
 
 def srgb8(v):
@@ -142,13 +143,56 @@ def main():
     head_ = bytearray(0x50)
     head_[8:10] = (4).to_bytes(2, 'little')
     head_[10:12] = (4).to_bytes(2, 'little')
-    head_[0x3C] = pm.BC5_FORMAT
+    head_[0x3C] = 7          # (BC5 in the game's texture files: the frame dump shows such textures bound as BC5)
     head_[0x13] = 4
     head_[0x14:0x18] = bytes([0, 1, 5, 5])
     w_, h_, rgba = pm.decode_map(bytes(head_) + zstd.compress(block))
     a = np.frombuffer(rgba, np.uint8).reshape(4, 4, 4)
     check('BC5: red and green, blue and alpha one (the channel order)', (a[..., 0] == 200).all() and (a[..., 1] == 50).all()
           and (a[..., 2] == 255).all() and (a[..., 3] == 255).all(), a[0, 0])
+
+    # A baked texture is baked at every level the file holds (an 8 x 8 BC1 with a 4 x 4 level), and the part names it.
+    white = bytes([255, 255, 255, 255, 0, 0, 0, 0])           # a BC1 block, all white
+    tex = bytearray(0x50)
+    tex[8:10] = (8).to_bytes(2, 'little')
+    tex[10:12] = (8).to_bytes(2, 'little')
+    tex[0x3C] = 2
+    tex[0x13] = 1
+    tex[0x14:0x18] = bytes([8, 9, 10, 5])
+    tex = bytes(tex) + zstd.compress(white * 4) + zstd.compress(white)
+
+    class Files:
+        def read(self, path):
+            assert path == 'TexToGo/Src_Alb.txtg', path
+            return tex
+    marks = lambda i: (i[0], i[1], bytes([i[0], i[1], 7, 255]) * (i[0] * i[1]))      # noqa: E731
+    n = 3
+    shape = {'name': 's', 'material': {'name': 'Mt', 'textures': ['Src_Alb'], 'samplers': ['_a0'], 'params': [],
+                                       'mode': 'opaque', 'face': 'front'},
+             'albedo': 'Baked_Alb', 'pos': np.zeros((n, 3), np.float32), 'nrm': np.zeros((n, 3), np.float32),
+             'uv': np.zeros((n, 2), np.float32), 'tan': np.zeros((n, 4), np.float32), 'uv1': np.zeros((n, 2), np.float32),
+             'calpha': np.ones(n, np.float32), 'indices': np.array([0, 1, 2]), 'emission_color': [5.0, 1.5, 0.4]}
+    with scratch() as d:
+        info = pm._write(Files(), 'Part', d, [shape], {'Baked_Alb': ('Src_Alb', marks)})
+        big, small = appicon.read_png(os.path.join(d, 'Baked_Alb.png')), appicon.read_png(os.path.join(d, 'Baked_Alb.1.png'))
+        check('the part names the baked texture', info['shapes'][0]['albedo'] == 'Baked_Alb', info['shapes'][0])
+        check('the largest level baked', big.shape[:2] == (8, 8) and round(big[0, 0, 2] * 255) == 7, big[0, 0])
+        check('the smaller level baked too', small.shape[:2] == (4, 4) and round(small[0, 0, 2] * 255) == 7
+              and round(small[0, 0, 0] * 255) == 4, small[0, 0])
+        check('no file kept under the source name', not os.path.exists(os.path.join(d, 'Src_Alb.png')))
+        check("a part's own glow colour kept", info['shapes'][0].get('emissionColor') == [5.0, 1.5, 0.4], info['shapes'][0])
+
+    # The models cannot be read (no mc_decode, a hang): tried once for the first friend, not again for the others.
+    tries = []
+    imp2 = importer.Import.__new__(importer.Import)
+    imp2.romfs = None
+
+    def fail(romfs, dyn):
+        tries.append(1)
+        raise RuntimeError('mc_decode hung')
+    with patched(pm, korok_figure=fail):
+        one, two = imp2.korok_figure(looks), imp2.korok_figure(looks)
+    check('models not read: no picture, tried once', one is None and two is None and len(tries) == 1, tries)
     done()
 
 

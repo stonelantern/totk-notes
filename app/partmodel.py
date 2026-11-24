@@ -33,7 +33,8 @@ import totkfmt as t   # noqa: E402
 OUT = os.path.join(t.DATA, 'parts')
 TEXTURES = 7         # the textures' own format (the .textures marker): 6 every mip level the file holds, 7 BC5 read
 BC5_FORMAT = 7       # (the texture file's byte 0x3C for a BC5 texture: decode_map)
-FORMAT = 9           # in each <actor>.json: bumped when what is written changes, so the app exports it again
+FORMAT = 10          # in each <actor>.json: bumped when what is written changes, so the app exports it again (and
+                     # with TEXTURES: a new TEXTURES clears every texture, and a part kept would point to none)
 TEXTURE_MAX = 256
 
 
@@ -214,6 +215,7 @@ def _write(romfs, actor, out, items, baked=None):
                        'normal': normal, 'metal': metal, 'albedo2': albedo2, 'height': height,
                        'mode': mat.get('mode', 'opaque'), 'decal': bool(mat.get('decal')), 'face': mat.get('face', 'front'),
                        'params': [round(float(v), 5) if np.isfinite(v) else 0.0 for v in mat.get('params', ())],   # not NaN: json would be invalid
+                       **({'emissionColor': s['emission_color']} if s.get('emission_color') else {}),
                        'first': ifirst, 'count': k, 'vfirst': vfirst, 'vcount': n})
         pos.append(s['pos'])
         nrm.append(s['nrm'])
@@ -303,11 +305,17 @@ KOROK_SKIN_A, KOROK_SKIN_B = '2141b30325ea0319', 'c330a3b6b40f27f3'
 KOROK_PACK_ANIM = 'Model/UMii_Korogu_BackPack_C_000.anim.bfres.zs'
 KOROK_FAV = ('UMii_Korogu_BackPack_C_000_Favorite_Color_fcl', 'c330a3b6b40f27f3')
 KOROK_SUB = ('UMii_Korogu_BackPack_C_000_Sub_Color_1_fcl', '2129c1662532932b')
+# The lantern's glow (Mt_Lanthanum): the backpack's NightGlow_fsp, colour 0x2141b30325ea0319 (1, 0.3, 0.08) x strength
+# 0xa4a95c80465e35e5 (5.28 to 6.14, flickering; its first frame). It plays by day too: the frame dump's emission target
+# has the lantern orange (tone-mapped 0.79, 0.54, 0.24). The emission map's red is taken as build3d.js takes it for the
+# other glowing materials (the lantern's own shader was not read). Kept in the part (emissionColor), not by the
+# material's name: the Autobuild backpack's picture was not checked for it.
+KOROK_GLOW = ('Model/UMii_Korogu_BackPack_C_Animation.anim.bfres.zs', 'NightGlow_fsp', 'Mt_Lanthanum',
+              '2141b30325ea0319', 'a4a95c80465e35e5')
 # The gloss: these materials' shaders (the body's and nose's, the mask's db9998081a0ac0b4, the backpack's) take it from
 # their _s0 map's red, not from the normal map's blue as the Autobuild parts' do (build3d.js reads the blue): baked
 # into the normal map's blue.
 KOROK_GLOSS = {'Mt_Korogu_Body', 'Mt_Korogu_Nose', 'Mt_Korogu_Face', 'Mt_BackPack_Body'}
-_korok_cache = {}
 
 
 def srgb_to_linear(c):
@@ -380,26 +388,32 @@ def gloss_mix(spm):
     return f
 
 
+def _cache(romfs):
+    """What the Korok parts read once, kept with the game files it was read from (another game: read again)."""
+    return romfs.__dict__.setdefault('_korok_cache', {})
+
+
 def _korok_model(romfs, name):
     import bfres
     import dragonmodel as dm
-    key = ('model', name)
-    if key not in _korok_cache:
-        _korok_cache[key] = bfres.Model(dm.unpack(romfs, f'Model/{name}.{name}.bfres.mc'))
-    return _korok_cache[key]
+    cache = _cache(romfs)
+    if name not in cache:
+        cache[name] = bfres.Model(dm.unpack(romfs, f'Model/{name}.{name}.bfres.mc'))
+    return cache[name]
 
 
 def korok_pose(romfs):
     """(the body model, its bones' skin matrices at KOROK_POSE (bones, 3, 4), each bone's posed model-space 4 x 4)."""
     import bfres
     import dragonmodel as dm
-    if 'pose' not in _korok_cache:
+    cache = _cache(romfs)
+    if 'pose' not in cache:
         model = _korok_model(romfs, KOROK_BODY)
         path, anim_name, frame = KOROK_POSE
         anim = bfres.skeletal_animation(romfs.read(path), anim_name)
         world = dm.posed_world(model.skeleton, anim, frame)
-        _korok_cache['pose'] = (model, dm.skin_matrices(model, anim, frame), world)
-    return _korok_cache['pose']
+        cache['pose'] = (model, dm.skin_matrices(model, anim, frame), world)
+    return cache['pose']
 
 
 def _posed(s, mats):
@@ -466,9 +480,10 @@ def korok_export(romfs, name, out):
         mat = s['material']
         bound = dict(zip(mat.get('samplers') or (), mat['textures']))
         src = bound.get('_a0')
+        # (each baked texture named by everything it is made from: one shared by two parts is the same texture)
         if mat['name'] in KOROK_GLOSS and bound.get('_n0') and bound.get('_s0'):
             w, h, px = decode_map(romfs.read(f'TexToGo/{bound["_s0"]}.txtg'), 1024)
-            s['normal'] = f'KorokFig_{bound["_n0"]}'
+            s['normal'] = f'KorokFig_{bound["_n0"]}_G_{bound["_s0"]}'
             baked[s['normal']] = (bound['_n0'], gloss_mix(np.frombuffer(px, np.uint8).reshape(h, w, 4)[..., 0] / 255))
         if mat['name'] in KOROK_SKIN:
             anims = bfres.material_animations(romfs.read(KOROK_SKIN[mat['name']][0]))
@@ -477,7 +492,7 @@ def korok_export(romfs, name, out):
             cb = fcl_colour(anims, anim, mat['name'], KOROK_SKIN_B, skin)
             # (the body's BC4 is a plain value; the nose's sRGB BC1 is read as linear by the GPU)
             weight = (lambda rgb: rgb[..., :1] / 255) if mat['name'] == 'Mt_Korogu_Body' else (lambda rgb: srgb_to_linear(rgb / 255))
-            s['albedo'] = f'KorokFig_{mat["name"][3:]}_{skin}_Alb'
+            s['albedo'] = f'KorokFig_{src}_S{skin}'
             baked[s['albedo']] = (src, skin_mix(ca, cb, weight))
         elif mat['name'] == 'Mt_BackPack_Body':
             anims = bfres.material_animations(romfs.read(KOROK_PACK_ANIM))
@@ -487,8 +502,13 @@ def korok_export(romfs, name, out):
             for k in ('_cm0', '_cm1'):
                 w, h, px = decode_map(romfs.read(f'TexToGo/{bound[k]}.txtg'), 1024)
                 masks.append(np.frombuffer(px, np.uint8).reshape(h, w, 4)[..., 0] / 255)
-            s['albedo'] = f'KorokFig_Pack_{a}_Alb'
+            s['albedo'] = f'KorokFig_{src}_C{a}'
             baked[s['albedo']] = (src, pack_mix(fav, sub, *masks))
+        elif mat['name'] == KOROK_GLOW[2]:
+            anims = bfres.material_animations(romfs.read(KOROK_GLOW[0]))
+            colour = fcl_colour(anims, KOROK_GLOW[1], mat['name'], KOROK_GLOW[3], 0)
+            strength = float(np.atleast_1d(anims[KOROK_GLOW[1]]['materials'][mat['name']]['params'][KOROK_GLOW[4]][0])[0])
+            s['emission_color'] = [round(c * strength, 5) for c in colour]
     return _write(romfs, name, out, items, baked)
 
 

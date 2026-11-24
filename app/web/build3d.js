@@ -31,11 +31,6 @@ const BUILD_EMISSION_READ = {
   Mt_SpObj_ZonauLight_A: [0.09 * 0.4, 1 * 0.4, 0],
   Mt_SpObj_ZonauLightPowerYellow_A: [1 * 0.5, 0.45 * 0.5, 0],
   Mt_SpObj_ZonauLightPowerGreen_A: [0.09 * 0.8, 0.8 * 0.8, 0],
-  // A Korok friend's lantern (its backpack, partmodel.korok_export): the backpack's NightGlow_fsp gives it (1, 0.3,
-  // 0.08) x 5.284 (its first frame; it flickers 5.28 to 6.14), and the frame dump of a Korok friend by day
-  // (2026-11-24) has the lantern glowing orange in the emission target (tone-mapped 0.79, 0.54, 0.24), so it plays by
-  // day too. (Its own shader was not read: the emission map's red is taken as for the materials above.)
-  Mt_Lanthanum: [1 * 5.284, 0.3 * 5.284, 0.08 * 5.284],
 };
 // Materials drawn by a shader of their own. The Key Crystal's (3c606ea9b911f8fe) tints its albedo by c11[12] (0.09, 1,
 // 0.9, from the frame dump) and cuts it out by a dissolve texture, not by the albedo's alpha; the rest of it (a parallax
@@ -601,7 +596,8 @@ function build3dPart(actor) {
     gl.bindVertexArray(null);
     const shapes = await Promise.all(info.shapes.map(async (s) => {
       // The emission's colour x strength: as read from the game (BUILD_EMISSION_READ), else the fallback.
-      let emmColor = BUILD_EMISSION_READ[s.material];
+      // (a part can carry its own, read from the game's files: a Korok friend's lantern, partmodel.KOROK_GLOW)
+      let emmColor = s.emissionColor || BUILD_EMISSION_READ[s.material];
       if (!emmColor) {
         const p = s.params || [];
         const c = p.length >= 67 ? [p[64], p[65], p[66]] : [1, 1, 1];

@@ -142,6 +142,10 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      Left: 75 swirling leaves and 38 invisible Koroks (particle effects: their leaf, sparkle and glow textures are
      read, docs/RESEARCH.md; the effect itself would mean the game's effect system), 2 dives with no ring, and the
      Korok friends' hand leaves (a second frame dump at a friend with KorokLeftPlant 1 would show where they go).
+   - The 8 Autobuild parts with a BC5 normal map (format byte 7: `DungeonWater01_Nrm` and the like) are read as BC5
+     since 2026-11-24 (they were noise before); their blue, which build3d.js takes as the gloss, is the file's own
+     channel order's one (full gloss). Where their materials take the gloss from was not read: a frame dump of the
+     Autobuild menu with one of them would say.
    - For the in-game session (step 2 of "The order of the work"): a look at one of each kind worded from its name
      only, to confirm the words: LeafEffect (1) 821, -330; Diving (2) -284, 609; InvisibleKorok (5) 246, -822;
      RepairAbandonedBuilding (13) 762, 11; KorokCatch (17) 285, 1960. A frame dump with a Korok on screen

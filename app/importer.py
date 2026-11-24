@@ -331,9 +331,12 @@ class Import:
     def korok_figure(self, dyn):
         """The parts of a Korok friend's picture for its looks, or None (a look missing, or the models not read)."""
         import partmodel
+        if getattr(self, 'korok_figure_error', None):
+            return None             # (tried once: not again for each of the 100, a hang costing a minute each)
         try:
             return partmodel.korok_figure(self.romfs, dyn or {})
         except Exception as e:          # (no picture for it, not no markers)
+            self.korok_figure_error = repr(e)
             print(f'korok figure: {e!r}', flush=True)
             return None
 
