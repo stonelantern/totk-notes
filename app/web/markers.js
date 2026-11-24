@@ -152,8 +152,9 @@ function visibleMarkers() {
     const m = state.markers[i];
     if (m.type === 'location') {
       const pi = m.layer === state.layer && placeIcon(m);
-      if (!pi || (solo ? solo !== pi.group : !state.enabled[pi.group])) continue;
+      if (!pi) continue;
       const done = state.done[i] === '1';
+      if (solo ? solo !== pi.group : !state.enabled[pi.group] && !pinnedHere(m, done)) continue;
       if (!solo && state.scale < pi.zoom && !pinnedHere(m, done)) continue;
       // As the game's map: a place it marks with an icon of its own once the flag the location table names holds (the
       // Crystal Refinery once its Steward Construct is talked to, a Forge Construct once activated: server.py
@@ -190,11 +191,14 @@ function lootHtml(m) {
 
 // One marker that is not a place (state.markers[i]) as visibleMarkers takes it: [m, done, state, i] if the map shows
 // it now, else null. Also used alone for the few markers a feature follows each frame (korok.js, the puzzle lines).
+// A pinned icon shows whether or not its kind is on in the Legend: pinning asks for it (the treasure chests are off by
+// default, and 41 chests pinned from a search showed nothing, 2026-11-24); Show undiscovered, Hide completed and a
+// soloed kind still apply.
 function markerShown(i) {
   const m = state.markers[i], t = TYPES[m.type], solo = state.solo;
   if (m.layer !== state.layer || t.text) return null;
-  if (solo ? solo !== m.type : !state.enabled[m.type]) return null;
   const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
+  if (solo ? solo !== m.type : !state.enabled[m.type] && !pinnedHere(m, done)) return null;
   if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) return null;
   if (done && state.hideDone && HIDE_DONE_KINDS.has(m.type)) return null;
   if (!state.showUndiscovered && !discovered(m, done, st, i)) return null;

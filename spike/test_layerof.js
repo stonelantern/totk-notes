@@ -42,4 +42,16 @@ check('anything else naming nothing: no contents', V.lootOf({ type: 'korok' }) =
 check('a named chest keeps its name', V.lootOf({ type: 'chest', loot: 'Opal' }) === 'Opal');
 state0.showUndiscovered = false;
 check('with Show undiscovered off, an unopened chest says nothing', !V.lootShown({ type: 'chest' }, false) && V.lootShown({ type: 'chest' }, true));
+
+// A pinned icon shows with its kind off in the Legend (the chests are off by default); unpinned ones do not.
+const pinned = new Set(['c1']);
+const ms = { markers: [{ type: 'chest', layer: 'surface', pos: [0, 0, 0], k: 'c1' }, { type: 'chest', layer: 'surface', pos: [9, 0, 9], k: 'c2' }],
+             layer: 'surface', enabled: { chest: false }, solo: null, done: '00', states: [], scale: 5, hideDone: false, showUndiscovered: true };
+const M = loadParts(['markers.js'], ['pinnedHere', 'markerShown'],
+                   { state: ms, TYPES: { chest: { zoom: 0.3 } }, HIDE_DONE_KINDS: new Set(), discovered: () => true,
+                     focusActive: () => true, isFocused: (m) => pinned.has(m.k), focusKeeps: (m) => pinned.has(m.k) });
+check('a pinned chest shows with Chests off in the Legend', !!M.markerShown(0));
+check('an unpinned one does not', M.markerShown(1) === null);
+ms.solo = 'shrine';
+check('another kind soloed: not even the pinned one', M.markerShown(0) === null);
 done();
