@@ -1,0 +1,675 @@
+/* ?v=2: the fonts without their hints (importer.unhinted, 2026-11-10); the mark makes a window that cached the
+   hinted ones for a day fetch them again. */
+@font-face { font-family: Rodin; src: url("/assets/fonts/rodin-m.otf?v=2"); font-weight: 400 500; }
+@font-face { font-family: Rodin; src: url("/assets/fonts/rodin-b.otf?v=2"); font-weight: 600 800; }
+/* The map's place names: the game's NormalS font (nintendo_NTLG-DB) and its Hylian line (Nin-ZeldaBotW-Ancient). */
+@font-face { font-family: NTLG; src: url("/assets/fonts/ntlg-db.otf?v=2"); }
+@font-face { font-family: Hylian; src: url("/assets/fonts/hylian.otf?v=2"); }
+
+:root {
+  --ink: #0a0d0c;
+  --glass: rgba(10, 13, 12, .78);
+  --glass-hi: rgba(28, 33, 30, .9);
+  --line: rgba(234, 226, 200, .22);
+  --text: #f1ecdc;
+  --muted: #a9a58f;
+  --gold: #e9cf7a;
+  --glow: #ffe48a;
+  --ok: #9fe0a8;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--ink);
+  color: var(--text);
+  font: 500 13px/1.45 Rodin, "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+  letter-spacing: .01em;
+}
+
+/* Black under the map: the loading screen's P_BG_00, which the map fades over when it changes places (app.js mapChange). */
+#map { position: fixed; inset: 0; background: #000; }
+#canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+#overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#canvas.drag { cursor: grabbing; }
+
+/* What stops the map (app.js showStop): no graphics, the map's data not loaded, the graphics reset. Over everything. */
+#stop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+        background: rgba(0, 0, 0, .82); padding: 16px; }
+#stop .box { max-width: 520px; background: var(--glass-hi); border: 1px solid var(--line); border-radius: 8px; padding: 20px 22px; }
+#stop h2 { margin: 0 0 8px; font-size: 16px; color: var(--gold); font-weight: 600; }
+#stop p { margin: 0 0 12px; white-space: pre-wrap; }
+#stop .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+#stop .note { color: var(--muted); margin: 10px 0 0; }
+
+/* ---- layer tabs, as at the top of the game's map */
+#layers {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+}
+#layers button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 16px 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+#layers img { width: 22px; height: 22px; opacity: .6; }
+#layers button.on { background: rgba(233, 207, 122, .16); color: var(--glow); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .5); }
+#layers button.on img { opacity: 1; filter: drop-shadow(0 0 4px rgba(255, 228, 138, .8)) sepia(1) saturate(3) hue-rotate(5deg); }
+
+
+/* ---- side panel */
+#panel {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  bottom: 14px;
+  width: 280px;
+  overflow-y: auto;
+  padding: 16px 16px 18px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  backdrop-filter: blur(6px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  transition: transform .2s ease, opacity .2s ease;
+}
+#panel.hidden { transform: translateX(-310px); opacity: 0; pointer-events: none; }
+#toggle {
+  position: absolute;
+  left: 302px;
+  top: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  color: var(--text);
+  cursor: pointer;
+  transition: left .2s ease;
+}
+#panel.hidden + #toggle { left: 14px; }
+
+h1 { margin: 0; font-size: 14px; font-weight: 800; color: var(--gold); letter-spacing: .03em; }
+h2 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+h2::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--line), transparent); }
+#saveinfo { color: var(--muted); font-size: 12px; margin-top: 2px; }
+/* The game setup (app.js renderGame): the gear in the panel's header shows it in the panel's place (the cards: further down). */
+#panel header { position: relative; padding-right: 28px; }
+#gearbtn { position: absolute; top: -4px; right: -6px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px;
+           background: none; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+#gearbtn:hover, #gearbtn.on { color: var(--gold); }
+section { margin-top: 18px; }
+
+.row { display: flex; align-items: center; gap: 8px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #4b514c; flex: none; }
+.dot.on { background: var(--glow); box-shadow: 0 0 8px var(--glow); }
+.coord { font-variant-numeric: tabular-nums; letter-spacing: .06em; }
+#livecoord { margin: 4px 0 0 17px; color: var(--gold); font-weight: 700; }
+/* Which live features work with the running game (app.js noteHealth): a line when some do not, the list on a click. */
+#live .row.can { cursor: pointer; }
+#healthline { display: block; margin: 6px 0 0 17px; padding: 0; border: 0; background: none; color: #e8a86a; font: inherit;
+              font-size: 12px; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+#health { list-style: none; margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+#health li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
+#health .dot { width: 7px; height: 7px; position: relative; top: -1px; }
+#health b { display: block; font-weight: 600; }
+#health span.why { display: block; color: var(--muted); overflow-wrap: anywhere; }
+#health .head { display: block; padding-top: 6px; }
+#health .head span.why { font-weight: normal; }
+#health .ok .dot { background: var(--glow); }
+#health .read .dot { background: none; box-shadow: inset 0 0 0 1.5px var(--glow); }
+#health .off .dot { background: #e8a86a; }
+#health .bad .dot { background: #f0a08a; box-shadow: 0 0 6px #f0a08a; }
+
+.check { display: flex; align-items: center; gap: 7px; margin-top: 9px; cursor: pointer; user-select: none; color: var(--muted); }
+.check input { accent-color: #d9b75a; }
+
+dl { margin: 0; display: grid; grid-template-columns: 1fr auto; row-gap: 4px; column-gap: 10px; }
+dt { color: var(--muted); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+dd .full { color: var(--glow); text-shadow: 0 0 6px rgba(255, 228, 138, .45); }
+
+#filters { list-style: none; margin: 0; padding: 0; }
+#filters li { display: flex; align-items: center; gap: 9px; padding: 3px 4px; margin: 0 -4px; border-radius: 5px; cursor: pointer; user-select: none; }
+#filters li:hover { background: rgba(255, 255, 255, .05); }
+#filters li.off { opacity: .35; }
+#filters canvas { width: 22px; height: 22px; flex: none; }
+#filters .name { flex: 1; }
+#filters .count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+
+select {
+  width: 100%;
+  padding: 6px 8px;
+  background: var(--glass-hi);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+#tip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--glass-hi);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+  white-space: nowrap;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .5);
+}
+#tip .done { color: var(--ok); }
+#tip .todo { color: var(--gold); }
+#tip .more { color: var(--muted); }
+/* A Device Dispenser's devices: the game's item icon beside each name, a ? for those not known yet. */
+#tip .devs { display: flex; flex-wrap: wrap; gap: 2px 10px; max-width: 340px; white-space: normal; margin-top: 2px; }
+#tip .dev { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+#tip .dev img { width: 26px; height: 26px; }
+#tip .dev .q { display: inline-block; width: 26px; text-align: center; font-weight: 700; color: var(--muted); }
+
+#hint {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  background: var(--glass-hi);
+  border: 1px solid rgba(255, 228, 138, .5);
+  border-radius: 999px;
+  color: var(--glow);
+  cursor: pointer;
+}
+
+#coords {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  padding: 5px 12px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+/* ---- buttons */
+.btn {
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--glass-hi);
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn:hover { border-color: rgba(255, 228, 138, .5); color: var(--glow); }
+.btn.on { background: rgba(233, 207, 122, .16); color: var(--glow); border-color: rgba(255, 228, 138, .5); }
+#opencompact { margin-top: 10px; width: 100%; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs .btn { flex: 1; padding: 6px 4px; }
+.note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+/* ---- nearest to find */
+.nearby { list-style: none; margin: 0; padding: 0; }
+.nearby li { display: flex; align-items: center; gap: 7px; padding: 3px 8px 3px 4px; margin: 0 -4px; border-radius: 5px; cursor: pointer; }
+.nearby li:hover { background: rgba(255, 255, 255, .05); }
+.nearby img { width: 22px; height: 22px; flex: none; }
+.nearby .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nearby .dist { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+.nearby .dist small { margin-left: 4px; font-size: 10px; }
+/* The row's tier (extras.js TIERS), muted; fainter when it is farther than its kind counts. */
+.nearby .tier { color: var(--muted); font-size: 10px; flex: none; }
+.nearby .tier.far { opacity: .55; }
+#nearbynote a, .nearorder a { color: var(--gold); }
+/* ---- quick search (extras.js runSearch) */
+#searchsec { padding-top: 0; }
+#search { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: rgba(255, 255, 255, .05); color: inherit; font: inherit; }
+#search:focus { outline: none; border-color: rgba(255, 228, 138, .5); }
+#searchres { margin-top: 6px; }
+#searchres .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+#searchres .acts span { flex: 1; }
+#searchres .acts .btn { padding: 3px 8px; font-size: 12px; }
+/* Priority order (extras.js renderNearOrder): the tiers with a move up and a move down button each. */
+.nearorder ol { list-style: none; margin: 8px 0 0; padding: 0; }
+.nearorder li { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; }
+.nearorder .tier { width: 38px; flex: none; color: var(--muted); font-size: 10px; }
+.nearorder .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nearorder button { font: inherit; font-size: 10px; color: var(--gold); background: transparent; border: 1px solid var(--line);
+  border-radius: 4px; padding: 1px 5px; cursor: pointer; }
+.nearorder button:disabled { opacity: .3; cursor: default; }
+/* ➤ points right: extras.js turns it a quarter back, so that unturned it points up (ahead). */
+.nearby .arrow { width: 16px; text-align: center; color: var(--gold); flex: none; display: inline-block; }
+
+#highlight {
+  position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
+  padding: 6px 14px; background: var(--glass-hi); border: 1px solid rgba(255, 228, 138, .5); border-radius: 999px;
+  color: var(--glow); cursor: pointer;
+}
+
+/* ---- compact window */
+body.compact #panel, body.compact #toggle { display: none; }
+body.compact #layers { top: 8px; padding: 2px; }
+body.compact #layers button { padding: 4px 10px 4px 6px; }
+body.compact #layers button span { display: none; }
+/* The coordinates under the mouse: moved into the bar (extras.js) and shown just above its right end. */
+body.compact #coords { top: auto; right: 0; bottom: calc(100% + 6px); padding: 3px 9px; font-size: 11px; }
+body.compact #coords:empty { display: none; }
+#compactbar {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 8px 10px;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(6px);
+}
+#compactbtns { display: flex; gap: 6px; margin-top: 6px; }
+/* The panel's ripple pattern (the game's DecoPatternRipplesL800, faint, in the gold) in the bar's bottom right corner, cut to
+   the bar's rounded corners by its own wrapper (the bar itself cannot clip: the coordinates stand above it). */
+#compactbar > .tex { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+#compactbar > .tex > .t { position: absolute; right: -50px; bottom: -60px; width: 230px; height: 300px; background: var(--gold); opacity: .09;
+                          -webkit-mask: url("/assets/icons/DecoPatternRipplesL800~s.png") no-repeat 0 0 / 100% 100%;
+                          mask: url("/assets/icons/DecoPatternRipplesL800~s.png") no-repeat 0 0 / 100% 100%; }
+#compactnearby, #compactbtns { position: relative; z-index: 1; }
+#compactbtns .btn { flex: 1; }
+
+/* ---- the notes over the map */
+#book { position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: grid; place-items: center; z-index: 10; }
+.book {
+  width: min(1100px, calc(100vw - 32px)); height: min(820px, calc(100vh - 32px)); display: flex; flex-direction: column;
+  background: rgba(14, 17, 15, .96); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+.book header { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.book header .tabs { flex: 1; }
+.book header .tabs button, .cats button {
+  padding: 7px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.book header .tabs button.on, .cats button.on { background: rgba(233, 207, 122, .16); color: var(--glow); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .5); }
+.cats small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+#bookbody { flex: 1; overflow-y: auto; padding: 14px 16px 20px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.cats { display: flex; gap: 4px; flex-wrap: wrap; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; margin-top: 12px; }
+.card {
+  display: flex; flex-direction: column; align-items: stretch; padding: 6px; gap: 4px; text-align: left;
+  background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 8px; color: var(--text);
+  font: inherit; cursor: pointer;
+}
+.card:hover { border-color: rgba(255, 228, 138, .5); }
+.card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 5px; background: #1b1f1c; }
+.card.missing img { filter: grayscale(1) brightness(.45); }
+.card.banner img { aspect-ratio: 320 / 125; object-fit: contain; }
+.entry.profile .version img { width: 220px; height: auto; object-fit: contain; }
+.card.missing .nm { color: var(--muted); }
+.card .no { font-size: 11px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.card .nm { font-size: 12px; line-height: 1.25; }
+.entry {
+  position: sticky; bottom: -20px; display: flex; gap: 16px; margin-top: 14px; padding: 14px;
+  background: rgba(22, 26, 23, .98); border: 1px solid rgba(255, 228, 138, .4); border-radius: 10px;
+}
+.entry img { width: 150px; height: 150px; object-fit: cover; border-radius: 8px; flex: none; }
+.entry h3 { margin: 0 0 4px; color: var(--gold); font-size: 15px; }
+.entry p { margin: 4px 0; }
+.entry b { color: var(--muted); font-weight: 700; margin-right: 4px; }
+.state.s0 { color: var(--muted); } .state.s1, .state.s2 { color: var(--ok); }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.thumbs button { padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: none; cursor: pointer; }
+.thumbs img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.photo { display: flex; flex-direction: column; align-items: center; gap: 10px; height: 100%; }
+.photo img { max-width: 100%; max-height: calc(100% - 50px); border-radius: 6px; }
+.overall { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; color: var(--muted); }
+.overall .pct { font-size: 34px; font-weight: 800; color: var(--glow); }
+.goal { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr auto; align-items: center; gap: 14px; padding: 8px 0; border-bottom: 1px solid rgba(234, 226, 200, .08); }
+.goal .gt { display: flex; flex-direction: column; }
+.goal .gt span { color: var(--muted); font-size: 12px; }
+.goal .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.goal .bar i { display: block; height: 100%; background: linear-gradient(90deg, #b8913a, var(--gold)); }
+.goal.won b { color: var(--glow); }
+.goal.won .bar i { background: var(--glow); box-shadow: 0 0 8px var(--glow); }
+.goal .gv { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; min-width: 110px; text-align: right; }
+/* The Zelda Notes medals: the tier reached (Zelda Notes' Bronze, Silver, Gold, Master) above the bar to the next. */
+.achh { margin: 18px 0 4px; font-size: 14px; letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
+.achh span { margin-left: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; color: var(--muted); }
+.goal .mt { display: flex; flex-direction: column; gap: 4px; }
+.goal .tier { font-style: normal; font-size: 11px; font-weight: 700; color: var(--muted); }
+.goal .tier.t0 { color: #c98b55; }
+.goal .tier.t1 { color: #c9ced6; }
+.goal .tier.t2 { color: #e9c45a; }
+.goal .tier.t3 { color: var(--glow); text-shadow: 0 0 6px var(--glow); }
+.goal.medal .gv { min-width: 150px; }
+.quest { padding: 9px 0; border-bottom: 1px solid rgba(234, 226, 200, .08); }
+.quest .qt { display: flex; align-items: center; gap: 10px; }
+.quest .qt .state { color: var(--gold); font-size: 12px; }
+.quest .qt .btn { margin-left: auto; }
+.quest p { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.quest.won .qt .state { color: var(--ok); }
+.quest.missing b, .quest.missing .state { color: var(--muted); }
+.entry.profile { flex-direction: column; }
+.entry.profile .version { display: flex; gap: 14px; margin-top: 8px; }
+.entry.profile .version .state { color: var(--gold); font-weight: 700; }
+table.regions { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+table.regions th, table.regions td { padding: 5px 6px; text-align: center; border-bottom: 1px solid rgba(234, 226, 200, .08); }
+table.regions thead th { position: sticky; top: -14px; background: rgba(14, 17, 15, .98); }
+table.regions thead img { width: 22px; height: 22px; display: block; margin: auto; }
+table.regions tbody th { text-align: left; font-weight: 700; white-space: nowrap; }
+table.regions tbody tr { cursor: pointer; }
+table.regions tbody tr:hover { background: rgba(255, 255, 255, .04); }
+table.regions td small { color: var(--muted); font-size: 11px; }
+table.regions td.full { color: var(--glow); }
+table.regions td.full small { color: inherit; opacity: .7; }
+table.regions td.pct { font-weight: 700; }
+
+/* Follow Link: the layer is Link's, so the other layers are dimmed (picking one pauses following) */
+#layers.following button[data-layer]:not(.on) { opacity: .45; }
+#layers #followchip {
+  white-space: nowrap;
+  margin-left: 4px; padding: 6px 12px; border: 0; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer;
+  background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line);
+}
+#layers #followchip::before { content: "◎ "; }
+#layers #followchip.on { background: rgba(255, 228, 138, .16); color: var(--glow); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .5); }
+#layers #followchip.paused { color: var(--gold); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .3); }
+body.compact #layers #followchip { padding: 4px 9px; font-size: 11px; }
+
+/* ---- the dragons' models: the live overlay over the map, and how they are drawn */
+#dragongl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.seg { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+.seg span { color: var(--muted); margin-right: 4px; }
+.seg button {
+  flex: 1; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--glass-hi);
+  color: var(--muted); font: inherit; font-weight: 700; cursor: pointer;
+}
+.seg button.on { color: var(--glow); border-color: rgba(255, 228, 138, .5); background: rgba(233, 207, 122, .16); }
+
+/* Hero's Path playback, after the game's: a mint gauge in segments over the controls, the play mark at its head. */
+#heropathbar {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6;
+  width: min(760px, calc(100vw - 32px)); padding: 12px 16px 10px; border-radius: 10px;
+  background: rgba(8, 18, 14, .78); box-shadow: 0 0 0 1px rgba(101, 224, 154, .25), 0 6px 24px rgba(0, 0, 0, .5);
+  color: #bff5d6; font: 500 13px Rodin, sans-serif;
+}
+#heropathbar .hpgauge { position: relative; height: 10px; border-radius: 2px; cursor: pointer; touch-action: none;
+  background: repeating-linear-gradient(90deg, rgba(101, 224, 154, .18) 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+/* The gauge is the save's room for points: the dim part as far as the path is recorded, the bright part as far as
+   the playback has got (the game's GaugeRatio and TraceRatio). */
+#heropathbar .hprec { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: rgba(101, 224, 154, .32); }
+#heropathbar .hpfill { position: absolute; inset: 0 auto 0 0; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, rgb(101, 224, 154) 0 76px, rgb(60, 180, 115) 76px 78px);
+  box-shadow: 0 0 8px rgba(101, 224, 154, .6); }
+#heropathbar .hphead { position: absolute; top: -18px; transform: translateX(-50%); font-size: 12px; color: #d9ffe9;
+  text-shadow: 0 0 6px rgba(101, 224, 154, .9); pointer-events: none; }
+#heropathbar .hpbtns { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: center; margin-top: 10px; }
+#heropathbar .hpgroup { display: inline-flex; gap: 4px; align-items: center; }
+#heropathbar button { font: inherit; color: #d9ffe9; background: rgba(101, 224, 154, .12); border: 1px solid rgba(101, 224, 154, .4);
+  border-radius: 6px; padding: 3px 9px; cursor: pointer; user-select: none; }
+#heropathbar button:hover, #heropathbar button.on { background: rgba(101, 224, 154, .3); }
+#heropathbar .hpclose { margin-left: 6px; padding: 3px 8px; }
+#heropathbar .hpspeed { min-width: 30px; text-align: center; letter-spacing: -2px; }
+
+/* The game's Stamp Box, on a right click: ten stamps, then the six coloured pins. */
+#stampbox {
+  position: fixed; z-index: 8; padding: 10px 12px 9px; border-radius: 10px; max-width: calc(100vw - 32px);
+  background: rgba(14, 34, 70, .94); box-shadow: inset 0 3px 0 rgba(70, 190, 255, .9), 0 8px 28px rgba(0, 0, 0, .55);
+  color: #8fd8ff; font: 500 13px Rodin, sans-serif;
+}
+#stampbox .sbtitle { text-align: center; margin-bottom: 8px; color: #6fd0ff; }
+#stampbox .sbrow { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
+#stampbox .sbrow.pins { padding-left: 80px; }
+#stampbox .sbcount { margin-left: 8px; color: #6fd0ff; font-size: 12px; white-space: nowrap; }
+#stampbox button { width: 36px; height: 36px; padding: 4px; border-radius: 4px; cursor: pointer;
+  background: rgba(10, 22, 44, .9); border: 1px solid rgba(120, 170, 220, .25); }
+#stampbox button:hover { border: 2px solid #ffd76a; padding: 3px; box-shadow: 0 0 8px rgba(255, 215, 106, .6); }
+#stampbox button img { width: 100%; height: 100%; display: block; filter: sepia(1) saturate(4) hue-rotate(5deg) brightness(1.05); }
+#stampbox .pins button i { display: block; width: 100%; height: 100%; background: var(--pin);
+  -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat;
+  filter: drop-shadow(0 0 3px var(--pin)); }
+#stampbox .pins button { color: var(--pin); }
+#stampbox .pins button.used { opacity: .45; }
+#stampbox .sbremove { width: auto; height: auto; padding: 4px 10px; margin-top: 6px; color: #ffd0d0; font: inherit; }
+#stampbox .sbnote { margin-top: 6px; font-size: 11px; color: #9fc4e0; }
+
+/* Pinned icons (focus.js): the chip above the map, and the legend's right-click menu. */
+/* One line: what is pinned (cut short with ... where it does not fit; the full list is its tooltip), Options (the
+   switches, in a small panel under the chip) and Unpin all. Before 2026-11-09 the names wrapped beside five switches,
+   which in the compact window covered a third of the map. */
+#focuschip {
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px;
+  align-items: center; padding: 4px 5px 4px 14px; border-radius: 999px; background: var(--glass); color: var(--glow);
+  font: 500 13px Rodin, sans-serif; box-shadow: 0 0 0 1px rgba(255, 228, 138, .35); backdrop-filter: blur(4px);
+  max-width: min(680px, calc(100vw - 24px)); white-space: nowrap;
+}
+#focuschip .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: 6px; }
+#focuschip .what small { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .65; margin-right: 8px; }
+#focuschip > button { flex: none; border-radius: 999px; padding: 3px 12px; }
+#focuschip > button.on { background: rgba(233, 207, 122, .3); }
+#focuschip .opts {
+  position: absolute; top: calc(100% + 6px); right: 0; display: flex; flex-direction: column; gap: 7px;
+  padding: 10px 14px; border-radius: 10px; background: var(--glass); box-shadow: 0 0 0 1px rgba(255, 228, 138, .35), 0 6px 20px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(6px);
+}
+#focuschip .opts label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#focuschip .opts input { margin: 0; accent-color: #e9cf7a; }
+body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16px); }
+#focuschip button, #popmenu button { font: inherit; color: inherit; background: rgba(233, 207, 122, .14);
+  border: 1px solid rgba(255, 228, 138, .4); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+#popmenu { position: fixed; z-index: 9; display: flex; flex-direction: column; gap: 4px; padding: 8px;
+  border-radius: 8px; background: var(--glass); color: var(--glow); font: 500 13px Rodin, sans-serif;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+#popmenu .pmtitle { opacity: .75; font-size: 12px; margin-bottom: 2px; }
+#popmenu button { text-align: left; }
+
+/* Anything hidden stays hidden, whatever display its rule gives it (the pin chip, the menus). */
+[hidden] { display: none !important; }      /* the one rule for hidden elements (no per-element ones) */
+
+/* Autobuild */
+.build { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, .03); }
+.build .bh { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.build .bh .no { color: var(--gold); font-weight: 700; }
+.build .bh .muted { color: var(--muted); font-size: 12px; flex: 1; }
+.build .parts { display: flex; flex-wrap: wrap; gap: 6px; }
+.build .part { padding: 2px 8px; border-radius: 999px; background: rgba(255, 228, 138, .08); font-size: 12px; }
+.build .part b { color: var(--gold); }
+.btn.small { padding: 3px 10px; font-size: 12px; }
+/* The game's Autobuild menu: its three tabs (the unselected ones dimmed) and its cards, the game's 320 x 180 pictures
+   on the menu's dark card, the favourite badge at the top right (extras.js autobuildHtml). */
+.abtabs { display: flex; gap: 6px; margin: 12px 0 4px; }
+.abtab { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 6px; border: 1px solid var(--line); border-radius: 8px;
+  background: rgba(0, 0, 0, .3); color: var(--text); font: inherit; cursor: pointer; opacity: .45; }
+.abtab.on { opacity: 1; border-color: var(--gold); }
+.abtab:hover { opacity: .8; }
+.abtab.on:hover { opacity: 1; }
+.abicon { position: relative; width: 26px; height: 26px; }
+.abicon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.abicon img.sh { opacity: .5; transform: translate(1px, 1px); filter: brightness(0); }
+.abgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
+.abcard { display: flex; flex-direction: column; gap: 6px; }
+.abpic { position: relative; aspect-ratio: 16 / 9; border-radius: 6px; background: #0b0f10; border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.abpic > img:first-child { width: 100%; height: 100%; object-fit: contain; }
+/* The badge where PaAutoBuilderPhotoBtn_00 puts it on its 330 x 190 card: 36 x 54, centred at (+122, +69). */
+.abpic .abfav { position: absolute; left: 81.5%; top: -.5%; width: 10.9%; height: auto; }
+.abpic { container-type: inline-size; }
+/* The new-schematic mark as the game's menu draws it (checked on a screenshot of the game, 2026-11-10): no box, only
+   the word in yellow (255, 217, 0) with a soft glow, centred near the card's bottom edge, at
+   PaAutoBuilderPhotoBtn_00's Pa_New_00 place on its 330 x 190 card: centre (0, -73), the word 12.5% of the width. */
+.abpic .abnew { position: absolute; left: 39.7%; top: 78.9%; width: 20.6%; height: 18.9%; display: flex; align-items: center;
+  justify-content: center; color: rgb(255, 217, 0); text-shadow: 0 0 1.2cqw rgba(255, 217, 0, .55); font-weight: 700;
+  font-size: 5.65cqw; line-height: 1; white-space: nowrap; }
+.abpic .nopic { padding: 10px; color: var(--muted); font-size: 11px; text-align: center; }
+.ablabel { text-align: center; color: var(--gold); font-weight: 700; font-style: italic; }
+.abcard .parts { display: flex; flex-wrap: wrap; gap: 4px; }
+.abcard .part { padding: 1px 7px; border-radius: 999px; background: rgba(255, 228, 138, .08); font-size: 11px; }
+.abcard .part b { color: var(--gold); }
+.abcard .abbtns, #abqr .abbtns { display: flex; gap: 6px; }
+.abcard .abbtns { align-self: flex-start; }
+#abqr { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: grid; place-items: center; z-index: 30; }
+#abqr .abqrbox { background: #14181a; border: 1px solid var(--line); border-radius: 10px; padding: 14px; width: min(440px, 90vw);
+  display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
+#abqr .abqrpic { width: 100%; border-radius: 6px; overflow: hidden; background: #fff; }
+#abqr a.btn { text-decoration: none; }
+#abresult .abpic { max-width: 320px; margin: 6px 0; }
+.abimport { display: flex; gap: 8px; margin-top: 10px; }
+.abimport input { flex: 1; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: rgba(0, 0, 0, .3); color: var(--text); font: inherit; }
+
+#sessionsec h2 { display: flex; justify-content: space-between; align-items: center; }
+#sessionsec h2 .btn { font-size: 11px; padding: 2px 8px; margin: 0; width: auto; text-transform: none; letter-spacing: 0; }
+
+/* ---- the side panel, tabbed (2026-11-14, designed with the player in mock-ups): a header, the Link card, four tabs
+   (Find, Notes, Legend, Status) and, from the gear, the game setup in the panel's place. Glass over the map as before. */
+#panel {
+  width: 296px; padding: 14px 14px 12px; display: flex; flex-direction: column; overflow: hidden;
+}
+#panel > * { position: relative; z-index: 1; }
+#panel.hidden { transform: translateX(-330px); }
+#toggle { left: 322px; }
+/* The game's own pieces behind the panel (importer UI_ICONS): the Sheikah swirl strip along the top, the ripple pattern in
+   the bottom corner, both faint, in the gold. */
+#panel > .t { display: block; position: absolute; z-index: 0; pointer-events: none; color: var(--gold); background: currentColor;
+              -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+#panel > .t.band { left: 0; right: 0; top: 0; height: 58px; opacity: .13; -webkit-mask-image: url("/assets/icons/AppLine_00~s.png"); mask-image: url("/assets/icons/AppLine_00~s.png");
+                   -webkit-mask-size: auto 100%; mask-size: auto 100%; -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; }
+#panel > .t.rip { right: -60px; bottom: -40px; width: 300px; height: 400px; opacity: .07; -webkit-mask-image: url("/assets/icons/DecoPatternRipplesL800~s.png");
+                  mask-image: url("/assets/icons/DecoPatternRipplesL800~s.png"); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+#panel header { position: relative; padding-right: 30px; }
+#panel h1 .b, #setupsub { display: none; }
+#panel.setup h1 .a, #panel.setup #saveinfo { display: none; }
+#panel.setup h1 .b { display: inline; }
+#panel.setup #setupsub { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+#gearbtn { top: -4px; right: -6px; }
+#gearbtn .x, #panel.setup #gearbtn .gear { display: none; }
+#panel.setup #gearbtn .x { display: block; }
+.orn { display: flex; align-items: center; gap: 8px; margin: 9px 0 8px; }
+.orn::before, .orn::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--line)); }
+.orn::after { background: linear-gradient(90deg, var(--line), transparent); }
+.orn i { width: 6px; height: 6px; transform: rotate(45deg); background: rgba(233, 207, 122, .7); box-shadow: 0 0 6px rgba(233, 207, 122, .6); }
+.ib { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer;
+      display: grid; place-items: center; flex: none; }
+.ib:hover { color: var(--gold); }
+
+/* The main panel: the Link card, the tabs, and the pane that is open (only the pane scrolls). */
+#mainpanel { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#panel.setup #mainpanel { display: none; }
+.lcard { margin-top: 0; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px 10px; background: rgba(255, 255, 255, .035); }
+#live .row b { flex: 1; font-weight: 700; }
+#live .row .dot { box-shadow: none; }
+#live .row .dot.on { box-shadow: 0 0 8px var(--glow); }
+#opencompact { margin: -3px -4px -3px 0; width: 24px; height: 24px; }
+/* The place Link stands in, as the game's map names a place: its font and colour, the Hylian line under it. */
+#place { text-align: center; margin-top: 8px; }
+#placename { font-family: NTLG, Rodin, sans-serif; font-size: 19px; color: #b09f68; line-height: 1.1; overflow-wrap: anywhere; }
+#placehy { font-family: Hylian, sans-serif; font-size: 14px; color: #939564; margin-top: 1px; overflow-wrap: anywhere; }
+#placehy span + span { margin-left: .5em; }
+#livecoord { margin: 4px 0 0; text-align: center; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: .06em; cursor: pointer; }
+#place[hidden] + #livecoord { color: var(--gold); font-size: 14px; font-weight: 700; margin-top: 8px; }
+.vit { display: flex; gap: 6px; margin-top: 9px; justify-content: space-between; white-space: nowrap; font-size: 12.5px;
+       font-variant-numeric: tabular-nums; font-weight: 700; }
+.vit:empty { display: none; }
+.vit div { display: flex; align-items: center; gap: 4px; }
+.vit small { color: var(--muted); font-weight: 500; }
+.gi { width: 18px; height: 18px; display: inline-block; background: currentColor; -webkit-mask: var(--m) center/contain no-repeat; mask: var(--m) center/contain no-repeat; flex: none; }
+.gi.heart { --m: url("/assets/icons/Nt_HeartNew_00~w.png"); color: #ff6b6b; filter: drop-shadow(0 0 4px rgba(255, 90, 90, .5)); }
+.gi.rupee { --m: url("/assets/icons/Nt_RupeeIconNew_00~w.png"); color: #5fe08a; filter: drop-shadow(0 0 4px rgba(95, 224, 138, .45)); }
+.gi.clock { --m: url("/assets/icons/Nt_ClockIcon_00~s.png"); color: var(--gold); }
+#healthline { margin: 8px 0 0; }
+#ptabs { display: flex; gap: 4px; margin: 10px 0 4px; }
+#ptabs button { flex: 1; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-weight: 700; padding: 6px 0; cursor: pointer; }
+#ptabs button:hover { color: var(--text); }
+#ptabs button.on { background: rgba(233, 207, 122, .16); color: var(--glow); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .5), 0 0 10px rgba(255, 228, 138, .15); }
+.pane { display: none; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 1px 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.pane.on { display: block; }
+.pane > section { margin-top: 12px; }
+.pane > section:first-child { margin-top: 2px; }
+.pane h2 { margin-bottom: 7px; }
+.pane h2 .btn { margin-left: auto; }
+#searchsec { margin-top: 2px; }
+.chips { display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0 2px; }
+.chips span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+.chips span:hover { color: var(--text); }
+.chips span.on { color: var(--glow); background: rgba(233, 207, 122, .14); border-color: rgba(255, 228, 138, .45); }
+.books { gap: 6px; }
+.books .btn:last-child:nth-child(odd) { flex-basis: 100%; }
+.btn.more { margin-top: 8px; width: 100%; }
+.btn.gold { border-color: rgba(255, 228, 138, .5); color: var(--glow); }
+#stats.short dt:nth-of-type(n+6), #stats.short dd:nth-of-type(n+6) { display: none; }
+.pre { display: flex; gap: 5px; flex-wrap: wrap; }
+.pre .btn { padding: 4px 9px; font-size: 12px; border-radius: 999px; }
+/* The legend as a grid of the game's icons, a count under each. */
+#filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 9px; }
+#filters li { display: block; padding: 5px 0 3px; margin: 0; border: 1px solid transparent; border-radius: 8px; text-align: center; }
+#filters li:hover { background: rgba(255, 255, 255, .06); border-color: var(--line); }
+#filters li.off { opacity: .3; }
+#filters canvas { width: 26px; height: 26px; display: block; margin: 0 auto 1px; }
+#filters .name { display: none; }
+#filters .count { display: block; font-size: 10px; white-space: nowrap; overflow: hidden; }
+#legname { min-height: 18px; margin-top: 8px; text-align: center; }
+/* Place names: the name with the game's underline under it, where the other icons have a picture. */
+#filters .nmc { height: 26px; display: flex; flex-direction: column; justify-content: center; margin: 0 auto 1px; font: 11px/1 NTLG, Rodin, sans-serif; color: #b09f68; }
+#filters .nmc i { display: block; height: 6px; width: 78%; margin: 1px auto 0; background: #b09f68;
+                  -webkit-mask: url("/assets/icons/LocationDeco_01~s.png") center/100% 100% no-repeat; mask: url("/assets/icons/LocationDeco_01~s.png") center/100% 100% no-repeat; }
+.sw { display: flex; align-items: center; gap: 9px; padding: 5px 0; cursor: pointer; user-select: none; margin: 0; color: var(--text); }
+.sw input { display: none; }
+.sw u { width: 30px; height: 16px; border-radius: 9px; background: rgba(255, 255, 255, .14); position: relative; flex: none; text-decoration: none; transition: background .15s; }
+.sw u::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.sw input:checked + u { background: rgba(233, 207, 122, .35); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .5); }
+.sw input:checked + u::after { transform: translateX(14px); background: var(--glow); }
+.sw span { flex: 1; }
+.sw small { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
+.sw.seg-row { cursor: default; }
+.sw.seg-row .seg { margin: 0; }
+.sw.seg-row .seg span { display: none; }
+.sw.seg-row > span { color: var(--text); }
+/* Status: the report button above the list of what works. */
+.rep { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; }
+.rep b { flex: 1; font-weight: 700; }
+#health { margin: 0; padding: 0; border: 0; }
+/* The game setup in the panel's place: a card each for the game, the saves and the program (app.js renderGame). */
+#gamesetup { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-right: 1px; }
+.gc { border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px 10px; background: rgba(255, 255, 255, .035); margin-bottom: 9px; }
+.gh { display: flex; align-items: center; gap: 8px; }
+.gh b { flex: 1; font-weight: 700; color: var(--gold); }
+.gi2 { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--glow); box-shadow: 0 0 7px rgba(255, 228, 138, .7); }
+.gi2.no { background: none; box-shadow: inset 0 0 0 1.5px #e8a86a; }
+.tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+.tag.hand { color: var(--glow); border-color: rgba(255, 228, 138, .45); }
+.gn { margin-top: 5px; font-weight: 700; }
+.gp { margin-top: 2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.gp.warn { color: #e8a86a; }
+.ga { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.ga .btn { padding: 4px 10px; font-size: 12px; }
+.gs { margin-top: 6px; color: var(--muted); font-size: 11px; }
+.gin { display: flex; gap: 6px; margin-top: 8px; }
+.gin input { flex: 1; min-width: 0; padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; background: rgba(0, 0, 0, .3); color: var(--text); font: inherit; font-size: 12px; }
+#gameprogs { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; }
+#gameprogs li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+#gameprogs button { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; }
+.gf { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.gf a { color: #e8a86a; text-decoration: underline dotted; cursor: pointer; }
+#gamereporttext { width: 100%; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .3);
+                  color: var(--text); font: 11px/1.35 Consolas, monospace; }

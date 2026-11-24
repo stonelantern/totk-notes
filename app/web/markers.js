@@ -1,0 +1,580 @@
+// What the map shows on it: which markers are discovered and visible, their icons and sprites, pins, badges,
+// place labels, and Link's arrow (render() draws a frame).
+// (Part of what was app.js until 2026-11-23, split by feature for readers: audit step 9.)
+'use strict';
+function render() {
+  measureView();
+  renderGL();
+  for (const c of toRelease.splice(0)) GLR.release(c);
+}
+
+// Whether the game would show a marker yet: shrines once found (DungeonState past Hidden), lightroots once lit,
+// towers once found; everything else once done (a Korok found, a cave entered, a chest opened).
+// A Device Dispenser's items as the game's map shows them: the name of each the player has had from it, a ? for the
+// others (server.py `seen`, from the save: the game's own record, set by Put in, not by being near). With "Show
+// undiscovered" on, all of them (the view that shows what is not found yet; the player's choice, 2026-11-16).
+function dispenserItems(m, i) {
+  if (state.showUndiscovered) return m.contents;
+  const bits = state.seen && state.seen[i];
+  // No record for it (the saves not read yet, or a data folder built before this existed): the names, no claims.
+  if (!bits) return m.contents;
+  return m.contents.map((c, k) => (bits[k] === '1' ? c : '?'));
+}
+
+// The same as tooltip lines: each device known with the game's own item icon of its capsule (UI/Tex/Icon/<capsule>,
+// the importer's Item_<actor>.png) beside its name, a ? for the others.
+function dispenserHtml(m, i) {
+  return dispenserItems(m, i).map((name, k) => {
+    const actor = name !== '?' && m.devices && m.devices[k];
+    const img = actor ? `<img src="/assets/icons/${encodeURIComponent(`Item_${actor}`)}.png" alt="">` : '<span class="q">?</span>';
+    return `<span class="dev">${img}${name !== '?' ? escapeHtml(name) : ''}</span>`;
+  }).join('');
+}
+
+function discovered(m, done, st, i) {
+  // Shrines and towers also once Link has been near: their place's IsVisitLocation (the importer's `show`,
+  // state.mapShown), which the game sets as he comes near and from which its map shows them (a shrine 17 m away,
+  // 2026-11-17, its own state still Appear).
+  const near = m.gate && state.mapShown[i] === '1';
+  if (m.type === 'shrine') return st >= SHRINE_FOUND || near;
+  if (m.type === 'tower') return st > 0 || near;
+  if (m.type === 'lightroot') return st === 1;
+  // A Device Dispenser: as the game's map shows it, once its own IsVisit flag is set, which the game does as Link comes
+  // near (the importer's `show`, state.mapShown; the map's test in the game's code reads only that flag). Its items
+  // stay a ? until used. A build without the dispenser's record shows it always.
+  if (m.type === 'dispenser') return m.gate ? state.mapShown[i] === '1' : true;
+  // Nothing to find at these: always shown (the old map spots, as the targets they are).
+  if (['oldmap', 'quest', 'questall', 'stamp', 'pin', 'rip', 'lastloc', 'medallion', 'horse', 'entrypin'].includes(m.type)) return true;
+  return done;
+}
+
+// The Dragon's Tears' geoglyph drawings, as the game's map draws them (the importer's glyph, from the tears part's
+// layout and animations): the texture (192 px) at its own size through the material's texture SRT, so
+// 192 / scale layout pixels across (scale 1.08 at the nearer zoom level it shows at, 1.28 at the farthest), the tear
+// at (a, b) from its centre in picture widths, turned by rot degrees about the tear. Faded by the part's Zoom
+// animation, whose frames are the zoom levels from the nearest: hidden, hidden, 0.31, 0.31. Its colour, GLYPH_COLOR,
+// is what the game's result needs in the canvas's sRGB blend: the pane's (255, 252, 198) is linear and blended in
+// linear light, near-neutral white on the game's map ((76, 64, 27) to (167, 163, 139) along the Master Sword).
+const GLYPH_TEX = 192, GLYPH_COLOR = [255, 255, 248, 255];
+
+
+// Places the game marks with an icon instead of a name, from the location table: shops by category, the rest by
+// OverrideIconType, each matched to the frame of the game's icon part whose texture is named for it (the parts'
+// Pattern animations: MapIconShopInn, MapIconBuildingStableInn, MapIconImportantShopEnergy, ...).
+const SHOP = 'PaMapIconShop_00', BUILDING = 'PaMapIconBuilding_00', IMPORTANT = 'PaMapIconImportantShop_00';
+// Each with the legend entry (TYPES) it is shown under.
+const PLACE_BY_CATEGORY = {
+  ShopInn: [SHOP, 0, 'shops'], ShopGeneral: [SHOP, 1, 'shops'], ShopArmor: [SHOP, 2, 'shops'],
+  ShopDye: [SHOP, 3, 'shops'], ShopJewelry: [SHOP, 4, 'shops'],
+  City: [BUILDING, 0, 'towns'], Stable: [BUILDING, 1, 'towns'],
+};
+const PLACE_BY_ICON = {
+  TreasureBoxShop: [SHOP, 6, 'shops'], CookingShop: [SHOP, 7, 'shops'], HorseStableBranchOffice: [SHOP, 8, 'shops'],
+  Farm: [SHOP, 9, 'shops'], School: [SHOP, 10, 'shops'], InvestigatingGroupBase: [SHOP, 12, 'shops'],
+  Bar: [SHOP, 15, 'shops'], ScrapShop: [SHOP, 13, 'shops'], RentalZarashiShop: [SHOP, 13, 'shops'],
+  FigureGallery: [SHOP, 13, 'shops'],
+  EvilStatue: [IMPORTANT, 0, 'bargainer'], SmallEvilStatue: [IMPORTANT, 0, 'bargainer'],
+  ForgeShop: [IMPORTANT, 2, 'forge'], SmeltShop: [IMPORTANT, 2, 'forge'], BatteryExchangeShop: [IMPORTANT, 3, 'refinery'],
+  Castle: [BUILDING, 2, 'towns'], PlayerHouse: [BUILDING, 4, 'towns'], NewspaperPublisher: [BUILDING, 5, 'towns'],
+  Building: [BUILDING, 3, 'towns'], JobField: [BUILDING, 3, 'towns'],
+  // The fairy part's frames: 0 MapIconFairyB (a flower), 1 MapIconMarlon (Malanya), 2 MapIconFairy. The Great Fairies
+  // take the frame named for them, as the other types here do (FairyFountain is the only type in the game's own list
+  // of them, main+0x36D3058, that had none); when the game shows the flower instead is not known yet.
+  FairyFountain: ['PaMapIconFairyFountain_00', 2, 'fairy'],
+  HorseFairyFountain: ['PaMapIconFairyFountain_00', 1, 'fairy'],
+  ZonauRelief: ['PaMapIconZonauRelief_00', null, 'relief'], MiniGameGoal: ['PaMapIconMiniGameGoalPoint_00', null, 'minigame'],
+  Circuit_Ichikara: ['PaMapIconMiniGameGoalPoint_00', null, 'minigame'],
+  Circuit_Uotori: ['PaMapIconMiniGameGoalPoint_00', null, 'minigame'],
+  // Places with icons of their own (the importer's OWN_ICONS): the temple entrances, by the DungeonLarge part's Type
+  // frames (Rito, Goron, Zora, Gerudo, Mineru's), the tech labs and the Room of Awakening; their Color frames go from
+  // orange (not yet visited) to blue, as the shrines' do.
+  LargeDungeonWind: ['PaMapIconDungeonLarge_00', { Type: 0 }, 'temples', true],
+  LargeDungeonFire: ['PaMapIconDungeonLarge_00', { Type: 1 }, 'temples', true],
+  LargeDungeonWater: ['PaMapIconDungeonLarge_00', { Type: 2 }, 'temples', true],
+  LargeDungeonThunder: ['PaMapIconDungeonLarge_00', { Type: 3 }, 'temples', true],
+  LargeDungeonSoul: ['PaMapIconDungeonLarge_00', { Type: 4 }, 'temples', true],
+  Labo: ['PaMapIconLabo_00', {}, 'labs', true],
+  ArmorOfLambda: ['PaMapIconTargetArmor_00', null, 'misko'],
+  StartPoint: ['PaMapIconStartPoint_00', {}, 'start', true],
+};
+const placeIcons = new Map();
+function placeIcon(m) {
+  if (placeIcons.has(m)) return placeIcons.get(m);
+  let pi = null;
+  const hit = PLACE_BY_ICON[m.icon] || PLACE_BY_CATEGORY[m.cat];
+  if (hit) {
+    const f = hit[1];
+    pi = { part: hit[0], frames: f == null ? {} : typeof f === 'object' ? { ...f } : { Pattern: f }, hide: [], group: hit[2],
+           color: !!hit[3] };
+  } else if (m.cat === 'DragonTears') {
+    // DragonTears01..11 are the part's eleven geoglyph frames. Its large geoglyph drawing is left out: the game
+    // scales it with the map in code, at a size the layout does not give.
+    const n = parseInt(m.name.replace(/\D/g, ''), 10) - 1;
+    // Its geoglyph drawing is drawn on its own, under everything, at the geoglyph's size (mapgl.js drawGeoglyphsGL).
+    pi = { part: 'PaMapIconDragonTears_00', frames: { Pattern: Math.min(Math.max(n, 0), 10) }, hide: ['P_Geoglyph_00'],
+           group: 'tears' };
+  }
+  if (pi) {
+    // Shown as the game leaves them once they have appeared: the In animation's last frame, without the focus ring
+    // and beam its FocusIn animation brings up for a place the game is pointing out.
+    const inFrames = PARTS && PARTS[pi.part] && PARTS[pi.part].states.In;
+    if (inFrames) pi.frames.In = inFrames.length - 1;
+    pi.hide.push('P_Attention_00', 'P_AttentionAdd_00', 'P_Effect_00');
+    // Shops and the like inside a city show only close up; the rest with the place names.
+    // The tears show at every zoom, as on the game's map, where their drawings are shown only when zoomed out.
+    // The temple entrances, labs and the Room of Awakening are landmarks, shown at every zoom like the tears.
+    // As on the game's map: everything at every level but the shops and such inside a city, from the Near level.
+    pi.zoom = m.incity ? NEAR_SCALE : 0;
+  }
+  placeIcons.set(m, pi);
+  return pi;
+}
+
+// A name for places the game knows only by an internal one.
+function placeName(m) {
+  if (/^ZonauRelief_/.test(m.name)) return 'Zonai Relief';
+  if (/^DragonTears\d/.test(m.name)) return "Dragon's Tear";
+  if (/^ShieldSurfing_/.test(m.name)) return 'Shield-Surfing Goal';
+  if (m.icon === 'ArmorOfLambda') return `Misko's Treasure · ${m.name}`;
+  return m.name;
+}
+
+// state.solo: a legend entry under the mouse, shown alone, at every zoom and even when switched off. Pinned icons
+// (focus.js) show at every zoom too, as the quest the game points out does.
+// What "Hide completed" hides once it is done: the things collected in numbers (not the shrines, towers, places).
+const HIDE_DONE_KINDS = new Set(['korok', 'korok_carry', 'chest', 'cave', 'well', 'bubbul', 'addison', 'oldmap']);
+function pinnedHere(m, done) {
+  return typeof isFocused === 'function' && focusActive() && isFocused(m, done);
+}
+function visibleMarkers() {
+  const out = [], solo = state.solo;
+  for (let i = 0; i < state.markers.length; i++) {
+    const m = state.markers[i];
+    const t = TYPES[m.type];
+    if (m.type === 'location') {
+      const pi = m.layer === state.layer && placeIcon(m);
+      if (!pi || (solo ? solo !== pi.group : !state.enabled[pi.group])) continue;
+      const done = state.done[i] === '1';
+      if (!solo && state.scale < pi.zoom && !pinnedHere(m, done)) continue;
+      // As the game's map: a place it marks with an icon of its own once the flag the location table names holds (the
+      // Crystal Refinery once its Steward Construct is talked to, a Forge Construct once activated: server.py
+      // show_tests, state.mapShown), the others once visited.
+      if (!state.showUndiscovered && !(m.gate ? state.mapShown[i] === '1' : done)) continue;
+      if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) continue;
+      out.push([m, done, 0, i]);
+      continue;
+    }
+    if (m.layer !== state.layer || t.text) continue;
+    if (solo ? solo !== m.type : !state.enabled[m.type]) continue;
+    const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
+    if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) continue;
+    if (done && state.hideDone && HIDE_DONE_KINDS.has(m.type)) continue;
+    if (!state.showUndiscovered && !discovered(m, done, st, i)) continue;
+    if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) continue;
+    out.push([m, done, st, i]);
+  }
+  return out;
+}
+
+// The game draws map icons at their layout size on a 1080-pixel-high screen, whatever the zoom: the same here,
+// for the window's height.
+function iconScale() {
+  return Math.max(0.6, Math.min(1.4, innerHeight / 1080));
+}
+
+// On-screen size of a type's icon, for drawing and for hovering.
+function iconSize(type) {
+  const t = TYPES[type];
+  return t.size * t.scale * iconScale();
+}
+
+// selected: the marker under the mouse, drawn as the game draws the icon under its map cursor (Select frame 1:
+// the large icon with its glows); every other icon rests at Select frame 0.
+// Icons whose part has no Select animation (the cave stamps; caves do not change under the game's cursor) and the
+// plain pictures grow by HOVER_GROW instead: the Zonai relief stamp's Select scale, the nearest such icon that has one.
+const HOVER_GROW = 1.4;
+
+// The game's own check mark, as its cave stamps show it once the cave is cleared (the Cave part's P_KillSh_00 shadow and
+// P_Kill_00 mark, 27 of the stamp's 38 layout units, at its lower right), laid over any icon that has a done state: the same
+// part without its stamp, at the icon's size over 38. `size` is the icon's size on the screen in pixels.
+function checkSpec(size, alpha) {
+  const px = size / 38;
+  return { part: 'PaMapIconCave_00', px, opts: { frames: { Pattern: 1 }, hide: ['P_Stamp_00'], alpha, time: 0 },
+           key: `check|${Math.round(px * 1000)}|${alpha}` };
+}
+
+// How a marker is drawn: {part, px, opts, key} (a layout part, opts as drawPart's, key naming its look) or {sprite}
+// (a picture with its shadow: {c, half}).
+function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
+  const t = TYPES[m.type];
+  if (t.dot) return null;               // drawn by compendium.js drawHighlights
+  if (m.type === 'location') {
+    const pi = placeIcon(m);
+    if (!pi) return null;
+    if (pi.group === 'minigame' && m.icon === 'MiniGameGoal') {
+      // (always at full strength, as the legend draws it: at the faint 0.42 of a place not visited yet the gold looked washed
+      // out on the map, a different colour from the legend's; the other places keep their faint look)
+      const size = 36 * k * (selected ? HOVER_GROW : 1), sp = shieldSprite(size, alphaMul);
+      return sp ? { sprite: sp, check: done ? checkSpec(size, alphaMul) : null } : null;
+    }
+    const own = PARTS && PARTS[pi.part] && PARTS[pi.part].states.Select;
+    const frames = { ...pi.frames, ...(pi.color ? { Color: done ? 2 : 0 } : {}), ...(own ? { Select: selected ? 1 : 0 } : {}) };
+    const px = k * (selected && !own ? HOVER_GROW : 1), gt = TYPES[pi.group];
+    return { part: pi.part, px, check: gt && gt.checkDone && done ? checkSpec((gt.checkSize || gt.size) * px, alphaMul) : null,
+             opts: { frames, alpha: (done || pi.color || (gt && gt.checkDone) ? 1 : 0.42) * alphaMul, time, hide: pi.hide || null },
+             key: `place|${pi.part}|${JSON.stringify(pi.frames)}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` };
+  }
+  const ghost = t.ghost && t.ghost(st, done);
+  const alpha = (ghost ? 0.42 : 1) * alphaMul;
+  if (t.pin) {
+    const sp = pinSprite(m.pin, t.size * t.scale * k * (selected ? HOVER_GROW : 1));
+    return sp ? { sprite: sp } : null;
+  }
+  if (t.part) {
+    const name = partOf(m.type, st), part = PARTS && PARTS[name];
+    const own = part && part.states.Select;
+    const frames = Object.assign(t.frames ? t.frames(st, done) : {}, own ? { Select: selected ? 1 : 0 } : {});
+    const px = t.scale * k * (selected && !own ? HOVER_GROW : 1);
+    const spec = { part: name, px, check: t.checkDone && done ? checkSpec(t.size * px, alphaMul) : null,
+                   opts: { frames, tex: t.tex, plain: t.plain, alpha, time,
+                           hide: [...(t.hide || []), ...(t.checkUnlessDone && !done ? t.checkUnlessDone : [])] },
+                   key: `${m.type}|${st}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` };
+    if (t.crisp) {
+      // The canvas picture of the part (its normal run), as a sprite snapped to whole pixels. Not drawn yet: asked again.
+      const q = [];
+      drawPartCached(name, 0, 0, px, spec.opts, spec.key, q);
+      const run = q.find((e) => !e.add);
+      if (!run) return null;
+      return { sprite: { c: run.c, half: run.s / 2, snap: true }, check: spec.check };
+    }
+    return spec;
+  }
+  const size = t.size * t.scale * k * (selected ? HOVER_GROW : 1), sp = plainSprite(t, size, alpha, false);
+  return sp ? { sprite: sp, check: t.checkDone && done ? checkSpec(size, alphaMul) : null } : null;
+}
+
+// queue: as for drawPartCached, the pictures are added to it instead of drawn.
+function drawMarker(m, done, st, x, y, k, time, alphaMul = 1, selected = false, queue = null) {
+  const spec = markerSpec(m, done, st, k, time, alphaMul, selected);
+  if (!spec) return;
+  if (spec.part) {
+    drawPartCached(spec.part, x, y, spec.px, spec.opts, spec.key, queue);
+    if (spec.check) drawPartCached(spec.check.part, x, y, spec.check.px, spec.check.opts, spec.check.key, queue);
+    const b = m.badge;       // (only the legend gives one: legendIcon)
+    // The badge grows with the Korok under the cursor (Select frame 1: 43.2 against 27 layout units, 1.6 times).
+    if (b) {
+      const g = selected ? 1.6 : 1, sp = badgeSprite(b.text, b.h * spec.px * g, spec.opts.alpha);
+      const bx = x + b.dx * spec.px * g - sp.half, by = y + b.dy * spec.px * g - sp.half;
+      if (queue) queue.push({ c: sp.c, x: bx, y: by, s: sp.half * 2, add: false });
+      else ctx.drawImage(sp.c, bx, by, sp.half * 2, sp.half * 2);
+    }
+    return;
+  }
+  const sp = spec.sprite;
+  if (queue) queue.push({ c: sp.c, x: x - sp.half, y: y - sp.half, s: sp.half * 2, add: false });
+  else ctx.drawImage(sp.c, x - sp.half, y - sp.half, sp.half * 2, sp.half * 2);
+  if (spec.check) drawPartCached(spec.check.part, x, y, spec.check.px, spec.check.opts, spec.check.key, queue);
+}
+
+// A pin as the game's map shows one: its colour's mark (Nt_MapPinNew<n>F_00, white, tinted) lit by its glow
+// (..._Glow) in the colour, over a soft shadow. The colours are the Stamp Box's, measured on the game's screen.
+const PIN_COLORS = [[232, 48, 48], [84, 72, 240], [246, 206, 52], [40, 206, 106], [206, 52, 226], [40, 176, 246]];
+const PIN_NAMES = ['Red pin', 'Blue pin', 'Yellow pin', 'Green pin', 'Purple pin', 'Light blue pin'];
+const pinSprites = new Map();
+function pinTex(colour, part) {
+  const n = colour ? String(colour + 1) : '';
+  return `Nt_MapPinNew${n}F_${part}${colour === 5 || part === 'Glow' ? '~s' : '~w'}`;
+}
+function pinSprite(colour, s) {
+  const key = `${colour}|${Math.round(s * 100)}`;
+  let sp = pinSprites.get(key);
+  if (sp) return sp;
+  const mark = tintMul(pinTex(colour, '00'), [...PIN_COLORS[colour].map((v) => Math.round(v + (255 - v) * 0.35)), 255]);
+  const glow = tintMul(pinTex(colour, 'Glow'), [...PIN_COLORS[colour], 255]);
+  if (!mark || !glow) return null;
+  const half = Math.ceil(s / 2 + 8), dpr = devicePixelRatio;
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(half * 2 * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
+  g.shadowColor = 'rgba(0, 0, 0, .7)';
+  g.shadowBlur = 4 * dpr;
+  g.drawImage(mark, -s / 2, -s / 2, s, s);
+  g.shadowColor = 'transparent';
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha = 0.8;
+  g.drawImage(glow, -s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
+  g.globalCompositeOperation = 'source-over';
+  g.globalAlpha = 1;
+  g.drawImage(mark, -s / 2, -s / 2, s, s);
+  sp = { c, half };
+  pinSprites.set(key, sp);
+  return sp;
+}
+
+// A badge as the game's x2 is drawn on the Korok friend: the text in the Korok's cream with a thin dark brown edge, in the heavy
+// face of the panel's own font. The two colours are those of the x2 in the game's own picture as the map draws it (the
+// commonest opaque colours of its pixels, read from the drawn icon: 248,224,168 and 64,48,0).
+// Drawn once per size and opacity, as a square picture ({c, half}) like the other sprites.
+const BADGE_FILL = '#f8e0a8', BADGE_EDGE = '#403000';
+const badgeSprites = new Map();
+function badgeSprite(text, h, alpha) {
+  const key = `${text}|${Math.round(h * 10)}|${alpha}`;
+  let sp = badgeSprites.get(key);
+  if (sp) return sp;
+  const dpr = devicePixelRatio, line = Math.max(1, h * 0.14);
+  const g0 = document.createElement('canvas').getContext('2d');
+  g0.font = `800 ${h * 1.25}px Rodin, sans-serif`;
+  const half = Math.ceil(Math.max(g0.measureText(text).width, h * 1.25) / 2 + line + 2);
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(half * 2 * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
+  g.globalAlpha = alpha;
+  g.font = `800 ${h * 1.25}px Rodin, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = line * 2;
+  g.strokeStyle = BADGE_EDGE;
+  g.strokeText(text, 0, 0);
+  g.fillStyle = BADGE_FILL;
+  g.fillText(text, 0, 0);
+  sp = { c, half };
+  // (not kept while the face is still loading: the first draws would stay in a fallback face)
+  if (!document.fonts.check('800 12px Rodin')) return sp;
+  if (badgeSprites.size > 200) dropSprites(badgeSprites);
+  badgeSprites.set(key, sp);
+  return sp;
+}
+
+// The shield-surfing goal's icon: the game's shield picture (IconShield_72x72, the one of its shortcut guide), tinted gold,
+// with a black outline and a soft glow, so that it does not look like the Last Location's flag (chosen from the options,
+// 2026-11-14). Drawn once per size and opacity, as a square picture ({c, half}) like the other sprites.
+const shieldSprites = new Map();
+function shieldSprite(s, alpha) {
+  const key = `${Math.round(s * 10)}|${alpha}`;
+  let sp = shieldSprites.get(key);
+  if (sp) return sp;
+  const img = icon('IconShield_72x72~s');
+  if (!img) return null;
+  const dpr = devicePixelRatio, half = Math.ceil(s / 2 + 10), w = Math.ceil(s * dpr);
+  const tint = (colour) => {
+    const t = document.createElement('canvas');
+    t.width = t.height = w;
+    const tg = t.getContext('2d');
+    tg.drawImage(img, 0, 0, w, w);
+    tg.globalCompositeOperation = 'source-in';
+    tg.fillStyle = colour;
+    tg.fillRect(0, 0, w, w);
+    return t;
+  };
+  const gold = tint('#f2cd62'), black = tint('#000');
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(half * 2 * dpr);
+  const g = c.getContext('2d');
+  g.globalAlpha = alpha;
+  const at = (dx, dy) => [half * dpr - w / 2 + dx * dpr, half * dpr - w / 2 + dy * dpr];
+  g.shadowColor = 'rgba(255, 228, 138, .85)';
+  g.shadowBlur = 8 * dpr;
+  g.drawImage(gold, ...at(0, 0));
+  g.shadowColor = 'transparent';
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.drawImage(black, ...at(dx, dy));
+  g.drawImage(gold, ...at(0, 0));
+  sp = { c, half };
+  if (shieldSprites.size > 100) dropSprites(shieldSprites);
+  shieldSprites.set(key, sp);
+  return sp;
+}
+
+// A plain picture with its shadow (and check mark), drawn once per size: a blurred shadow per icon per frame is slow.
+const plainSprites = new Map();
+function plainSprite(t, s, alpha, check) {
+  const key = `${t.icon}|${Math.round(s * 100)}|${alpha}|${check ? 1 : 0}`;
+  let sp = plainSprites.get(key);
+  if (sp) return sp;
+  const img = icon(t.icon), ck = icon(CHECK);
+  if (!img || (check && !ck)) return null;
+  const half = Math.ceil(s / 2 + 8), dpr = devicePixelRatio;
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(half * 2 * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
+  g.globalAlpha = alpha;
+  if (t.halo) {
+    // a light halo (twice, for its strength) under a thin dark edge
+    g.shadowColor = t.halo;
+    g.shadowBlur = 6 * dpr;
+    g.drawImage(img, -s / 2, -s / 2, s, s);
+    g.drawImage(img, -s / 2, -s / 2, s, s);
+    g.shadowColor = 'rgba(0, 0, 0, .9)';
+    g.shadowBlur = 2 * dpr;
+  } else {
+    g.shadowColor = 'rgba(0, 0, 0, .8)';
+    g.shadowBlur = 4 * dpr;
+  }
+  g.drawImage(img, -s / 2, -s / 2, s, s);
+  g.globalAlpha = 1;
+  g.shadowColor = 'transparent';
+  if (check) {
+    const cs = Math.max(11, s * 0.55);
+    g.drawImage(ck, s / 2 - cs * 0.8, s / 2 - cs * 0.8, cs, cs);
+  }
+  sp = { c, half };
+  if (plainSprites.size > 400) dropSprites(plainSprites);
+  plainSprites.set(key, sp);
+  return sp;
+}
+
+
+// Place names as the game's map draws them (PaAppMapName_00): the name in the NormalS font (nintendo_NTLG-DB) at
+// 0.75 of its size in the layout's colour (110, 90, 35) -> sRGB (176, 159, 104), and under it, 22 layout pixels
+// lower, the same name in Hylian (Ancient font, 0.68) in (74, 77, 32) -> (147, 149, 100); both measured the same on
+// the game's own map. Sizes are layout pixels on a 1080-pixel-high screen, as for the icons.
+const LABEL = { color: [110, 90, 35], ancient: [74, 77, 32], shadow: [30, 20, 0] };
+// Label sizes are the NormalS and Ancient fonts' own sizes (33 and 23 pixels, measured against the game's map)
+// times the scales of the label styles. Label styles: the frames of PaAppMapName_00's Type animation (text scale 0.75 / 0.7 / 0.88, Hylian 0.68 / 0.6 /
+// 0.68 at 22 / 21 / 26 below), picked by the place's category in the game's location table (RSDB/Location): ruins
+// (Spot...Artifact) small, big spots large, the rest normal, as on the game's map. Cities and stables are named
+// small under their icon with no Hylian line, as Lookout Landing is.
+const LABEL_STYLES = {
+  normal: { size: 33 * 0.75, ancientSize: 23 * 0.68, ancientDy: 22 },
+  small:  { size: 33 * 0.7, ancientSize: 23 * 0.6, ancientDy: 21 },
+  big:    { size: 33 * 0.88, ancientSize: 23 * 0.68, ancientDy: 26 },
+  city:   { size: 33 * 0.52, ancientSize: 0, ancientDy: 0, below: 24 },
+};
+
+// Which style names a place, or null for none: shops, shrines, lightroots, caves, wells, towers and Dragon Tears are
+// icons on the game's map, not names; regions and abstract areas (Hyrule Field) are named only far out.
+function labelStyle(m) {
+  const c = m.cat || '';
+  if (/^(Shop|Shrine|CheckPoint|CaveEntrance|Tower|DragonTears)/.test(c) || m.icon) return null;
+  // As the game's map names places at its four levels (checked on it level by level): the regions (Central Hyrule,
+  // Eldin) only at the farthest, the areas (MapArea_*: Faron Grasslands, Eldin Mountains) only at the next, towns
+  // and stables from that level in, every other place from the Near level in.
+  const level = mapLevel();
+  // While icons are pinned (focus.js), only the region and area names, and the towns', stay.
+  const focused = typeof focusActive === 'function' && focusActive() && !focus.showAll;
+  if (c === 'Region') return level === 3 ? 'big' : null;
+  if (m.loctype === 'Abstract') return level === 2 ? 'big' : null;
+  if (c === 'City' || c === 'Stable') return level <= 2 ? 'city' : null;
+  if (level > 1 || focused) return null;
+  // Places inside a city (Lookout Landing's stable and statue) are named only close up.
+  if (m.incity && state.scale < 2) return null;
+  if (c === 'City' || c === 'Stable') return 'city';
+  if (/Artifact$/.test(c)) return 'small';
+  if (/^SpotBig/.test(c)) return 'big';
+  return 'normal';
+}
+
+const labelSprites = new Map();     // name|style|scale -> canvas, drawn once and copied: labels move like icons
+let labelLayout = { key: '', shown: [] };
+
+function labelSprite(name, k, styleName = 'normal') {
+  const key = `${name}|${styleName}|${k.toFixed(3)}`;
+  let c = labelSprites.get(key);
+  if (c) return c;
+  const st = LABEL_STYLES[styleName];
+  const dpr = devicePixelRatio, fs = st.size * k, as = st.ancientSize * k;
+  const g0 = document.createElement('canvas').getContext('2d');
+  g0.font = `${fs}px NTLG, Rodin, sans-serif`;
+  const tw = g0.measureText(name).width;
+  g0.font = `${as}px Hylian, sans-serif`;
+  // The Hylian font draws a space as a bar; the game's line leaves a gap between words.
+  const words = name.toUpperCase().split(' '), gap = as * 0.5;
+  const aw = as ? words.reduce((t, wd) => t + g0.measureText(wd).width, 0) + gap * (words.length - 1) : 0;
+  const w = Math.ceil(Math.max(tw, aw) + 8), h = Math.ceil(fs + st.ancientDy * k + as + 8);
+  c = document.createElement('canvas');
+  c.width = Math.ceil(w * dpr);
+  c.height = Math.ceil(h * dpr);
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const rgb = (col) => `rgb(${col.map((v) => toSRGB(v / 255)).join(', ')})`;
+  // The faint dark edge the game's text has (its black colour, mostly transparent at the glyph's edge).
+  g.shadowColor = `rgba(${LABEL.shadow.map((v) => toSRGB(v / 255)).join(', ')}, 0.6)`;
+  g.shadowBlur = 2 * k;
+  const cy = fs / 2 + 4;
+  g.font = `${fs}px NTLG, Rodin, sans-serif`;
+  g.fillStyle = rgb(LABEL.color);
+  g.fillText(name, w / 2, cy);
+  if (as) {
+    g.font = `${as}px Hylian, sans-serif`;
+    g.fillStyle = rgb(LABEL.ancient);
+    g.textAlign = 'left';
+    let ax = w / 2 - aw / 2;
+    for (const wd of words) {
+      g.fillText(wd, ax, cy + st.ancientDy * k);
+      ax += g.measureText(wd).width + gap;
+    }
+  }
+  c.w = w;
+  c.h = h;
+  // The place's point is at the name's middle; city names sit under their icon.
+  c.cy = cy - (st.below || 0) * k;
+  c.textWidth = tw;
+  c.textHeight = fs + st.ancientDy * k;
+  if (labelSprites.size > 2000) dropSprites(labelSprites);
+  labelSprites.set(key, c);
+  return c;
+}
+
+// Where a name sits: the place's marker for the map's zoom level when it has one (the game's opening zoom, 0.84
+// screen pixels per unit at 1080p, is its Near level), else its main marker.
+function labelPos(m) {
+  if (!m.zpos) return [m.pos[0], m.pos[2]];
+  // (the icons' own zoom bands, mapLevel: these were written out again as numbers, audit C73)
+  return m.zpos[['Nearest', 'Near', 'Far', 'Farthest'][mapLevel()]] || [m.pos[0], m.pos[2]];
+}
+
+// Which names show: decided in map space for the current zoom, in the markers' fixed order, so panning (and following
+// Link) never changes the set; only zooming does.
+function layoutLabels(k) {
+  const key = `${state.layer}|${state.scale.toFixed(5)}|${k}`;
+  if (labelLayout.key === key) return labelLayout.shown;
+  const taken = [], shown = [];
+  for (let i = 0; i < state.markers.length; i++) {
+    const m = state.markers[i];
+    if (m.type !== 'location' || m.layer !== state.layer) continue;
+    // Names the game has no text for keep their internal name (DragonTears01): skipped.
+    if (!m.name.includes(' ') && /\d|_/.test(m.name)) continue;
+    const style = labelStyle(m);
+    if (!style) continue;
+    const s = labelSprite(m.name, k, style);
+    const hw = (s.textWidth / 2 + 6) / state.scale;
+    const top = (s.cy - 4) / state.scale, bottom = (s.textHeight - s.cy + 8) / state.scale;
+    const [px, pz] = labelPos(m);
+    const box = [px - hw, pz - top, px + hw, pz + bottom];
+    if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    taken.push(box);
+    shown.push([m, style, px, pz]);
+  }
+  labelLayout = { key, shown };
+  return shown;
+}
+
+
+function drawLink(now) {
+  if (!state.live) return;
+  const where = (state.shown && state.shown.layer) || layerOf(state.live);   // where he left, on a fast travel
+  const hint = $('hint');
+  // On another layer the game still shows him, as the hollow arrow of its IsCurrentLayer frame 0.
+  const here = where === state.layer;
+  hint.hidden = here;
+  if (!here) {
+    hint.textContent = `Link is ${{ sky: 'in the sky', depths: 'in the Depths', surface: 'on the surface' }[where]} — show`;
+    hint.onclick = () => setLayer(where);
+  }
+  // Pointing the way he faces: the arrow is drawn pointing up (north, -z on screen).
+  const f = state.facing || [0, -1];
+  const s = state.shown || { x: state.live[0], z: state.live[2], angle: Math.atan2(f[0], -f[1]) };
+  const [x, y] = toScreen(s.x, s.z);
+  const look = linkWarpLook(now / 1000);
+  if (!look) return;
+  drawPart(PLAYER.part, x, y, playerScale() * iconScale() * look.scale, {
+    frames: { ...PLAYER.frames, IsCurrentLayer: here ? 1 : 0 }, time: now / 1000, alpha: look.alpha,
+    turns: { N_PlayerRotate_00: s.angle, P_Light_00: s.cam },
+    hide: s.cam == null ? ['P_Light_00', 'P_Light_01'] : null,
+  });
+}

@@ -1,0 +1,258 @@
+"""Starts TotK Notes: the local server, then the map in its own window (Windows' WebView2, through pywebview). Where
+WebView2 cannot start, an app window of Edge, Chrome or Brave (with a separate profile) instead. The server stops once
+its windows are closed. Without any of those it opens the default browser and keeps serving until this process is
+stopped. Only one copy runs at a time: starting it again brings the running copy's window to the front.
+
+The game folder is a native build's (totkfmt.GAMES: the recomp's, with romfs/ and totk.exe, or UltraTears', with
+data/romfs/ and UltraTears.exe): the one chosen before (config.json in the data folder), else the folder of a running
+game, else one picked in a folder dialog. The first run builds the app's data from that folder's game files
+(firstrun.py), shown as a setup page in the same window. Saves and the live game follow whichever of them runs.
+
+  totknotes.py [--port N] [--browser] [--chrome] [--choose]
+      --browser  open in the default browser instead of an app window
+      --chrome   an app window of Edge, Chrome or Brave instead of WebView2
+      --choose   pick the game folder again
+"""
+import ctypes
+import ctypes.wintypes as wt
+import os
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+import winreg
+
+# numpy's linear algebra (OpenBLAS) with one thread, set before numpy (server.py sets it too) is first imported: with one thread for each of
+# this PC's 24 cores it committed 792 MB at import, which nothing here needs (17 MB with one), and its threads made the
+# little algebra the app does slower, not faster (50 inverses of 300 x 300: 4.2 s against 0.11 s; measured 2026-11-17).
+os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+FROZEN = getattr(sys, 'frozen', False)
+HERE = os.path.dirname(os.path.abspath(__file__))
+if FROZEN:
+    # Packaged: the data lives with the user, not beside the program (which may sit anywhere, read-only).
+    os.environ.setdefault('TOTK_NOTES_DATA', os.path.join(os.environ.get('LOCALAPPDATA', HERE), 'TotK Notes'))
+sys.path.insert(0, HERE)
+import totkfmt as t  # noqa: E402
+from gamesetup import game_folder, message  # noqa: E402
+
+TITLE = 'TotK Notes'
+# WebView2's arguments for drawing without the graphics card (config.json "software_drawing", webview_app).
+SOFTWARE_ARGS = '--use-angle=swiftshader --enable-unsafe-swiftshader'
+MUTEX = 'Local\\TotKNotes.App'      # held while the app runs, so a second start finds the first
+_mutex = None
+
+
+def single_instance():
+    """True if this is the only copy of the app running (it then holds the app's mutex until it exits); else brings
+    the running copy's windows to the front and returns False."""
+    global _mutex
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateMutexW.restype = wt.HANDLE
+    _mutex = k32.CreateMutexW(None, False, MUTEX)
+    if ctypes.get_last_error() != 183:       # ERROR_ALREADY_EXISTS
+        return True
+    user32 = ctypes.windll.user32
+    for hwnd in find_windows(TITLE, any_class=True) + find_windows(COMPACT_TITLE, prefix=True, any_class=True):
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)       # SW_RESTORE
+        user32.SetForegroundWindow(hwnd)
+    return False
+
+
+def app_browser():
+    """Path of an installed Chromium browser that has --app windows, or None."""
+    for exe in ('msedge.exe', 'chrome.exe', 'brave.exe'):
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.OpenKey(hive, rf'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}') as k:
+                    path = winreg.QueryValue(k, None)
+            except OSError:
+                continue
+            if path and os.path.isfile(path.strip('"')):
+                return path.strip('"')
+    return None
+
+
+COMPACT_TITLE = 'TotK Notes · Compact'      # the compact page's <title> (web/notes.js), to find its window by
+
+
+def find_windows(title, prefix=False, any_class=False):
+    """Visible top-level browser windows (Chromium's window class, or any with any_class) with this title, or
+    starting with it."""
+    user32, out = ctypes.windll.user32, []
+    proc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def each(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            buf, cls = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(64)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            user32.GetClassNameW(hwnd, cls, 64)
+            if (any_class or cls.value.startswith('Chrome_WidgetWin')) and \
+                    (buf.value.startswith(title) if prefix else buf.value == title):
+                out.append(hwnd)
+        return True
+    user32.EnumWindows(proc(each), 0)
+    return out
+
+
+def wait_for_windows():
+    """Returns once the app's windows (titled TotK Notes...) have all been closed. The browser process cannot be
+    waited on: Edge often hands a new window to an Edge already running and exits at once."""
+    start, seen, gone = time.time(), False, 0
+    while True:
+        if find_windows(TITLE, prefix=True):
+            seen, gone = True, 0
+        elif seen:
+            gone += 1
+            if gone >= 3:         # a page reloading is untitled for a moment
+                return
+        elif time.time() - start > 90:
+            return                # never showed up: nothing to serve
+        time.sleep(1)
+
+
+def set_topmost(on):
+    """Keeps the compact window above other windows (the game's included, unless it runs exclusive fullscreen)."""
+    hwnds = find_windows(COMPACT_TITLE, prefix=True)
+    for hwnd in hwnds:
+        # HWND_TOPMOST / HWND_NOTOPMOST; SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+        ctypes.windll.user32.SetWindowPos(hwnd, wt.HWND(-1 if on else -2), 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010)
+    return bool(hwnds)
+
+
+def window_hooks(server):
+    """The page's /api/window/... calls: keep the compact window on top."""
+    server.WINDOWS.update(topmost=lambda q: set_topmost(q.get('on', ['1'])[0] == '1'))
+
+
+def set_window_icon(title, path, prefix=False):
+    """Gives the app's windows (WebView2's, which show their program's icon, Python's when run from source) the icon
+    at path, big and small."""
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = wt.HANDLE
+    if not os.path.isfile(path):
+        return
+    for hwnd in find_windows(title, prefix=prefix, any_class=True):
+        for which, size in ((1, 0), (0, 16)):          # ICON_BIG at its default size, ICON_SMALL at 16
+            h = user32.LoadImageW(None, path, 1, size, size, 0x10 | (0x40 if not size else 0))
+            if h:
+                user32.SendMessageW(hwnd, 0x80, which, h)  # WM_SETICON
+
+
+def webview_app(server):
+    """The map in a window of its own: Windows' WebView2 (the Edge engine every Windows 10 and 11 PC has), through
+    pywebview. Returns once the window is closed; False if WebView2 could not be started (nothing was shown).
+    Each window opens on server.entry_url: the page with this run's key, which the server swaps for a cookie."""
+    try:
+        import webview
+    except Exception:
+        return False
+    shown = {}
+
+    def compact(q):
+        """The compact window (the page's "Compact window" button): opened, or brought back if already open."""
+        w = shown.get('compact')
+        if w is not None:
+            w.restore()
+            w.show()
+            return True
+        w = webview.create_window(COMPACT_TITLE, server.entry_url(compact=1), width=420, height=560, background_color='#0a0d0c')
+        w.events.closed += lambda: shown.pop('compact', None)
+        w.events.shown += lambda: set_window_icon(COMPACT_TITLE, icon_path)
+        shown['compact'] = w
+        return True
+
+    def topmost(q):
+        w = shown.get('compact')
+        if w is None:
+            return False
+        w.on_top = q.get('on', ['1'])[0] == '1'
+        return True
+
+    def software(q):
+        """The page's "Draw without the graphics card" (web/core.js, where WebGL2 did not start): kept in config.json, used
+        from the next start (WebView2 reads its arguments once, when it starts). False when it is on already: then it did
+        not help either."""
+        with t.editing_config() as cfg:
+            if cfg.get('software_drawing'):
+                return False
+            cfg['software_drawing'] = True
+        return True
+
+    server.WINDOWS.update(compact=compact, topmost=topmost, software=software)
+    if t.load_config().get('software_drawing'):
+        # SwiftShader, Chromium's own software renderer: WebGL2 with float render targets without the graphics card
+        # (checked on this PC, 2026-11-17: ANGLE on SwiftShader, EXT_color_buffer_float there).
+        # (after any the player set themselves; the Game setup's "Use the graphics card again" turns it off: gamereport.game_hardware)
+        had = os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '')
+        os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = f'{had} {SOFTWARE_ARGS}'.strip()
+    # The window's icon: the game's Travel Medallion marker, made from the player's own game files on the first run.
+    icon_path = os.path.join(t.DATA, 'app.ico')
+    shown['main'] = webview.create_window(TITLE, server.entry_url(), width=1400, height=900, background_color='#0a0d0c')
+
+    def icon_when_ready():
+        # On the first run the setup makes the icon while the window shows its progress.
+        for _ in range(600):
+            if os.path.isfile(icon_path):
+                set_window_icon(TITLE, icon_path)
+                return
+            time.sleep(1)
+    shown['main'].events.shown += lambda: threading.Thread(target=icon_when_ready, daemon=True).start()
+    try:
+        # Not private, so the window's own cache and storage outlive a page reload. The settings themselves are kept
+        # by the server (prefs.json, web/prefs.js), as the port and with it the page's storage may change between starts
+        # (server.APP_PORT, when another program holds it).
+        webview.start(gui='edgechromium', private_mode=False, storage_path=os.path.join(t.DATA, 'webview'))
+    except Exception:
+        server.WINDOWS.clear()
+        return False
+    return True
+
+
+def main():
+    args = sys.argv[1:]
+    if not single_instance():
+        return
+    # Everything printed and every error from here on goes to the data folder's log.txt (the program has no console).
+    import applog
+    applog.start(t.DATA)
+    folder = game_folder('--choose' in args)
+    if folder is None:
+        # (the player gave up at the folder dialog: say what the app needs, so that it does not just vanish)
+        message('TotK Notes was not started: it needs a Tears of the Kingdom game folder to read.\n\n'
+                "It builds its map from the game's own files, so it needs the folder of a TotK PC recomp (the one with totk.exe "
+                'and a romfs folder next to it), of UltraTears, or of another recomp whose game files you can point it to.'
+                '\n\nOpen TotK Notes again to choose the folder.')
+        return
+    with t.editing_config() as cfg:
+        if folder != cfg.get('recomp'):
+            cfg['recomp'] = cfg['last_game'] = folder      # the game that ran last is shown until one runs: not before the new one
+    # Everything below reads the game folder from here.
+    os.environ['TOTK_RECOMP'] = folder
+    t.RECOMP = folder
+    import server
+    port = int(args[args.index('--port') + 1]) if '--port' in args else 0
+    server.serve(port)
+    url = server.entry_url()
+    if '--browser' not in args and '--chrome' not in args and webview_app(server):
+        return
+    exe = None if '--browser' in args else app_browser()
+    profile = os.path.join(t.DATA, 'browser-profile')
+    window_hooks(server)
+    if exe:
+        subprocess.Popen([exe, f'--app={url}', f'--user-data-dir={profile}', '--window-size=1400,900',
+                          '--no-first-run', '--no-default-browser-check'])
+        wait_for_windows()
+        return
+    webbrowser.open(url)
+    print(f'TotK Notes on {url} (Ctrl+C to stop)')
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == '__main__':
+    main()

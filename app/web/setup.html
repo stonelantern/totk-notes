@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TotK Notes</title>
+<style>
+  :root { --ink: #0a0d0c; --line: rgba(234, 226, 200, .22); --text: #f1ecdc; --muted: #a9a58f; --gold: #e9cf7a; --bad: #f0a08a; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--text);
+               font: 500 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  .card { width: min(460px, calc(100vw - 32px)); padding: 28px 30px; border: 1px solid var(--line); border-radius: 14px;
+          background: rgba(28, 33, 30, .9); }
+  h1 { margin: 0 0 4px; font-size: 20px; font-weight: 700; color: var(--gold); letter-spacing: .02em; }
+  p { margin: 0 0 18px; color: var(--muted); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 10px; align-items: center; padding: 5px 0; color: var(--muted); }
+  li .mark { width: 16px; text-align: center; }
+  li.now { color: var(--text); }
+  li.done { color: var(--text); }
+  li.done .mark { color: var(--gold); }
+  .bar { height: 4px; margin-top: 18px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--gold); transition: width .3s; }
+  .error { margin-top: 16px; color: var(--bad); white-space: pre-wrap; }
+  .again { margin-top: 14px; }
+  .again button { font: inherit; font-weight: 600; color: var(--text); background: rgba(255, 255, 255, .06); border: 1px solid var(--line);
+                  border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+  .again button:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+  .again button:disabled { opacity: .5; cursor: default; }
+  .again .note { margin-top: 8px; color: var(--muted); white-space: pre-wrap; }
+  code { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Setting up TotK Notes</h1>
+  <p>Reading the map, its markers and icons from your game's files. This takes under a minute and only happens once.</p>
+  <ol id="steps"></ol>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="error" id="error" hidden></div>
+  <div class="again" id="again" hidden>
+    <button id="choose" type="button">Choose another game folder</button>
+    <div class="note" id="choosenote"></div>
+  </div>
+</div>
+<script src="setup.js"></script>
+</body>
+</html>

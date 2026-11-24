@@ -1,0 +1,579 @@
+"""The live readings the page is sent, made from the running game's own data while it runs: the stream
+(LiveFeed), rupees and hearts, what is found as it happens (live_done), Hero's Path, the save the game plays, the
+map's spots, the Autobuild pictures, and live_sample, which puts one reading together."""
+import glob
+import json
+import os
+import struct
+import threading
+import time
+import totkfmt as t        # noqa: E402
+import boolexp                      # noqa: E402
+import appstate  # noqa: E402
+import gameassets  # noqa: E402
+import health  # noqa: E402
+import livegame  # noqa: E402
+import mapmarks  # noqa: E402
+import savefields  # noqa: E402
+
+
+def dragons_sample():
+    with livegame.LIVE_LOCK:
+        if livegame.LIVE.proc is None:
+            livegame.LIVE.position()
+        found = livegame.LIVE.dragons(gameassets.dragon_rails())
+        if livegame.LIVE.proc is not None:
+            health._HEALTH['dragons'] = (livegame.LIVE.pid, len(found))       # for the status list (live_health)
+        return {'dragons': found}
+
+
+class LiveFeed:
+    """The live readings, made by one thread for every page that streams them (stream_live): the game is read
+    LIVE_PERIOD apart while any page listens, whatever their number, and not at all while none does. An event is
+    made when the reading changes, and once a second otherwise."""
+
+    def __init__(self):
+        self.cond = threading.Condition()
+        self.users, self.seq, self.event, self.running = 0, 0, None, False
+
+    def join(self):
+        with self.cond:
+            self.users += 1
+            if not self.running:
+                self.running = True
+                threading.Thread(target=self._run, daemon=True).start()
+
+    def leave(self):
+        with self.cond:
+            self.users -= 1
+
+    def wait(self, seq, timeout):
+        """(seq, event bytes) of a reading newer than seq, or None after timeout."""
+        with self.cond:
+            if not self.cond.wait_for(lambda: self.seq != seq, timeout):
+                return None
+            return self.seq, self.event
+
+    def _run(self):
+        last, last_sent, logged = None, 0.0, set()
+        while True:
+            with self.cond:
+                if self.users <= 0:
+                    self.running = False
+                    return
+            try:
+                sample = live_sample()
+            except Exception as e:      # a reading gone wrong must not stop every page's feed
+                # (logged once for each kind of error, so a failure that repeats every half second is seen in the
+                # log and the report without filling them)
+                if (type(e), str(e)) not in logged:
+                    logged.add((type(e), str(e)))
+                    import applog
+                    applog.note('a live reading', e)
+                time.sleep(0.5)
+                continue
+            now = time.perf_counter()
+            if sample != last or now - last_sent > 1.0:
+                # t: when this was read, in seconds on the server's clock; the page interpolates between readings
+                # by it.
+                event = b'data: ' + json.dumps(dict(sample, t=round(now, 4)), separators=(',', ':')).encode() + b'\n\n'
+                with self.cond:
+                    self.seq += 1
+                    self.event = event
+                    self.cond.notify_all()
+                last, last_sent = sample, now
+            time.sleep(livegame.LIVE_PERIOD if sample['pos'] else 0.5)
+
+
+FEED = LiveFeed()
+
+
+_VALS = {'t': 0.0, 'v': None}
+
+
+def live_values():
+    """Rupees, hearts and play time read live by name (LIVE.field), at most once a second: they change slowly and each
+    is a few reads of the game's memory. None while the game is not readable."""
+    now = time.time()
+    if now - _VALS['t'] < 1.0:
+        return _VALS['v']
+    _VALS['t'] = now
+    rupees = livegame.LIVE.field('Int', savefields.h('PlayerStatus.CurrentRupee'))
+    life = livegame.LIVE.field('Int', savefields.h('PlayerStatus.Life'))
+    max_life = livegame.LIVE.field('Int', savefields.h('PlayerStatus.MaxLife'))
+    play = livegame.LIVE.field('UInt', savefields.PLAYTIME)
+    _VALS['v'] = None if rupees is None and life is None and play is None else {
+        'rupees': rupees, 'hearts': None if life is None else life / 4,
+        'maxHearts': None if max_life is None else max_life / 4, 'playtime': play}
+    return _VALS['v']
+
+
+_SEEN = {'t': 0.0, 'v': None}
+
+
+def live_seen():
+    """Each Device Dispenser's items as the game's map has them right now (the same 0/1 strings as the save's, see
+    SaveState.evaluate), read from the game's memory at most once a second: Put in shows in the game's data at once,
+    the save only when the game saves. None where a field cannot be read."""
+    now = time.time()
+    if now - _SEEN['t'] < 1.0 or not appstate.STATE:
+        return _SEEN['v']
+    _SEEN['t'] = now
+    out, last = {}, _SEEN['v'] or {}
+    for i, m in enumerate(appstate.STATE.markers):
+        if 'seen' not in m:
+            continue
+        vals = [livegame.LIVE.field('Int', f) if f is not None else 0 for f in m['seen']]
+        # A read caught between the game's two writes fails: that item keeps its last good value (the game writes
+        # these Ints exactly as Put in is used), and only a game that cannot be read at all gives None.
+        if all(v is None for v in vals) and not last.get(i):
+            _SEEN['v'] = None
+            return None
+        old = last.get(i, '0' * len(vals))
+        out[i] = ''.join(('1' if v >= 1 else '0') if v is not None else old[k] for k, v in enumerate(vals))
+    _SEEN['v'] = out
+    return out
+
+
+# ---- every marker's done state and icon state, live from the game
+#
+# The markers' tests (Koroks, caves, wells, towers, places: Bools; shrines, lightroots, carried Koroks: Enums) are read
+# from the game's own copy of its save data (gamedata.py read_many: one read of all the Bools, 0.5 MB, and one of the
+# Enums) instead of the save file, so a pickup shows the moment the game has it, not when it saves. The per-object
+# flags (most chests, Addison signs, Old map spots: Bool64bitKey) are the game's own table of them (gamedata.py object_flags).
+# Only used while the game's data agrees with the shown slot's save on 98% of its Bools and all its Enums (checked
+# every 20 s: loading another slot, or another game's data, turns it off), and a value caught mid-write keeps its last.
+LIVE_DONE_AGREE = 0.98
+
+
+_DONE = {'t': 0.0, 'ver': None, 'bits': None, 'states': None, 'merged': {}, 'checked': (0.0, None, False),
+         'cost': 0.0}
+
+
+# Hero's Path as the running game holds it (the same array and last index as footprint.sav, in the game's data): read once a
+# second while the live flags agree with the shown slot, and only what is new since the last reading (a point is added
+# every few seconds of walking; the array has 153,600). 'out' the decoded points, oldest first; 'first' the number of
+# the oldest (counted from the start of this reading of the path, 'epoch'): a full ring drops its oldest point as it
+# gains one, so the page is sent only the points from where it has them (/api/live/heropath?epoch=&end=), not the whole
+# path each time (1.1 MB on the user's saves, re-read and re-encoded in 30 to 120 ms under LIVE_LOCK; audit P-4).
+# 'snap' is what the page is served, swapped whole so a reply never mixes two readings.
+_HP = {'read': False, 'last': None, 'out': [], 'ver': 0, 'capacity': 0, 'wrapped': False, 'dense': False, 'first': 0,
+       'epoch': 0, 'pid': None, 'prev': None, 'snap': (0, 0, 0, [], 0)}
+
+
+# (counted on from the clock, not from 0: a page that outlives a restart of the server must not take the new server's
+# readings for its own, or refuse them as older)
+_HP['ver'] = _HP['epoch'] = int(time.time() * 1000)
+
+
+HP_STEP = 2000          # points a reading may add and still be read as an addition (more: read whole)
+
+
+def _hp_publish():
+    hp = _HP
+    hp['ver'] += 1
+    hp['snap'] = (hp['ver'], hp['epoch'], hp['first'], hp['out'], hp['capacity'])
+
+
+def live_heropath():
+    """Brings _HP up to the game's Hero's Path; True if it changed."""
+    last = livegame.LIVE.field('Int', savefields.FOOTPRINT_LAST)
+    gd = livegame.LIVE._gamedata('UIntArray')
+    if last is None or gd is None:
+        return False
+    hp = _HP
+    same_game = hp['pid'] == livegame.LIVE.pid
+    if last < 0:
+        # No path (a new game's save): an empty one, not the last save's kept.
+        if hp['out'] or not hp['read']:
+            hp.update(read=True, last=last, pid=livegame.LIVE.pid, out=[], first=0, wrapped=False, dense=False, prev=None)
+            hp['epoch'] += 1
+            _hp_publish()
+            return True
+        return False
+    if hp['read'] and last == hp['last'] and same_game:
+        # The newest point moves with Link until the next is added: read again (one word) and sent if it moved.
+        if not hp['dense'] or not hp['out']:
+            return False
+        got = gd.array_range('UIntArray', savefields.FOOTPRINT, last, 1)
+        if not got or not got[1] or not got[1][0]:
+            return False
+        p = savefields.footprint_points(got[1], 0)
+        if p == hp['out'][-3:]:
+            return False
+        hp['out'] = hp['out'][:-3] + p
+        _hp_publish()
+        return True
+    if hp['read'] and same_game and hp['dense'] and 1 <= hp['last'] < last <= hp['last'] + HP_STEP and last < hp['capacity']:
+        # New points: from the last one read (it may have been written to since) to the new last, with the point before
+        # it, which the game no longer changes: another save loaded can leave the index a little further on, and its
+        # points are not this path's (it was taken for new points before, 2026-11-23).
+        got = gd.array_range('UIntArray', savefields.FOOTPRINT, hp['last'] - 1, last - hp['last'] + 2)
+        if got is None:
+            return False
+        if got[1] and got[1][0] == hp['prev'] and all(got[1]):
+            new = savefields.footprint_points(got[1][1:], len(got[1]) - 2)
+            if hp['wrapped']:
+                # A full ring: the new points took the places of the oldest, one each.
+                drop = last - hp['last']
+                hp['out'] = hp['out'][3 * drop:-3] + new
+                hp['first'] += drop
+            else:
+                hp['out'] = hp['out'][:3 * hp['last']] + new
+            hp['last'], hp['prev'] = last, got[1][-2]
+            _hp_publish()
+            return True
+    # Everything: the first reading, another run of the game, a load (the index went back or far on), the ring's index
+    # coming round to its start, or a point the game had not written yet. The page starts again from it (a new epoch).
+    got = gd.array_range('UIntArray', savefields.FOOTPRINT, 0, 1 << 20)
+    if got is None:
+        return False
+    hp['capacity'], arr = got
+    hp['wrapped'] = any(arr[last + 1:])
+    hp['read'], hp['last'], hp['pid'] = True, last, livegame.LIVE.pid
+    hp['prev'] = arr[last - 1] if 1 <= last <= len(arr) else None
+    # (no empty slot: points and slots match one to one, so new points can be added to the decoded list)
+    hp['dense'] = all(arr) if hp['wrapped'] else all(arr[:last + 1])
+    hp['out'] = savefields.footprint_points(arr, last)
+    hp['first'] = 0
+    hp['epoch'] += 1
+    _hp_publish()
+    return True
+
+
+def heropath_reply(epoch=None, end=None):
+    """/api/live/heropath: the path from where the page has it. epoch and end: the page's reading and the number after
+    its newest point; the reply's points start at `from` (its newest point again, which the game may have rewritten),
+    the page's points before `first` dropped. A page with another epoch, or none, gets the whole path (from == first)."""
+    ver, ep, first, out, capacity = _HP['snap']
+    n = len(out) // 3
+    start = first
+    if epoch == ep and end is not None and first < end <= first + n:
+        start = end - 1
+    return {'ver': ver, 'epoch': ep, 'first': first, 'from': start, 'points': out[3 * (start - first):], 'capacity': capacity}
+
+
+def live_done():
+    """The version of the live done/state strings (bumped when they change), or None where they cannot be had; the
+    strings are served by /api/live/done. At most one reading a second."""
+    now = time.time()
+    if now - _DONE['t'] < 1.0:
+        return _DONE['ver']
+    _DONE['t'] = now
+    base = appstate.STATE.base if appstate.STATE else None
+    gb, ge = (livegame.LIVE._gamedata('Bool'), livegame.LIVE._gamedata('Enum')) if base else (None, None)
+    if not gb or not ge:
+        _DONE['ver'] = None
+        return None
+    t0 = time.perf_counter()
+    sv = base['sv']
+    bools, enums = appstate.STATE.live_refs()
+    lb, le = gb.read_many('Bool', bools), ge.read_many('Enum', enums)
+    if lb is None or le is None:
+        _DONE['ver'] = None
+        return None
+    # Agreement with the shown slot's save, over every Bool and Enum it has (every 20 s, and when the slot changes).
+    when, key, ok = _DONE['checked']
+    if key != (id(gb), base['path']) or now - when > 20:
+        hs = list(sv.raw.get('Bool', {}))
+        allb = gb.read_many('Bool', hs) or {}
+        agree = sum(1 for f in hs if f in allb and allb[f] == int(bool(sv.get('Bool', f))))
+        es = list(sv.raw.get('Enum', {}))
+        alle = ge.read_many('Enum', es) or {}
+        eagree = sum(1 for f in es if f in alle and alle[f] == sv.get('Enum', f))
+        ok = bool(hs) and agree >= LIVE_DONE_AGREE * len(hs) and eagree >= LIVE_DONE_AGREE * max(1, len(es))
+        _DONE['checked'] = (now, (id(gb), base['path']), ok)
+        _DONE['agree'] = (agree, len(hs), eagree, len(es))
+    if not ok:
+        _DONE['ver'] = None
+        return None
+    # A value that could not be read this time keeps its last good one, else the save's.
+    m = _DONE['merged']
+    if m.get('path') != base['path']:
+        m.clear()
+        m['path'] = base['path']
+    m.update({('b', f): v for f, v in lb.items()})
+    m.update({('e', f): v for f, v in le.items()})
+    # The per-object flags (chests, Addison signs, Old map spots) from the game's own table; the save's set if it cannot
+    # be read, and the last good reading if one fails.
+    flags = gb.object_flags(base['flags'])
+    if flags is None:
+        flags = m.get('flags', base['flags'])
+    m['flags'] = flags
+    bits = ''.join('1' if appstate.STATE.test_done(
+        x['done'], lambda f: bool(m[('b', f)]) if ('b', f) in m else sv.get('Bool', f),
+        lambda f: m[('e', f)] if ('e', f) in m else sv.get('Enum', f), flags) else '0' for x in appstate.STATE.markers)
+    states = ''.join(appstate.STATE.test_state(
+        x.get('state'), lambda f: bool(m[('b', f)]) if ('b', f) in m else sv.get('Bool', f),
+        lambda f: m[('e', f)] if ('e', f) in m else sv.get('Enum', f)) for x in appstate.STATE.markers)
+    def en(f):
+        return m[('e', f)] if ('e', f) in m else sv.get('Enum', f)
+
+    def bo(f):
+        return bool(m[('b', f)]) if ('b', f) in m else sv.get('Bool', f)
+
+    quests = [int(appstate.STATE.test_state({'enum': f}, bo, en)) for f in appstate.STATE.quest_fields]
+
+    class Mixed:
+        """The live Bools and Enums over the save's, as boolexp.evaluate reads a save."""
+        @staticmethod
+        def get(typ, f):
+            return bo(f) if typ == 'Bool' else en(f) if typ == 'Enum' else sv.get(typ, f)
+
+    qoff = appstate.STATE.quest_off(quests, Mixed)
+    # What the game's map shows by flag (the Crystal Refinery once its Steward Construct is talked to, a dispenser once
+    # its tower is open): at once, as the game's map does.
+    shown = appstate.STATE.shown(Mixed)
+    # The map tiles' variants, as the save's evaluation gives them but from the live flags: a Skyview Tower's region
+    # appears the moment the tower opens it.
+    tiles = appstate.TILES.choose(lambda name: boolexp.evaluate(savefields.h(name), appstate.STATE.tile_exp, Mixed, appstate.STATE.enum_values)) if appstate.TILES else None
+    book = ''.join(appstate.STATE.test_state({'enum': f}, bo, en) for f in appstate.STATE.book_fields)
+    # The numbers the stats list and cards show (the same sums as SaveState.evaluate), from the live flags; the
+    # scalars are read by name through the game's own data too. A value that cannot be read is left out (the page
+    # keeps the save's).
+    counts = {}
+    for mk, b in zip(appstate.STATE.markers, bits):
+        n, d = counts.get(mk['type'], (0, 0))
+        counts[mk['type']] = (n + 1, d + (b == '1'))
+    k_n, k_d = counts.get('korok', (0, 0))
+    c_n, c_d = counts.get('korok_carry', (0, 0))
+    stats = {'counts': counts, 'korok_seeds': [k_d + 2 * c_d, k_n + 2 * c_n],
+             'places': [sum(bo(f) for f in appstate.STATE.visit_fields), len(appstate.STATE.visit_fields)],
+             'compendium': [sum(c != '0' for c in book), len(book)],
+             **savefields.story_counts(livegame.LIVE.field)}
+    for key, typ, name, scale in (('playtime', 'UInt', savefields.PLAYTIME, 1), ('playtime_total', 'UInt', savefields.PLAYTIME_TOTAL, 1),
+                                  ('max_hearts', 'Int', 'PlayerStatus.MaxLife', 4),
+                                  ('stamina', 'Float', 'PlayerStatus.MaxStamina', 1000),
+                                  ('rupees', 'Int', 'PlayerStatus.CurrentRupee', 1)):
+        v = livegame.LIVE.field(typ, name if isinstance(name, int) else savefields.h(name))
+        if v is not None:
+            stats[key] = v / scale if scale != 1 else v
+    # A save loaded in the game shows as a jump of the play time counter (it follows the save's, where in play it only
+    # counts up, by about the time that passed, less while the game is paused). A tower that opens in the same reading is
+    # a load showing the save's towers, not a first activation: the page plays no reveal for it.
+    play = stats.get('playtime')
+    if play is not None:
+        last = _DONE.get('play')
+        if last and not (-1 <= play - last[1] <= (now - last[0]) + 3):
+            _DONE['jump_t'] = now
+        _DONE['play'] = (now, play)
+    hp_changed = live_heropath()
+    if tiles != _DONE.get('tiles'):
+        _DONE['tiles_load'] = now - _DONE.get('jump_t', -99.0) < 3
+    # Play time ticks every second, so it alone does not make a new version (it is current at the next change).
+    stats_key = json.dumps({k: v for k, v in stats.items() if k not in ('playtime', 'playtime_total')}, sort_keys=True)
+    if hp_changed or (bits, states, quests, book, stats_key, qoff, tiles, shown) != (
+            _DONE['bits'], _DONE['states'], _DONE.get('quests'), _DONE.get('book'), _DONE.get('stats_key'),
+            _DONE.get('qoff'), _DONE.get('tiles'), _DONE.get('shown')):
+        _DONE['bits'], _DONE['states'], _DONE['quests'], _DONE['book'] = bits, states, quests, book
+        _DONE['shown'] = shown
+        _DONE['tiles'] = tiles
+        _DONE['qoff'] = qoff
+        _DONE['stats'], _DONE['stats_key'] = stats, stats_key
+        _DONE['ver'] = (_DONE['ver'] or 0) + 1
+    elif _DONE['ver'] is None:
+        _DONE['ver'] = 1
+    _DONE['cost'] = time.perf_counter() - t0
+    return _DONE['ver']
+
+
+# ---- the Autobuild menu's pictures, kept by the app
+#
+# The game draws a picture of each build when its Autobuild menu shows it (autobuild.store_pictures), and gives the
+# numbers out again on the next draw. While the game runs, the server copies them as they appear (checking the game's
+# picture folder every PICTURE_CHECK seconds), whether or not the app's Autobuild page is open, so they are there after
+# the game closes. Only files the game wrote in this run of it are taken: at its start the live list is still the
+# save's, and pictures left from an earlier run can carry those numbers for other builds.
+PICTURE_CHECK = 10.0
+
+
+_PICTURES = {'t': 0.0, 'seen': None, 'pid': None, 'start': 0.0}
+
+
+def game_start_time():
+    """When the attached game's process started (Unix seconds), from Windows; 0 if unknown."""
+    import ctypes
+    import memprobe as mp
+    if livegame.LIVE.proc is None:
+        return 0.0
+    ft = [ctypes.c_ulonglong() for _ in range(4)]
+    if not mp.k32.GetProcessTimes(livegame.LIVE.proc.h, *[ctypes.byref(f) for f in ft]):
+        return 0.0
+    return ft[0].value / 1e7 - 11644473600       # FILETIME: 100 ns since 1601
+
+
+def capture_build_pictures():
+    """Copies the pictures the running game has drawn (needs LIVE_LOCK held); returns its (records, places,
+    favourites) or None."""
+    import autobuild
+    try:
+        # (at the places measured on 1.4.3 for that build, by the fields' names for every other)
+        named = None if livegame.LIVE.found == 'same' else mapmarks.named_autobuild()
+        live = autobuild.Live(livegame.LIVE.proc, livegame.LIVE.base, autobuild.MGR).read() if livegame.LIVE.found == 'same' else named.read() if named else None
+        numbers = livegame.LIVE.field_array('IntArray', autobuild.PIC_LIST) if live else None
+    except (OSError, struct.error, TypeError):
+        return None
+    if live and numbers:
+        if _PICTURES['pid'] != livegame.LIVE.pid:
+            _PICTURES.update(pid=livegame.LIVE.pid, start=game_start_time())
+        icons = glob.glob(os.path.join(t.cache_root(appstate.game_root()), '*', 'icon'))
+        autobuild.store_pictures(live[0], numbers, icons, os.path.join(appstate.CACHE, 'autobuild'), since=_PICTURES['start'])
+    return live
+
+
+def pictures_check():
+    """The background check (from live_sample): copy when the game's picture folder changed."""
+    now = time.time()
+    if livegame.LIVE.proc is None or now - _PICTURES['t'] < PICTURE_CHECK:
+        return
+    _PICTURES['t'] = now
+    try:
+        # The newest picture (a redraw can write over a file of the same name, which leaves the folder's time as is).
+        seen = max((os.path.getmtime(f) for f in glob.glob(os.path.join(t.cache_root(appstate.game_root()), '*', 'icon', 'Draft_*.png'))),
+                   default=None)
+    except OSError:
+        return
+    if seen is not None and seen != _PICTURES['seen']:
+        _PICTURES['seen'] = seen
+        capture_build_pictures()
+
+
+# ---- the save the game is playing
+#
+# The page shows the save the running game plays (asked 2026-11-10: no slot picker). It is found by matching, not by
+# any field naming a slot: when a save is loaded (the play time counter jumps back or ahead of the clock, or first
+# appears) the game's Bools and Enums are compared with every slot's save (SaveState.match_slot), and the loaded one
+# matches exactly (checked on the 6 slots of this PC: 0 differences against 7 to 17 for the others, two slots saved
+# at the same spot tied at 0, the newer taken). The choice then holds while he plays, since other slots of the same
+# playthrough also differ by only a few flags; a save the game writes takes over (it is the game as it is now).
+# Without the game, the newest save.
+_PLAYED = {'t': 0.0, 'play': None, 'at': 0.0, 'mtimes': None, 'repick': 0}
+
+
+def played_check():
+    now = time.time()
+    if not appstate.STATE or now - _PLAYED['t'] < 1.0:
+        return
+    _PLAYED['t'] = now
+    if livegame.LIVE.proc is None:
+        appstate.STATE.played = None
+        _PLAYED.update(play=None, mtimes=None, repick=0)
+        return
+    mt = {s['slot']: s['mtime'] for s in appstate.STATE.slots()}
+    play = livegame.LIVE.field('UInt', savefields.PLAYTIME)
+    if play:
+        last, at = _PLAYED['play'], _PLAYED['at']
+        # Play time never runs ahead of the clock (it stops in menus) and never goes back, but on loading a save.
+        if last is None or play < last - 2 or play > last + (now - at) + 10:
+            _PLAYED['repick'] = 5       # matched over the next seconds, while the loaded data settles
+        _PLAYED['play'], _PLAYED['at'] = play, now
+    old = _PLAYED['mtimes']
+    if old is not None:
+        written = [s for s in mt if mt[s] != old.get(s)]
+        if written:
+            appstate.STATE.played = max(written, key=lambda s: mt[s])
+            _PLAYED['repick'] = 0
+    _PLAYED['mtimes'] = mt
+    if _PLAYED['repick'] and play:
+        best = appstate.STATE.match_slot()
+        if best is not None:
+            appstate.STATE.played = best
+        _PLAYED['repick'] -= 1
+
+
+_SPOTS = {}
+
+
+def live_spots():
+    """The Last Location flag and the R.I.P. mark as the game has them right now ({'lastloc', 'rip'}: {pos, layer}
+    or None for none), read by name from the game's own data; None while they cannot be read. The game moves the
+    Last Location as Link goes (asked 2026-11-11: the map showed the save's until the game saved; the game's data held
+    the new place, 1,000 units from the save's). Each place's layer is worked out once (SaveState.spot)."""
+    out = {}
+    path = appstate.STATE.base['path'] if appstate.STATE and appstate.STATE.base else None
+    for key, field in (('lastloc', savefields.FRONTIER_POS), ('rip', savefields.DEAD_POS)):
+        v = livegame.LIVE.field('Vector3', field)
+        if v is None:
+            return None
+        k = (field, tuple(round(c, 1) for c in v), path)
+        if k not in _SPOTS:
+            if len(_SPOTS) > 64:
+                _SPOTS.clear()
+            _SPOTS[k] = appstate.STATE.spot(v, path) if path else None
+        out[key] = _SPOTS[k]
+    return out
+
+
+_SLOW = {}           # name -> (pid, when, value): the readings live_sample takes once a second (_slow)
+
+
+SLOW_PERIOD = 1.0    # seconds between readings of what changes rarely
+
+
+def _slow(name, fn, default=None):
+    '''_try(name, fn) at most once every SLOW_PERIOD seconds for this run of the game, else its last value. For what
+    changes rarely (the medallions, R.I.P. and Last Location, the tracked quest, the horse out, the save files): read at
+    every one of the 250 samples a second they were most of a sample's 1.2 ms (the medallions alone two array reads and a
+    height lookup each: profiled 2026-11-17, audit P-1).'''
+    now, last = time.time(), _SLOW.get(name)
+    if last and last[0] == livegame.LIVE.pid and now - last[1] < SLOW_PERIOD:
+        return last[2]
+    v = health._try(name, fn, default)
+    _SLOW[name] = (livegame.LIVE.pid, now, v)
+    return v
+
+
+def live_sample():
+    with livegame.LIVE_LOCK:
+        if livegame.LIVE.proc is not None or appstate.STATE and appstate.STATE.played is not None:
+            _slow('save', played_check)
+        health._try('pictures', pictures_check)
+        vals = health._try('vals', live_values) if livegame.LIVE.proc is not None else None
+        seen = health._try('seen', live_seen) if livegame.LIVE.proc is not None else None
+        dv = health._try('done', live_done) if livegame.LIVE.proc is not None else None
+        fail = health._FAILED.get('done')
+        if fail and time.time() - fail[1] < health.FAILED_FOR:
+            # live_done raised part of the way: its last version must not pass for a reading (it answers from its
+            # own one-second memory in between).
+            dv = _DONE['ver'] = None
+        pos = health._try('pos', livegame.LIVE.position)
+        facing = health._try('facing', lambda: livegame.LIVE.facing(pos)) if pos else None
+        camera = health._try('camera', lambda: livegame.LIVE.camera(pos)) if pos else None
+        warp = health._try('warp', livegame.LIVE.warping) if livegame.LIVE.proc is not None else None
+        load = health._try('load', livegame.LIVE.loading_screen) if livegame.LIVE.proc is not None else None
+        # The places Link is inside now, the game's own list (places.py): what the game would answer as the current one
+        # ('here', with its text) and all of them, in the list's order; 'base' is the area of his last arrival.
+        spot = health._try('place', livegame.LIVE.place_now) if livegame.LIVE.proc is not None else None
+        place = None if spot is None else {'here': spot['here'], 'name': spot['name'], 'base': spot['baseName'],
+                                           'all': [p['name'] or p['key'] for p in spot['places']]}
+        # The map area he is in, from the game's own area grid (areagrid.py): exact, with no delay.
+        area = health._try('area', lambda: livegame.LIVE.area_now(pos)) if pos else None
+        where =health._try('map', livegame.LIVE.map_name) if pos else None
+        quest = _slow('quest', livegame.LIVE.tracked_quest) if pos else None
+        horse, horse_gone = health._try('riding', lambda: livegame.LIVE.horse_now(pos), (None, False)) if pos else (None, False)
+        horse_out = _slow('horse out', livegame.LIVE.horse_out) if pos else None
+        riding = health._try('riding', livegame.LIVE.riding) if pos else None
+        medallions = _slow('medallions', lambda: mapmarks.medallion_spots(livegame.LIVE.field_array('Vector3Array', savefields.MEDALLIONS),
+                                                                 livegame.LIVE.field_array('IntArray', savefields.MEDALLION_SET))) if pos else None
+        spots = _slow('spots', live_spots) if pos else None
+        blocked_for = time.time() - livegame.LIVE.blocked[1] if livegame.LIVE.blocked and livegame.LIVE.proc is None else 0
+        sample = {'running': livegame.LIVE.proc is not None, 'pos': pos, 'facing': facing, 'camera': camera, 'warp': warp, 'load': load, 'place': place, 'area': area,
+                  'map': where, 'horse': horse, 'horseGone': horse_gone, 'horseOut': horse_out, 'riding': riding,
+                  'medallions': medallions, 'spots': spots, 'vals': vals, 'seen': seen, 'dv': dv,
+                  'tracked': appstate.STATE.quest_index(quest) if quest is not None and appstate.STATE else None,
+                  'support': livegame.LIVE.support(), 'blocked': blocked_for > health.BLOCKED_AFTER, 'starting': 0 < blocked_for <= health.BLOCKED_AFTER,
+                  'denied': livegame.LIVE.denied and livegame.LIVE.proc is None,
+                  # A game version with no table of its own, whose layout the app is still working out (autolayout.py).
+                  'learning': bool(livegame.LIVE.proc is not None and livegame.LIVE.auto and livegame.LIVE.auto['state'] == 'looking')}
+        health.health_note(sample)
+        # How many live features do not work on this game (the panel's line; the list is /api/live/health).
+        # 'noLink': Link's position is known not to be readable on this game (the panel then says live tracking does not
+        # work with this version or recomp, and not only that some features do not).
+        h = health._try('health', health.live_health, None) if sample['running'] else None
+        guide = h and h.get('guide')
+        sample = dict(sample, health=h['problems'] if h else (1 if sample['running'] else 0),
+                      # (the experimental version's steps: how many of those that must be done are, for the panel's line)
+                      experimental=None if not guide else {'done': sum(s['state'] in ('ok', 'earlier') for s in guide if not s['optional']),
+                                                           'total': sum(not s['optional'] for s in guide)},
+                      noLink=bool(h and any(r['key'] == 'pos' and r['state'] == 'off' for r in h['rows'])) or sample['blocked'] or sample['denied'])
+    return sample

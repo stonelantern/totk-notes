@@ -1,0 +1,1291 @@
+# TotK Notes: the research record
+
+How each thing the app reads was found: the game's file formats, its save, its memory and code, the map's look, and
+the measurements behind the app's numbers. It is a lab notebook: entries are dated as they were found, and a later
+entry can overturn an earlier one. The code is the reference for how the app works now (each module's docstring
+says what it holds, and comments cite the section here a rule comes from); the project's front page is
+[README.md](../README.md), and what changed when is [CHANGELOG.md](../CHANGELOG.md).
+
+Paths in older entries may name the developer's own folders or a module's earlier place (`spike/` held the app's
+game readers until 2026-11-23; `server.py` was split into modules the same day: CLAUDE.md "Layout").
+
+## Contents
+
+- [The app](#the-app)
+  - [Sharing it: `dist/TotK-Notes.zip`](#sharing-it-disttotk-noteszip)
+- [Spike (`spike/`)](#spike-spike)
+  - [Map icons as the game draws them (`app/iconparts.py`, `app/layout.py`)](#map-icons-as-the-game-draws-them-appiconpartspy-applayoutpy)
+- [Dragon models (`app/dragonmodel.py`, `app/bfres.py`, `tools/mc_decode`)](#dragon-models-appdragonmodelpy-appbfrespy-toolsmc_decode)
+- [Cache (`cache/`)](#cache-cache)
+  - [`markers.json`](#markersjson)
+  - [Map tiles (`app/tilestore.py`, `vtiles/`)](#map-tiles-apptilestorepy-vtiles)
+- [Reading the game's code (`spike/xref.py`)](#reading-the-games-code-spikexrefpy)
+- [Save format notes (progress.sav)](#save-format-notes-progresssav)
+- [Live memory](#live-memory)
+  - [Game versions: a measured table, else worked out from the running game (`builds.py`, `autolayout.py`, 2026-11-12)](#game-versions-a-measured-table-else-worked-out-from-the-running-game-buildspy-autolayoutpy-2026-11-12)
+    - [When a fast travel shows](#when-a-fast-travel-shows)
+    - [The loading screen's own frame counters](#the-loading-screens-own-frame-counters)
+    - [The loading screen's map pans](#the-loading-screens-map-pans)
+    - [Finding the screen's objects fast](#finding-the-screens-objects-fast)
+    - [The loading screen's icon warps in again after a long load](#the-loading-screens-icon-warps-in-again-after-a-long-load)
+    - [The icons' layer order](#the-icons-layer-order)
+    - [Dragons while the game is paused](#dragons-while-the-game-is-paused)
+    - [Official and experimental versions](#official-and-experimental-versions)
+    - [Which folder is the official recomp](#which-folder-is-the-official-recomp)
+    - [Korok friends](#korok-friends)
+    - [The current region](#the-current-region)
+    - [The current place](#the-current-place)
+    - [The camera's direction](#the-cameras-direction)
+    - [The on-foot route's numbers](#the-on-foot-routes-numbers)
+    - [The map's view cone, settled from the game's own frame](#the-maps-view-cone-settled-from-the-games-own-frame)
+    - [The map's view cone](#the-maps-view-cone)
+    - [A game folder that cannot be built](#a-game-folder-that-cannot-be-built)
+    - [Nothing corrupts the player's data or setup](#nothing-corrupts-the-players-data-or-setup)
+    - [What a player sees, and the map's weight](#what-a-player-sees-and-the-maps-weight)
+    - [A player's report is enough](#a-players-report-is-enough)
+    - [Memory and CPU](#memory-and-cpu)
+    - [What is written into the game (pins, stamps, an Autobuild) on a build other than 1.4.3](#what-is-written-into-the-game-pins-stamps-an-autobuild-on-a-build-other-than-143)
+    - [A port that keeps the game's memory in a window](#a-port-that-keeps-the-games-memory-in-a-window)
+    - [The riding and fast-travel "words" are pointers](#the-riding-and-fast-travel-words-are-pointers)
+  - [Every marker's done flag, live (`gamedata.py read_many`, `server.py live_done`, 2026-11-06)](#every-markers-done-flag-live-gamedatapy-read_many-serverpy-live_done-2026-11-06)
+
+## The app
+
+Double-click **`TotK Notes.bat`**. It starts a small local server (`app/server.py`, on 127.0.0.1 only) and opens the
+map in a window of its own: Windows' WebView2 (the Edge engine every Windows 10 and 11 PC has) through pywebview, when
+the Python running it has pywebview (`build/venv` does, and the bat prefers it), else a Chrome/Edge app window
+(`--chrome` asks for that). Closing the window stops the server; `--browser` opens the default browser instead. Only one
+copy runs at a time (a named mutex): starting it again brings the running copy's window to the front.
+
+The server answers only the app's own windows (2026-11-17, after an audit read `C:\Windows\win.ini` through it from a
+request with a made-up Host header). Each run makes a secret key; the launcher opens its windows on the page with the
+key (`server.entry_url`), which the server swaps for a cookie (named for the port, `SameSite=Strict`) on the first
+request. Every request needs that cookie or the key in an `X-TotK-Key` header; the Host must be `127.0.0.1:<port>` (or
+`localhost`), a request a browser marks as from another site (`Origin`, `Sec-Fetch-Site`) is refused, files are only
+served from under their own folder (`server.inside`, after decoding), everything that changes something is a POST of
+a JSON object, and the pages carry a Content-Security-Policy that runs no inline scripts. `spike/test_http.py` tries
+each attack.
+
+- Map of the surface, sky and Depths built from the game's own tiles, in the state the save shows them in (towers
+  activated, Zora sludge, Wind Temple storm, Gerudo pyramid, the Thunderhead storm), with every marker from
+  `cache/markers.json`.
+- Shops, stables, cities, statues, forges, reliefs, Dragon Tears and the like drawn with the game's place icons, each
+  kind with its own legend toggle (place names have theirs). The temples' entrances, the two Ancient Tech Labs and the
+  Room of Awakening with their own icon parts (`PaMapIconDungeonLarge`, `PaMapIconLabo`, `PaMapIconStartPoint`),
+  orange until visited and blue after, as the game colours them, shown at every zoom.
+- Drawn with WebGL2 (`app/web/gl.js`, `mapgl.js`) as the game draws its map: every icon picture through its layout
+  material as the game's shader does it (its textures, the pane's UVs or a projection from the pane, texture SRTs
+  and wrap modes, the combiner stages, then black-to-white times the pane's alpha), all blended in linear light into
+  an sRGB target and written to the page once a frame. Each icon look is prepared once per animation frame and only
+  placed per marker, and quads are batched by texture: a frame takes about 4-5 ms at any zoom (it took up to 29 ms
+  on the 2D canvas), Hero's Path included (its segments live on the GPU). The dragons' rails and pictures and the
+  highlights stay on a 2D canvas over it. There is no other renderer (the 2D one was removed 2026-11-17): where WebGL2
+  does not start the page says so and offers to draw without the graphics card (config.json `software_drawing`:
+  `totknotes.py` starts WebView2 with SwiftShader, checked to give WebGL2 with float targets), and a graphics reset
+  reloads the page (`webglcontextlost`).
+- What shows at each zoom is what the game's map shows at its four levels (checked level by level on it): region
+  names (Central Hyrule, Eldin) only at the farthest, area names (Faron Grasslands, Eldin Mountains) only at the
+  next, towns and stables from there in, every other place name from the Near level; caves, wells, Koroks, Bubbul
+  gems, Addison signs, dispensers and old-map spots from the Far level; shrines, towers, towns, statues, fountains,
+  tears and the temples at every level. Stamps are drawn under the other icons, as the game does.
+- Each Dragon's Tear with its geoglyph drawing, placed exactly as the game's code places it (read from the tears
+  part, `PaMapIconDragonTears_00`, and checked against its panes in the running game's memory): the 350 x 450 pane
+  centred on the tear, its texture projected at its own size through the material's texture SRT, which the Pattern
+  animation sets per tear (translate, and a 45 degree turn for the curved blade and the Master Sword) and the Zoom
+  animation per level (scale 1.08 nearer, 1.28 farthest, so 178 and 150 layout pixels across), in the pane's colour
+  (255, 252, 198) at 80/255, shown at the two farthest levels.
+- Misko's Treasure (the location table's `ArmorOfLambda` places), with the game's icon.
+- Your stamps and pins from the game's map, live while the game runs (read from its memory every second, so one you
+  set there shows here at once; the save's copy otherwise), see "Live memory". A right click on the map opens the
+  game's Stamp Box: a stamp or one of the six coloured pins chosen there is written into the game, whose map shows it
+  the next time it is opened (and it is saved with the game); a right click on one of yours removes it.
+- Hero's Path: where Link has been, from the slot's `footprint.sav` (and live, see below), drawn and played back as the game's code does it
+  (`FootprintMgr`, read in `main.bin`). Each point is one u32 (main+0xc8e548): bits 20-31 |z| with bit 19 its sign,
+  bits 6-18 |x| with bit 5 its sign, bits 3-4 the layer, bit 1 a death and bit 2 a warp (written at once where Link
+  died or warped from; the next point is where he came back), in a ring buffer the game starts again once full.
+  Every point is joined to the next, the line broken only around a death or a warp (that point and the ones either
+  side of it are hidden), as wide as the zoom level says (4, 2, 1.5, 1 layout pixels, nearest first), drawn as the
+  map layout's VisitMark panes add it onto the map: the path of every layer in (1, 36, 13), the layer shown in
+  (15, 171, 72), and that blurred for a glow in (0, 255, 93) at 200/255, each a mask the lines make together (so
+  crossings are no brighter). Playback (the game's controls: play and pause, three speeds, back and forward while
+  held, Toggle display, a gauge to scrub) walks the game's figure (`PaMapIconPlayerDLC_00`) at the game's rates
+  (points per frame by speed and zoom level, main+0x2d1711c), the line growing behind it and the map following it;
+  at a warp it stops, the figure goes (its In backwards) as its Warp plays, then comes back where Link arrived the
+  same way, 1.5 seconds each; at a death it goes and comes back without the warp, and the death mark
+  (`PaMapIconDead_00`) stays at the latest death passed, in the muted look of the map layout's own Hero's Path
+  instance of that part (`AppMap_00`'s `Pa_MapIconDeadDLC_00`: IsCurrentLayer frame 0, the dark red X; the R.I.P.
+  mark on the map has frame 1's bright red). The gauge is the save's room for points (153,600): dim as
+  far as the path is recorded, bright as far as playback has got, as the game's. The figure stands at the head
+  whenever the path is shown (the newest point outside playback), coming and going with the path by its In (forwards
+  as the path appears, also while its legend entry is hovered; backwards as it goes), and is its hollow outline
+  (IsCurrentLayer frame 0) on another layer. Playback turns Follow Link off.
+- R.I.P. (where Link last died: a position in `footprint.sav`) and Last Location (a position in `progress.sav`), with the
+  game's icons, below a height of -100 in the Depths, otherwise on the layer of the nearest point of Hero's Path (a
+  low sky island's height reads like the surface's). Both are read live from the game's data while it runs
+  (server.py `live_spots`, main.js `noteSpots`), so the flag moves when the game moves it, not when it saves. Told apart from the save's other positions by where the game's map draws them. The Travel Medallions:
+  Vector3Array `0x636B4637`, one place per medallion, which keeps its position after the medallion is taken back;
+  whether one is there is IntArray `0xC6DC3B56` (-1 where none is). Both read live from the game, so a medallion
+  shows the moment it is placed and goes the moment it is taken back, else from the last save; each on the layer whose ground (the map's height maps) is
+  nearest its height, drawn with the game's warp marker part (`PaMapIconWarpMarker_00`) at every zoom and kept while
+  icons are focused, as towers are. Link's horse: see "Link's horse" below.
+- Map tile variants also follow the live flags (the same tower and story-region flags, read from the running game), so a tower's
+  region appears the moment it opens, before any save.
+  A tower's opening plays the game's own map-opening effect (layout Pa_AppMapOpenEf_00 and its SkyOpen animation, which is
+  Download + Finish of the surface map key for key: 74 frames at 30 a second; served from the files by /api/mapopen). Four
+  pictures of the region are added to the map under a parent alpha 0 -> 255 in 8 frames, hold, 0 at frame 74; P_CaptureSh
+  grows to 1.15 about the region's centre. The region is the game's own mask of the tower, UI/Map/MainFieldOpenMask:
+  G_OpenMask_NN on the surface (the region's shape), S_OpenMask_NN[_A|_B] in the sky (only the islands: the glow is on the
+  sky islands). Each is 135 px to a 1000-unit tile and exactly the size of the bounding box of the tiles that name the
+  tower (all 15 checked), so it lies at that box's corner (tilestore.py open_masks). The sky's A/B pair exists for the 9
+  towers whose region has a sky story flag; the one chosen is the one the region's sky tiles are in (_A once the flag
+  is true, as the tiles are named: inferred, the files do not say). Drawn inside the map's own WebGL pass, added in
+  linear light (`web/mapgl.js` `drawTowerFxGL`; see below). Each layer plays it when on view; only for towers opened
+  while the app watches. (The game plays the surface's, then about 2.5 s after it ends turns its map to the sky and
+  plays the sky's: its Download, Finish and SkyOpen clocks watched in memory, 2026-11-16.)
+  Only a FIRST activation plays it (user, 2026-11-11: swapping saves in the game must not trigger it): a tower counts as new
+  only if the save file on show still has it closed, and not when the game has just loaded a save: server.py live_done
+  sees a load as a jump of the play time counter (it only counts up in play) in the reading where the tiles change and
+  sends tiles_load, so the page switches the map without the animation.
+  History of the glow. Until 2026-11-16 the two pictures made from the layout capture (FBLayout_00: P_CaptureShBg,
+  P_CaptureSh) were the mask blurred by a sigma of 9 layout pixels FITTED to a recording, and the four pictures were
+  added in sRGB on a canvas of their own (mix-blend-mode: plus-lighter), on the belief that the map's linear-light blend
+  could not reach the (30, 255, 255) a recording showed. Both were wrong (below): the colours had been sRGB-decoded
+  before the sum, which made them far dimmer than the game's raw values.
+  What the files say: the capture pane `N_CaptureSh_00` carries user data `CaptureOn` RGBA8, `CaptureScale` 0.25 and
+  `MultiFilterFile` GuideKey_00, a parameter archive (AAMP) in `Pack/UIMultiFilter.pack` > `UI/MultiFilter.sarc` >
+  `GuideKey_00.baglmf`: enabled steps reduce (order 0, `reduce_scale` 2), blur (`blur_type` 4, `blur_num` 7,
+  `gaussian_kernel` 11) and expand (order 1, scale 2); the names are CRC32s of the game's own (`reduce_scale` and
+  `gaussian_kernel` matched by trying word pairs; `blur_type` and `blur_num` are strings in the game's code). The
+  blur shaders, read with Khronos' SPIR-V grammar (the vertex shader `72a4373390101f51` and the fragment shader
+  `e440ecd7703fc0de` for the horizontal half, `7f9af44b7a52d159` and `ef91a51f74e78e1e` for the vertical): 4 bilinear
+  samples along the axis, an inner pair at +-0.625 texel weighted 0.335329 (written into the shader) and an outer pair
+  whose offset and weight are in a constant buffer the dump does not list. From a dump with the map open at 3840 x
+  2160: GuideKey_00's reduce and expand are enabled but not active (`active` false), so the filter is the 7 blur
+  rounds alone; the outer pair, solved from each pass's input and output picture of the bottom button bar's chain with
+  the inner weights fixed (the outer then 0.164671): 2.268 to 2.296 texels over its 11 passes with detail (mean 2.285;
+  each pass reproduced within 0.17 of a level).
+  Settled from the game's own reveal (2026-11-16, the Hyrule Field tower, game at 3840 x 2160). A watcher (`spike/
+  dumpwatch.py`) found the effect's animation controllers in the game's memory (Download, Finish and SkyOpen, matched by
+  their `pai1` bytes as `app/loadingfade.py` does, depth 6 to 8 from the UI manager's screens; they exist before the
+  reveal) and wrote two numbers of the recomp's own frame dump into the running program (`log_from` and `dump_frame`,
+  from totk.exe's symbols; not the game's code), so the recomp logged every frame's passes as text from Download's
+  first frame and took the pictures of one frame: Finish frame 8 of the surface's reveal in a first run, SkyOpen frame
+  14 of the sky's in a second (whose 123 logged frames cover both). What they show:
+  - The effect is drawn in the map's pass, into its r11g11b10f target, with the panes' colours as they are: outside the
+    region green over blue in the glow is 0.27 to 0.28, (0, 72, 255) / 255 added in linear light.
+  - Its panes' matrix is the map's (scale 2.2222 and offset (45, -75) layout px in that view, the same in every
+    logged frame: the map does not zoom during the reveal). The effect's origin is the mask's centre and one layout
+    unit is one mask pixel: a 540 x 405 quad there lands on the game's region within 2 to 6 px on every row checked.
+  - The capture is made ONCE, as the reveal starts (Download's first frame; SkyOpen's first for the sky): the mask in
+    white at the centre of a 1926 x 1605 RGBA8 target (one pixel a layout unit, at 4K as anywhere), 14 blur passes at
+    that size, then one pass into the 482 x 401 picture the two panes draw. That pass reads a texture of one level, so
+    it is one bilinear sample at each pixel's centre (not a mipmap's average: that puts the glow 1 to 2 units aside).
+  - A numpy simulation of that chain, composed onto the frame's background, matches the game's frame on both sides of
+    the region within 0.01 to 0.03 of linear light (median 3.6 sRGB levels over the glow, the rest the map's own
+    variation under it); the sky frame likewise, with no bias. The app's own WebGL output, set to the game's view,
+    puts the region's edges at 434 and 1483 px against the game's 434.5 and 1481 (at 1080 p) and its glow 14 to 55 px
+    out within 0.02 (0.05 at the closest point on the right).
+  - Each pane's alpha is clamped to 255 before the parent's, itself clamped: the parent's curve overshoots to 297 and
+    P_CaptureShBg is drawn at exactly 180 / 255.
+  - The two FBMap_00 panes (P_DummyMapOpenBg, P_DummyBorn) draw the MASK (the game replaces the texture), not a capture
+    of the map. P_DummyMapOpenBg's second texture (CmnTexWallBoxPartsFiberB_00^r) is opaque, so it is flat (0, 150,
+    255) at the mask's alpha. P_DummyBorn: the fibre Sd_CmnTexWallBoxPartsFiberB_00^s 1.8 times across its quad, the
+    mask, and Abstract04^w 0.4 times across with its V moved BACK by the FLTS curve (0.7 - 0.19474 = 0.50526, the
+    game's constant at frame 16), added (the gl.js three-texture reading; textures from timg/__Combined.bntx via
+    /api/effecttex). That its quad is the mask's, as for the two panes above, is inferred.
+  - The region names are drawn before the effect and the icons after; the app draws it between labels and markers.
+  So the glow is in map space: it scales with the map, and at the app's usual zoom (far out from the game's reveal
+  view) it is thinner on screen than in the game; at the same zoom they match. `server.ui_height` and the effect's
+  own canvas are gone. Dropped (2026-11-16, the player does not see them in the game): the faint purple pulses on the map before the cyan in a recording of the game; this
+  layout's animations have none, and a text log of every frame from the map screen's own In (AppMap_00_In, the
+  watcher's `mapin`) to Finish frame 8 (48 frames, 2026-11-16) has no purple draw: the map's pass draws the same icons
+  and map before Download as after; the passes found only before it are a black full-screen fade (a 12 x 12 white
+  texture at colour 0) and a banner's capture chain (2860 x 480 down to 800 x 120 and back).
+- Every map tile in the variant the game itself would show for the save, by the game's own rules (see "Map
+  tiles"): towers' regions, the Zora sludge, the Wind Temple's and the Thunderhead Isles' storms, the Rito bridge,
+  the Gerudo pyramid and Great Sky Island.
+- The tracked quest (the one picked in the Adventure Log: UInt `539612120` in the save holds its name's hash) where
+  it points next, as the game's map shows it, live while the game runs (`Live.TRACKED`, see Live memory); the other quests under way are an extra legend entry, off at first.
+  Old-map spots as just their picture, without the focus circle and beam.
+- Pinning: right-click an icon to pin it, or a legend entry to pin all of that kind or only the ones not collected.
+  Pinned icons get the beam ring the game's map pulses round the quest it points to (`PaMapIconChallenge_00`'s
+  `P_Effect_00` and its Loop, checked frame by frame against the game: every 40 frames it starts at the icon's size,
+  grows to 2.8 times by frame 10 and 3.2 by frame 30, fully shown to frame 20 and gone by 30, its two beams turning
+  opposite ways), sized to each icon as the quest icon's is to it, and the map then shows only them and a few icons to find your way by (towers, towns and stables,
+  region names, Link, your stamps and pins), unless "Show all icons" is ticked in the chip above the map. Pinned
+  icons show at every zoom, even those of kinds the map otherwise shows only zoomed in (Koroks, caves). While the map
+  follows Link with icons pinned, it zooms to keep the nearest pinned icon on his layer in view, clear of the side
+  panel and the bars over the map: out while it is far, in as he nears it, up to the map's nearest zoom level, easing
+  there; the next pinned icon is taken once one is collected (pinned "not collected"). Zooming with the mouse wheel
+  leaves the zoom to you until Follow Link is clicked again or the pins change.
+- The main window and the compact one share their choices (the legend, Hide completed, Show undiscovered, the
+  dragons' look, the pins): kept between runs and taken up by the other window the moment they change.
+- Warps, with the game's own effects and timing. Fast travel follows the game's warp state, a word of Link's object
+  in its memory (`Live.WARP`) that is 1 from the moment Travel is confirmed while he dissolves, 0 on the loading
+  screen and 1 again while he forms where he went. The same word is 1 while he talks to someone (it marks the game
+  holding Link in one of its scenes, and every word of his that changes with it changes the same way in a
+  conversation), so a scene counts as fast travel only once he has been moved: more than 60 units between two
+  readings, or onto another map. The warp of the loading screen's player icon (`PaLoadingFadeMapIconPlayer_00`'s
+  Warp: a white streak and a broken, turning ring) then plays where he left and his arrow goes as that icon's does
+  (its In backwards: up to 1.3 times, then to nothing); he stays hidden while he is away, and when he forms the warp
+  plays there and his arrow comes back. Clicking an icon (left or right) plays the flash
+  the game's map shows when an icon is chosen, as a shrine to travel to (`PaMapIconBtnTemplate_00`'s DecideEffect).
+  Where the warp state cannot be read, a jump of over 60 units plays the warp at both ends. While the map follows
+  Link it changes places as the loading screen does (`LoadingFade_00_MapChange`, 140 frames: the old capture shown to
+  frame 30 and faded out by 70 over black, the new one faded in by 110, held to 140). Its timing was measured on two
+  recordings of the game's loading screen beside the app's live readings, and now follows the screen's own frame counters
+  (below; the timers are the fallback): the icon warps out when the game's Warp begins, the change starts when the
+  game's MapChange does and the travel ends when the screen closes; the app's arrow and
+  warps keep that clock (with Follow Link off too), not his forming in the world, which comes seconds later. The
+  Follow Link chip (Link out of view) and a quick-search or Compendium pin out of view (the pin shown, then the map
+  eases back to Link) use the same fade.
+- Additive combiner stages are not clamped before the black-to-white step, as in the game: the warp ring's two beams
+  overlapping come out near-white (254, 254, 232), as measured on the game's loading screen.
+- The temple entrances' emblems glow in their colour, as on the game's map: a part's state animations are applied
+  before its In animation, which wins where they disagree (their Color frames hide the emblem's glows, In shows them).
+- Device Dispensers at every zoom, as the game's map shows them, with the devices each gives (`Banc/*/RecycleBox`), and the spots old maps mark in the Depths
+  (`Banc/MinusField/TreasureMap`), done once their chest is open.
+  Without "Show undiscovered": a dispenser shows once the game has set its own `RecycleBoxData.<dispenser>.IsVisit`
+  Bool, which it does as Link comes near; its items show as ? until used (with "Show undiscovered" on, all its items).
+  Found 2026-11-17 by snapshot and diff: the player walked Link toward one until it appeared on the game's map, and that
+  Bool (0x7FE19C4E for the one in Hyrule Field) was the only field that changed besides the clocks and Hero's Path; the
+  map's own test in the game's code (main+0x20FCC48) reads RecycleBoxData (0xE1131D95), the dispenser's member and IsVisit
+  (0xA12707A2) and shows the icon only if it is set (after it, only where a bit at +0x51 of the map object is set, a
+  radius test against a point and the map's scale: not identified, probably the minimap's range). The importer stores it as the dispenser's `show`, evaluated like
+  the place icons' flags below (save and live). This replaces the rule of 2026-11-16 (shown once the Skyview Tower whose
+  region covers it is open, by the game's region masks; the Depths' two by the lightroots' reveal), which came from an
+  observation and is in no code of the game's: `server.dispenser_towers` and `mapgl.js depthsRevealedAt` are gone.
+- Icons without Show undiscovered (2026-11-17): a shrine also shows once its place's `IsVisitLocation` is set, which
+  the game does as Link comes near, while the shrine's own state stays at Appear (115 shrines are at Appear on a new
+  game, which is why Appear alone is not the rule). Found by logging every Bool, Enum, Int and per-object flag with
+  Link's position while the player walked to Tsutsu-um Shrine, Outskirt Stable Well and Coliseum Ruins Cave, each
+  stopping when the game's map showed it: `IsVisitLocation.Dungeon042` at 17 m, the well's `IsVisitLocation.Well_0011`
+  at 5 m, the cave's entrance flag and its place's `IsVisitLocation` together on stepping into the entrance (the place
+  above it, Coliseum Ruins, was marked on the hill before). Wells and caves already showed by those flags. Towers take
+  their place's `IsVisitLocation.TowerNN` the same way (not seen in the game: the save's two open towers were its only
+  visited ones). The importer stores the flag as the shrine's or tower's `show` (`visit_show`), `discovered()` shows
+  them by their state or by it. Special cases still to check are in PLANNED.md ("Map icons: when the game shows them").
+- Places the game marks with an icon by a flag (the location table `RSDB/Location`'s `OverrideIconFlagHash`, 68 rows:
+  the Crystal Refineries, the Forge Constructs and the Smithing Construct, the Great Fairy fountains, Malanya's spring, the
+  shield-surfing goals, the Zonai relief walls, some Gerudo and Lurelin shops, the Hateno school and farm, ...) show
+  without "Show undiscovered" once that flag holds, a Bool or a BoolExp (evaluated as the game does, `boolexp.py`), not
+  once visited: the Crystal Refinery on the Great Sky Island once its Steward Construct is talked to
+  (`IsAccessed_BatteryExchangeObj_FirstSkyIsland`), a Forge Construct once activated (`IsActivated_Minus00NN_NPCZonauGolem`;
+  the Great Sky Island's flag has no known name and is read by its hash). The importer stores it as the place's `show`;
+  `SaveState.show_tests` and `shown` evaluate it from the save and live (`live_done`), so the icon appears the moment the
+  game sets the flag. Other places still show once visited (`IsVisitLocation`).
+  Seven of these places have no LocationMarker, only a LocationArea, and were left out until 2026-11-17 (the player
+  stood at the Mini Stable by the Digdogg Suspension Bridge, `HorseStableBranchOffice_Gerudo`, which the game's map
+  shows and the app did not): the four Great Fairy Fountains (`WeaponCureSpring*`, shown by `Fairy_MapOpen*`), that
+  Mini Stable, the sand-seal rental shop in the Gerudo Desert and South Mine. The importer now takes an area-only place
+  whenever the table gives it an `OverrideIconType`. The game's own list of those types (the enum names at main+0x36D3058:
+  None, Building, Castle, FairyFountain, HorseFairyFountain, ArmorOfLambda, ... JobField, 28 of them) was checked against
+  `PLACE_BY_ICON` in web/markers.js: FairyFountain was the only one without a frame. It takes the fairy part's frame named
+  for it (2, `MapIconFairy`); frame 0 (`MapIconFairyB`, a flower) is not known to be used, unverified in the game.
+  The table's `HyruleCastle` row (Castle icon) has no area or marker in the map files and stays out (the castle's icon
+  is `LargeDungeonHyruleCastle`'s). Icons the game adds from events at run time (`OneShotRegisterWithMapIcon` and the
+  like: the Gerudo nest, the golf ball, the sages, Gerudo characters) are not drawn.
+- Not done: the Old Map spots. The game marks one once its Old Map has been read; the item is one actor for all 31
+  (`IsGet.Obj_TreasureMap_00`), so which spot is marked is kept elsewhere (to find by snapshot and diff while a map is
+  read). Until then the app shows them all, as before.
+- Adventure Log (Notes): every quest of the game's four lists (`RSDB/Challenge`, `app/adventure.py`) with its step
+  from the save (`Step_<quest>`) and that step's text. Profiles: the Character Profiles, registered or not, with each version's
+  title, caption and picture.
+- The four dragons where they are flying right now (read from the game's memory twice a second), with the rail each
+  one flies along from the game's files (`Set_DragonRail`); "Dragons" in the legend. Drawn as their own models flying
+  their Wait loop, with a choice under the legend: **3D** (their full-detail models, live in WebGL2 over the map,
+  skinned on the GPU) or **Pictures** (the Compendium pictures, also the fallback). They move as the game moves them: a dragon follows its rail exactly
+  (its readings are within 0.1 units of it, facing its tangent; its record also holds its rotation and its speed,
+  5 units a second), so between readings it is carried on along the rail at that speed, and its body follows the
+  same rail behind the head, each bone at its distance back, the Wait loop's movement kept on top.
+  Drawn larger than life when zoomed out (at least 190 px long, the pictures 64 px) so they are easy to find.
+  See "Dragon models" below.
+- Completed markers are dimmed (or hidden with "Hide completed"); "Show undiscovered" off leaves only what the game
+  would show (shrines found, lightroots lit, the rest done); filters per type, remembered between runs.
+- Progress panel from the save the game plays (no slot to pick): when a save is loaded (the live play time counter
+  jumps) the game's Bools and Enums are compared with every slot's save and the one that matches is shown (the
+  loaded one matches exactly); a slot the game writes takes over; without the game, the newest save. Refreshed
+  within 3 s of the game saving. "This session" counts from the running game's first reading (live, so loading an
+  older save goes back) and keeps a "Last session" summary when the game closes; from saves without the game.
+- Hovering a legend entry shows that kind alone on the map, at any zoom, even when it is switched off.
+- Regions (Notes): counts of every kind per region, per layer. The regions are the game's own map areas
+  (`Ecosystem/FieldMapArea/*.beco`, `app/areas.py`), stored with each marker as `region`.
+- Follow Link is a mode: moving the map, picking a layer or jumping somewhere pauses it ("Follow Link" in the layer
+  bar, which dims the other layers while following); it follows again once Link moves, at once if he stood still when
+  the map was last touched, else 4 s after.
+- "Nearest to find": the closest things not yet done on Link's layer, with distance, height and an arrow from where
+  the camera looks; click one to go to it.
+- "Compact window": a small window that follows Link with the nearest four, and "Keep on top" to float it over the
+  game (windowed or borderless; `totknotes.py` sets it topmost).
+- Compendium (all 509 entries from the game's own tables, `app/compendium.py`): registered or not from the save,
+  your own photos where you took one, common locations and materials, and "Show where it is placed" to ring every
+  placement on the map. Album: the photos in the save folder's `album/`. Achievements: milestones and a completion
+  percentage worked out from the save.
+- Link's live position, with Follow Link (the chip in the layer bar, its one switch); on another layer he shows as the game's hollow arrow, and inside a shrine
+  at that shrine, also when the app starts with him already inside: the game names the map he is on (`Live.FIELD`,
+  `Live.SHRINE`), and each shrine marker carries its map's name (`Dungeon000` ...) as `key`. His arrow is drawn 2.1
+  times the layout's size, easing down to 80% of that past the full-map zoom.
+
+- Autobuild (Notes): the save's Autobuild history (30 builds, newest first), each build's parts by the game's names
+  (Zonai devices from `ActorMsg/Attachment`, items from `PouchContent`), and a code to share one; a code pasted there
+  shows what it builds and can put it into the running game (`app/autobuild.py`: the `CmbAct` record format, the
+  history's slots, the menu's order `0xD27F8651` and the favourites `0x67F4B46B`, found with the player's seven
+  history favourites). A build put in becomes the menu's first history build and a favourite, in the slot of the
+  build listed last that is not a favourite. The page is laid out as the game's Autobuild menu (`AutoBuilder_00`):
+  its Favorites, Schematics and History tabs with its icons and words, each card the game's own picture of the build
+  with its favourite badge (`AutoBuilderFavoriteMark`, coloured by its material: a purple ribbon, a cream star) and
+  its label ("Favorites: 1 / 8", the schematic's name, "History: 1"). Build pictures: the menu draws one per build
+  (`Draft_NNN.png`, 320 x 180, in the game's cache `<cache>/<user>/icon/`), and the IntArray `0x4058267A` (also in
+  `direct_file_save_related.sav`) gives each history slot's number, given out again on every draw; the app copies
+  them while the game runs, named by the build's record, so they last. Schematics: the 46 of
+  `Game/BluePrint/AutoBuilderDraftOrder` (34 Yiga ones, from chests in the Depths' Yiga camps, and 12 from the
+  Steward Constructs), each with a struct of Bools (IsOwned, IsFavorite, IsNew) in an unnamed game data struct whose
+  members are named after them (found by favouriting the Hot-Air Balloon with the menu open: its IsFavorite was the
+  one field that changed), with the game's own pictures (`Game/BluePrint/Texture/<actor>.png`) and names
+  (`ActorMsg/AutoBuilderDraft`). A build the game has no picture of (another player's code) is drawn by the app
+  (`web/build3d.js`): each part's model (`app/partmodel.py`: the actor's ModelInfo names `Model/<project>.<fmdb>
+  .bfres.mc`, exported once into `<data>/parts`) placed by its record's first matrix (each part's 38 floats are three
+  row-major 3 x 4 matrices, one per rigid body of the object, then 1 and 0; the other bodies are drawn at rest, as the
+  game's pictures show them, see below), lit by the game's capture light for build
+  pictures (`Component/CaptureParam/CaptureLight/Draft`: a directional light and a hemisphere light), seen as the
+  game sees it: the game's picture camera is a 5 degree perspective view aimed at the build's origin, standing where
+  the save's Vector3Array `0xC5BF2815` says for that history slot (`0xEF74DCA7`: the same direction nearer, the
+  small icon's), found in the running game's memory (the GPU reads it there) as pictures were redrawn. Share codes
+  carry those cameras (`TOTKAB1`; each card's QR button shows the code as a QR picture, and a QR picture opened, pasted or
+  dropped on the page is read back: `abShowQr` / `abReadQr` in autobuild.js with qrcode.js and jsQR.js, loaded on first use); putting a build into the game writes them into its slot. Checked 2026-11-10: a copy of a build put into the
+  game was drawn pixel for pixel as its original (with the cameras rounded to 4 decimals, 33 pixels differed).
+  A code is held to what a build record is before it is shown or put in (`autobuild.check`, `decode`, 2026-11-17): it
+  unpacks to one record and its cameras at most (a zlib stream that would unpack to more is refused unread), version 2,
+  1 to 21 parts each named by an actor of the running game's own files (`Pack/Actor`), every float finite, at most 21
+  glue links each joining two of its parts. Measured on the 180 records of this PC's saves and the 46 schematics: a
+  link is 12 bytes, its bytes 8 and 9 the two parts. The page says why a code is refused.
+  The moving parts (looked at 2026-11-16, `autobuild.placements`): the record's second and third matrices place an
+  object's other rigid bodies, in its physics' AliasEntityList order (Sub, Sub2), each at the bone its
+  RigidBodyControllerEntityParam unit tracks (TrackingBoneName: the Construct Head's head, the spring's head, the
+  cooking pot's pan and the wagon's two axles all within 0.002 m of the bones' rest pose in the schematics). They
+  are the physics state when the build was saved (the Small Wheel's wheel 0.015 to 0.163 m out along its axle, the
+  steering wheel's 0 to 0.25 m off, different in every record), and the game's pictures do not show it: drawing
+  those bodies where the matrices put them (the model's vertices weighted to the bodies of their bones) matched the
+  player's own builds' pictures worse (outline 0.979 to 0.995 against 0.994 to 0.996 at rest) and, part kind by
+  part kind, made the 34 schematics' pictures worse (the steering wheel down to -0.030) or no different. So every
+  object is drawn in its rest pose; the attempt was taken out again. The part's model file is fetched with its
+  format in the address (`build3d.js`), since a window holding an older copy drew nothing after a format change.
+  How the game draws a build's picture (2026-11-16, two frame dumps while the Autobuild menu redrew missing pictures,
+  `spike/dumpwatch.py files`; the data kept in `cache/work/build_capture/`): through its own deferred world renderer in
+  a view of its own, at a fifth of the game's resolution (768 x 432 at 3840 x 2160, 256 x 144 at 1280 x 720, so the
+  pictures differ a little with the player's resolution): a shadow map (1232 or 416 square), a G-buffer of five
+  targets (one draw a part), lighting at half size, a half-float composite, a bloom pyramid, the tone map, an
+  anti-aliasing pass (35 samples, edges only), each frame while the menu shows the build. The Draft file is that last
+  8-bit picture sRGB-encoded and resampled to 320 x 180 (within 1.34 levels rms on the player's Draft_008: one frame,
+  no accumulation). The tone map (fragment shader `9a7d2274e5abdf27`, read with spirv-dis): x = min(HDR, 10000) +
+  bloom; L = 0.2989 r + 0.5866 g + 0.1145 b; e = 1 - exp(-L); each channel lerp(x e / L, 1 - exp(-x), e^2), clamped;
+  then a saturation step about the largest channel, factor 0.99 + 0.18 (1 - (s - 1)^2) with s = 2/3 (r + g + b) (the
+  0.99 and 0.18 from its constant buffer; the green and blue weights and the 2/3 are in a constant bank the dump does
+  not list, solved from the pass's input and output: 0.73 levels rms on the build's 3,178 unclipped pixels, against 19.6
+  without the curve). The lighting (looked at 2026-11-16): the composite pass draws 9 full-screen draws, one lighting
+  shader each (one a material class: `7b00a8395fc831d1`, `bc03d788d0013a88`, `8691575ac63df0c7`, `4556392528e69af3`,
+  `12e9b35a698042b6`, `835b8cf785d9b0b8`, `b92187a08fe52278`, `63d80257a8e9d5d1`, and the stencil-like `a34023feb140405f`),
+  decompiled into `cache/work/build_capture/dec_<hash>.txt` by `spike/spvdec.py`. Their light constants (constant buffer
+  c9) are exactly the app's `BUILD_LIGHT`, from `CaptureLight/Draft`: c9[5] the directional colour x 5.5 (5.5, 5.225,
+  4.125), c9[1] / c9[2] the sky and ground colours x 1.5, c9[4] the direction in view space, c9[3] the view-space up. The
+  first shader (the most common material) is a physically based model: the hemisphere light mixed ground to sky by the
+  normal's height, the directional light x N.L x a 4-tap filtered shadow map (1232 or 416 square), GGX specular with the
+  G-buffer's roughness and Schlick's Fresnel, and reflections from a 64 x 64 cube map (r11g11b10f, seven levels) at a
+  level of 3 x roughness, with flags and parameters packed into the G-buffer's bits (t0 a material value; t1 albedo;
+  t3 the normal; t5 emission). Put into the app the same day (`web/build3d.js`, replacing the fitted `BUILD_VEIL`,
+  `BUILD_VEIL_COLOUR`, `BUILD_EXPOSURE` and `BUILD_EMISSION`), every number read, not fitted, except where marked:
+  - The constants the dump does not list. A shader's own bank c1 is part of its program: the recomp keeps every program
+    it has met in `shader-programs.bin` (record: stage, code length, c1 length, hash, the 0x880-byte control section,
+    the code, c1; `tools/prepare_shaders.py` there). The lighting shader's record (offset 4493680) was found by the
+    immediates 0.97, 0.83, 0.57 and 0.15 in its Maxwell code (bits 20 to 51 of an instruction word): c1 = 0.005 (the
+    shadow lookup's offset along the normal), -0.001 (the shadow depth bias), 0.9 and 0.85 (the ambient and reflection
+    occlusion ramps), -1/252 (roughness = 1 - gloss/252), 0.01 (the roughness floor), 0.04 (a dielectric's reflectance),
+    0.7071 and -1/84 (the rim's direction, the reflection's Fresnel by gloss). The tone map's c1 the same way: 0.5866,
+    0.1144, 0.666667 (the fit had found 0.5866, 0.1145, 2/3). The other constant buffers past their 16th vector (the
+    dump's own cap, `cmp rsi, 0x10` in totk.exe's vk_dump) were read from the running game's memory at the addresses the
+    dump gave, while the Autobuild menu drew Draft_008 (frame 2597 of `cache/work/build_capture/dump2597/`, 720p): the
+    linear depth's scale (c4[14], c4[16]: near and far are the camera's distance -+ half the record box's diagonal,
+    48.1966 and 54.7643 for that build), the pixel size (c4[18]), c13[31].w = 4, c9[52] = 0 (one shadow tap).
+  - The reflection cube (texture 1036) is drawn every frame by sky shader `0fbe8910e033d2db` from two constants only,
+    the capture light's sky and ground colours x 1.5: mix(ground, sky, clamp(0.5 + 0.5 sign(y) |y|^0.33)) for a
+    direction of world height y, 128 x 128 a face, halved to 64, then halved again for each mip (its faces' ranges in the
+    dump's images.txt agree). So the pictures do not depend on where Link is (and Draft_008 redrawn in another session
+    came out byte for byte the same). `TOTK_DUMP_TEX=<texture id>` makes the dump write a texture (its first layer).
+  - The materials (G-buffer shaders `e87028127d719c3a` and variants): the albedo is the `_a0` texture (BC1 sRGB); the
+    normal map `_n0` gives the tangent-space normal in red and green ((v x 255 - 128) / 127; bitangent = cross(n, t) x
+    the tangent's sign) and the gloss in blue (its bits 2 to 7 into the normal target's fourth byte); the metalness
+    comes from the `_mt0` map's red, or is 0, or 1 in a variant (`26328d3a8a38ad63`, the Control Stick's
+    Mt_Metal_ZonauParts_A and phong27: selected by a material option, whose names are 64-bit hashes in BFRES v10 and
+    were not decoded, so the app draws those two as not metal); the emission is the `_e0` map's red squared x a colour x a
+    strength (c11[12] x c11[30].y). Which texture feeds which sampler is the material's sampler dictionary (FMAT +0x38:
+    `_a0`, `_n0`, `_mt0`, `_e0`, `bfres.py` 'samplers'); a common texture (`CmnTex_<hash>`) may stand in, read through the
+    channel order in its header (bytes 0x14 to 0x17: 0 to 3 a channel, +8 on sRGB maps, 4 zero, 5 one), as the GPU's
+    texture views in the dump show (a white 1 1 1 1, a flat normal r r 1 1). `app/partmodel.py` FORMAT 4 exports the
+    normal and metal maps and the tangents. The emission colours and strengths were read from the running game for the
+    four glowing Zonai materials of the dumped build (Zonai light (0.09, 1, 0) x 0.4, power marks (1, 0.45, 0) x 0.5 and
+    (0.09, 0.8, 0) x 0.8); they are not in the models' parameters, animations or the actors' SpecialParts parameters, and
+    where the game takes them from was not found; other materials fall back to their parameters' floats 64 to 66 x 0.4.
+  - The lighting is a line-for-line transcription of `7b00a8395fc831d1` (the class every build pixel of Draft_008 uses:
+    the G-buffer's class byte is 0 there), the tone map of `9a7d2274e5abdf27`; the bloom pyramid's largest value is
+    0.0046 (linear) and is left out. The anti-aliasing pass (`cdc2bba1ab096d54`) is FXAA 3.11 in its quality form, and
+    it is not edges only: on Draft_008's frame it changes 31% of the build's pixels and takes 43% of the pixel-to-pixel
+    detail out. It is in the app (`B3_FXAA_FS`): its search steps (one pixel, then 1, 1, 1, 1, 1, 1.5, 2, 2, 2, 2, 4,
+    8), -1/12 and its sub-pixel blend (smootherstep x 0.75) read from its bank c1 in shader-programs.bin; its luma
+    weights and thresholds sit in a constant buffer the dump lists wrongly, so the transcription was run on the dump's
+    own input frame: Rec. 601 weights with FXAA's standard thresholds (0.166, 0.0833) give the game's output frame
+    within 1.10 levels rms (4.53 without the pass; 0.15 gives 1.09, not told apart). The picture is drawn at a fifth
+    of the game's output size (`totk.ini` output_res, `/api/autobuild/picturesize`), then resampled in linear light and
+    sRGB-encoded (the game's enlarging is bilinear: from its own last pass that gives its Draft_008 within 1.36 levels
+    rms); the app hands the page 640 x 360 (the cards show it up to 320 page pixels wide, 640 screen pixels on a
+    high-density screen), each pixel the area-weighted mean of the pixels it covers when smaller (`B3_OUT_FS`).
+    Jagged edges, reported by the user twice on 2026-11-16: first from one bilinear sample per pixel of the 768 x 432
+    picture (most of it skipped), then from the missing anti-aliasing pass (the drawings had two to three times the
+    game's pixel-to-pixel detail). Measured after both fixes, as the mean |Laplacian| of the luma at 320 x 180 against
+    the game's pictures: inside the builds 0.93 of the game's, along the outlines 0.77 (the Korok backpack aside, no
+    build busier than the game's at its edges); drawing at twice the game's size (`BUILD_SUPER` 2) gave more detail
+    but a larger error, so the app draws at the game's size. Two pitfalls met while measuring: the app's copies of the
+    game's pictures follow the game, so a capture run at 1280 x 720 replaces them with 720p pictures (with about 2.3
+    times less detail than the 4K ones; the Autobuild menu then redrew them at 4K after their files were deleted); and
+    the page caches `/api/autobuild/pic` (fetch with a changing query when comparing).
+  - Not read: the shadow map's framing (the game's is a perspective view of the light fitted to the build by rules not
+    found; the app's is orthographic round the build's box, with the game's 5 mm bias and its texel density); the Key
+    Crystal's own shader (`3c606ea9b911f8fe`: a dissolve and a parallax layer whose constants are past those the dump
+    lists): drawn tinted by its c11[12] and whole, without its glow; translucent glass (the Zonai container), drawn
+    opaque.
+  Checked stage by stage against the dump at 256 x 144 (Draft_008's build, outline overlap 0.991): without the crystal,
+  the albedo is 12.3 levels rms from the game's G-buffer and the normals 18 (texture detail: the exported maps are
+  capped at 256 pixels), the lit picture 22.4, the tone-mapped one 16.5; the lighting itself, as the median ratio of lit
+  colour to albedo, is the game's within 2% (7.59, 5.83, 6.02 against 7.45, 5.70, 5.89). Against the game's own
+  pictures of the player's 25 builds (interior pixels; each drawn at the size the game drew it, 768 x 432, Draft_008
+  256 x 144): mean 26.2 levels rms, from 39.9 with the fitted look; better on 22 of 25, worse on three. After the
+  anti-aliasing pass, against the pictures the game redrew at 4K (all at 768 x 432): mean 23.6, outline overlap 0.986
+  to 0.999 (the backpack 0.73). Per build, before the anti-aliasing pass (the picture's key, rms before -> after,
+  outline overlap, parts):
+    a92a   21.1 ->  10.6  IoU 0.988  Small Wheel x2
+    7e94   26.2 ->  25.1  IoU 0.991  Ancient Ball, Hover Stone
+    e390   29.0 ->  22.9  IoU 0.992  Ancient Ball, Hover Stone
+    70bb   17.0 ->  16.4  IoU 0.992  Stone Rectangle, Hover Stone
+    c093   14.8 ->  17.7  IoU 0.990  Stone Rectangle, Hover Stone
+    ebe0   26.7 ->  29.9  IoU 0.991  Ancient Ball, Hover Stone
+    a032   42.3 ->  38.8  IoU 0.990  Ancient Ball, Hover Stone
+    751f   35.9 ->  35.0  IoU 0.820  Steering Stick, Fan x2
+    fa98   27.3 ->   8.1  IoU 0.990  Wood Square x3
+    abb3   20.4 ->   6.0  IoU 0.990  Wood Rectangle, Lumber
+    ab10   28.9 ->  15.0  IoU 0.976  Wood x2, Balloon Envelope
+    1cfc   22.0 ->  12.6  IoU 0.990  Apple x2, Lift Generator Wing A 01 Mini Game
+    6054   80.4 ->  90.7  IoU 0.729  Apple, Korok Carry Passenger Pair
+    1405   46.0 ->  23.3  IoU 0.988  Zonau Container, Steering Stick, Small Wheel x2
+    180b   51.8 ->  29.9  IoU 0.979  Zonau Container, Small Wheel x2
+    cbab   53.9 ->  33.1  IoU 0.983  Zonau Container, Small Wheel
+    5ef6   63.4 ->  35.9  IoU 0.992  Zonau Container, Small Wheel x2
+    cb22   44.0 ->  23.1  IoU 0.990  Zonau Container, Small Wheel x3
+    c82b   53.4 ->  24.0  IoU 0.990  Zonau Container, Small Wheel
+    b4e3   50.7 ->  24.4  IoU 0.991  Zonau Container, Small Wheel
+    aca5   52.7 ->  26.7  IoU 0.981  Zonau Container, Steering Stick, Fan x4
+    299e   39.0 ->  24.4  IoU 0.977  Zonau Container, Steering Stick, Fan x3
+    7b69   39.3 ->  22.2  IoU 0.983  Zonau Container, Steering Stick, Fan x2
+    0081   31.8 ->  26.1  IoU 0.972  Steering Stick, Fan x2
+    191d   78.5 ->  32.3  IoU 0.990  Zonau Shrine Key Crystal, Steering Stick, Fan x2
+  The last stretch (2026-11-17): the remaining error ranked by material first (each build drawn with one material left
+  out, the error over the pixels that changed; `cache/work/build_capture/harness.js` abAttr, the "before" numbers in
+  `refs_4k/before_2026-11-17.txt`): the Zonai container's insert and glass 44%, the Korok backpack 19%, the Hover Stone's
+  panel 11%, the Ancient Ball's band 11%, the fan's body 5%. Then, from a capture of the Ancient Ball + Hover Stone build
+  (frame 2250, `cache/work/build_capture/dump2250/`: its constants, shaders and the materials' full constant buffers read
+  from memory; its pictures were lost to the dump's 2 GB cap, filled by the logged frames), stage by stage, the 25
+  builds' mean against the game's 4K pictures (`refs_4k/`):
+  - 23.6: the starting point (FXAA in).
+  - 20.5: the layered materials (`BUILD_LAYER_READ`): the Hover Stone's panel (shader 9ff2037c6a0abffb) and the
+    Ancient Ball's band (bf10feafc81cb7c4) show a second albedo (`_a1`) where the first's alpha is low, times the vertex
+    colour's alpha (`_c0`), seen through a height map (`_gn0`, parallax by the view in the tangent frame), and glow by
+    that weight^4 x the emission map x a colour x a strength (c11[13], c11[30].z, c11[30].w = 4, c11[25].zw and
+    c11[26].xy, read from memory: green (0, 0.83, 0.39) x 1 and orange (1, 0.5, 0.05) x 6.76 to 7.60, the band's
+    strength changing between frames: their mean). Hover Stone and Ancient Ball builds 12 to 37 -> 7 to 12. partmodel
+    exports the second UVs, the vertex colour's alpha and the two maps (FORMAT 5; 8 now, with the faces and 'custom'
+    entries below).
+  - 20.0: decals (render state 'seal'): the game draws them over the G-buffer in a pass of their own (frame 2250's
+    pass 56719, shaders f41e0c9df32c4989 and 4c968d68f3107269), reading copies of the G-buffer and mixing by a weight
+    (the decal's albedo alpha; the vertex colour's alpha for the Hover Stone's edge, the one decal seen drawn by the
+    second): albedo and normal (decoded, mixed, normalized) by the weight, the gloss toward the decal's, the metalness
+    the surface's x (1 - weight), the emission toward the decal's (the first shader only); at weight 1 the decal's own
+    values. The app does the same from copies of its targets (after the reviewer found that a plain blend kept the
+    surface's metalness under decals: 18.16 with this, all other stages in).
+  - 19.6: the Hover Stone's gear head (Mt_Metal_ZonauGearHead_A) is drawn by the metal = 1 variant in that frame: 30 to
+    46 levels too red before.
+  - 19.35: the textures' own mip levels (partmodel TEXTURES 6: every level the file holds, `<name>.<level>.png`): an
+    alpha-cut texture keeps its holes at every level (a quarter of the fan fence's texels below half alpha at each),
+    where averaged levels close them.
+  - 18.35 (18.16 with the decals' mixing above): back faces culled on the alpha-cut materials (render state 'front' on 96 of the 97 materials): the fans'
+    slots showed their own back faces (751f 18.3 -> 9.6, 0081 19.3 -> 9.8). On the opaque materials too it made every
+    Zonai container build 12 levels worse: their open inner panels show their dark faces once culled, where the game
+    covers them with its glass (render mode 'custom', blended after the lighting by a shader not captured) and their
+    glow (a layered emission, its constants not read); so those stay two-sided until the glass is captured.
+  Per build now (mean 18.16): a92a 2.6, 7e94 6.8, e390 7.6, 70bb 2.5, c093 3.0, ebe0 11.8, a032 10.3, 751f 8.6,
+  fa98 2.2, abb3 1.8, ab10 10.1, 1cfc 5.7, 6054 89.4, 1405 22.1, 180b 30.3, cbab 33.6, 5ef6 34.9, cb22 23.1, c82b 24.7,
+  b4e3 25.0, aca5 22.1, 299e 19.5, 7b69 18.3, 0081 8.7, 191d 29.2 (outline overlap 0.985 to 0.999, the backpack 0.73).
+  Still not exact: the Zonai container's glass and glowing insert (two captures at its redraw missed: the game writes
+  the picture's file several frames after drawing it, and logging, which would catch it, fills the dump's image cap);
+  the Korok backpack (drawn from its physics' "_Object" model, placed apart from the game's and untinted: the game
+  gives it a random Korok colour); the Key Crystal's own shader (tinted only); the Steering Stick's handle, which the
+  game shows in another pose (its gold metal part covers it there; every part is kept at rest); the Ancient Ball's
+  pulsing glow (the mean of two frames' strengths); the shadow map's framing.
+- Icons: the window's is the game's Travel Medallion map marker, made from the player's own game files on the first run
+  (`app/appicon.py`, also the page's favicon, so a Chrome app window shows it too); the program file's is the app's
+  own drawing (`tools/make_icon.py`), as it ships with the program and so carries no game art.
+
+`app/server.py [port]` runs only the server (default 8765), for opening in any browser.
+
+Not done yet:
+- **The Depths reveal** is the game's own, formula and inputs (2026-11-10): the formula is its shader, the inputs
+  are the table it hands that shader, caught in memory while the mask was drawn (`spike/maskwatch.py`; rules and
+  what is still open in `web/mapgl.js` and `PLANNED.md`, Test report, 1). The code that fills the table is not found;
+  the rules were read off three captures and rebuild them exactly. What was known before: the game draws the dark mask at run time (shader
+  `MinusFieldMapMask`, input `cCenter_Radius`) as metaballs: one per lit lightroot, scaled per lightroot
+  (`ModelSceneExtensionParam/Default`'s `MinusFieldMapMaskParam.ArrivalPointMaskParam`, 152 entries by CheckPoint
+  number: most 1.0, some 0.75 to 2.0), plus 11 extra ones that join groups of lightroots (`ExtendArrivalPointList`:
+  a position, a radius of 1.2 to 10 and the lightroots each belongs to). The base radius and the threshold are in the
+  game's code, not found yet; a save with lightroots still dark is needed to check them (the black areas left on a
+  fully lit map are in the map tiles themselves).
+- **Link's horse, partly.** Shown where it is, with the game's horse icon (`PaMapIconHorse_00`): the game's record of
+  where the horse is (`Live.HORSE`, the live copy of the save's Vector3 `0x3E8BF898`) follows it a second or more
+  behind, so the map follows the horse itself, every frame: its position calculator (`Live.HORSE_CALC`, found by
+  scanning memory for that object type, a few seconds after the app starts, and taken as the horse nearest the
+  record), with the record as the fallback until it is found. Hidden from the moment he
+  mounts to the moment he gets off (`Live.RIDING`, two words of Link's object that are 1 just then), and while it is
+  in a stable: put there just now, when no horse's calculator is in memory near the record although Link is within 120
+  units of it (where the horse would be loaded), or as the last save tells (Int `0x8843D8D7`, the horse that is out,
+  -1 for none) while the record has not moved since.
+- **Pins' beams.** A pin set from the app shows on the minimap at once and on the game's map when it opens, on the
+  ground as the game's map sets one; the beam of light only a scope-placed pin gets is started by the game's own code
+  (see Live memory), which the app cannot run.
+- The Light Dragon's mane is part of its model and is drawn; the separate `Enemy_Dragon_Light_Hair` actor is the
+  piece the game makes only for cutscenes (`HairForEvent` in its ActorHolderParam), so the flying dragon has none.
+
+### Sharing it: `dist/TotK-Notes.zip`
+
+`build.py` (see its header for the build environment) makes `dist/TotK Notes/TotK Notes.exe` with its Python,
+pywebview and files, the licence and the notices, zipped as `dist/TotK-Notes.zip`. It holds no game data. Unzip anywhere and run `TotK Notes.exe`:
+- The game folder (the recomp's, with `romfs/` and `totk.exe`, or UltraTears', with `data/romfs/` and
+  `UltraTears.exe`: `app/totkfmt.py` GAMES) is taken from a running game, else picked in a folder dialog once;
+  `--choose` picks it again. A folder with none of those layouts can still be used: the picker then asks for the game's
+  data and the saves (found under the folder, else pointed to), and keeps them in config.json's `custom` list
+  (`totkfmt.custom_games`; the map and progress work, the live readings as the build allows). The gear in the panel's
+  header does the same without `--choose` (`/api/game`, `/api/game/choose`, `/api/game/forget`, `/api/game/program` for a program named by the player, and
+  `/api/game/report`; app/gamesetup.py). The running game is found by program name (`totkfmt.game_exes`), else by a
+  program that lives under a folder the app knows the game by (`totkfmt.game_pids`). The romfs can be packed (`romfs.bin` + `index.json`, as both have it) or extracted to
+  plain files; `romfs-patches/` replaces files as it does for the game. Both are TotK 1.4.3, so the data built from
+  one serves the other: the saves (`profile/save` or `userdata/save`) and the live game follow whichever runs, else
+  the one that ran last (`last_game` in config.json).
+- The first run builds the app's data from that folder (`app/firstrun.py`: game data list, actors, markers, icons and
+  fonts, tower regions; about 20 s) into `%LOCALAPPDATA%\TotK Notes`, showing its steps in the window. Map tiles are
+  decoded as they are first shown. Data built by an older version is built again.
+- Saves are read from `<game folder>/profile/save`. Link's live position and the dragons' are read through the game's
+  globals, found again in the running game's own code on every start (see Live memory), so a recomp built from another
+  game version works too as long as the recomp keeps the Switch's memory layout (guest addresses = host addresses).
+  Where they cannot be found the panel says so and the map works without the live arrow.
+
+## Spike (`spike/`)
+
+| Script | What it does |
+|---|---|
+| `harvest.py` | Recovers save field names: hashes strings from the game files, keeps those that match GameDataList. Writes `names.tsv`, `gdl.pkl`. |
+| `actors.py` | Collects every placed actor of the surface, Depths and shrine interiors into `actors.pkl`. |
+| `importer.py` | Builds `cache/markers.json`. `importer.py tiles` runs `tilerules.py`. |
+| `tilerules.py` | The game's own rules for which variant of each map tile it shows, into `cache/tile_rules.json`. |
+| `xref.py` | Reads the game's code offline (`cache/work/main.bin`): strings, the code that loads them, functions. |
+| `report.py [slot]` | Prints a save slot's basics (hearts, rupees, position, shrines ...). |
+| `progress.py [slot]` | Counts done markers of each type in a save. |
+| `memprobe.py` | Reads the running game: `track` follows Link's position through `chains.txt`. |
+| `overview.py LAYER ZOOM [types]` | Stitches one zoom level and plots markers, to check alignment. |
+| `astc.c` -> `astc.dll` | ASTC decoder + Switch block-linear unswizzle (`llvm\bin\clang.exe -O2 -shared -o astc.dll astc.c`). |
+
+`app/firstrun.py` runs a fresh import (what the packaged app does on first run): the game data list, `actors.py`,
+`importer.py`, `importer.py ui`, `importer.py tiles`; intermediate files go to `cache/work/`. `harvest.py` (field names
+for investigating saves) is separate. `importer.py ui` writes the game's map icons into `cache/icons`, its UI fonts
+into `cache/fonts`, and `cache/icon_parts.json`.
+
+### Map icons as the game draws them (`app/iconparts.py`, `app/layout.py`)
+
+Each map icon is a UI layout part in `UI/LayoutArchive/Common...blarc` (`PaMapIconDungeon_00.bflyt` and so on):
+stacked pictures, each a texture tinted by its material colour, with glows added on top. States are frames of the
+part's animations, which the game picks: `PaMapIconDungeon_00_Color` frame 0 orange (found), 1 half blue
+(opened), 2 blue (cleared); the same for Skyview Towers; `PaMapIconCave_00_Pattern` picks the S/M/L cave stamp;
+`Loop` animations pulse the flash and glow layers. `iconparts.py` turns the layouts and animations into
+`cache/icon_parts.json`, which the map draws layer by layer.
+
+Everything the drawing needs comes from the files, not from names: pane positions and scales (multiplied down the
+pane tree), each material's blend block (none: alpha over; Add/SrcAlpha/One: added glow; Add/DestColor/SrcAlpha:
+the view cone, which brightens the map under it), its TEV stage (the glows combine their shape with the grey cloud
+texture Kumo64: colour Replace takes the cloud, alpha Modulate keeps the shape), the second texture's transform and
+its scroll from `Loop`, and each texture's channel selector (masks read as white with their value as alpha, the cloud
+as opaque grey). Layout animations run at 30 frames a second, TotK's rate: Link's arrow flashes white and bursts its
+glow once a second. Lightroots are the shrine part with `IconType` frame 1 (`ArrivalPoint` textures).
+
+More from the files, checked against screenshots of the game's own map (`spike/gamectl.py` takes them and sends
+keys; the recomp's default keys are in `runtime/libtotkrt-v2.a`, `input_map.o`: W A S D move, arrows camera, M map):
+- Colours: layout colours are linear and the UI is written in sRGB, so the place names' (110, 90, 35) shows as
+  (176, 159, 104), measured. Materials are lerp(black, white, texel) with both colours.
+- Icons rest at their `Select` frame 0 (the small icon, soft glow); frame 1, the map cursor's, is the large one with
+  the shimmering glows. Pane visibility is per pane (the player's hidden large arrow set stays hidden).
+- Pane origins: the view cone's picture has its origin at its bottom edge, so the cone's tip sits on Link.
+- Place names: `PaAppMapName_00`, fonts `nintendo_NTLG-DB` and `Nin-ZeldaBotW-Ancient`; which places are named, and
+  how, comes from the location table `RSDB/Location` (category, parent, icon override), and where from the place's
+  marker for the map's zoom level (`IsTargetZoomLevelNear` at the game's opening zoom, matched to the pixel).
+- The camera: 12 bytes after the position in `[main+0x3a757f0]+0x2c8`; it circles Link at a fixed distance when
+  the camera turns (checked by turning it).
+
+- The layout archive carries the GLSL sources of TotK's own layout shaders (`bgsh/*.glsl`, chosen per material by
+  `CombinerUserShaderVariation.glsl`) next to the compiled `__ArchiveShader.bnsh`. The alpha exponent seen in some
+  compiled programs is `AlphaBoost_00/01`: pow(alpha x ExUserData0, ExUserData1). The map icons' materials use no user
+  shader (no combiner flag), so they are drawn by the standard combiner: colour lerp(black, white, texel) x vertex
+  colour, alpha multiplied straight through. Translated with the recomp's `totk_xlate.exe`, read with SPIRV-Cross.
+- Added glows (blend Add/SrcAlpha/One) are summed in linear light, as the game's GPU does on its floating-point target (r11g11b10f: the frame dump, 'The map's view cone'), and
+  added to what lies under them in linear light too (the icon's own pictures, else a typical map colour). Adding in
+  sRGB instead made faint glow tails far too bright and wide (linear 0.003 is 10 sRGB levels). Checked on a cleared
+  shrine at rest (within about 11 levels per channel, ring by ring) and under the cursor (the inner glow matches; the
+  outer tail still reaches a little further than the game's).
+- Loop animations include the panes' scale (exported as `sx` / `sy`), so the rings that pulse in the game's loops
+  (the quest's beam ring, the Attention rings of statues, labs and fountains) grow as they do there.
+- Addison signs have no map icon in the game: they are drawn as a cave stamp with the portrait of Hudson painted on
+  the sign boards Addison holds up, cut from the boards' own texture (`TexToGo/Wood_CraftSignBoard_A_Alb`) by the
+  importer, in its own colours (the stamp's brown tint leaves only a silhouette).
+- The beam rings (the warp's, the quest marker's, an icon chosen) use their materials' thresholding alpha
+  interpolation (flag bit 18 of the material, set on those three alone): the alpha is how far the texture's alpha lies
+  from the black colour's alpha to the white's, so as the animations raise the black alpha the ring's fainter
+  stretches drop out first and it breaks into turning arcs, as in the game, instead of fading evenly.
+- Two textures are combined by the UI library's built-in shader, which the game program carries
+  (`ui2d_BuildinShader_Nvn_Binary`, a BNSH at main+0x3996000 in this build; found by its name, 42 programs: none, one,
+  and two textures in each of the 12 combiner modes, three groups). Translated with the recomp's `totk_xlate.exe
+  --serve`, read with a small SPIR-V reader on Khronos' grammar files (2026-11-10). With t0 the first texture: Replace
+  mix(t0, t1, t1.a), Modulate t0 x t1, Add t1 x t1.a + t0; the alpha is the larger of the two in every mode, the
+  smaller when bit 7 of the material's shader word is set; then colour x (white - black) + black (the threshold's
+  alpha through the same two constants), clamped alpha, times the vertex colour. `web/gl.js` says which materials
+  take the smaller and how that was settled (the quest ring recorded in the game and drawn pixel by pixel).
+- States combine: a picture placed by two animations (the Korok's `Type` x2 picture, then `Select`'s 1.6 scale)
+  takes both, sizes multiplied and offsets scaled, not the last one alone.
+- Hover: icons with a `Select` animation use its frame 1; the cave stamps (caves, wells, chests, Addison signs) have
+  none and do not change under the game's cursor, so they and Bubbul gems grow by 1.4, the Zonai relief stamp's
+  `Select` scale. The hovered icon is drawn above the others.
+- Koroks and Bubbul gems are collectibles: faded until collected, no check mark. Caves, wells, Addison signs and
+  chests keep the game's cave check mark when done.
+
+Calibrated on the game's map rather than read from files (the game's code decides these): the player part is drawn
+2.1 times its layout size, and the label fonts' own sizes are 33 and 23 pixels. Markers carry a `state` test where the icon depends on
+more than done or not done (shrines: DungeonState Hidden, Appear, Open, Enter, Clear; lightroots: lit; towers:
+open, activated).
+
+Coordinates are shown as the game shows them: x, then -z (north), both truncated, then (int)(y - 106 + 0.5) (height above the
+sea: rounded above it, rounded towards zero below it); four digits each. Checked against the game at two heights on
+the surface and one in the Depths (y -374.14 shows -0479).
+
+## Dragon models (`app/dragonmodel.py`, `app/bfres.py`, `tools/mc_decode`)
+
+The full-detail models: `Enemy_Dragon` for the elemental dragons (24,788 triangles; their actors name its distant
+version `Enemy_Dragon_Far`, 7,774, with the same skeleton) with the `Enemy_Dragon_Animation` project's `Wait` loop
+(320 frames); and `Enemy_Dragon_Light` (60,674 triangles; the flying Light Dragon's actor names it as its model
+project, `Enemy_Dragon_Light_Far` being its distant version) with `Enemy_Dragon_Light_Animation`'s `Wait`. All four
+on screen take about 1.4 ms a frame. Their textures (up to 4096 x 2048) are taken at the largest mip up to 1024. Models are `.bfres.mc`: a 12-byte MCPK header, the BFRES as a zstd frame
+without its magic, then FMSH, the vertex and index buffers in Nintendo's MeshCodec. Those are unpacked by
+`tools/mc_decode`, [dt-12345/MeshCodec](https://github.com/dt-12345/MeshCodec) with a one-file front end, built with the
+recomp's own Clang (`tools/mc_decode/build.sh`). It is GPL-2.0, so TotK Notes runs it as a separate program and ships
+it with its licence and the source location; the app's own code stays its own. Its output matched, byte for byte, the
+Light Dragon's model as the game holds it in memory.
+
+`app/bfres.py` reads BFRES version 10 (layouts in its docstring, worked out against the files and the game's loaded
+copy): vertex buffers (attributes use only as many components as they need, the next one can start in the rest),
+shapes, the skeleton (Euler rotations; a vertex's `_i0` indexes the smooth-then-rigid matrix list), material texture
+names, skeletal animations (cubic curves, 16-bit keys, translation targets at 0x10 and rotation at 0x20) and
+material animations (FMAA: colour, shader parameter, texture SRT and texture pattern animations; parameters are
+named by hash in this version). A rigid shape's single bone index past 255 has its high byte in the attribute's
+second component (the Light Dragon's eyes and antlers). Textures are TexToGo `.txtg`: each mip a zstd frame,
+block-linear, BC1 or BC3 by its size. The models' UVs count v from the bottom.
+
+How they look is the game's, from the material animations beside each model (`Enemy_Dragon.anim`,
+`Enemy_Dragon_Light.anim`): `Dragon_Color_ftp`'s frames (Fire 0, Ice 1, Electric 2) give each elemental dragon its
+body, horn and eye textures; the `EmmMskScroll_*_fcl` and `Dragon_Light_Luminance_fcl` colour animations give the
+colour each material's emission map glows in (Dinraal orange, Naydra cyan, Farosh a flickering yellow-green; the three
+share Dinraal's emission maps) and the matching `_fsp` animations its brightness. Every material is opaque with no
+alpha test (each one's render info says so); the body albedo's alpha marks where the belly scales show instead
+(`Scale_Stomach_Alb`, on the second UVs).
+
+The first run writes `cache/dragons/` (about 15 MB): `dragons.json`, a `.bin` per model (vertices weighted to the bones
+they use, and every other frame's skinning matrices) and the textures; `web/dragon3d.js` draws them.
+
+## Cache (`cache/`)
+
+### `markers.json`
+
+```json
+{"format": 1, "game": "1.4.3", "markers": [
+  {"type": "shrine", "name": "Ukouh Shrine", "layer": "sky", "pos": [x, y, z],
+   "done": {"enum": <hash of the shrine's DungeonState field>, "is": <hash of "Clear">}}
+]}
+```
+
+- `type`: shrine, lightroot, tower, korok, korok_carry, bubbul, cave, well, chest, addison, location. Chests inside
+  shrines and temples sit at the shrine's or temple's place on the map, named "Treasure chest · <shrine>".
+  Addison's "done" test (his per-object flag) is not yet confirmed in game.
+- `layer`: surface, sky or depths
+- `pos`: world coordinates; the map uses x (east) and z (south)
+- `done`: a test against `progress.sav`, with fields as the save's murmur3 hashes:
+  - `{"bool": field}`: a Bool field is true
+  - `{"enum": field, "is": value}`: an Enum field holds that value's hash
+  - `{"flag": key}`: the per-object flag (Bool64bitKey) with that key is set
+  - `{"any": [...]}`: one of several tests
+
+### Map tiles (`app/tilestore.py`, `vtiles/`)
+
+The app decodes tiles from the game's files when they are first asked for (0.1 s for a 3000 px tile) and keeps the
+PNGs in `cache/vtiles/`: only the variants a save needs are ever decoded. A build (`firstrun`) clears the folder.
+
+Tiles decode bit-exact with ARM's reference decoder, astcenc 5.7 (`-ds` for the sRGB tiles), checked tile by tile;
+the recomp's own GPU decoder (runtime/astc_decode_spv.h, read with SPIRV-Cross) states the same. Two decoder bugs
+fixed on the way: a short last group of trits or quints is padded with zero bits (it read on into the next field),
+and in the quint group's special case (Q[2:1] = 11, Q[6:5] = 00) the third value carries the bits and the first two
+are 4 (it had them the other way round). The second one put solid yellow and cream 8 x 8 or 12 x 12 squares (and
+pink, violet and broken lines) wherever a block's colours or weights hit that case, most over Hebra and Tabantha.
+
+Zoom 0 is also served as 4 x 4 pieces of 750 px so the map only decodes the pieces on screen; it keeps at most 140 large tiles or pieces and drops the oldest.
+12 columns x 10 rows per zoom; tile (col, row) covers world x `-6000 + 1000*col` to `+1000`, z `-5000 + 1000*row`
+to `+1000`. Tile size per zoom: 0 = 3000 px, 1 = 840, 2 = 300, 3 = 135, 4 = 27.
+Surface and sky tiles come in variants, and the app names them as the game does (read from its code: main+0x9ef048
+puts the name together, main+0x9eea88 the letters and parts; and checked against the names of the tiles the running
+game has loaded). The rules are the game's table `UI/RelatedLocationListArray2` (in `Pack/Bootup`), one entry per tile
+(`app/tilerules.py` -> `cache/tile_rules.json`):
+- `LocationList`: the Skyview Towers over the tile, one F/T letter each in that order (F = unsurveyed grid or clouds,
+  T = drawn), T once the tower has opened its map (`IsOpenCannon.TowerNN`).
+- `DependFlagSet`: flags, each for the Ground or the Sky, one _A/_B part each: _A once the flag is true. A ground tile
+  takes its ground parts; a sky tile its ground parts and then its sky parts (the sky map shows the ground through
+  it). The flags are Bools or BoolExps, small programs in GameDataList that `app/boolexp.py` evaluates as the game
+  does. They are: the Zora sludge `SageOfZora_IsAfter_TouchSecretStone_Exp`, the Wind Temple's storm
+  `SageOfWind_CumulonimbusDel` (its boss beaten, or the game's end), the Rito bridge `RitoBridgeRepair_FinishRepair`,
+  the Gerudo pyramid `SageOfGerudo_IsAfter_DungeonFind_Exp`, Great Sky Island's waters `Connect_FirstIsland_DrawWater`
+  and its hidden island `FirstSkyIslandReturns_OnDisplayHiddenIsland`, and the storm over the Thunderhead Isles
+  `GotoFironeZonauRemains_ZonauRemains_AppearsSkyIsland`.
+
+A few files are never asked for: older variant sets of some east-coast tiles (one letter fewer, their sea lighter),
+and a name that another variant extends (`S_.._T_A` beside `S_.._T_A_A`), a partial layer.
+
+## Reading the game's code (`spike/xref.py`)
+
+`cache/work/main.bin` is the game's `exefs/main`, decompressed with its relocations applied (the recomp's `nso.py`).
+`xref.py` finds strings in it, the code that loads their address (ADRP + ADD/LDR pairs), callers of a function, and
+disassembles functions (capstone, from `build/venv`). This is how the tile naming (`main+0x9ef048`, `0x9eea88`),
+the geoglyph panes (`main+0x3f97c8`, the map screen's setup) and the tile table were found; the running game's
+memory confirmed each.
+
+## Save format notes (progress.sav)
+
+- Header: magic `0x01020304`, version, offset of the data section.
+- Hash table of (u32 field hash, u32 value) grouped by type; an entry with hash 0 starts a group (value = type
+  index, order in `app/save.py`). Values that don't fit in 32 bits point into the data section.
+- Bool64bitKey (per-object flags): one entry pointing to a sorted, zero-padded list of the u64 keys that are set.
+  Keys are actor instance hashes from the map files.
+- Struct members keyed by an actor (IsAppearKorok, IsTreasureBoxOpen, ...) use murmur3 of the actor's instance
+  hash written in decimal.
+- Play time: two UInt counters (`3849581924` = `0xE573F564`, `1066245510` = `0x3F8D9D86`) both grow in seconds; which
+  one the game shows is not known yet. Compared over every save and backup (2026-11-09): in the recomp they tick alike
+  and both stop at times (80 s counted in 127 s between two saves); on the main save the second is 58,180 s (16 h)
+  ahead, a gap from before the recomp that stays constant in it, and about 137 s on a game begun in the recomp. So the
+  first is the active time, the second the total.
+- Quest destinations (RSDB/Challenge `Steps[].DestinationPoint`): a step can have several, each with a `BlackOutFlag`,
+  a Bool or BoolExp that takes it off the map once true (Regional Phenomena: `SageOfFire_IsCompleted_Exp` and the three
+  others; 18 quests have such steps). `adventure.py` keeps them all (`dests`) with the BoolExp programs (`exp`); the
+  server evaluates them for the save and live (`qoff`). A step without a text (`IsNotChangeAdventureLog`) keeps the
+  log's text of the step before.
+- Character Profiles: `UI/CharaDirectoryParamTable/Default` in Bootup.pack gives the list's order and, per character,
+  `SwitchParam`: [{Flag, Key}] tried in order, the first whose flag holds (none = always) naming the version shown.
+- Shrines' DungeonState: Hidden, Appear, Open, Enter, Clear. Appear only means it stands in the world (115 of 152 on a
+  new game); the map shows it from Open.
+- The page's settings: `prefs.json` in the data folder (`server.py` prefs, `web/prefs.js`), because the window's own
+  storage is tied to the server's port, which changes at every start.
+
+## Live memory
+
+Guest addresses are host addresses in the recomp; the main module is at `0x7000000000` (else found as the first
+region of 16 MB or more holding a MOD0 header). UltraTears keeps guest = host too, with the main module at
+`0x800000000` in read-write memory (its `src/runtime/rt.h`), the game's code intact: every signature is found there at
+the same offsets. Link's position: `[main + 0x3ad9308] + 0x58` (three floats x, y, z), and 12
+other chains in `spike/chains.txt`. All 13 survived a game restart. These offsets are into the game's own program
+(TotK 1.4.x, build id `277178b7`), not the recomp's, so they move only with a game update.
+
+### Game versions: a measured table, else worked out from the running game (`builds.py`, `autolayout.py`, 2026-11-12)
+
+How `livegame.Live` gets a running game's layout, in order of trust:
+
+1. **1.4.3 itself**, by its build id (`builds.is_base`: `277178b7...` at main + 0x3568440): the class constants.
+2. **A measured row** of `builds.py`, by build id: 1.0.0 (Weeping of the Empire) and 1.2.1 (the recomp 0.4.0 built
+   from the 1.2.1 update; measured with a 3-minute recording at 10 Hz of the user walking, riding, fast travelling and
+   going through a shrine). On 1.2.1 the globals moved but the objects are 1.4.3's nearly as they are: Link's
+   transform 8 bytes earlier, the riding words and the fast-travel word where 1.4.3 has them counted from the
+   transform (+ 0x3D0 and + 0x1D8C, + 0x23A4; 1.0.0: + 0x3B8 and + 0x1D74, + 0x2384), the camera's copy where 1.0.0
+   has it. The fast-travel word is also on whenever the game takes Link out of the player's hands (17 s by his horse
+   before mounting), on 1.0.0 as on 1.2.1.
+3. **A layout kept from an earlier run** of that build (`layouts.json` in the data folder, by build id), used at
+   once and checked against the first fresh search that finds Link (his transform must be where the search finds it).
+   When it holds, the search's camera replaces the kept one (a kept camera place that reads Link's own position is
+   dropped if the search finds none), and the copy beside the map's name is added once Link has walked with it
+   (`Live._auto_kept_with`, `ahead_new`); the file is rewritten without it until then. A kept layout of an earlier
+   version of the search (`autolayout.VERSION`) is not used. 1.1.0, 2026-11-13: a layout kept by version 2 had Link's
+   own position for the camera (no cone) and no copy beside the map's name (late fast travel); the user saw it on a
+   second start of the game. Two threads saving the file at once corrupted it (one temporary file): `keep` has a lock.
+4. **A search of the running game** (`autolayout.discover`, about 1 s in a thread, again every 10 s until Link is
+   found). Everything is told by what it holds, nothing by an address:
+   - the objects: every pointer in the main program's data and bss (from the MOD0 header's read-only tables to the
+     end of bss) that leads into committed memory outside the program: about 1,000 on 1.2.1, each read for 12 KiB;
+   - the game data manager: the object with a (count, entries, names) descriptor whose name table holds the save's
+     Int names, the one with that descriptor earliest in it (+ 0xD0 on every build measured);
+   - Link: of the 3 x 4 transforms with an orthonormal rotation and a place in the world for a translation, the one
+     whose translation the most places hold a copy of, to the float (34 as he stood still on 1.2.1, the camera's 7,
+     every other 2 or fewer). Whole-number places are skipped (a 'transform' of 0s and -1s with (0, -1, 5) for a
+     translation has hundreds of triples near it) and so are directions ((1, 0, 0)): both fooled the first runs;
+   - only in a loaded world, and only with his camera (2026-11-13). The camera's own transform is the one with the
+     next most copies (84 to Link's 438 on 1.1.0), a few units from him. Without Link in the world it has the most,
+     and it was taken for him on 1.1.0 with the app open while the game was started: at the title screen, whose
+     scene it drifts through (so it even passed for Link walking), and for the two seconds a save takes to put him
+     down. That object follows Link in play, so the map showed "Link" a few units off with no camera, and the words
+     counted from it never told a ride or a travel; the wrong layout was then kept. Now nothing of Link is looked
+     for until the map's name is found (the title screen has none), and Link is taken only when a second transform
+     with 5 or more copies stands 0.3 to 60 units from him: with the camera for Link there is none. Should a version
+     have no such name or no such camera to find, one of the two is enough after six searches that did not find him
+     with a save loaded (hearts or play time in the game's own data): the name without a camera, or a camera without
+     the name, never neither, which is the title screen;
+   - his own object: where the most of those copies are; his transform the first there (the same again 0x60 on: while
+     he moves the first can be the one a frame behind, so if the one found has a twin 0x60 before it, that is his);
+   - the independent copies (`CHAINS`): those outside his object, one per nearest pointer, pointers that alone
+     lead to their object first;
+   - the camera: the place that holds the camera transform's position (`cam_at`) right after a copy of Link's
+     position, found from the camera's copies of its own position. The copy before it need only be within 3 units of
+     him (`CAM_LAG`): the camera's object keeps his position a few frames behind while he walks, and a search made as
+     he walked, which asked for it to be within 1 unit, found no camera (1.1.0, 2026-11-13). (A few units from Link
+     was not enough either: while he walks, a copy of his own position a frame old passes for it, and reads as no
+     camera once he stands);
+   - the copy of his position beside the map's name (0xC8 after it on 1.0.0, 1.2.1 and 1.4.3), taken when it holds
+     his position: `AHEAD`, below;
+   - the map's name: the 16 bytes 0x50 before a `MinusField` that hold `MainField` (its first letter is cleared
+     while Link is in a shrine); the shrine's name: the `DungeonNNN` most places hold, found by the search made
+     while he is in one; the dragons: four records 0x68 apart behind the pointer 0x10 into an object, each a
+     rotation and a place on a dragon's rail;
+   - the riding words and the fast-travel word: a version has all three at its own distances from his transform,
+     and they are told only at rest: the set is taken whose flag is 0 and whose two pointers (see below) are both
+     null, 1.0.0's set first. On 1.2.1 the place of 1.0.0's fast-travel word holds a 3, which rules that set out
+     (as a pointer's upper half it may even lead to memory the game has, so only "null" tells), while on 1.0.0 the
+     other set's places hold 0 like anything unused. While Link rides or travels no set is at rest: none is taken,
+     and they are asked for again once a second, a few reads (`autolayout.words` from `Live._auto_tick`; left to the
+     next search 45 s on, two searches in a row fell into a travel on 1.1.0). If a ride or two travels then go by without them (the status list's own cues,
+     `health_note`), the other distance is taken, once (`Live.auto_other`), and kept with the layout only after it
+     has told a ride or a travel (`auto_proved`: any word that holds 0 passes for the other one). A jump counts as a
+     missed travel only if Link was there until 20 s before it (a save loaded from the title screen is not one).
+   A search that still lacks the dragons, the map's name, the save data or those words is repeated every 45 s, a dozen searches
+   in all, then every ten minutes.
+   The result has the shape of a row (`where`, `profile`), so the rest of `Live` reads through it unchanged, with
+   `ANCHOR` set: Link's position is then his transform's, given only while a copy in another object agrees (two
+   copies agreeing would prove nothing: two that only held where he stood agree for ever). It is `found` until Link
+   has walked 5 units with a copy following, then `confirmed` (the copies that stayed behind are dropped) and kept.
+   Walked: 30 units or more between two readings is the game moving him (a save loading, a travel), and the count
+   starts again from there. A `found` layout that has not read Link for 20 s is searched for again and replaced.
+   Checked on the running 1.1.0 game with a test server up before the game was started (2026-11-13, every search
+   logged): nothing taken at the title screen (four searches) nor while the save loaded (the map's name there, Link
+   not yet), then Link's own transform, camera and words, the same as a search at rest; and with the main recomp
+   treated as an unknown version, 1.4.3's own places for the transform's object, the camera, the map's name, the
+   words and `AHEAD`.
+   On the live 1.2.1 game with the rows switched off (`TOTKNOTES_NO_ROWS=1`) the search found the row's own
+   addresses for everything the row has, every status row lit, and the kept layout was used and checked after a
+   restart of the server. `python app/autolayout.py` prints the search's result beside the row's (or 1.4.3's own
+   layout) for the running game. `spike/test_autolayout.py` checks all of it on a made-up game (no game needed).
+
+#### When a fast travel shows
+
+(`Live.AHEAD`, 2026-11-13). Where the loading screen's own frame counters can be read
+(the next sections) the page follows them. Where they cannot, it times a fast travel from the moment Link's position
+jumps (`web/travel.js` TRAVEL: the icon warps out 12 frames later, a guess: see below). Which copy of the
+position tells that moment matters, as each source read every 2 ms on the running main recomp showed: the copy beside
+the map's name (`[main + 0x3a75a40] + 0x42c`) and the third chain take the destination as the loading screen begins,
+1.3 to 1.9 s after the fast-travel word goes off; Link's transform and the first chain only 3.4 to 4.0 s later, 0.17 s
+before the word comes on again as he forms. On 1.4.3 the two early copies outvote the first chain, so the app's
+position jumps with the loading screen. On a measured row the transform has a vote too (`POS_MATRIX`) and stood with
+the first chain against the one early copy; on a worked-out layout the transform is the position. Both gave the jump
+3.4 to 4 s late, and the map's fade and the icon's warp with it (reported by the user: in step on the main recomp and
+UltraTears, late on the others). `position()` now gives the copy beside the map's name while it is more than 60 units
+from the rest (`_ahead`; for at most 90 s, should it ever stay apart). The rows name it (`AHEAD`); a search takes
+the place 0xC8 after the map's name when it holds Link's position. With the main recomp treated as an unknown version
+the app's position jumped with that copy on two travels, 0.9 and 1.4 s after the word went off, and the transform 5.4
+and 1.4 s after that. Not run on 1.0.0, 1.1.0 or 1.2.1 since (the rows' copy is the one their chains already had).
+
+The loading screen, measured from pictures (2026-11-13; the game window captured at 42 frames a second, each frame stamped
+with the clock the memory readings use, the main recomp, two recordings of four fast travels each, one short in each).
+Counted from the moment the fast-travel word drops, the loading screen's map is up 0.31 to 0.39 s later (0.35, to the
+frame, in all eight), and the map starts to fade out 3.18, 3.08, 3.25 and 2.61 s later in the second recording (3.23,
+3.63, 3.24 and 2.79 in the first): about 3.1 to 3.6 s on a long travel and 2.6 to 2.8 s on a short one, so no constant
+after the word's drop is exact (the spread is 0.5 s). The UI runs its own frames (the old map holds 30 of the map
+change's frames, which begins 21 frames after the icon's warp-out), so a hitching game stretches it. The app's position
+on the main recomp (the two early copies outvoting the third chain) jumped 0.87, 0.56, 0.90 and 0.51 s after the drop
+in the second recording; the timeline the page plays from that jump (icon 12 frames on, map change 21 frames later, the
+map holding 30 frames) puts the fade at 2.97, 2.66, 3.00 and 2.61 s: early by 0.21, 0.42, 0.25 and 0.00 s. That is
+the accuracy of the current timing on the main recomp, which the user sees as in step. Link's own transform jumps
+1.9 to 6.0 s after the drop (the destination's distance), so it says nothing of the screen.
+What did not hold: the first recording found 1,334 words of the game's state changing together 2.60 s before the fade
+in four travels (within 0.06 s) and a static Bool at main + 0x3add330 that pulses at that moment; the second recording
+found no word within 0.03 s of a fixed distance before the fade in all four travels, and the pulse came 2.3 to 2.7 s
+before it. There is no one game event the fade follows; what it follows is the UI's own frame counter, which was found the same
+evening (the next section; it was not within three pointers of the loading screen's static object: the screen is made
+for each travel and kept in the UI manager's table).
+Earlier the same day a table of seconds-after-the-word per build (`builds.TRAVEL_AT`, 3.05 s for 1.1.0) was added from
+the user pressing a key at "the icon's teleport animation": the presses came 3.3 to 3.4 s after the word, which the
+pictures show is the fade, not the icon, so the number was wrong and was removed again.
+
+#### The loading screen's own frame counters
+
+(`app/loadingfade.py`, `Live.loading_screen`, the live reading's `load`,
+2026-11-13). The game keeps its UI screens in a manager's table of 91 entries. A fast travel's loading screen
+(`UILoadingFadeScreen`, whose id is the number 0x012EA343) is made about a second before the fast-travel word falls
+and freed when it closes: its entry is null between travels (so the objects around the class's static object, which
+is only the screen's type, hold nothing). The screen's state byte (+0x16E) is 1 while it opens and 2 from the moment
+the word falls (within 14 ms of it in four travels). It holds one controller for each of the layout's animations: an
+object whose pointer at +0x18 points at the animation's data (the file's `pai1` section, byte for byte as the file
+has it) and whose float at +0x20 is its frame, advancing 30 a second, with a state word at +0x24 (1 while it plays).
+Those asked for: `PaLoadingFadeMapIconPlayer_00_Warp` (45 frames, the player icon's warp-out), `LoadingFade_00_MapChange`
+(140: the old map to frame 30, black at 70, the new map in by 110) and `LoadingFade_00_Out` (30, the screen going). The
+page needs nothing else: it starts each animation on its own clock from the frame the game is at (reading time minus
+frame / 30), so a game that hitches stretches the page's animation as it does the game's.
+- Found in any build from its own code and files, not from fixed addresses: the sequence that waits for the screen
+  (`SeqExecuteOpenLoadingFade`, 0x1fdbcdc) asks the manager for it by that number, a movz/movk pair, with the manager's
+  global loaded just before; the code is searched for the pair (`code_slots`: seven places in 1.4.3, through four
+  globals, of which the manager's is first by votes, and each is tried until one is a manager: its table holds the
+  number, mirrored from the game's own lookup at 0x3e9848, an open-addressing table of (id, index) pairs, here entry
+  86 of 91). The animations are found by their bytes, read from the running game's own archive
+  (`UI/LayoutArchive/Common.Product.*.blarc.zs`, by `RomFS`, which maps the revision number), among the objects
+  reachable from the screen without going through the manager (55 ms for 7,800 objects, once a travel). Nothing is a
+  table of the build: a build whose class layouts differ from 1.4.3's (the constants at the top of the file: the
+  manager's count, table and lookup, the controller's data, frame and state, the screen's state byte) fails the
+  checks (no manager, no entry for the number, no section matched) and says so in the report; it is then timed from
+  Link's jump as before and the status list shows "Fast travel timing" as not read (experimental).
+- Measured on the main recomp (1.4.3), eight travels, the controllers read every 3 to 5 ms: the screen is made 1.0 s
+  before it opens; its Warp begins 0.96 to 1.21 s (four travels) and 1.00 to 2.23 s (four) after it opens, so no delay
+  after the word or after the app's jump (0.5 to 0.9 s after the word) is right for all; its MapChange begins 0.778
+  to 0.781 s (23.4 frames) after the Warp in four travels (0.71 to 0.79 in the other four, read more slowly); its Out
+  begins 3.1 to 6.7 s after it opens (it follows the load) and the screen closes 1.0 s later, when the Out has
+  played its 30 frames. The screen closes before the map change is done in seven of eight travels (the MapChange at
+  frame 64 to 125 when it did; 140 in the one that took 10 s), so the icon's warp-in on the loading screen does not
+  happen on a short load, and the page does not play one: the travel ends when the screen closes.
+- Checked against pictures of the game window (the same four travels as the last four above, 34 pictures a second, each
+  stamped with the clock of the readings; these four loads were long enough for the change to reach its frame 70, which
+  the page's squeeze, added later the same day, leaves as it was; on a short load the page now plays the change's rest in
+  the screen's Out and goes dark there while the game's screen does not): the darkest picture came within 0.03 s of the
+  counter reaching MapChange
+  frame 70 (-0.003, +0.026, +0.023 and -0.016 s), and the picture reaches half its brightness at frame 58, not 50, as a
+  smoothstep fade blended in linear light gives (the same 0.26 s late in all four): the counters are what is on screen.
+- The page (`web/travel.js` `noteLoad`, `travelStep`) works on an animation's start from the frame it is at; the icon goes
+  when the Warp begins (the arrow stays where it was until then, up to 3 s with no screen, then the timers take over),
+  the map change starts at the game's frame (the old map held, the new one in), the map shows the new spot in full as
+  the Out's 30 frames play, and the travel ends when the screen's entry goes null. Simulated in the browser with the
+  measured timeline: the icon at 0.994 s against the game's 1.0, the map change at 1.774 against 1.78, the end at 4.9.
+- Run since on the 1.2.1 game and on Weeping of the Empire (1.0.0), the same day, through the test server: the manager,
+  the entry (83 on both: 86 on 1.4.3) and the three controllers were found by the same code, with no table. Weeping's
+  loading screen made no map change on the travels read (`MapChange` stayed at 0: a build whose screen differs), and
+  its controllers' state word (+0x24) reads 1 from the screen's making, where 1.4.3's reads 0 until the animation
+  plays: the first version took "state 1" for begun, so the page took the icon's Warp as begun at the screen's making
+  and hid Link at once with no warp, then played the arrival as expected (reported by the user, 2026-11-13, worst on
+  Weeping and 1.1.0; reproduced by replaying the recorded readings into the page). An animation is now begun when its
+  frame is above 0 and either came from about nothing (below 1) or has moved since it was first seen: the state word
+  is not used, nor is a frame left at its end by the screen before (140 on the map change at the making of some
+  screens). `spike/test_loadingfade.py` has both cases.
+- Not verified: the other builds (1.1.0, UltraTears, SkyboundTOTK). The report (`gamereport.game_report`) carries the route (the
+  globals the code gave, the entry found), the controllers matched and each travel's timeline, so a player's report
+  says what failed. `spike/test_loadingfade.py` checks the finding and the reading on a made-up game, and that 1.4.3's
+  real code gives 0x3960158 first.
+
+#### The loading screen's map pans
+
+(found 2026-11-13, `web/travel.js` `PAN`, `panOf`, `stepMapChange`). The screen holds two maps (the parts
+`Pa_Map_00` and `_01`, each the game's own map widget) in two panes, `P_CaptureMap_00` and `_01`, which the layout's
+`MapChange` only fades (opacity, frames 30 to 70 and 70 to 110). Pictures of the screen showed the maps drifting by a few
+pixels, sideways on some travels and up or down on others; the panes' translation (+0x30, +0x34 of the pane objects the
+screen keeps at +0x278 and +0x2b8) read every 5 ms over four travels (190 to 740 units long, east, west, north and
+south) is what moves them, set by the game's code, not by an animation: the old map's pane goes 50 layout units along
+minus the unit vector of Link's move (old spot to new, on the map; its length 49.6 on a travel of 266 units, 50.0 on
+741, so the distance does not matter), the new map's pane starts at plus that and comes to 0, both on one easing over
+the change's 140 frames. The easing read: 0.0137, 0.048, 0.103, 0.183, 0.292, 0.411, 0.524, 0.639, 0.765, 0.863, 0.925,
+0.972, 0.995 at frames 12.5 to 132.4 in steps of 10: a quadratic in and out (2x^2 then 1 - 2(1-x)^2, x = frame / 140) is
+within 0.02 of it everywhere (smoothstep is worse, 0.03 to 0.04). That is a fit to the readings, not the game's formula:
+the code that sets the panes was not found (the map screen's own code was looked at first, by mistake, and the loading
+screen's constructor at 0xad110c names the two map parts and the panes).
+
+Changed 2026-11-13, after the user's test of 1.1.0 and Weeping of the Empire (1.1.0 read, three travels, then two more):
+- The unit is the layout's size, not the 1280 first assumed (a Switch screen's width, never checked): the layout file
+  (`blyt/LoadingFade_00.bflyt`, its `lyt1` and root pane) is 1920 by 1080 on 1.4.3 and 1.1.0, the running game's root pane
+  object holds the same at +0x50 and +0x54 (read by name, `loadingfade.NAMED['root']`, so a layout made for another
+  picture shape gives its own width), so 50 units are 2.6% of the screen's width, not 3.9%. Checked live on 1.1.0 during a change: the panes' ancestors (N_Base_00, N_BarInOut_00, N_MapOff_00, N_Map_00) and the panes themselves all have scale 1, 1 (+0x48), so the units are the root's. All 64 `romfs-patches-*` archives of that install (every screen shape, the pc and xbox prompts) hold the same three animations' `pai1` bytes and the same 1920 by 1080 `lyt1` for this screen as the base files, so a non-16:9 setting does not change what the app matches or the size it uses. Run in a letterboxed window (main recomp, totk.ini window_size 1920x1200, fullscreen 0, output_res 2560x1440, aspect fit, 2026-11-13): the root pane still read 1920 by 1080, the counters moved, the panes were read (one travel); the ini was put back as it was. A different output_res (a layout made for another shape, 2560x1080) was not run.
+- The game's own panes are not the amount: on 1.1.0 they stopped partway on four of five travels (once at change frame
+  14 with the screen's Out at 30; once at about frame 92 of a long load, the new pane 23% of the way from its place),
+  while the counter went on. The page now takes only the way from them (the new pane's start, plus the unit vector,
+  once it is 10 or more units from 0: `loadClock.dir`) and plays the amount on the easing above from the change's frame;
+  where the panes cannot be read the way is Link's move on the map.
+- Fitted to the time there is: the map change begins as the game's MapChange counter does, or, where that counter is not
+  seen (Weeping: it read 0 on every travel), 23.4 frames after the Warp, as it began on 1.4.3 (23.3 to 23.4) and 1.1.0 (23
+  to 24.5); and never after the screen's Out. When the Out begins before the change has played (the Out came at the
+  change's frame 30 on 1.1.0, whose close came at frame 54 to 60; on the main recomp's long loads it comes at 110 or more),
+  what is left of the change, to its frame 140, is played in the Out's 30 frames and never slower than the game's
+  counter (`mapChange.squeeze`): the old map fades, the new one comes in and the pan completes as the screen goes. The
+  game itself shows less of the change then. Asked for by the user ("fit it in the timings between the initial warp and
+  the ending warp"); this is not the game's behaviour, a presentation choice. Simulated in the page with the real
+  `applyLive`: counter or none, load ending at 3.0 s, 4.5 s and 7 s after the screen opens, and before the change begins.
+
+#### Finding the screen's objects fast
+
+(2026-11-13). The first travel after the app starts searches the objects reachable
+from the screen (up to 12,000, depth 5; 16 ms on 1.1.0, found at once; a search to the end costs 25 to 180 ms by the
+object count: 4,400 to 15,700 reads of about 8 microseconds, on 1.1.0's 49 screens). What it finds is kept as the
+offsets from the screen to each object (`Screen.paths`, shown in the report), and the next screen is read by following
+them and checking each object's own name or animation bytes (a few reads, no search: two travels on 1.1.0 made one
+search). A build whose screen lacks one of the six things is searched for it up to 8 times on each of two screens and
+then not waited for (`absent`, `ABSENT_TRAVELS`, in the report), so the cost is paid twice, not every travel. The
+search is not in a thread: it ran only while the loading screen is up, where Link's marker is not shown.
+
+#### The loading screen's icon warps in again after a long load
+
+(SkyboundTOTK, three travels, 2026-11-13; counters read there through the 32-bit window, entry 83, as on 1.1.0). When the MapChange counter reaches 140 (a load of about 5 s or more after the change began) the Warp counter goes back to 1.7 and runs to 45 again, 3 s before the screen's Out on one travel, and the game's warp flag (Link formed) came 0.7 to 0.8 s before the Out on all three. `noteLoad` took the replay for a new start, which moved `loadClock.warp0` and with it the arrow's hide time: Link's arrow came back on the map for 0.3 s and was hidden again (reproduced in the page with the real `applyLive`: 62 ticks of 5 ms visible; none with the fix, which ignores a frame that goes back). A travel on its timers now ends when they have and the flag has risen, or 15 s later (`FORM_WAIT`). Also: the jump that starts a travel (`noteWarp`, `addReading`) counts height (3D distance over 60 units, as `placeLive` already did), so the light root straight below a shrine, which moved Link 0 units across the map under the same map name, plays its warps.
+
+#### The icons' layer order
+
+(2026-11-13, `web/view.js` `ICON_LAYERS`). The game's map draws its icon types in the order of the icon groups in `blyt/PaMapIcon_00.bflyt` (the Common layout archive; each `N_*Root_00` pane holds one part, a later pane over an earlier one), bottom to top: Dead (R.I.P.), DragonTears, Cave, Building, FairyFountain, ImportantShop, Shop, Korok, ZonauRelief, RecycleBox, TargetArmor, TargetTreasure, Stamp, Dungeon (shrines; the app's lightroots use this part), Labo, StartPoint, Cannon (its part is PaMapIconTower: the Skyview Towers), WarpMarker (medallions), LargeDungeon, Horse, GerudoNest, GerudoChara, Sage, Pin (Pa_Pin_00, then Pa_DungeonCheckPoint_00), Challenge, FrontierPoint, MiniGameGoalPoint, Player. The app drew in its marker lists' order, in batches by look (a batch at the place its first marker came), so shrines and towers could lie over icons the game draws over them (user: they are under others in the game). It now sorts by this order (stable; within a layer stamps first, then done ones, then the rest, as before); the app's chests and Bubbul gems, which the game has no icons for, go below all, any other non-game marker above all. Which layer the game puts lightroots in is not known (the Depths' check-point part may be theirs); not compared by pictures.
+
+#### Dragons while the game is paused
+
+(2026-11-13, `web/dragon3d.js` `track`). The 3D dragons are read twice a second and carried on between readings along their rail at the game's speed (5 units a second). With the game paused (a menu, the map) the game's dragons stand still, read live: the moves between readings 0.25 s apart were 1.3 units while playing and exactly 0.0 from the moment the pause was complete (with a slowing 2.0, 1.6, 0.7 around it), but the page kept carrying them on and pulled them back at every reading, a creep and a jump twice a second. A dragon that moved less than 60% of its speed between the last two readings is now not carried on (`run`) until a reading says it moves. Checked with a simulated reading sequence in the page (still head during a pause, no creeping ahead after the first reading; one second to move again after the pause) and against the live positions; not seen by eye in the game.
+
+#### Official and experimental versions
+
+(asked 2026-11-13, `server.py` `is_official`, `guide_of`, `spike/test_guide.py`). The one official version is the main recomp's game 1.4.3 (`LIVE.found == 'same'` in the folder of the game named 'TotK PC recomp'). Every other game, version or recomp is experimental: UltraTears (the same build id, another recomp), the measured rows of 1.0.0 and 1.2.1 (kept: they still read those builds without a search), worked-out layouts such as 1.1.0, Weeping of the Empire, SkyboundTOTK and any other. `live_health` carries `official` and `guide`; the live sample carries `experimental` ({done, total}), which makes the panel's line show "Experimental game version: n of m checks done" at all times, and the status list begins with the steps: stand in the world (row `pos`), walk a few steps (row `build`, only for a layout the app worked out), turn the camera (`camera`), go into a shrine and out (`map`), ride (`riding`, optional: not every save has a horse), fast travel (`warp`, with a note on whether the loading screen's own timing is read). A step is done when its row says ok, which the readings already set when the player does it: nothing new is detected for the guide. What was confirmed is kept per build id in `guide.json` (`GUIDE_VERSION`), so later sessions show those steps as done ('earlier') while the rows go on with their own state. The rest (rupees, found flags, chests, dragons) confirm themselves and are in the details. The report says official or experimental and lists the steps. Run on the main recomp treated as an unknown version (`TOTKNOTES_NO_ROWS=1`, its layout kept from an earlier search): all six steps went ok with the player's camera turn, shrine, ride and fast travel, and the official run shows no guide.
+
+#### Which folder is the official recomp
+
+(asked 2026-11-14, `server.py` `is_official`, `recomp_version`). The official version is valentderah's totk-pc-recomp (github) with the game's code at 1.4.3: the build id is the measured one (`found == 'same'`), the program is totk.exe, the folder's layout is the recomp's (`game_of` names it 'TotK PC recomp') and its installer (`TotK-Setup.exe` or `installer/`) is beside the program. The release number does not matter (the user, 2026-11-14): the `VERSION` file (`0.4.0+7a37fc3c` in the installed one) is only listed in the report. `totk.exe` also carries the paths of the author's source tree (`.../valentderah/Desktop/Projects/zelda-totk-port`, read 2026-11-14 near the end of its 267 MB), not used: scanning the file at every start would cost too much. Nothing offline can prove who made a folder; a copy of the installer would pass. A later release that keeps the game's code stays official; one that changes it is not 'same' and becomes experimental by itself; one that breaks a reading while the build id is the same shows it as a bad row in the status list.
+
+#### Korok friends
+
+(2026-11-14, `core.js` TYPES.korok_carry `legendAs`, `legendBadge`, `badgeSprite`, `fitIcon`'s `core`). The game's Korok icon is one pane (P_Korok_00) whose Type animation swaps its texture: Type 0 `MapIconKorok` (54 x 54 pixels, the Korok 46 x 42 in it) and Type 1 `MapIconKorok_x2` (71 x 56, the Korok tilted, about 44 x 44, with the x and the 2 drawn over its lower right in the same bitmap, the outlines joined: one connected shape). The two cannot be sized apart in the game's layout. On the map the Korok friend is the game's Type 1 as it was (the player liked it; a version with the plain Korok and an x2 badge was tried the same day and taken back). The legend draws the Korok friend as the plain Korok fitted exactly like the Korok's own entry (the same size and place) with an x2 badge drawn on top (the Korok's cream with a thin dark brown edge, the colours of the x2 in the game's picture as the map draws it, in the panel's heavy font), the badge left out of the fitting. The letters are the font's, not the game's; cutting the game's own x2 out of its picture (it overlaps the Korok's tail, a cut by columns worked) was built and taken back by the player as too hard to get right.
+
+#### The current region
+
+(asked 2026-11-14, not found in memory; the game's own areas looked at). The panel's Link card is to show the place he stands in. Looked for in the running game, with Link in the north-east (Akkala) and then in the Gerudo Desert (snapshots of every scalar GameData field, `snapdiff.py`): of 32 fields that changed, none is a region (counters, an angle, NPC flags). `MapRegion_*` and `MapArea_*` in the names are members of a struct of the map's data, not a current value. The names are in memory only in static tables: the paths `Work/Location/MapRegion_<name>.game__location__Location.gyml` in a table of strings (0x3412defab, 7 copies of the Gerudo one), pointed to by a table of pointers (0x149adf710 + 0x30 per region), pointed to in turn by a sorted array (0x149ae74b8): read-only data of the location table, nothing that says which is current. The game's own areas with shapes: the 160 grid files `Banc/MainField/<A-1>_Static|Dynamic.bcett.byml.zs` hold 635 `LocationArea` actors (Translate, Rotate, Scale, `Dynamic.Location` = the place's name, `RigidBodyShapeType` 0, 2 or 3 or none), all of places: 90 dungeons, 53 wells, about 190 caves by region, 25 Hyrule Castle rooms, the 15 towers, towns (Kakariko 14, Hateno 6, Rito 6, Gerudo 3 ...), spas, sky islands; the regions and map areas (`MapRegion_*`, `MapArea_*`, 16 + about 30) are only `LocationMarker` points (one each, no shape), like the `District` points of `MainField.locationarea.byml` the labels use. The area of a region is the game's own mask of its tower (`UI/Map/MainFieldOpenMask`, `G_OpenMask_NN`, see 'The map's tower regions' above; `tilestore.py open_masks`), 15 of them; whether a mask's tower gives the name the game shows on entering is not yet checked.
+
+#### The current place
+
+(found and built 2026-11-14, `app/places.py`, `server.py` `place_now` / sample key `place` / status row `place`, `web/nearby.js` `placeLine`, `spike/test_places.py`). The game's own answer to "where is Link", read from its location manager. How it was found: the game has a sequence query `SeqQueryGetCurrentLocation` (name method 0x200961c in 1.4.3); its logic (0x2009568) gets the `LocationMgr` component and calls a getter (0x1fb7758) on it. `LocationMgr` is a component with the name 'LocationMgr' (name method 0x1fb7d44, vtable at main + 0x36d7cf8, its name method the 10th slot); its one instance lives on the heap (0x17d0b47b0 in the measured run). The earlier search of every GameData field found no region because the value is not in GameData but in this object. The object (offsets from its start; `places.py` docstring): a list of the places Link is inside now (head at +0x18, count at +0x28, a pool of 32 entries of 0x68 bytes from +0x44, each a string with its own characters at +0xC, a flag byte at +0x54 and its list node at +0x58), a flag at +0x2929 that the getter tests (set: skip entries whose own flag is 0), and a base location string at +0xD48. The getter returns the head of the list (or the first entry that is on when the flag is set), else the default string. What the list holds (logged five times a second while the player visited towns, caves, shrines, the sky and the Depths): the game's LocationArea shapes Link stands in, up to three at once: towns (`Kakariko`, `Goron`, `Gerudo`, `Hateno`), towers (`Tower06`), caves (`Cave_HateruWest_0008`), shrine doors (`Dungeon0nn`, also in the sky and at towns' edges), sky islands (`SkyIsland00nn`, `SkyIslands_*`), lightroots (`CheckPoint0nn`); empty on open ground. Names come from the game's own `LocationMsg/Location` messages (`places.names_of`, 1,401 entries, 0.5 s; every key seen has one: Kakariko Village, Marakuguc Shrine, Sahasra Slope Skyview Tower, Lindor's Brow Cave). The base location is a `MapArea_*` or `MapRegion_*` string (Depths ones too: `MapArea_WestHateru_Underground`, `MapRegion_HyrulePrairie_Underground`; sky ones: `MapArea_TabantaFrontier_Sky`) that the game sets on arrival after a load (empty during the load) AND updates while Link moves. A first walk of 280 units that stayed inside one area showed no change, and that was taken wrongly for 'it does not follow him'; a flight of 11 minutes and 8,300 units (2026-11-14, East Necluda to Hebra at 150 to 550 units up, position every second, the manager's memory ten times a second) showed that it follows: EastHateru, WestHateru (at 2252, 1330), LanayruWetlands (1191, 970), WestHateru (903, 806), CentralHyrule (815, 756), HyruleHill (-1556, -996), TabantaFrontier (-2218, -1615), HeburaMountains (-3064, -2459). It is a live value of the game's own, at the level of the 23 `MapArea_*` names (the map's area names: Hyrule Ridge, West Necluda ...), not of the 16 `MapRegion_*` regions of the old region labels. Its rule is not the area of the position in any grid or label the app has: against the flight, the game's own area grid (`app/areas.py`, FieldMapArea) agreed for 76% of the samples and the nearest `MapArea_` label point for 69% (the markers' heights are all 0 in the game's data, so a 3D distance is the same), and the base leads one and lags the other by up to about 70 seconds or 500 units (it said WestHateru at 278 s where the grid says CentralHyrule, HyruleHill 33 s before the grid and 73 s after the nearest label, HeburaMountains 49 s after the nearest label while the grid still says TabantaFrontier). Not found: what makes the game change it (the callers of its `SetBaseLocation` action, or the loading of the world's sections ahead of Link). Also changing in the manager's memory while flying, not understood: words at +0x2450 (almost every reading), +0x23f8 and +0x24a8. So the game does keep a live area in its location manager; whether it is what the game's own map or banner names has not been compared. The card shows: the shrine's name while Link is inside one (as before), else the first of the game's list, else the game's own map area at his position from its area grid (`app/areagrid.py`, `server.area_now`, sample key `area`, status row `area`, `spike/test_areagrid.py`; decided 2026-11-14 after the two flights below: exact, no delay, with the game's own names on the sky and Depths layers too), else, only where that grid cannot be read, the nearest region label (the old estimate). The grid is `Ecosystem/FieldMapArea/<layer>.beco` read from the running game's own files by `app/areas.py` (3 s in a background thread, 7 MB, 15 microseconds a lookup; the layer by height as the page does, under -150 the Depths, from 950 the sky); verified on the running 1.4.3 game (Lanayru Great Spring at 3321, 826, the API and the card's text and tooltip), 17 checks on a made-up grid. Not checked: other builds' files (the file names are 1.4.3's), the player's look at borders against the game's map. How it is found in any build (`places.Places`, in the background): the string 'LocationMgr' in the program's data, the function that loads it (ADRP + ADD + RET), the vtable slot that holds the function's address (a word in the program's data equal to its offset or its address), then a search of writable memory for words just below that slot (`memprobe.refs_to`, 3 to 4 s), and a hit counts only if what it points to has the structure above (a closed list, entries at the pool's places, every name inside its own entry; `places.parse`); every word in the program's data that holds the name method's address is tried (up to 8; on 1.4.3 there is one, 0x36d7d40); the object is read again with one 10 KB read at each poll, kept through up to two reads in a row that fail the structure (a read can land while the game changes the list), and searched for again if three in a row fail, every 10 s at first and less often after each search that finds nothing (up to a minute: a search reads all the game's writable memory). If the place names cannot be read the status row says so and the card keeps the estimate. Reviewed by an independent reader (2026-11-14): the torn-read, repeated-search, several-slot and race points above came from that review. A game whose class differs, or a port with 32-bit addresses (SkyboundTOTK's window), is declared unsupported with the reason in the report and the status row `Place Link is in` (shown, not counted as a problem), and the card keeps the estimate. Verified on the running 1.4.3 game: found in 4 s by signature at the measured address; the API said Kakariko Village in Kakariko and the card's text and tooltip followed; `test_places.py` (20 checks on made-up memory). Not checked: other builds (1.0.0, 1.2.1, UltraTears, Weeping, 1.1.0: whether the class and the name method's place match), the player's comparison with the game's banner at spots where two places overlap (the card shows the first of the list, as the game's getter does), and where the region itself comes from while walking (the game's area grid or the tower masks: not compared with the game's map at a spot where they differ). A second flight (2026-11-14, 19 minutes, 12,300 units, Hebra eastward, the player pressing F8 at each name banner and F9 with the map open, the game window copied to pictures at each press, 4 snapshots a second of the manager and every object within three pointers, a full snapshot before and after each change of the base): (1) the game showed no area-name banner at any of the 8 changes of the base location (the only banner seen was a quest notice, Marauders of Necluda / Monster Forces), and the map has no 'current area' caption (only Link's marker and its region labels), so the base is state the game keeps without showing it and there is nothing on screen to compare it with. (2) The three words that change at almost every reading (+0x23f8, +0x2450, +0x24a8, 0x58 apart) are not distances: they fall 30 a second whatever Link does, start at 9000.0 (300 s) and keep fixed offsets between them (621.7 and 3,045.9 frames), so they are countdown timers, most likely the banner cooldowns of the last three places shown (inferred, not proven); they are not the area rule. (3) No word in the manager's objects holds the area but its string: no value was a function of the area across the 8 changes. (4) Against the game's own area grid (FieldMapArea) on this flight the base was in the grid's area for 57% of the samples (76% on the first flight); at 5 of 7 changes on foot it changed 40 to 295 s (486 to 890 units) after the grid did, once 18 s (250 units) before it, once the grid never said it; so the base lags the area geometry mostly, with no simple rule found. Decision (the player, 2026-11-14): the Link card's region line uses the area grid, not the base location and not the nearest label. The scratch data of the two flights was kept until that was settled.
+
+#### The camera's direction
+
+(2026-11-14, `server.py` `Live.camera`, `CAMERA_FORWARD_BEFORE`, `spike/test_camera.py`). The app took the camera to look along the line from its position (12 bytes after Link's position in the object at the global 0x3A757F0, 1.4.3) to Link's, which is only right if the camera aims at him. The game's own camera forward vector is in the same object: a unit vector 0x60 before the camera's position (+0x274 against the position at +0x2D4), found by scanning the object and what it points to for unit vectors that line up with camera -> Link (29 in 0x1000 bytes; it matched to 0.0001 horizontally; the previous frame's, negated, is at +0x264, and the right and up vectors follow at +0x284 and +0x294). Over 1,384 readings in play (the camera turned all round, looking up and down, running, gliding, 75 s) it was exactly unit length every time and differed from the line by a median 0.8 degrees (90% under 2.1, 99% under 4.5, at most 7.9, when the camera was 0.8 m from Link looking straight down). The app now reads it, but trusts it only after it has agreed with the line (cosine 0.98 or more horizontally) in 30 readings (0.7 s in the test), so a build whose object differs keeps the line; a vector that is not of unit length, or looks straight up or down, is not used. Not checked: other builds (the offset is 1.4.3's), aiming and lock-on cases (the player turned the camera and moved but the log cannot tell whether he aimed).
+
+#### The on-foot route's numbers
+
+(measured 2026-11-14, `web/route.js` `FOOT`, `spike/stamina_find.py`, `spike/onfoot_log.py`, `spike/onfoot_stats.py`). The route's constants were estimates ('the player's climb and stamina numbers are not in the game's data files'). Looked for in the files first: `Player.pack` holds only multipliers (`ConditionParam`: `ClimbSpeedUp`, `SwimSpeedUp`, `SwimAccelStaminaRate`, `WalkSpeedRate` ...), a few stamina amounts for drifting sand (`PlayerGameParam`: jump 310, move 400 a second), the player's actions as AI node files (`.ainb`: only which state follows which, no speeds), and no slope limit (the physics config names components, not numbers); the speeds come from the animations and the game's code. The one number the files do hold is the fall damage (`Life/DamageParameters/Player`, `FallDamageParameters`: `FallDamageStartHeight` 20 m, a minimum of 4 quarter hearts, 0.6 a metre, 2 a metre beyond 50 m): no damage up to 20 m (the route's old safe drop was 6 m). The rest was measured on the running 1.4.3 game. The game keeps stamina in units of 1,000 to a wheel (`PlayerStatus.MaxStamina` 3,000 for three wheels); `PlayerStatus.Stamina`, `ExtraStamina` and `IsTired` are in the game's data list, but the live tables hold no current stamina, so it was found by narrowing (`stamina_find.py`: every float 3000.0 in the game's memory, 4,303 of them; keep those that fell when the player sprinted, rose when he rested, fell again, and were at 3000.0 once full: six words left, three copies of the stamina at 2243.7 after the second sprint, the others timers) and read with Link's position (`onfoot_log.py`, 54 readings a second, 0.7 s of Python a second). Two sessions (the player ran, dashed, rested, swam, glided, climbed a long wall, ran up slopes, dashed up slopes and fell; his F8 and F9 markers were only partly pressed, so every figure is taken from stretches picked by what Link did, not by the markers: `onfoot_stats.py`, medians of half-second windows). Results: run 5.54 m/s on the level (11 windows, 5.45 to 5.66); dash 8.12 m/s draining 302 a second (3,000 lasts 10 s); stamina comes back at 900 a second standing (median 899.7; a wheel in 1.1 s) and about 800 to 900 running, slower for the first second or two after it ran out (268 and 548 a second right after exhaustion); swimming in still water (the height does not change at all) goes 1.56 m/s and drains 30 a second (a third session with the helm off, 29 one-second windows: speed median 1.56, 1.53 to 1.59 for 80% of them, drain median -29.98; a wheel lasts 33 s and three wheels 156 m). The first two sessions had a Zora helm on (the player said so when asked, after the numbers were first put into the route), which speeds swimming: there the swim ramped from 2.9 to about 5 m/s over some 13 s, with the same drain of 30 a second, and dashing strokes cost 125 each. That first 4.75 m/s plateau went into the route and was taken out again the same day; the drain was not affected by the helm; gliding falls 3.30 m/s forward 10.7 m/s and drains 28 a second (22 windows); climbing straight up a wall goes 0.60 m/s and drains 24.6 a second, 39.6 a metre (49.8 m for 1,971 stamina over 161 windows, steady: so a wheel lasts 25.3 m of wall, not the 9 m of the old guess, and a metre takes 1.7 s, not 0.8); running up a slope slows the 3D speed to 5.47, 5.08, 4.69, 4.18, 3.94 m/s at rise over run 0.2, 0.4, 0.6, 0.8, 1.0 (52, 23, 13, 7, 2 windows: 1 + 0.32 x slope, a weighted least squares fit, in place of 1 + slope); free fall accelerates at 28.8 to 29.7 m/s squared (five falls) to about 62 m/s. In `route.js` the stamina is counted in eighths of a wheel (125 units): swimming and gliding now cost stamina (they were free, and a drop only needed one unit), a swimmer with none left cannot go on, resting is only allowed on land (a level lake bed had let the search rest in the water), a drop of 20 m or less is free fall, a taller one a glide opened at the top (3.3 m/s, 28 a second), and the walk regains stamina at 900 a second (it was 250). Checked in the page on the real search: 500 m of level ground takes 91 s (5.52 m/s average); on made-up grids a lake of 6 water cells (7 swim steps of 12.8 s, 3 units each) needs 21 units of stamina, takes 104.2 s and has no resting in the water, a drop of 40 m needs 3 units and takes 12.1 s over its cell, a wall of 25 m needs 8 units and takes 54.65 s (expected 54.7). A second look at the figures (2026-11-14, after the player asked whether the stamina test could be trusted): the stamina words are the real thing (a copy that also fell 28 a second while gliding and 30 while swimming, two copies equal in every one of some 48,000 readings, 3,000 when full, 302 a second when dashing, steps of 125 for swim strokes; they were still valid in a later session of the same run of the game while a second narrowing, later in the same run of the game, picked wrong words: a candidate counts only if its values are continuous); the gear was the open point (the Zora helm, above); a third session replicated the level figures within 1.5% (dash 8.04 m/s draining 299.6 a second, run 5.52 m/s, standing regeneration 895.9 a second). Climbing rests on one long wall (161 windows) and the steep end of the uphill fit on a few windows, and the logs of the first two sessions were deleted once the numbers were taken (the script `onfoot_stats.py` computes the same figures from new logs). Not measured: the steepest slope that is run (`walkSlope` 0.84 stays the route's own choice: the files hold no number, it depends on the ground's material, and slopes of 1.0 and 1.6 rise over run were run, one window each at 1.4 and 1.6), going down steep slopes, dash (not used by the route), the player's speed when the climb is sideways, and other gear (`ClimbSpeedUp` and the like are multipliers on these).
+
+#### The map's view cone, settled from the game's own frame
+
+(2026-11-16, `web/gl.js` blend 'light', `web/images.js` `coneLight`, `web/mapgl.js` `coneTexture`). The cone is exactly its layout material: the texture `Nt_MapFovy_00` reads as white with its value as alpha (the game's texture view swizzle 1, 1, 1, R in the frame dump), the blend Add / DestColor / SrcAlpha gives dest x (1 + alpha) with alpha = the texture's x the pane's 200/255, and the map is drawn into a floating-point linear target (r11g11b10f, 2560 x 1440) that the frame's last pass encodes to sRGB and nothing else (the dumped linear target encoded as sRGB matches the screen within 1 level for 93 % of pixels, mean difference 0.39). Found with the recomp's frame dump (`TOTK_DUMP=14400 TOTK_DUMP_UBO=1 TOTK_DUMP_DIR=... TOTK_FPS_LIMIT=60 totk.exe`: the frame 4 minutes after start, the map open in the Depths, zoomed in, the cursor off Link): the map and its icons are one render pass (pass 2, 85 draws); the cone is the draw whose vertex buffer carries the colour scale 1/255 and the pane alpha 200/65,025 with the 192 x 192 texture, its model matrix a turn of 70.4 degrees about Link's arrow (screen 1138, 554). Each pixel's texture alpha computed from that matrix against the game's picture: over 39,824 fan pixels more than 70 px from Link (nearer, his icon's own glow is added) the layout's formula is within rms 1.08 levels on the grey Depths ground (sRGB 145, 145, 166), a free factor fits 0.794 against the layout's 0.7843, pixels inside the quad but outside the fan are unchanged (no x 1.25), and the screenshot model below (white over in sRGB at 0.18) is 4.5 levels off and a third of the light. So the measurement of 2026-11-15 below was wrong, not the file: its ground (the median of four shifted screenshots, taken after the recomp's FSR scaler) is the likeliest error; not re-checked on the surface. Both renderers now draw the formula: WebGL with the blend itself on its linear target, the 2D canvas (which draws on the map's own canvas) per pixel under the cone; checked in the page against the formula over six grounds and two turns (2D exact, WebGL within rms 0.3 levels, up to 9 on the fan's hard edge from texture filtering) and on the real player-icon path (a grey ground lifted by at most (27, 27, 31) against the formula's (30, 30, 34), Link's arrow covering the strongest texels; no GL error). `P_Light_01`, the faint second fan, now takes its own 8/255 (`iconparts.py` follows the layout's InfluencedAlpha flag, `layout.py` 'influenced'; it was 0.0246, x 0.7843 from its parent; no other layer of the 29 parts changed). The paragraphs that follow are the history of the search. The app's own map target (2026-11-16, `gl.js` resize): the user saw the app's cone in steps where the game's is smooth. Over the Depths' black the game's cone is the second fan alone (white over black at 8/255 of the texture's alpha: the first fan multiplies, and black times anything is black), rising 1, 2, 3 ... 39 levels in a frame grabbed from the game; the app's went 0, 13, 22, 28, 34: its target, though asked for as SRGB8_ALPHA8, kept 8 bits of linear light on this PC's browser (ANGLE on Direct3D 11; white at 0.005 over black gave 13, sRGB is 16). The map is now drawn into R11F_G11F_B10F, the game's own format, where the browser can draw into it (else half floats, else the sRGB target): the same fan rises one level at a time to 39, and faint whites over black land within a level of exact sRGB (the format's own rounding, which the game shares). Glows added past white are no longer clipped on the way, as in the game's float target.
+
+#### The map's view cone
+
+(measured 2026-11-15, `web/images.js` `CONE_ALPHA`, `coneCanvas`, `web/mapgl.js` `coneTexture`, `spike/map_burst.py`, `spike/cone_fit.py`). The cone (layer `P_Light_00` of `PaMapIconPlayer_00`: texture `Nt_MapFovy_00`, white, alpha 0 to 167 of 255, a fan pointing up with its pivot at the bottom centre, 192 x 192 layout px, pane alpha 0.7843, material blend Add / DestColor / SrcAlpha) was drawn as white light of 0.54 x alpha^2.5, a calibration from one screenshot over one ground colour. Measured again on the game's own map. The first attempt (four single screenshots at four headings) failed: the map has an idle animation (a large glow ring that pulses round the screen's centre, the icons' pulses) that changes each shot by far more than the cone; and with the map's cursor on Link the game draws only its reticle `[ . ]` over his icon, so there is no cone at all. What worked (`map_burst.py`, `cone_fit.py`): the cursor moved away from Link so his arrow and its cone show; at each of four camera headings (north, east, south, west, read from the game) the game window grabbed in full size for 8 s (70 to 130 frames) and averaged (which removes the animation); Link standing still, so his arrow marks the same point of the world in every shot and gives the exact shift between the shots (the map pans as the cursor moves; the shifts were 231 to 462 px); the ground is the per-pixel median of the shifted shots (the cone covers a different sector in each); the fan is fitted by least squares to the cone's own texture turned to each heading: 2.0 screen px per texture px at that zoom, pivot within 2 px of the arrow's centre, 36.4 grey levels per unit of texture alpha. Then 91,727 fan pixels (three shots; the fourth had the header bar rolled in) over a ground of (75, 61, 20): the brightness added is the same in red and in blue (R 19, G 19, B 25 at the strong end; white painted over predicts 1 : 1.08 : 1.32, a multiplicative lift 1.6 : 1.8 : 6.8, linear-light addition 1 : 0.8 : 0.4) and linear in the texture's alpha. Models by rms of the predicted colour (levels): no cone 10.4; the old 0.54 x alpha^2.5 5.86; the layout's material, dest x (1 + k a) in linear light, 7.04; white added in linear light 5.50; white added in sRGB 4.83; **white over the ground in sRGB with opacity 0.18 x the texture's alpha 4.60** (a free exponent gave 1.2 and 4.59, no better). The old formula gave a third of the light at a texture alpha of 0.25. The per-channel slopes are 0.192, 0.163 and 0.186. The layout's pane alpha (0.7843) times the texture's alpha would be four times as strong: the measured opacity is a quarter of it, which is not explained (the map layer may be composited at a fraction, but that would show in the ratio between channels, which it does not). (Superseded 2026-11-16: see the paragraph above.) The measurement above was made at the map's closest zoom. A second set at the map's farthest zoom (2026-11-15, two attempts with the tools above) gave nothing usable: with the cursor far from Link the map scrolled him off the screen, and with the cursor near him the arrow was not found in the pictures (the arrow's dark yellow, blue under 45, gave only about 200 pixels per shot spread over small icons, against about 1,500 for the arrow at the closest zoom; the detector at first took the camp skulls' pale yellow for it), and the four shots could not be shifted onto each other (the best correlation peaks were 0.37 to 0.40, and the first shot showed another screen state), so no cone was seen and no fit made. Whether the game draws the cone at the farthest zoom, and with which opacity, is not known; the app draws it at every zoom with the same opacity and the icon's own scale, as the layout's single part. Not checked: other zoom levels (and why that zoom failed: above), the Depths and sky layers' grounds, the cone drawn by the app against the game's picture side by side. with the player; `index.html` `#panel`, `style.css` from '---- the side panel, tabbed', `images.js` setPane / renderGame / renderFilters, `images.js` renderChips / placeLine). The panel is a header (title, the save, the gear), the Link card (`#live`: the state dot and `#livetext`, the compact window's icon, the place `#place`, the coordinates `#livecoord`, the vitals `#livevals`, the line `#healthline`), four tabs (`#ptabs`: Find, Notes, Legend, Status, the open one kept in localStorage `totknotes.ptab`) and panes (`.pane`, the only part that scrolls). Every id the code used before is still there. The game's own pieces are behind it: the Sheikah swirl strip `AppLine_00` and the ripple pattern `DecoPatternRipplesL800` as faint gold masks (`#panel > .t`), the vitals' `Nt_HeartNew_00`, `Nt_RupeeIconNew_00` and `Nt_ClockIcon_00` tinted, the place names' underline `LocationDeco_01` in the legend, and `IconShield_72x72` for the shield-surfing goal; the importer's `UI_ICONS` exports them and `firstrun.VERSION` 26 makes an install build them at its next start.
+
+What the game's own code and files say about the cone (2026-11-15). The code does almost nothing to it: the player icon's controller (`0x20e1f1c`, found by the string 'PlayerRotate') only looks up the layout's animations PlayerRotate, LightRotate, AlphaOut, Type and IsCurrentLayer, and no code names the cone's panes (`P_Light_00`, `P_Light_01` are in no string of the game's code). LightRotate (`PaMapIconPlayer_00_LightRotate`) turns `P_Light_00` once round in 100 frames (the game sets its frame from the camera's heading), and no animation touches the cone's alpha or size, so the pixels come from the generic layout renderer and the layout file. The file holds nothing that explains the measured opacity (0.18, a quarter of the pane's alpha 0.7843): the four corner colours of both panes are white 255, the pane alpha is 200 of 255, the material has no combiner stages, and the blend numbers read in the layout format's order (Add, DestColor, SrcAlpha), which is the order the 433 plain alpha-over and 1,379 additive materials of the whole archive also decode in. One small correction to `iconparts.py`: the layout's flag byte 0 bit 1 of a parent says whether its alpha reaches its children, and `P_Light_00` has it clear, so `P_Light_01` is 8 of 255 = 0.0314, not the 0.0246 the export holds (0.7843 x 0.0314); it is a plain alpha-over of white at 3 % of the texture (changed in the export 2026-11-16). What turns these numbers into pixels is the UI's compiled shader (`bgsh/__ArchiveShader.bnsh` of the layout archive: binary, no source; the 21 user shaders beside it, such as `HDRCompose.glsl`, are readable and show the generic stage: the texture mixed between the material's black and white colours, times the pane's vertex colour, then `CalcAlphaProcess` on the alpha and `FinalAdjustmentFragmentColor`), and the render state the game sets for the blend; the recomp keeps translated copies of the shaders in `shader-cache` (SPIR-V) with a list in `data/shader_list.tsv`. The translated shaders were read on 2026-11-15 (the recomp's own `totk_xlate.exe --serve` run on the 143 distinct programs of `__ArchiveShader.bnsh`, keys as `tools/shader_census.py` makes them; the cache's file names are input ids, not those keys, so the cache could not be searched by key). The plain one-texture picture shader (variations 153 to 155, 512 bytes of code) outputs, per colour channel, mix(black, white, texture) x the pane's vertex colour, and for the alpha the same product raised to a power: (alpha x k) ^ p with k and p read from the fourth vec4 of the material's constant buffer (`FAbs`, `Log2`, a multiply, `Exp2`); the black and white colours are the buffer's second and third vec4. A variant with one texture and no such alpha step (variations 213 to 215) multiplies the three colour channels, not the alpha, by 1.25. Which variation the cone's material uses, and the values k and p (and the render target the blend works in) are set by the game's UI code when it fills the buffer and the render state, and were not read: the shader alone does not give the measured opacity, so `CONE_ALPHA` stays the measurement. The game's own UI code was then read (the library is the Switch's `nn::ui2d`: its typeinfo names are in the game; vtables found through them, `Material` at 0x357f218, `Picture` at 0x357fb08; the code was found by the immediate that builds `1/255`, 0x3b808081). `Material::SetupGraphics` (0x10d29f0, vtable slot 4) fills the material's two constant buffers in a mapped pool at [draw info + 0xc8][+0x38]: the vertex-side block at the material's +0x30 (the matrix copied from the draw info at +0x00, the texture transforms from +0x70, the colour scale at +0xd0: 1/255 three times and the pane's alpha byte / 65,025 at +0xdc, the vertex colours as 255.0 at +0x1d0) and the pixel-side block at the material's +0x34, written by 0x10d47d4: the combiner stage count at +0x00, the black colour at +0x10, the white colour at +0x20 (the layout's bytes over 255), the combiner's constant colours from +0x30, and at +0x120 onward the floats of a user shader (`__CUS_Float_0` to `_3`, written by 0x10d528c from the material's user data), which is where the alpha power (k, p) of shaders such as the one for variations 153 to 155 comes from: those are the layout's AlphaBoost user shader, not the plain picture. The plain picture is the shader of variations 213 to 215 (colour = mix(black, white, texture) x vertex colour x 1.25, alpha = texture x vertex colour; no alpha power). The cone's live `Material` object has the same flags as the plain pictures (0x415: one texture, no combiner stage, a blend) and the same variation field, so only its blend differs. Not settled: whether the cone's opacity comes from the 1.25, from the blend's colour term, or from the render target's colour handling. A frame of the game's own map (2026-11-15, 24 averaged frames, Link's arrow) shows its inner part at (254, 254, 177): red and green 254, not clamped to 255, so the x 1.25 is not simply applied to what the screen shows; this was not followed further. `CONE_ALPHA` stays the measurement.
+
+A second look (2026-11-15, not settled). The blend: the recomp keeps each `NVNblendState` in the game's memory as one packed word (`runtime/nvn_obj.h` `blend_st`: target 3 bits, then the four factors 7 bits each and the two equations 3 bits each, NVN's own enum numbers). A scan of the running 1.4.3 game's memory for such words (318 million words read) found 1,002 alpha-over states (SrcAlpha, 1 - SrcAlpha), 338 additive ones (SrcAlpha, One), 79 that are exactly the cone's layout blend (DstColor x src + SrcAlpha x dst, the same for the alpha), 19 screens and 9 multiplies, beside a short preset list at 0x1846242e0 (alpha-over, replace, add, reverse subtract, multiply: the UI library's own presets, 0x28 apart). So the layout's (Add, DestColor, SrcAlpha) is kept as written, not swapped for a preset; this is consistent with the layout but does not prove that the cone's draw binds one of the 79, or into which target. On the map's ground that blend is a multiplicative lift (at most 1 + 0.7843 x 0.655 = 1.51), which cannot add more to blue than to red over a ground of (75, 61, 20) in any colour space, as the measurement shows; so either the picture under the cone when it is drawn is not the ground the screen shows (a later pass changes it, or the icons are drawn into a layer of their own), or the cone's colour is not the white the material says. The static route to the per-draw blend binding did not lead anywhere: the NVN proc `nvnCommandBufferBindBlendState` is stored through the GOT slot 0x396e308 (the loader at 0xbe1ce0) and only three functions load it, none of them the UI library's; the per-draw binding goes another way that was not found. `HDRCompose.glsl` is used by `PauseMenuBG_00` alone, so it is not the cone's. The burst screenshots were probably taken of the 3840 x 2160 fullscreen window (2.0 screen px per texture px is 3840 / 1920 for the 192 px texture at 192 layout px), which the recomp scales from its 2560 x 1440 game picture with FSR and sharpening 80 (`totk.ini`); that hardly changes a smooth fan's mean colour, but a single pixel such as the arrow's (254, 254, 177) may be the scaler's. What would settle it: the recomp's own frame dump (`runtime/vk_exec.h`: `TOTK_DUMP=<frame>` writes every render pass's targets as PNGs with `passes.txt` naming the pipelines and textures, `TOTK_DUMP_UBO` the constant buffers), taken with the map open, shows the passes the map is drawn in, the targets' formats and contents and the cone material's buffer, without the scaler; RenderDoc cannot run the recomp (PLANNED.md). Done 2026-11-16 (the paragraph that opens this record).
+
+The app's own drawing (2026-11-15). The 2D canvas draws the measured model exactly (`coneCanvas`: white over in sRGB). The WebGL renderer, the one in use, blends in linear light, and `coneTexture` converts the opacity for a ground of sRGB 68 only, per channel: at the fan's strong end (texture alpha 167 of 255) it adds 22 levels over 68, like the model, but 46 over 20 (the model 28) and 57 over 5 (the model 29), and 14 over 100 (the model 18). Over the measured ground (75, 61, 20) it added (20, 24, 46) where the game adds (19, 19, 25): the blue about twice the game's, and darker grounds (the Depths) worse. Fixed the same day: a linear-light target cannot blend in sRGB, so `gl.js` `flushOver` (the 'over' blend, used by the cone alone) copies the box under each cone quad out of the target (`copyTexSubImage2D` into a texture of the target's size) and draws the quad with a shader that reads that copy at its own pixel, lays the picture over it in sRGB and writes the result back, blending off; it draws `coneCanvas`'s own picture, so both renderers draw the same thing. Checked in the page: a second instance of `gl.js` against the 2D canvas, the cone at full strength and turned at 0.6 fade over nine grounds (greys 5 to 240 and (75, 61, 20)): the same strongest lift on every ground ((21, 23, 28) over (75, 61, 20), 29 over 5, 2 over 240), the pictures within 3 levels per pixel (rms 0.14 to 0.64, the edges' filtering); on the running map no GL error, and a frame with the cone against one without lifts 64,663 pixels by at most 19 to 20 levels. Replaced the next day by the layout's own blend (the paragraph that opens this record); `flushOver` was removed.
+
+The Find tab keeps the search box and Nearest to find, with chips under the list (`NEAR_CHIPS`: All, Shrines = shrine, lightroot, tower; Koroks = korok, korok_carry; Chests; Caves = cave, well; Gems = bubbul; Quests = quest, questall), kept in `totknotes.nearchip`; a pinned icon is listed whatever the chip, the compact window ignores them. Place names are not in the list (they are the map's text kind). Notes holds the book buttons, the progress list (five rows, `#statsmore` shows the rest, the live card has the numbers) and the session card. The Legend tab is a grid of the icons with the count under each, with presets (`presetOf`: Everything, Places = shrines, lightroots, towers, caves, wells, dispensers, place names and every kind with `place`, Collectibles = Koroks, Korok friends, Bubbul gems, chests, Addison signs, old map spots; the player's own marks are left as they are except under Everything) and Hide completed, which now hides only the collectibles (`HIDE_DONE_KINDS`: Koroks, Korok friends, chests, caves, wells, Bubbul gems, signs, old map spots) on the map and in the list. Status shows the health list (asked every two seconds only while its tab is open) with Copy report above it, the one place for the report (`reportbtn`, falling back to a text box when the clipboard is refused).
+
+The gear shows the game setup in the panel's place (`#panel.setup`; the header's title and line stay, the gear becomes an X): cards for the Game (`/api/game`: name, folder, Choose game folder, Forget this setup for a game pointed to by hand), the Saves (the count found, where, automatic or set by the player, Change... = `POST /api/game/saves`, `gamereport.game_saves`: a folder dialog, `find_saves`, kept in config.json `saves` by game folder, the folder itself when its slots are directly in it (`totkfmt.chosen_saves`); `Use the automatic place` = `/api/game/saves/reset`; `totkfmt.save_root` and `save_files` follow it, read at each poll so at once; `spike/test_saves.py`) and the Program (running or not, the names the player added). The Link card's place is the region Link stands in (`nearby.js placeLine`: a shrine's name while inside one, else `regionOf`, the nearest region label on his layer, kept for 25 m of walking): an estimate near borders, flagged so in the card's tooltip and the checklist; the game's own region value was not found (see above). The icons chosen from the options: the Bubbul gem 30 pixels with a light halo (`TYPES.bubbul.halo`), the shield-surfing goal the shield in gold with a black outline and a glow (`shieldSprite`, drawn at full strength on the map as in the legend: at the 0.42 of a place not visited yet its gold looked washed out against the khaki map, which the player took for a different colour), the dragons' pictures round with a soft glow in the dragon's colour (`DRAGONS.glow`, `dragonSprite`), the Korok friend in the legend the plain Korok with an x2 badge (`legendAs`). Done collectibles carry the game's own check mark instead of fading (2026-11-14, `TYPES[..].checkDone`, `checkSpec`, `mapgl.js drawMarkersGL`'s `checks`): the Cave part (the one the cave stamps are) drawn without its `P_Stamp_00`, so the `P_KillSh_00` shadow and `P_Kill_00` mark come at the game's proportions (27 of 38 layout units, at the lower right), scaled to the icon's size over 38; the icons keep their full look until done (Koroks, Korok friends, Bubbul gems, old map spots, Misko's Treasure and the shield-surfing goals used to be faint). Device Dispensers have no done state (`done: {never: true}` in the markers), so none. The legend draws the base icon (done false). The Koroks' outline on the WebGL map (2026-11-14, `TYPES.korok.crisp`, `TYPES.korok_carry.crisp`): drawn from their texture the Korok's thin dark outline came out pale and washed out, with a light ring outside it, while the canvas drawing of the same part (`drawPartCached`) is crisp. Measured on the same icon over the same colour: the outer edge pixels were 142,135,105 and 157,144,100 in WebGL against 110,100,58 and 131,116,62 on the canvas; the picture itself has a nearly opaque 1 pixel black edge, so the GPU's filtering (mip levels, and the map's blending in linear light, which lightens a half-covered dark pixel) is what softened it. Making the transparent texels black (their colour is white in the file) changed one pixel only and was taken back. Now `markerSpec` hands the WebGL map the canvas picture of the part (its normal run) as a sprite with `snap`, which `drawMarkersGL` copies to whole device pixels: the edge pixels equal the canvas drawing's. Only while the view is still
+(2026-11-17, `mapgl.js viewStill`: unchanged for 0.15 s, then one more frame is drawn): copied to whole pixels while the
+map moved, the Koroks stepped a pixel at a time under Follow Link while the other icons glided. Measured in the page by
+moving the view a third of a pixel a frame: every icon picture and part moved by exactly that at three zoom levels (329,
+97 and 35 draws, none off), and the Koroks land on whole device pixels once the view rests. Any new kind of icon drawn
+at rounded places must go through the same test. Other icons are drawn as before; the same softness may show on other thin dark outlines. The part canvases `drawPartCached` makes now draw with `imageSmoothingQuality = 'high'`: the default (low, plain bilinear) skips texels when the 54 pixel picture is shrunk to about 23, which gave the Korok at rest stair-stepped edges where the hovered one (larger) was smooth. (A temporary switch, Old Korok look, let the player compare this with the earlier look, faint until found with no check mark and the texture drawing; the player kept this one and the switch was removed, 2026-11-14.) The compact window's Nearest to find bar carries the panel's ripple pattern in its bottom right corner (`#compactbar > .tex`, clipped to the bar's corners by its wrapper).
+
+#### A game folder that cannot be built
+
+(2026-11-14). `firstrun.run` replaces the earlier game's files step by step (the game data list, then the actors ...), so a build that stops halfway leaves data that is neither game's: the player chose a folder (Choose game folder, then pointed the app to another game's files by hand), the build stopped in its second step, and every start tried the same folder again with the working data already overwritten. `firstrun.fall_back` now runs after a failed build: the folder the app remembers goes back to the game the stamp (`built.json`) names, the stamp is rewritten with version 0 so that data is built again at the next start, a game pointed to by hand that failed is forgotten, and the setup page says so (`back` in `/api/setup`). A first run has nothing to go back to; the setup page then offers Choose another game folder (`POST /api/game/choose`, as the panel's Game setup does; used at the next start). A launch where the player gives up at the folder dialog ends with a message saying what the app needs (`totknotes.main`) instead of closing silently. `spike/test_fallback.py` checks it.
+
+#### Nothing corrupts the player's data or setup
+
+(2026-11-17, audit step 3). `config.json` (the game folder, the saves folders, the programs and the games pointed to by hand) is written whole or not at all (`totkfmt.write_json`: a file of its own, then put in its place) and changed one edit at a time (`totkfmt.editing_config`, under `CONFIG_LOCK`): written in place by several threads, a torn file lost the chosen game folder. A build marks the data as not built (`firstrun.invalidate`) and clears the decoded tiles (`cache/vtiles`, named by the game's file names only, so a build for another game or a new tile decoder must not keep them: a change to `tiles.py`'s decoder bumps `firstrun.VERSION`) before its first step, so closing the app mid-build leads to a new build, not to half-built data that passes `ready()`. A finished build removes what nothing reads again (`firstrun.LEFTOVERS`: `work/actors.pkl`, 58 MB, and the old `tile_regions.json`). The dragons are the one optional step: mc_decode stops after `dragonmodel.DECODE_TIMEOUT` (60 s; it takes 0.10 s per dragon model and 0.49 s for the game's largest model file), its own message is kept in the error, and a failed export keeps the build going with the dragons as pictures (the old `dragons.json` is removed first; the reason is in the stamp's `notes`). Data that was built but cannot be loaded (`server.load_data`) is shown on the setup page, with the data marked to be built again at the next start (`again` in `/api/setup`; the page's step names come from `firstrun.STEPS`). An Autobuild put-in whose write fails part way puts back what it had already written (`autobuild.Live.put`, keeping each place's old bytes before writing it). `spike/test_datasafety.py` checks all of it, and `test_writes.py` the put-in failing at each of its writes.
+
+#### What a player sees, and the map's weight
+
+(2026-11-17, audit step 4). A fast travel that followed the loading screen's frames ends when a reading loses them (`noteLoad`: the screen counts as closed) and in any case after `TRAVEL_MAX`; before, it could keep Link's arrow hidden and the map redrawing at full speed until a reload. The on-foot route's searches keep the times of the stops they reached when one cannot be reached, and stops that share a 20-unit cell are all goals (`route.js footSearch`, goals: cell -> [stops]). The map has one renderer, WebGL2 (above); a failed start of the page or a save that cannot be shown says what happened instead of a frozen page or "Server not reachable" (`showStop`, `pollProgress`). An Autobuild part that could not be fetched is asked for again, and a picture drawn without it is drawn again (`build3d.js`). Memory reads with a size read from the game are bounded (`loadingfade._crawl`; `gamedata.object_flags` searches again after a doubling wait). Lighter: tiles are let go by bytes for every level and variant (`evictTiles`, `TILE_MIN_BYTES`), cleared picture caches free their textures (`dropSprites`), the 3D dragons draw at 30 frames a second or when the view moves (`dragonFrame`), the dragons' poll no longer redraws the map twice a second with 3D dragons, and the route's hold-off sets one timer, not one per frame. Each frame's reason is counted (`noteFrame`: asked, view, link, smooth, animated) and the Copy report carries the window's frames a second by reason, so a window that redraws too often says why. Measured in play beside the game the same day: standing still 29-30 frames a second (the icons) at 21-27% of a core; following a moving Link up to 123 a second (the screen's rate: the view changes every refresh) at up to 74%, the 118-131 case of the audit. The Legend tab's Frame rate (`fpsPref`, kept as `totknotes.fps`) is now 30 fps by default, drawing at most UI_FPS frames a second, or Unlocked; dragging and the wheel are drawn at full rate either way for `INPUT_SMOOTH` seconds (checked in the page: 29 frames a second capped, 104 unlocked, 112 while dragging under the cap).
+
+#### A player's report is enough
+
+(2026-11-17, audit step 5). The app keeps a log, `log.txt` in its data folder (`app/applog.py`, started by `totknotes.main`, or in the `--scratch` folder for a test server): everything printed, every traceback, and any thread or the program stopping on an error; 1 MB a file with two older ones kept. It notes each build step's time, the game the app attaches to and how its layout is known, the game closing, and every reading that fails (`health.note_failure`: logged with its traceback the first time and then at most once a minute while the same, as the readings run 250 times a second). An error is said with its kind, message and the app's line (`applog.describe`: "KeyError: 'x' at adventure.py:97", in the status list, the setup page and the report; before, the bare kind). The Copy report adds the app's version (`version.txt`, the build's time, written by `build.py`; 'source' from the scripts), the data's and the layout search's versions, a setup that is running or stopped, every failed reading of this run, and the log's last 40 lines with the player's folders, login and the server's key taken out (`applog.tail`). `spike/test_diagnose.py` checks it.
+
+#### Memory and CPU
+
+(2026-11-17, audit step 6, profiled on the running game). The server at rest: 1,016 MB to 255 MB, its peak 1,637 MB to 379 MB. numpy's OpenBLAS with one thread (`OPENBLAS_NUM_THREADS`, set before numpy is imported): 24 threads committed 792 MB at import and were slower (50 inverses of 300 x 300: 4.2 s against 0.11 s). One `RomFS` per game folder (`RomFS.shared`), one read of the game's code shared by the searches at attach (`gamecode.text_of`, kept 60 s), `gamecode.sites` a million instructions at a time, the pin search in 16 MB pieces (a region read whole took the peak to 2.8 GB) and in a thread outside the pins' lock. CPU: the horse calculators' vtable learning no longer runs on 1.4.3, where it took about 20 s of a core a minute, and searches again after a doubling wait elsewhere; horse scans that find none back off to `HORSE_BACKOFF` (they ran every half second); no horse scan at all while the horse is far from Link (the game has not loaded it; each scan reads all of its memory, 7 s of a core, and ran every 30 s), the found calculators are looked through `HORSE_LOOK` times a second (1.7 ms of every sample before); the medallions, R.I.P. and Last Location, the tracked quest, the horse out and the save check are read once a second (`_slow`). A sample's median went from 0.84 to 0.31 ms, and the server reading the game 250 times a second takes 7.7% of a core steady (60 s, the game running; it was 13-15% with spikes to 75-79% every 30 s, and 30.7% before the horse scans were stopped while the horse is far). The page: a fixed port (`APP_PORT` 47231, else any free one) so the window's cache and storage last; every file with an ETag and `no-cache` (a 304 when unchanged), tiles `no-store` (they are on disk already), gzip for JSON and text (markers 567 KB to 91 KB); `prefs.js` removes settings the server no longer has. The legend's icons are drawn once (`legendCanvases`: a rebuild went from 64 ms to 0.3 ms), tiles are decoded before their upload (`img.decode`, at most `DECODE_WAIT`).
+
+#### What is written into the game (pins, stamps, an Autobuild) on a build other than 1.4.3
+
+(2026-11-12). On 1.4.3
+they go to the places measured there (`livestamps.LiveMarks`'s shape search, `autobuild.LIVE_*`), as before. Before
+this day any build without a row passed for those places, 1.2.1 among them, where Autobuild's are elsewhere (its order
+array is 0x150 further on). On every other build they are found by their names instead, and nothing is measured:
+- The map's five arrays and the Autobuild history, order and favourites are game data fields, so the manager has an
+  entry for each by name. `gamedata.field_places(type, name, length)` gives the addresses behind the (count, pointer)
+  pairs in that entry: two for a plain array (it and its second copy, + 0x20 in the entry, + 0x28 for the vector
+  arrays), four for the BinaryArray of the history (per copy a list of (capacity 6688, pointer) for each of the 30
+  records, then the records' sizes, 4 bytes each). A type's descriptor is told by its name table alone
+  (`_table`: Vector2Array has one field, the stamps' places, so `_find`'s matching against the save cannot tell it).
+- On game 1.2.1 the names lead to exactly the addresses the 1.4.3 shape search finds there for the marks, and what is
+  behind them equalled the save in full: 300 stamp layers, symbols and places, 6 pin colours and places, 30 records
+  with their sizes, the order and the favourites' bits.
+- Reading needs nothing more (`marks_sample`, `capture_build_pictures`: the panel shows the game's own stamps and
+  Autobuild history live on any build whose manager is known, rows and worked-out layouts alike).
+- Writing needs a proof, once per run of the game (`mapmarks.write_proof`): Link in the world, and what the names
+  lead to equal to one of the player's save slots, all of it (`livestamps.equals_save`, `autobuild.equals_save`).
+  That holds right after a save is loaded or the game is saved; otherwise the Stamp Box and the Autobuild tab say
+  "Save your game once, then try again". The title screen's default arrays do not count (no Link). The proof
+  belongs to one attach of the app to the game (`_named`: by the reader object, which is made anew at every
+  attach, not by the process id, which Windows gives out again), and is asked again at the write itself for the very
+  game the addresses were just taken from (`_proved`; `NamedMarks.may_write`; `autobuild_put` holds `LIVE_LOCK` to
+  the end of its write), so a game started again in the middle of a request is not written to. The addresses are
+  asked of the game at every read and write, never kept. Lock order: the marks' own lock, then `LIVE_LOCK`
+  (`write_proof` reads the marks outside `LIVE_LOCK` for that reason: held the other way round, a stamp placed
+  while the page polled the marks could leave both requests waiting on each other).
+- What is written is what 1.4.3 gets: both copies of each array; a stamp's place and layer before its symbol; a
+  record before the order and the favourite flag. An Autobuild is not put into a slot whose record size is not
+  6688 in both copies (an empty slot: what the game does with a record it has as size 0 was not measured): it takes
+  the place of the last listed build that is no favourite, also where the history is not full. Writes go into the
+  process the app follows (`LIVE.pid`), through what it is read through (`livestamps.write` adds the window's start
+  for a `GuestProc`), not into the first program of that name.
+- Checked with the user on the running 1.2.1 game: a stamp and a pin placed from the app showed on the game's map
+  beside Link, with the 8 older stamps untouched, and were still there after saving and loading; both were removed
+  again; a build put in (a copy of one of the history's own) was first in the Autobuild menu, a favourite, and
+  built. `spike/test_marks.py` checks all of it on a made-up game. Tested by the user on 2026-11-13 through the
+  app's own Stamp Box and Autobuild tab: stamps and a build put in on Weeping of the Empire, SkyboundTOTK (written
+  through its window), the 1.2.1 game and UltraTears, all working; on game 1.1.0 (a worked-out layout) two builds
+  were put in from the test page.
+- 1.4.3 after the change, with the user on the running main recomp (2026-11-13): `spike/markscheck.py` printed the
+  same addresses by name as the measured ones for all five mark arrays and for the history's records, order and
+  favourites (so 1.4.3 could go by the names too); a stamp placed from the app showed on the game's map and was
+  still there after saving and loading, then removed; a pin 60 m from Link showed (the first, 12 m from him, the
+  game took away at once: see "The map's stamps and pins" below); a build put in was first in the Autobuild menu, a
+  favourite, built, and still there after saving and loading.
+
+#### A port that keeps the game's memory in a window
+
+(SkyboundTOTK, 2026-11-12): its guest memory is one committed
+region of 4 GiB at host 0x100000000000, the game's 32-bit addresses counted from its start (main at 0x8000000, a
+subsdk at 0xC700000; its pointers are stored as those 32-bit addresses). `gamecode.attach` finds such a region when
+no main program sits at host addresses, looks for the Switch programs in it on 64 KiB steps (0.3 s) and returns a
+`memprobe.GuestProc`, which reads by the game's own addresses; everything else runs on it unchanged. SkyboundTOTK's
+game is 1.0.0 with Weeping of the Empire's build id, so the 1.0.0 row applies: every status row read on the running
+game. It was also the first check of the search on a second version: with no row the search found the row's manager,
+map name, camera, dragons and transform there (its first pick of the riding and fast-travel words was wrong, which
+led to the set rule above). Not covered: Zonaite (a 39-bit window at an offset, reserved rather than committed in
+one piece, per its source; not run).
+
+#### The riding and fast-travel "words" are pointers
+
+(found on SkyboundTOTK, where the second riding word and the
+fast-travel word stayed 0 through a recorded ride and travel). The first riding word is a flag (1). The other two are
+the upper halves of 8-byte pointers that start 4 bytes before them: what Link rides, and something the game holds
+while it has taken Link out of the player's hands (a travel's two phases, a talk). That is why they read 1 on the
+recomp (heap at 0x1........), 16 on UltraTears and Weeping of the Empire (0x10........) and 0 on SkyboundTOTK (32-bit
+pointers); a run whose heap landed at 0x2........ would have read 2, which the app took for unreadable. They are now
+read as pointers, set or null (`Live._pointer_set`); the offsets in the rows and the class stay those of the words.
+Replayed through `Live` with the 1.0.0 row, the SkyboundTOTK recording gives the ride from 63.7 s to 74.4 s and the
+travel's phases at 14.6 to 21.2 s and 37.5 to 42.6 s, both confirmed by the status list's cues.
+
+### Every marker's done flag, live (`gamedata.py read_many`, `server.py live_done`, 2026-11-06)
+The game's own copy of its save data also holds the Bools and Enums. Found by the same matching on the player's save
+(`Live._gamedata`): the Bool descriptor is at manager + 0x10, 24-byte entries, the flag one byte at + 22 with its copy at
++ 23 (the finder had to step one byte at a time and sample true and false Bools by turns, or any byte that is always 1
+looks like the flag); the Enum descriptor at manager + 0x250, 56-byte entries, the value (the enum value's name hash, as in
+the save) a word at + 28 with its copy after it. Checked against the save: 20,470 of 20,478 Bools and all 1,645 Enums
+agreed (the 8 were done in the game after its last save). A whole type is one read of its entries (the Bools 0.5 MB, the
+Enums 0.1 MB) and the markers' tests (`SaveState.test_done` / `test_state`, shared with the save's evaluation) run on it:
+one reading a second, at most 4 ms of the server's Python, a version (`dv`) in the live stream and the strings served by
+`/api/live/done` only when it changes. (Which of the live readings work on the running game, each with why, is
+`/api/live/health`, server.py `live_health`: the panel's live row opens it, and the stream's `health` counts the ones
+that do not.) Used only while the game's data agrees with the shown slot's save on 98% of its
+Bools and every Enum (checked every 20 s), a value caught mid-write keeps its last. Hero's Path is live too (2026-11-11): its UIntArray (153,600 points, 0x25ECBBFC) and last-index Int are in the game's data like
+every other field (gamedata.py array_range reads a stretch of a long array: the whole in 22 ms, the new points in under 7),
+read once a second under the same agreement check, only what is new since the last reading (a full read after a load or a
+full ring), and sent when it changes (`/api/live/heropath`, `hp` in `/api/live/done`); the page shows it in place of the
+file's, the save's again when the live reading stops. Checked: the file's path is a prefix of the live one, and the
+incremental update equals a full read.
+
+The per-object flags (Bool64bitKey: most chests, Addison signs, Old map spots) are live too (2026-11-11). The earlier
+search found only the loaded save's list; scanning memory for the game's list of ALL its 130,375 keys (cache/work/gdl.pkl)
+found the live table: sorted 16-byte entries (key, reset rule, flag bytes) behind a count and a pointer in the manager
+(+ 0xC58). A set flag has byte 12 = 1 (and byte 14 = 2); `gamedata.py object_flags` finds the table and that byte by
+matching the player's save (the descriptor whose keys hold the save's set keys; the byte that is non-zero for them) and
+reads it in 1.5 ms. Checked: 133 of the save's 138 keys were set live (the other 5 are used by no marker), and a chest
+opened in the game, not saved, flipped its icon within a second. The byte was first taken as the one set for 80% of the
+save's keys; on 2026-11-17 (main recomp) the game had cleared 30 of a save's 106 since it was saved (21 of the blood-moon
+kind, byte 8 = 88 where the others have 80; none a chest or a sign), so the table was taken for missing and the status
+list said chests and signs did not work. The rule is now the other way round: the byte non-zero, with a single value,
+for 20 or more entries (at most a quarter of the table), at least half of them the save's keys. Checked on the main
+recomp only (byte 12 found, 76 set); not yet on UltraTears or the 1.2.1 game. (The amber "not saved yet" tick was removed the same day:
+the game autosaves often.)
+
+`app/gamecode.py` makes them survive one: the recomp keeps the game's ARM64 code mapped, and code that uses a global
+loads its address with ADRP + ADD. `gamecode.py make` cuts the shortest unique stretch of code around each such use,
+with addresses and branch targets masked out, into `app/live_sigs.json` (1 to 4 per global); on attaching, the
+server finds each signature in the running game's code (0.4 s) and reads the global's address from it, the sites of
+one global voting. A global with no use of its own moves with its nearest neighbour. The structures' field offsets
+are taken to be unchanged; the chains must still agree for a position to be shown.
+
+Save fields read live go by their names instead (`app/gamedata.py`), on any build: the game data manager holds one
+descriptor per field type (its count, its entries, and a hash table of (name hash, entry index) pairs), each entry an
+object of a fixed size with the value and a copy of it. For each type the descriptor, the entries' size and the
+value's place in them are found by matching a few hundred fields of the player's save (Int: 0x28-byte entries, the
+value at + 0x1C; Vector3: 0x40, + 0x24, in the build this was found in). Checked on all 5517 Ints of a save. The
+horse that is out of the stables (Int `0x8843D8D7`), the horse's position (Vector3 `0x3E8BF898`) and the tracked
+quest (UInt `TRACKED_QUEST`) are read this way, the fixed chains (`Live.HORSE_OUT`, `HORSE`, `TRACKED`) kept as the
+fallback. The horses' position calculators are found by their vtable; where this build's (`Live.HORSE_CALC`) finds
+none, the vtable is learned from the calculators' parameter names (`ActorPositionCalculatorParam/GameRomHorse...`):
+the names are found in memory, then the words pointing at them, the word before each a calculator's vtable (one
+whose object holds a position where the horse's is; about 17 s, once). Still build-bound: the offsets inside Link's
+own object (`Live.WARP`, `Live.RIDING`, the transform), which are the same in every recomp of the same game version.
+
+Writing them (2026-11-17): every value is checked before anything is written (`mapmarks.marks_check`: a finite
+position inside the map's 12 x 10 sections, a symbol or colour inside the game's enums, a known kind), a removal
+names the mark as the page showed it and removes nothing if that slot holds another one now (`livestamps.Changed`),
+and each change goes out through a handle opened for it alone, checked to be the very process the arrays were read
+from (`livestamps.open_writer`: the process's start time, as Windows reuses process ids), and closed after.
+
+The map's stamps and pins (`app/livestamps.py`): the game data's arrays the map itself reads, each kept twice side
+by side and updated together the moment one is set: stamp layers (300 u32 enum hashes), symbols 0x970 after them,
+positions (x, z) 0x20370 after, pin colours (6, `Invalid, Red, Blue, Yellow, Green, Purple, LightBlue`) 0x50 before
+and pin positions (x, y, z) 0x235D0 after. Found by that shape (a full search takes 2 to 3 s); the game data's other
+copy of the stamps (the one matching the save, elsewhere in memory) is not what the map reads, and writing it shows
+nothing. A pin has no layer, only a height. One set from the app gets the height the game's own map gives a pin
+there: the map's height maps (`UI/Map/HeightMap/<G|S|U>_<col>-<row>.bhtmp`, per map tile and layer, a 16-byte header
+then 100 x 100 (height, ground) float pairs, rows by z, 10 units a cell), the value of the cell the pin falls in, as is
+(two pins set on the game's map matched it to every digit, 120.0828 and 169.2402). Where the cell has no ground (the
+sky's open air), Link's height if he is on that layer, else 300 on the surface, 1500 in the sky, -500 in the Depths.
+A pin read back is on the layer whose ground lies nearest its height there (the layers overlap: sky ground from 423,
+surface up to 993). Pins set with the scope are where Link's view meets the world instead, and only those get the
+beam of light the game plays when one is placed through the scope: an effect its own code starts at that moment, not
+something the pin's data makes, so a pin set from the app (or on the game's map) shows no beam.
+The game takes a pin away once Link has reached it (measured on the running 1.4.3 game, 2026-11-13, with pins
+written around a standing Link): within 20 m of him across (kept at 20.1 m, gone at 19.5 m) and from about 25 m below
+his feet to 28 m above (gone at 25 m below and 28 m above, kept at 26 m and 30 m). Measured again by bisection on 2026-11-14 (a Red pin written at an offset from a standing Link with the app's own writer, read back 0.25 s later; each edge narrowed to under 0.01 m): the region is a cylinder of radius 20.00 m (the same at heights of -20 to +27 m, along four directions and a diagonal), from 25.00 m below his feet to 30.00 m above; the 28 m of the first measurement was only a point it had tried inside the range (`mapmarks.PIN_REACHED` is now (20, -25, 30)). The game's own code for it was not found (the pin array's hash is not in the program; the constants were not found together). Inside that the pin is gone within
+a frame of being written (6 ms): its colour back to `Invalid` and its place zeroed, in both copies. So a pin asked
+for that near Link is not written, and the Stamp Box says why (`mapmarks.PIN_REACHED`, `marks_change`); a stamp has no
+such rule.
+
+The map Link is on: a short name at `[main + 0x3a75a40] + 0x364` (`Live.FIELD`), `MainField` outside and empty in a
+shrine, and the shrine last entered at `+0x14c`, `+0x35c` and `+0x36c` of the objects at `main + 0x3a4fc48`,
+`0x3a80678` and `0x3ada120` (`Live.SHRINE`, two must agree): together, the save's `Sequence_CurrentBanc` live. Found
+by searching memory for `Dungeon029` with Link in Ishodag Shrine and for `MainField` outside it.
+
+The tracked quest: `[[main + 0x3ad66b0] + 0x758] + 0x1148c` (`Live.TRACKED`), the quest name's murmur3 hash (0: none),
+found by tracking another quest in the Adventure Log and seeing which words changed to its hash. (The game also keeps
+the save's image in memory, the same (hash, value) table as the file; that copy changes only when it saves.)
+
+The dragons: a table of four records 0x68 bytes apart at `[[main + 0x3a75a40] + 0x10] + 0x5cc` (also from
+`0x3a757f0`), position first; found by `app/dragonscan.py` (float triples moving along a dragon's rail). Which
+record is which dragon is told by the rail it is nearest; one more than 120 units from every rail is not shown.

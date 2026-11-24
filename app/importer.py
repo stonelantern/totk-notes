@@ -1,0 +1,606 @@
+"""Phase 1 importer: builds the map markers from the game's own files and writes cache/markers.json.
+
+Each marker: {type, name, layer (sky|surface|depths), pos [x, y, z], done: <save test>} where the save test is one of
+  {"bool": field}                 a Bool field of progress.sav is true
+  {"enum": field, "is": value}    an Enum field holds the hash of a value
+  {"flag": key}                   a Bool64bitKey (per-object flag) is set
+  {"any": [test, ...]}            one of several
+  {"never": true}                 nothing to do (Device Dispensers)
+Fields are murmur3 hashes, as in the save. Needs gdl.pkl (GameDataList) and actors.pkl (actors.py).
+"""
+import json
+import os
+import pickle
+import re
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import totkfmt as t
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CACHE = t.DATA
+SKY_Y = 950.0   # surface actors above this height are on sky islands
+
+
+def h(s):
+    return t.murmur3_32(s)
+
+
+class Import:
+    def __init__(self):
+        r = t.RomFS()
+        self.gdl = pickle.load(open(os.path.join(t.WORK, 'gdl.pkl'), 'rb'))
+        self.actors = pickle.load(open(os.path.join(t.WORK, 'actors.pkl'), 'rb'))
+        mals = t.sarc_files(r.read('Mals/USen.Product.142.sarc.zs'))
+        self.loc = t.msbt(mals['LocationMsg/Location.msbt'])
+        # The game's location table: each place's category (SpotSmallMountain, City, ShopGeneral, ...) and type, which
+        # decide whether and how the map names it.
+        self.loc_info = {row['__RowId'].split('/')[-1].split('.')[0]: row
+                         for row in t.byml(r.read('RSDB/Location.Product.143.rstbl.byml.zs'))}
+        # struct name hash -> {member hash: field hash}
+        self.structs = {s['Hash']: {m['Hash']: m['Value'] for m in s['DefaultValue']} for s in self.gdl['Struct']}
+        self.b64 = {e['Hash'] for e in self.gdl['Bool64bitKey']}
+        # The Depths map's mask: how large a patch each lit lightroot reveals, by its CheckPoint number (Bootup.pack,
+        # ModelSceneExtensionParam's MinusFieldMapMaskParam.ArrivalPointMaskParam: 152 entries, PlusMetaballScale 1.0
+        # for most, 0.75 to 2.0 for 27 of them). See the Depths reveal in web/mapgl.js.
+        boot = t.sarc_files(r.read('Pack/Bootup.Nin_NX_NVN.pack.zs'))
+        try:
+            mask = t.byml(boot['System/GameGraphics/ModelSceneExtensionParam/Default.game__gfx__ModelSceneExtensionParam.bgyml'])
+            self.balls = [(round(e['PlusMetaballScale'], 3), round(e['MinusMetaballScale'], 3))
+                          for e in mask['MinusFieldMapMaskParam']['ArrivalPointMaskParam']]
+            # The table's extra points: a place (x, z), a Radius and the CheckPoint numbers of the lightroots it joins.
+            self.depths = {'extend': [{'pos': [e['Position']['X'], e['Position']['Z']], 'radius': round(e['Radius'], 3),
+                                       'links': [int(i) for i in e['LinkArrivalPointIndexList']]}
+                                      for e in mask['MinusFieldMapMaskParam']['ExtendArrivalPointList']]}
+        except (KeyError, TypeError):
+            self.balls, self.depths = [], {'extend': []}
+        self.markers = []
+        self.missing = {}
+        self.romfs = r
+        self.msg = {k: t.msbt(mals[k]) for k in ('ActorMsg/PouchContent.msbt', 'LayoutMsg/AppMap_00.msbt')}
+
+    def member(self, struct, key):
+        """Field hash of a struct member, by member name or by an actor hash (members keyed by its decimal)."""
+        m = self.structs[h(struct)]
+        mh = h(str(key)) if isinstance(key, int) else h(key)
+        return m.get(mh)
+
+    def visit_show(self, place):
+        """{'show': field} for an icon the game's map shows once Link has been near its place (the place's
+        IsVisitLocation, which the game sets as he comes near), or {} where the place has none."""
+        fld = self.member('IsVisitLocation', place)
+        return {'show': fld} if fld else {}
+
+    def add(self, type_, name, layer, pos, done, state=None, extra=None):
+        """state: how to read the marker's state from the save, for icons the game draws by state:
+        {"enum": field} the index of the field's value among the enum's values (shrines: Hidden, Appear, Open,
+        Enter, Clear), or {"count": [field, ...]} how many of those Bool fields are set (towers: open, activated)."""
+        if done is None:
+            self.missing[type_] = self.missing.get(type_, 0) + 1
+            return
+        m = {'type': type_, 'name': name, 'layer': layer, 'pos': [round(c, 2) for c in pos], 'done': done}
+        if state:
+            m['state'] = state
+        if extra:
+            m.update(extra)
+        self.markers.append(m)
+
+    @staticmethod
+    def layer(m, f, pos):
+        if m == 'MinusField':
+            return 'depths'
+        return 'sky' if f.startswith('Sky/') or pos[1] >= SKY_Y else 'surface'
+
+    def anchors(self):
+        """World position, layer and name of each shrine (Dungeon000 ...) and temple (LargeDungeonFire ...), for
+        actors inside them, whose maps have their own coordinates."""
+        out, temples = {}, {}
+        for m, f, gy, ah, pos, dyn in self.actors:
+            if m not in ('MainField', 'MinusField') or not dyn:
+                continue
+            if gy == 'DgnObj_ZonauShrineEntrance_A_01':
+                key = dyn['DungeonIndexStr']
+                out[key] = (pos, self.layer(m, f, pos), self.loc.get(key, key))
+            elif gy == 'LocationArea' and str(dyn.get('Location', '')).startswith('LargeDungeon') \
+                    and '_' not in dyn['Location']:
+                temples.setdefault(dyn['Location'], []).append((m, f, pos))
+        for name, places in temples.items():
+            m, f, _ = places[0]
+            pos = tuple(sum(p[2][i] for p in places) / len(places) for i in range(3))
+            out[name] = (pos, self.layer(m, f, pos), self.loc.get(name, name))
+        return out
+
+    def run(self):
+        seen_loc = set()
+        loc_points, loc_areas = {}, {}
+        anchors = self.anchors()
+        # Where the Depths map's mask takes each lightroot to be: the place of its LocationArea (Location
+        # 'CheckPointNNN'), not of the lightroot itself. For 116 of the 120 they are the same to the hundredth of a
+        # unit, for 4 they are 0.26 to 0.87 units apart (found by comparing with the table the game hands its mask
+        # shader, see web/mapgl.js).
+        cp_area = {dyn['Location']: pos for m, f, gy, ah, pos, dyn in self.actors
+                   if m == 'MinusField' and gy == 'LocationArea' and dyn
+                   and str(dyn.get('Location', '')).startswith('CheckPoint')}
+        for m, f, gy, ah, pos, dyn in self.actors:
+            dyn = dyn or {}
+            where = ''
+            if m in ('SmallDungeon', 'LargeDungeon'):
+                # Interiors: only chests matter, placed at the shrine or temple on the world map.
+                key = f.split('_')[0]
+                if not gy.startswith('TBox_') or key not in anchors:
+                    continue
+                pos, lay, where = anchors[key]
+            else:
+                lay = self.layer(m, f, pos)
+            if gy == 'DgnObj_ZonauShrineEntrance_A_01':
+                key = dyn['DungeonIndexStr']
+                fld = self.member('DungeonState', key)
+                # key: the shrine's map (Dungeon000 ...), which the game names as the map Link is on inside it.
+                # show: its place's IsVisitLocation, which the game sets as Link comes near (17 m from Tsutsu-um,
+                # 2026-11-17, while the shrine's own state stayed at Appear) and from which its map shows the shrine.
+                self.add('shrine', self.loc.get(key, key), lay, pos,
+                         fld and {'enum': fld, 'is': h('Clear')}, fld and {'enum': fld},
+                         {'key': key, **self.visit_show(key)})
+            elif gy == 'FldObj_MinusFieldCheckPoint_A_01':
+                key = f'CheckPoint{int(dyn["CheckPointNo"]):03}' if str(dyn['CheckPointNo']).isdigit() \
+                    else dyn['CheckPointNo']
+                fld = self.member('ArrivalPointState', key)
+                no = int(key[10:]) if key.startswith('CheckPoint') and key[10:].isdigit() else -1
+                self.add('lightroot', self.loc.get(key, key), 'depths', pos,
+                         fld and {'enum': fld, 'is': h('Open')}, fld and {'enum': fld},
+                         # ball: [the scale of its patch while lit (Plus), of its dark patch while unlit (Minus)].
+                         {'key': key, 'ball': list(self.balls[no]) if 0 <= no < len(self.balls) else [1.0, 1.0],
+                          # mask: its place (x, z) for the map's mask.
+                          'mask': [round(c, 2) for c in cp_area.get(key, pos)[::2]]})
+            elif gy in ('Npc_HiddenKorokFly', 'Npc_HiddenKorokGround'):
+                fld = self.member('IsAppearKorok', ah)
+                self.add('korok', 'Korok', lay, pos, fld and {'bool': fld})
+            elif gy == 'KorokCarryProgressKeeper':
+                fld = self.member('KorokCarryProgress', ah)
+                self.add('korok_carry', 'Korok friends', lay, pos, fld and {'enum': fld, 'is': h('Clear')})
+            elif gy == 'Npc_CraftSignboard001':
+                # Addison: the actor's per-object flag is set once its sign is done (unconfirmed in game).
+                if ah in self.b64:
+                    self.add('addison', 'Addison sign', lay, pos, {'flag': ah})
+            elif gy == 'FldObj_Cannon_A_01':
+                no = dyn.get('TowerNo', '')
+                # show: its place's IsVisitLocation (TowerNN, set as Link comes near), as for the shrines.
+                self.add('tower', f'Skyview Tower ({no})', lay, pos, {'bool': h(f'IsActivateCannon.{no}')},
+                         {'count': [h(f'IsOpenCannon.{no}'), h(f'IsActivateCannon.{no}')]}, self.visit_show(no))
+            elif gy.startswith('Enemy_CaveMaster'):
+                cave = dyn.get('LocationName', '')
+                fld = self.member('IsGetCaveMasterMedal', cave)
+                self.add('bubbul', f'Bubbul Frog · {self.loc.get(cave, cave)}', lay, pos, fld and {'bool': fld})
+            elif gy.startswith('TBox_'):
+                tests = []
+                fld = self.member('IsTreasureBoxOpen', ah)
+                if fld:
+                    tests.append({'bool': fld})
+                if ah in self.b64:
+                    tests.append({'flag': ah})
+                if tests:
+                    self.add('chest', f'Treasure chest · {where}' if where else 'Treasure chest', lay, pos,
+                             tests[0] if len(tests) == 1 else {'any': tests})
+            elif gy == 'LocationArea':
+                name = dyn.get('Location', '')
+                fld = self.member('IsVisitLocationArea_CaveEntrance', ah)
+                if fld:
+                    # One per entrance; a cave with several entrances gets several markers. Wells are caves too.
+                    kind = 'well' if name.startswith('Well_') else 'cave'
+                    self.add(kind, self.loc.get(name, name), lay, pos, {'bool': fld})
+                elif name.startswith('Well_') and (name, m) not in seen_loc:
+                    seen_loc.add((name, m))
+                    fld = self.member('IsVisitLocation', name)
+                    self.add('well', self.loc.get(name, name), lay, pos, fld and {'bool': fld})
+            elif gy == 'LocationMarker':
+                name = dyn.get('Location', '')
+                if name:
+                    loc_points.setdefault((name, m), []).append((pos, lay, dyn))
+            if gy == 'LocationArea' and m in ('MainField', 'MinusField'):
+                name = dyn.get('Location', '')
+                if name and (name, m) not in loc_areas:
+                    loc_areas[(name, m)] = (pos, lay)
+        self.add_places(loc_points, loc_areas, seen_loc)
+        self.add_dispensers()
+        self.add_old_maps()
+        self.add_geoglyphs()
+
+    def item_name(self, actor):
+        return self.msg['ActorMsg/PouchContent.msbt'].get(f'{actor}_Name', actor)
+
+    def add_dispensers(self):
+        """Device Dispensers (the game's RecycleBox), each with the Zonai devices it gives, from
+        Banc/<map>/RecycleBox/<map>.recyclebox.byml: {instance: {Contents: [capsule actor], Trans}}."""
+        for m in ('MainField', 'MinusField'):
+            data = t.byml(self.romfs.read(f'Banc/{m}/RecycleBox/{m}.recyclebox.byml.zs'))
+            for key, e in data.items():
+                pos = e['Trans']
+                lay = 'depths' if m == 'MinusField' else self.layer(m, '', pos)
+                # devices: the capsules' actor names, whose icons (UI/Tex/Icon/<actor>) the tooltip shows.
+                extra = {'contents': [self.item_name(a) for a in e['Contents']], 'devices': list(e['Contents'])}
+                seen = self.dispenser_seen_fields(key, e['Contents'])
+                if seen:
+                    extra['seen'] = seen
+                # When the game's map shows it: once its RecycleBoxData record's IsVisit Bool is set, which the game
+                # does as Link comes near (seen 2026-11-17: the one Bool that changed while the player walked up to a
+                # dispenser until it appeared on the map). The map's own test (main+0x20FCC48) reads RecycleBoxData
+                # (0xE1131D95), the dispenser's member, then IsVisit (0xA12707A2), and shows the icon only if it is
+                # set; it looks at no tower or region.
+                try:
+                    extra['show'] = self.structs[self.structs[h('RecycleBoxData')][h(str(key))]][h('IsVisit')]
+                except KeyError:        # a build without this record: shown always
+                    pass
+                self.add('dispenser', 'Device Dispenser', lay, pos, {'never': True}, extra=extra)
+
+    def dispenser_seen_fields(self, key, contents):
+        """The save's Int field behind each of a dispenser's items, which the game's map reads to show the item or a ?.
+        Found in the game's code (the function that fills the map's RecycleBox content screen, main+0x2103218): the
+        GameDataList struct RecycleBoxData has one member per dispenser (named by the decimal of its instance hash, as
+        the byml has it), which is a struct whose member 0x9A3958E7 is a struct with one Int per item (named by the hash
+        of the item's actor name, so an item two of the same dispenser's slots share counts once). The game shows an
+        item when its Int is 1 or more (`cmp w8, #1; cset w2, lt` is its unknown flag) and a ? when it is 0: used by
+        the player's Put in, not by being near. In the same order as `contents`."""
+        try:
+            dispenser = self.structs[h('RecycleBoxData')][h(str(key))]
+            items = self.structs[self.structs[dispenser][0x9A3958E7]]
+        except KeyError:        # a build without this dispenser's record: no `seen`, the items show by name
+            return None
+        return [items.get(h(a)) for a in contents]
+
+    def add_old_maps(self):
+        """Spots marked on old maps: the Depths chests their maps point to, from
+        Banc/MinusField/TreasureMap/MinusField.treasuremap.byml ({armor piece: {InstanceID: the chest, Trans}});
+        done once the chest is open."""
+        data = t.byml(self.romfs.read('Banc/MinusField/TreasureMap/MinusField.treasuremap.byml.zs'))
+        for armor, e in sorted(data.items()):
+            ah = int(e['InstanceID'])
+            tests = []
+            fld = self.member('IsTreasureBoxOpen', ah)
+            if fld:
+                tests.append({'bool': fld})
+            if ah in self.b64:
+                tests.append({'flag': ah})
+            self.add('oldmap', f'Spot Marked on an Old Map · {self.item_name(armor)}', 'depths', e['Trans'],
+                     (tests[0] if len(tests) == 1 else {'any': tests}) if tests else None)
+
+    def add_geoglyphs(self):
+        """Each Dragon's Tear's geoglyph drawing on the map, as the game's map draws it (read from its layout and checked
+        against the panes in the running game's memory): the tears part's P_Geoglyph_00, a 350 x 450 picture pane
+        centred on the tear, whose texture (MapIconGeoglyphLarge_<n - 1>, 192 px) is projected from the pane's base at
+        its own size (texgen PaneBaseOrthoProjection) through the material's texture SRT. The part's Pattern
+        animation (frame n - 1) sets the texture and its SRT translate and rotation for each tear, its Zoom animation
+        the SRT scale for the zoom levels where the drawing shows (1.08 nearer, 1.28 farthest), so the drawing is
+        192 / scale layout pixels across, the tear at (0.5 + tx, 0.5 + ty) of it, turned by -rotate degrees about it.
+        Stored as glyph {tex, a: tx, b: ty, rot: -rotate, scale: [nearer, farthest]}."""
+        import layout
+        files = t.sarc_files(self.romfs.read('UI/LayoutArchive/Common.Product.140.Nin_NX_NVN.blarc.zs'))
+
+        def curves(anim):
+            out = {}
+            for e in layout.Animation(files[f'anim/PaMapIconDragonTears_00_{anim}.bflan']).entries:
+                if e['name'] == 'P_Geoglyph_00' and e['kind'] == 'material':
+                    for c in e['curves']:
+                        if c['tag'] == 'FLTS':
+                            out[c['target']] = c['keys']
+            return out
+
+        def at(keys, frame, default):
+            # The value a stepped curve holds at a frame (its last key at or before it).
+            v = default
+            for k in keys or []:
+                if k[0] <= frame + 1e-6:
+                    v = k[1]
+            return v
+        pattern, zoom = curves('Pattern'), curves('Zoom')
+        # FLTS targets: 0, 1 translate, 2 rotate, 3, 4 scale.
+        scale = [round(at(zoom.get(3), f, 1.0), 3) for f in (2, 3)]
+        for mk in self.markers:
+            name = mk.get('key', '')
+            if not re.fullmatch(r'DragonTears\d\d', name):
+                continue
+            f = int(name[-2:]) - 1
+            if f > 10:
+                continue            # the Pattern frames past the eleven drawings hide the pane
+            mk['glyph'] = {'tex': f'MapIconGeoglyphLarge_{f:02}~s', 'a': round(at(pattern.get(0), f, 0.0), 4),
+                           'b': round(at(pattern.get(1), f, 0.0), 4), 'rot': -round(at(pattern.get(2), f, 0.0), 3) or 0,
+                           'scale': scale}
+
+    def add_places(self, loc_points, loc_areas, seen):
+        """Named places. A place has its main LocationMarker and sometimes extra ones placed for one zoom level of the
+        map (IsPlacementForTargetZoomLevel): the main one names it, or else a zoom-level one (Mabe Village Ruins has
+        only those). Cities and stables without a marker (Lookout Landing) are named at their area, and so are the
+        places in OWN_ICONS, which have no marker at all (the game draws only their icon)."""
+        by_hash = {t.murmur3_32(n): n for n in self.loc_info}
+        # A place with only an area and an icon type in the location table is drawn by the game's map as that icon
+        # (the Great Fairy Fountains, the Mini Stable by the Digdogg Suspension Bridge, the sand-seal rental shop,
+        # South Mine: seen missing 2026-11-17, Link standing at that Mini Stable).
+        names = set(loc_points) | {k for k in loc_areas
+                                   if (self.loc_info.get(k[0], {}).get('Category') or '') in ('City', 'Stable')
+                                   or self.loc_info.get(k[0], {}).get('OverrideIconType')
+                                   or k[0] in OWN_ICONS}
+        for name, m in sorted(names):
+            if (name, m) in seen:
+                continue
+            points = loc_points.get((name, m), [])
+            main = [p for p in points if not p[2].get('IsPlacementForTargetZoomLevel')]
+            pos, lay = (main or points)[0][:2] if points else loc_areas[(name, m)]
+            fld = self.member('IsVisitLocation', name)
+            kind = 'well' if name.startswith('Well_') else 'location'
+            info = self.loc_info.get(name, {})
+            extra = {'cat': info.get('Category') or 'Region', 'key': name}
+            if info.get('Type'):
+                extra['loctype'] = info['Type']
+            # Places inside a city (its shops, its stable) are named only close up.
+            parent = self.loc_info.get(by_hash.get(info.get('DependenceLocationHash')), {})
+            if parent.get('Category') == 'City':
+                extra['incity'] = True
+            # Shown on the game's map as an icon of its own (the Crystal Refinery's battery), not as a name.
+            if info.get('OverrideIconType'):
+                extra['icon'] = info['OverrideIconType']
+            # When the game's map shows that icon: once the flag the location table names holds (OverrideIconFlagHash, a
+            # Bool or a BoolExp: the Crystal Refinery on the Great Sky Island once the Steward Construct is talked to,
+            # IsAccessed_BatteryExchangeObj_FirstSkyIsland; each Forge Construct once activated), not once visited.
+            if info.get('OverrideIconFlagHash') is not None:
+                extra['show'] = info['OverrideIconFlagHash']
+            # Places with an icon part of their own on the game's map, which the location table does not name: the
+            # Room of Awakening (PaMapIconStartPoint), the tech labs (PaMapIconLabo) and the temples' entrances
+            # (PaMapIconDungeonLarge, "<temple> Entrance" in its messages).
+            if name in OWN_ICONS:
+                extra['icon'] = OWN_ICONS[name]
+            # Where the name sits at each zoom level of the map that has a marker of its own (the game's opening
+            # zoom is Near: Mabe Village Ruins' Near marker matches the game's label to the pixel).
+            zpos = {}
+            for ppos, _, d in points:
+                for level in ('Farthest', 'Far', 'Near', 'Nearest'):
+                    if d.get(f'IsTargetZoomLevel{level}'):
+                        zpos[level] = [round(ppos[0], 2), round(ppos[2], 2)]
+            if zpos:
+                extra['zpos'] = zpos
+            # The map's own name for an icon it draws ("Wind Temple Entrance"), where it has one.
+            label = self.msg['LayoutMsg/AppMap_00.msbt'].get(f'Name_{name}') or self.loc.get(name, name)
+            self.add(kind, label, lay, pos, fld and {'bool': fld}, extra=extra)
+
+    def write(self):
+        # Each marker's region: the game's map area it lies in (app/areas.py), without the layer's " Sky" or
+        # " Depths" (the counts are per layer).
+        import areas
+        ar = areas.Areas()
+        for m in self.markers:
+            name = ar.at(m['layer'], m['pos'][0], m['pos'][2])
+            if name:
+                m['region'] = re.sub(r' (Sky|Depths)$', '', name)
+        os.makedirs(CACHE, exist_ok=True)
+        path = os.path.join(CACHE, 'markers.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump({'format': 1, 'game': '1.4.3', 'markers': self.markers, 'depths': self.depths}, f, ensure_ascii=False, separators=(',', ':'))
+        try:
+            self.write_schematics()
+        except (KeyError, OSError, ValueError, TypeError) as e:
+            # A game version without these files (task l): the Autobuild page then shows no schematics.
+            print(f'schematics not read: {e!r}')
+            with open(os.path.join(CACHE, 'schematics.json'), 'w', encoding='utf-8') as f:
+                json.dump({'schematics': [], 'labels': {}}, f)
+        return path
+
+    def write_schematics(self):
+        """cache/schematics.json, for the Autobuild page's Schematics: every schematic in the order the game's Autobuild
+        menu lists them (Game/BluePrint/AutoBuilderDraftOrder), with its name and the save fields that say whether the
+        player has it, has it as a favourite and has not looked at it yet; and the menu's own words.
+
+        The fields were found with the menu open (2026-11-10): favouriting the Hot-Air Balloon changed one Bool in the
+        running game and in the save, and the game data list has a struct with one member per schematic, named after
+        it, each a struct of IsOwned, IsFavorite and IsNew; that Bool is Obj_AutoBuilderDraft_10's IsFavorite. On the
+        player's save IsOwned held for exactly the ten schematics the menu lists and IsFavorite for its two starred
+        ones. The struct has no known name, so it is found by its members' names."""
+        r = t.RomFS()
+        boot = t.sarc_files(r.read('Pack/Bootup.Nin_NX_NVN.pack.zs'))
+        order = t.byml(boot['Game/BluePrint/AutoBuilderDraftOrder/Default.game__specialpower__AutoBuilderDraftOrder.bgyml'])
+        actors = [p.split('/')[-1].split('.')[0] for p in order['Order']]
+        mals = t.sarc_files(r.read('Mals/USen.Product.142.sarc.zs'))
+        names = t.msbt(mals['ActorMsg/AutoBuilderDraft.msbt'])
+        menu = t.msbt(mals['LayoutMsg/AutoBuilder_00.msbt'])
+        want = {h(a): a for a in actors}
+        table = next((members for members in self.structs.values() if want.keys() <= members.keys()), None)
+        fields = {}
+        for a in actors:
+            sub = self.structs.get(table[h(a)], {}) if table else {}
+            fields[a] = {k: sub.get(h(n)) for k, n in (('owned', 'IsOwned'), ('favourite', 'IsFavorite'), ('new', 'IsNew'))}
+        out = {'schematics': [{'actor': a, 'name': names.get(f'{a}_Name', a), **fields[a]} for a in actors],
+               # The menu's headers and its cards' labels ("Favorites: 1 / 8", "History: 1").
+               'labels': {'favorites': menu.get('Header_Favorite', 'Favorites'),
+                          'schematics': menu.get('Header_ReadyMadeDraft', 'Schematics'),
+                          'history': menu.get('Header_Log', 'History'),
+                          'favorite_no': menu.get('0000', 'Favorites:'), 'history_no': menu.get('0001', 'History:'),
+                          'favorites_full': menu.get('Info_FavoriteFull', ''), 'new': menu.get('New', 'New')}}
+        with open(os.path.join(CACHE, 'schematics.json'), 'w', encoding='utf-8') as f:
+            json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
+        missing = [a for a in actors if not fields[a]['owned']]
+        print(f'{len(actors)} schematics' + (f' ({len(missing)} without save fields)' if missing else ''))
+
+
+OWN_ICONS = {'StartPoint_WakeupAltar': 'StartPoint', 'HatenoLabo': 'Labo', 'AncientLabo': 'Labo',
+             'LargeDungeonWind': 'LargeDungeonWind', 'LargeDungeonFire': 'LargeDungeonFire',
+             'LargeDungeonWater': 'LargeDungeonWater', 'LargeDungeonThunder': 'LargeDungeonThunder',
+             'LargeDungeonSoul': 'LargeDungeonSoul'}
+LAYERS = {'G': 'surface', 'S': 'sky', 'U': 'depths'}
+TILE_RE = re.compile(r'UI/Map/MainField/([GSU])_(\d\d)-(\d\d)_(\d\d)(?:_([FT]+))?(?:_([AB]))?(?:_([AB]))?\.bntx\.zs$')
+
+
+UI_ICONS = re.compile(r'^(LoadingGrid|MapIcon|MapPin|MapPlayer|MapCursor|MapTab|Nt_Map|Nt_AppMapNorth|CaveCheckMark|Kumo64|'
+                      r'IconCheckMark|DungeonEntrance|DungeonClear|G_BeamS|Target_Circle144|ShortCutMainItem_CircleSh|'
+                      # The side panel's own pieces (2026-11-14): the vitals' heart, rupee and clock, the swirl strip, the ripple
+                      # pattern, the underline of the place names, the shield of the shield-surfing goal.
+                      r'Nt_HeartNew_00|Nt_RupeeIconNew_00|Nt_ClockIcon_00|AppLine_00\^|DecoPatternRipplesL800|LocationDeco_01|IconShield_72x72|'
+                      r'MapStartPoint|Sd_MoveIconDLC|Ofx_Line|G_Beam|Ohtasan_Elec|Sd_MapWarpDLC|DLC_WarpMarkerMapVer|Beam_114|'
+                      # The Autobuild menu's tab icons (PaAutoBuilderTabBtn_00's Pattern: star, schematic, history,
+                      # each with its shadow) and its favourite badge (PaAutoBuilderPhotoBtn_00).
+                      r'Nt_PauseIconL_06|Nt_StarIconSh_00|IconBluePrint|IconHistory|AutoBuilderFavoriteMark)')
+ITEM_ICONS = ('CaveMasterMedal', 'Obj_KorokNuts')
+# The dragons' Hyrule Compendium pictures (the game has no map icon for them), as Dragon_<kind>.
+DRAGON_ICONS = ('Light_001', 'Fire', 'Electric', 'Ice')
+# Addison's signs have no map icon: the portrait of Hudson painted on the sign boards he holds up
+# (TexToGo/Wood_CraftSignBoard_A_Alb, its top-left corner), as HudsonSign_00.
+HUDSON_SIGN = ('TexToGo/Wood_CraftSignBoard_A_Alb.txtg', (0, 0, 162, 236))
+FONTS = {'rodin-b.otf': 'scft/ninP_RodinNTLG-B_DH_003_subset.bfotf',
+         'rodin-m.otf': 'scft/ninP_RodinNTLG-M_DH_003_subset.bfotf',
+         # The map's place names (PaAppMapName_00: font NormalS, nintendo_NTLG-DB) and their Hylian line (Ancient).
+         'ntlg-db.otf': 'scft/nintendo_NTLG-DB_DH_002.bfotf',
+         'hylian.otf': 'scft/Nin-ZeldaBotW-Ancient.bfotf'}
+
+
+def unpack_bfotf(data):
+    """OpenType font from a .bfotf: an 8-byte header, then the font XORed with a 4-byte key. The key comes from the
+    font's own first word, 'OTTO' for a CFF font or 00 01 00 00 for a TrueType one: the right guess is the one whose
+    table directory then reads as table tags."""
+    body = data[8:]
+    for magic in (b'OTTO', bytes([0, 1, 0, 0]), b'true'):
+        key = bytes(a ^ b for a, b in zip(body[:4], magic))
+        head = bytes(b ^ key[i & 3] for i, b in enumerate(body[:12 + 16 * 4]))
+        n = int.from_bytes(head[4:6], 'big')
+        tags = [head[12 + 16 * i:16 + 16 * i] for i in range(min(n, 4))]
+        if 0 < n < 64 and all(all(32 <= c < 127 for c in tag) for tag in tags):
+            return bytes(b ^ key[i & 3] for i, b in enumerate(body))
+    raise ValueError('not a bfotf font')
+
+
+def unhinted(data):
+    """The font without its hints (fontTools' subsetter keeping every glyph, hinting off). The Rodin fonts' CFF hints
+    put some letters a pixel off the line on Windows at the panel's sizes: at 13 px (and 19.5 device pixels, 150%)
+    i and T sat 1 pixel above the baseline every other letter shares and F and T were 1 pixel taller than H and L,
+    though in the outlines every one of them sits on 0 and reaches 780 (measured 2026-11-10). Without the hints the
+    letters are drawn as designed. Unchanged if fontTools is missing."""
+    try:
+        import io
+        from fontTools import subset
+        from fontTools.ttLib import TTFont
+    except ImportError:
+        return data
+    font = TTFont(io.BytesIO(data))
+    opts = subset.Options()
+    opts.hinting = False
+    opts.glyph_names = True
+    opts.notdef_outline = True
+    opts.name_IDs, opts.name_languages, opts.layout_features = ['*'], ['*'], ['*']
+    sub = subset.Subsetter(opts)
+    sub.populate(glyphs=font.getGlyphOrder())
+    sub.subset(font)
+    out = io.BytesIO()
+    font.save(out)
+    return out.getvalue()
+
+
+def import_ui():
+    """The map's UI pieces from the game: map icons (cache/icons/<texture name>.png, '^' written as '~'), two item
+    icons and the Device Dispensers' device icons, the dragons' Compendium pictures, and the UI font (cache/fonts)."""
+    import tiles
+    r = t.RomFS()
+    os.makedirs(os.path.join(CACHE, 'icons'), exist_ok=True)
+    os.makedirs(os.path.join(CACHE, 'fonts'), exist_ok=True)
+    n = 0
+    bank = t.sarc_files(r.read('UI/LayoutArchive/Common.Product.140.Nin_NX_NVN.blarc.zs'))['timg/__Combined.bntx']
+    sources = [(bank, name, tex) for name, *tex in tiles.bntx_textures(bank) if UI_ICONS.match(name)]
+    # The Zonai device capsules the Device Dispensers give, with the game's own item icons (asked 2026-11-10: the
+    # dispenser's tooltip shows them), as Item_<actor>.
+    capsules = sorted({a for m in ('MainField', 'MinusField')
+                       for e in t.byml(r.read(f'Banc/{m}/RecycleBox/{m}.recyclebox.byml.zs')).values()
+                       for a in e['Contents']})
+    for item in ITEM_ICONS + tuple(capsules):
+        data = r.read(f'UI/Tex/Icon/{item}.bntx.zs')
+        sources += [(data, f'Item_{item}', tex) for _, *tex in tiles.bntx_textures(data)]
+    for kind in DRAGON_ICONS:
+        data = r.read(f'UI/Tex/PictureBook/Enemy_Dragon_{kind}_Icon.bntx.zs')
+        sources += [(data, f'Dragon_{kind.split("_")[0]}', tex) for _, *tex in tiles.bntx_textures(data)][:1]
+    for data, name, (fmt, w, h, mip0, bhl, compsel) in sources:
+        px = tiles.decode_texture(data, fmt, w, h, mip0, bhl)
+        px = px and tiles.apply_compsel(px, compsel)
+        if px is not None:
+            tiles.write_png(os.path.join(CACHE, 'icons', name.replace('^', '~') + '.png'), w, h, px, alpha=True)
+            n += 1
+    n += import_hudson_sign(r)
+    n += import_favorite_mark(r)
+    fonts = t.sarc_files(r.read('Font/Font.Nin_NX_NVN.bfarc.zs'))
+    for out, src in FONTS.items():
+        with open(os.path.join(CACHE, 'fonts', out), 'wb') as f:
+            f.write(unhinted(unpack_bfotf(fonts[src])))
+    print(f'{n} icons, {len(FONTS)} fonts')
+
+
+def import_favorite_mark(r):
+    """The Autobuild menu's favourite badge as the game draws it (icons/AutoBuilderFavoriteMark.png): its texture is a
+    white mask (a dark ribbon with a light star) that the card's P_FavoriteIcon_00 material colours, the game's UI
+    shader giving black + texture x (white - black) (gl.js, from the ui2d shader): a purple ribbon, a cream star."""
+    import layout as L
+    import tiles
+    fs = t.sarc_files(r.read('UI/LayoutArchive/Common.Product.140.Nin_NX_NVN.blarc.zs'))
+    ly = L.Layout(fs['blyt/PaAutoBuilderPhotoBtn_00.bflyt'])
+    mat = next((m for m in ly.materials if 'AutoBuilderFavoriteMark^w' in m['textures']), None)
+    src = os.path.join(CACHE, 'icons', 'AutoBuilderFavoriteMark~w.png')
+    if mat is None or not os.path.isfile(src):
+        return 0
+    import numpy as np
+    import appicon
+    # (the project's one PNG reader, which undoes every filter: an inline one here dropped the filter byte, right only
+    # because tiles.write_png writes filter 0; same pixels on the real file, checked 2026-11-23)
+    px = (appicon.read_png(src) * 255).round().astype(np.float32)
+    h, w = px.shape[:2]
+    black, white = np.array(mat['black'], np.float32), np.array(mat['white'], np.float32)
+    out = black + px / 255 * (white - black)
+    tiles.write_png(os.path.join(CACHE, 'icons', 'AutoBuilderFavoriteMark.png'), w, h,
+                    np.clip(out + .5, 0, 255).astype(np.uint8).tobytes(), alpha=True)
+    return 1
+
+
+def import_hudson_sign(r):
+    """Hudson's portrait from the sign boards' texture, cut to what it covers and centred on a square."""
+    import dragonmodel
+    import tiles
+    path, (x0, y0, x1, y1) = HUDSON_SIGN
+    dec = dragonmodel.decode_txtg(r.read(path), largest=4096)
+    if not dec:
+        return 0
+    w, h, px = dec
+    cov = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if px[(y * w + x) * 4 + 3] > 24]
+    if not cov:
+        return 0
+    bx0, by0 = min(c[0] for c in cov), min(c[1] for c in cov)
+    bx1, by1 = max(c[0] for c in cov) + 1, max(c[1] for c in cov) + 1
+    side = max(bx1 - bx0, by1 - by0)
+    ox, oy = (side - (bx1 - bx0)) // 2, (side - (by1 - by0)) // 2
+    out = bytearray(side * side * 4)
+    for y in range(by0, by1):
+        row = px[(y * w + bx0) * 4:(y * w + bx1) * 4]
+        o = ((y - by0 + oy) * side + ox) * 4
+        out[o:o + len(row)] = row
+    tiles.write_png(os.path.join(CACHE, 'icons', 'HudsonSign_00~w.png'), side, side, bytes(out), alpha=True)
+    return 1
+
+
+def main():
+    if sys.argv[1:2] == ['tiles']:
+        # The tiles themselves are decoded by the app on first use (app/tilestore.py); this reads the game's rules for
+        # which variant of each it shows.
+        import tilerules
+        tilerules.main()
+        return
+    if sys.argv[1:] == ['ui']:
+        import_ui()
+        import iconparts
+        iconparts.main(CACHE)
+        return
+    t0 = time.time()
+    imp = Import()
+    imp.run()
+    path = imp.write()
+    counts = {}
+    for mk in imp.markers:
+        counts[mk['type']] = counts.get(mk['type'], 0) + 1
+    print(f'{len(imp.markers)} markers -> {os.path.relpath(path)} ({time.time() - t0:.0f}s)')
+    for k, n in sorted(counts.items()):
+        print(f'  {k:12} {n}')
+    if imp.missing:
+        print('  without a save field:', imp.missing)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,444 @@
+"""The map's stamps and pins, and the Autobuild put-in, in the running game: read and written by the
+fields' names on any build (after write_proof) or at the places measured on 1.4.3; the ground's heights the pins
+are placed at."""
+import glob
+import math
+import os
+import struct
+import threading
+import time
+import totkfmt as t        # noqa: E402
+import save as S           # noqa: E402
+import livestamps                   # noqa: E402
+import appstate  # noqa: E402
+import health  # noqa: E402
+import livedata  # noqa: E402
+import livegame  # noqa: E402
+import savefields  # noqa: E402
+
+
+# A pin has no layer of its own, only a height: the game's three layers by height. The game's map puts a pin it sets on
+# the ground there, from the map's height maps (`UI/Map/HeightMap/<G|S|U>_<col>-<row>.bhtmp`, one per map tile and
+# layer: a 16-byte header (100, 100, 0, 0), then 100 x 100 (height, ground) float pairs, rows by z, one per 10 x 10
+# units, ground 1 where there is ground and 0 where not, as over the sky's open air): the height of the cell the pin
+# falls in, as is. Checked on a pin set on the game's map (120.0828 at -881.01, -730.32, the cell's value to every
+# digit). Where a cell has no ground, PIN_HEIGHT (the scope instead puts a pin where Link's view meets the world).
+PIN_HEIGHT = {'sky': 1500.0, 'surface': 300.0, 'depths': -500.0}
+
+
+# The game takes a pin away once Link has reached it: within 20 m of him across (a cylinder: the radius is the same at
+# every height) and from 25 m below his feet to 30 m above. Measured on the running 1.4.3 game, 2026-11-14, by
+# bisection: a Red pin written at an offset from a standing Link (the app's own pin writer, both copies), read back
+# 0.25 s later; gone means its colour was back to Invalid. Each edge was narrowed to under 0.01 m (the offsets are
+# float32 numbers, so the last digit is theirs): across 20.00 m along +x, -x, +z, -z and a diagonal, and at 20.00 m at
+# heights of -20, -10, +10, +20, +24 and +27 m; straight above 30.00 m; straight below -25.00 m. (The first
+# measurement, 2026-11-13, had only tried a few offsets and took the 28 m it had tried for the edge.) A pin asked for
+# inside that is not written (marks_change): it would be gone before the game's map could show it.
+# (across, lowest, highest) from Link's feet. The game's own code for it was looked for (the pin array's hash is not in
+# the program, the constants 20, 25 and 30 as distances were not found together) and not found; these are the game's
+# behaviour measured to its resolution, round numbers that are almost certainly the code's own.
+PIN_REACHED = (20.0, -25.0, 30.0)
+
+
+HEIGHT_LAYER = {'surface': 'G', 'sky': 'S', 'depths': 'U'}
+
+
+# The game's map: 12 x 10 sections of 1000 units from (-6000, -5000), the grid of its own height maps (UI/Map/HeightMap/
+# <layer>_<col>-<row>, map_height) and tiles (web/core.js X0, Z0, SECTION). A stamp or pin is only placed inside it.
+MAP_X0, MAP_Z0, MAP_SECTION, MAP_COLS, MAP_ROWS = -6000.0, -5000.0, 1000.0, 12, 10
+
+
+# The lowest and highest ground of the game's map (its 360 height maps, all three layers: Depths -3000.0 to -162.6,
+# surface -3000.0 to 993.5, sky 422.6 to 3103.2; measured 2026-11-17). A pin's height the page sends (Link's own,
+# where the map has no ground under the spot) is only used inside it; the game puts a pin on the ground under it.
+PIN_Y = (-3000.0, 3103.2)
+
+
+_MARKS = None
+
+
+_HEIGHTS = {}
+
+
+def map_height(layer, x, z):
+    """The ground's height under (x, z) on a layer as the game's map has it (see PIN_HEIGHT), or None."""
+    if not (math.isfinite(x) and math.isfinite(z)):
+        return None
+    col, row = int((x - MAP_X0) // MAP_SECTION), int((z - MAP_Z0) // MAP_SECTION)
+    if not (0 <= col < MAP_COLS and 0 <= row < MAP_ROWS) or layer not in HEIGHT_LAYER:
+        return None
+    key = (HEIGHT_LAYER[layer], col, row)
+    if key not in _HEIGHTS:
+        try:
+            b = (appstate.TILES.r if appstate.TILES else t.RomFS()).read(f'UI/Map/HeightMap/{key[0]}_{col:02d}-{row:02d}.bhtmp.zs')
+            w, h = struct.unpack_from('<II', b, 0)
+            _HEIGHTS[key] = (w, h, b)
+        except (OSError, KeyError, struct.error, ValueError):
+            _HEIGHTS[key] = None
+    if _HEIGHTS[key] is None:
+        return None
+    w, h, b = _HEIGHTS[key]
+    i = min(h - 1, int((z + 5000 - 1000 * row) * h / 1000))
+    j = min(w - 1, int((x + 6000 - 1000 * col) * w / 1000))
+    height, ground = struct.unpack_from('<2f', b, 16 + 8 * (i * w + j))
+    return height if ground > 0.5 else None
+
+
+def height_tile(layer, col, row):
+    """The ground heights of one map tile (1000 x 1000 units) as 100 x 100 little-endian float32 (rows by z, 10 units a
+    cell), NaN where the layer has no ground, or None; for the app's on-foot route search (focus.js). Uses map_height's
+    cache of the raw tiles."""
+    if layer not in HEIGHT_LAYER or not (0 <= col < 12 and 0 <= row < 10):
+        return None
+    map_height(layer, col * 1000 - 6000 + 1, row * 1000 - 5000 + 1)          # loads the tile into _HEIGHTS
+    e = _HEIGHTS.get((HEIGHT_LAYER[layer], col, row))
+    if e is None:
+        return None
+    w, h, b = e
+    out = bytearray(4 * w * h)
+    for k in range(w * h):
+        height, ground = struct.unpack_from('<2f', b, 16 + 8 * k)
+        struct.pack_into('<f', out, 4 * k, height if ground > 0.5 else float('nan'))
+    return bytes(out)
+
+
+def ground_layer(pos):
+    """The layer a thing standing at pos is on: the one whose ground (map_height) is nearest its height; by height
+    alone where no layer has ground there."""
+    x, y, z = pos
+    best = None
+    for layer in ('sky', 'surface', 'depths'):
+        g = map_height(layer, x, z)
+        if g is not None and (best is None or abs(y - g) < best[0]):
+            best = (abs(y - g), layer)
+    if best and best[0] < 150:
+        return best[1]
+    return 'depths' if y < -150 else 'sky' if y >= 950 else 'surface'
+
+
+def medallion_spots(places, placed):
+    """[{pos, layer}] of the Travel Medallions placed (MEDALLIONS, MEDALLION_SET), or None if unknown."""
+    if places is None or placed is None or isinstance(places, tuple) or isinstance(placed, tuple):
+        return None
+    return [{'pos': [round(c, 1) for c in p], 'layer': ground_layer(p)}
+            for p, s in zip(places, placed) if s >= 0 and all(abs(c) < 1e4 for c in p)]
+
+
+# What was found by name in this run of the game (a build other than 1.4.3), and what has been proved against the
+# player's save since: {'marks': places, 'autobuild': autobuild.NamedLive, 'proof': {feature}}.
+_NAMED = {'proc': None, 'autobuild': None, 'proof': set()}
+
+
+def _named():
+    """_NAMED for this run of the game: emptied whenever the app attaches anew (LIVE.proc is then another object; not
+    by the process id, which Windows gives out again). Needs LIVE_LOCK held."""
+    if _NAMED['proc'] is not livegame.LIVE.proc:
+        _NAMED.update(proc=livegame.LIVE.proc, autobuild=None, proof=set())
+    return _NAMED
+
+
+def _proved(feature, proc):
+    """Whether feature may be written into the game read through proc right now: it is the game the app follows, and
+    it is 1.4.3 or the feature was proved in this run of it (write_proof)."""
+    with livegame.LIVE_LOCK:
+        return livegame.LIVE.proc is proc and proc is not None and (livegame.LIVE.found == 'same' or feature in _named()['proof'])
+
+
+def named_marks():
+    """For livestamps.NamedMarks: (what to read the game through, its process id, each array's two addresses), or None
+    while the game or its data is not found. By the fields' names, so on any build of the game."""
+    with livegame.LIVE_LOCK:
+        if livegame.LIVE.proc is None:
+            return None
+        # Asked of the game each time (five entries read), not kept: an address kept from before the game made its
+        # arrays again would be written to as if it were still theirs.
+        try:
+            gd = livegame.LIVE._gamedata('Int')
+            at = {what: gd.field_places(typ, hsh, n) for what, (typ, hsh, n) in savefields.MARK_FIELDS.items()} if gd else None
+        except (OSError, struct.error, LookupError, ValueError, TypeError):
+            at = None
+        if not at or any(len(v) != 2 for v in at.values()):
+            return None
+        return livegame.LIVE.proc, livegame.LIVE.pid, {what: tuple(v) for what, v in at.items()}
+
+
+def named_autobuild():
+    """autobuild.NamedLive of the running game (its Autobuild history by the fields' names), or None."""
+    import autobuild
+    with livegame.LIVE_LOCK:
+        if livegame.LIVE.proc is None:
+            return None
+        named = _named()
+        if named['autobuild'] is None:
+            gd = livegame.LIVE._gamedata('Int')
+            if not gd:
+                return None
+            named['autobuild'] = autobuild.NamedLive(livegame.LIVE.proc, gd)
+        return named['autobuild']
+
+
+def marks():
+    """What reads and places the map's stamps and pins in the running game: at the places measured on 1.4.3 for that
+    build, by the fields' names for every other."""
+    global _MARKS
+    if _MARKS is None:
+        import livestamps
+        ea = appstate.STATE.enum_array
+        values = (ea[savefields.STAMP_LAYER]['Values'], ea[savefields.STAMP_SYMBOL]['Values'], ea[savefields.PIN_ENUM]['Values'])
+        measured = livestamps.LiveMarks(*values)
+        measured.pid_source = lambda: livegame.LIVE.pid          # the game the app follows, not the first program of that name
+        named = livestamps.NamedMarks(*values, named_marks)
+        named.may_write = lambda proc: _proved('marks', proc)
+        _MARKS = {'same': measured, 'named': named}
+    return _MARKS['same' if livegame.LIVE.found == 'same' else 'named']
+
+
+def pin_layer(y, x=None, z=None):
+    """The layer a pin at height y is on: the one whose ground (the map's height maps) lies nearest to it under (x, z),
+    as the layers' heights overlap (a low sky island at 423, a surface peak at 993); else by height alone."""
+    if x is not None:
+        near = [(abs(y - g), layer) for layer in HEIGHT_LAYER if (g := map_height(layer, x, z)) is not None]
+        if near:
+            return min(near)[1]
+    return 'depths' if y < -150 else 'sky' if y >= 950 else 'surface'
+
+
+# Nothing is written into a game at places that were neither measured in it nor proved against the player's save
+# (until 2026-11-12 any build without a row passed for the places measured on 1.4.3, game 1.2.1 among them, where
+# Autobuild's are elsewhere).
+def write_proof(feature):
+    """(whether pins and stamps ('marks') or an Autobuild ('autobuild') may be written into the running game, why
+    not). On 1.4.3 they go to the places measured there. On any other build they go where the fields' names lead,
+    and only once that has been proved in this run of the game: with Link in the world, what the names lead to must
+    equal one of the player's saves, all of it (300 stamps and 6 pins with their places; 30 builds with their order
+    and favourites). Right after a save is loaded or the game is saved it does; otherwise the player is asked to
+    save. Reading needs no proof (marks_sample, capture_build_pictures)."""
+    import autobuild
+    import livestamps
+    with livegame.LIVE_LOCK:
+        if livegame.LIVE.proc is None:
+            livegame.LIVE.position()
+        if livegame.LIVE.proc is None:
+            return False, 'The game is not running.'
+        if livegame.LIVE.found == 'same':
+            return True, ''
+        named = _named()
+        if feature in named['proof']:
+            return True, ''
+        if appstate.STATE is None:
+            return False, "The app's own data is not ready yet."
+        if livegame.LIVE.seen is None or time.time() - livegame.LIVE.seen > 10:
+            return False, 'The app does not see Link in the game right now: load a save first.'
+        reader = livegame.LIVE.proc
+    # Not under LIVE_LOCK from here: the marks' own lock is taken before LIVE_LOCK wherever they are read (marks_sample
+    # in another request), so holding LIVE_LOCK while asking for theirs could leave two requests waiting on each other.
+    what = 'pins and stamps' if feature == 'marks' else 'Autobuild history'
+    try:
+        if feature == 'marks':
+            got = marks().raw()
+        else:
+            live = named_autobuild()
+            got = live.read() if live else None
+    except (OSError, struct.error, LookupError, ValueError, TypeError):
+        got = None
+    if got is None:
+        return False, f"The app could not find this game version's {what} in its memory."
+    fields = {k: v[1] for k, v in savefields.MARK_FIELDS.items()}
+    for s in appstate.STATE.slots():
+        try:
+            sv = S.Save.load(s['path'])
+        except (AssertionError, struct.error, IndexError, KeyError, OSError):
+            continue                # being written
+        if livestamps.equals_save(got, sv, fields) if feature == 'marks' else autobuild.equals_save(got, sv):
+            with livegame.LIVE_LOCK:
+                if livegame.LIVE.proc is reader:                             # (still the game that was read)
+                    _named()['proof'].add(feature)
+                    return True, ''
+            return False, 'The game is not running.'
+    return False, (f"Save your game once, then try again: on this game version the app first checks the game's {what} "
+                   'against your save, and they differ from every save right now.')
+
+
+def marks_sample():
+    """The stamps and pins on the game's map right now, in /api/progress's stamp form; live false if the game is not
+    found. Read on any build (by the fields' names where the build is not 1.4.3)."""
+    with livegame.LIVE_LOCK:
+        if livegame.LIVE.proc is None:
+            livegame.LIVE.position()
+        if livegame.LIVE.proc is None:
+            return {'live': False}
+    r = marks().read()
+    if r is None:
+        return {'live': False}
+    return {'live': True,
+            'stamps': [{'pos': s['pos'], 'layer': savefields.LAYER_ENUM_NAMES[s['layer']], 'symbol': s['symbol'] - 1,
+                        'slot': s['slot']} for s in r['stamps']],
+            'pins': [{'pos': [p['pos'][0], p['pos'][2]], 'y': p['pos'][1], 'layer': pin_layer(p['pos'][1], p['pos'][0], p['pos'][2]),
+                      'colour': p['colour'] - 1, 'slot': p['slot']} for p in r['pins']]}
+
+
+_ACTORS = {'key': (), 'names': None}
+
+
+_ACTORS_LOCK = threading.Lock()
+
+
+def actor_names():
+    """The game's actor names (its Pack/Actor/<name>.pack.zs files): a share code's parts must be among them before it
+    is shown as a build or put into the game (autobuild.check). Listed once for the game files in use (15,067 names on
+    1.4.3, 2026-11-17)."""
+    with _ACTORS_LOCK:
+        if _ACTORS['names'] is None or _ACTORS['key'] is not appstate.TILES:
+            r = appstate.TILES.r if appstate.TILES else t.RomFS()
+            tail = '.pack.zs'
+            _ACTORS.update(key=appstate.TILES, names={os.path.basename(p)[:-len(tail)] for p in r.find('Pack/Actor/') if p.endswith(tail)})
+        return _ACTORS['names']
+
+
+def autobuild_put(req):
+    """POST /api/autobuild/put {code}: puts the build a share code holds into the running game's Autobuild history,
+    as its first build and a favourite (autobuild.Live.put)."""
+    import ctypes.wintypes
+    import autobuild
+    import livestamps
+    import memprobe as mp
+    try:
+        rec, eye, icon = autobuild.decode(req.get('code'), actor_names())
+    except ValueError as e:
+        return {'ok': False, 'error': str(e)}
+    ok, why = write_proof('autobuild')
+    if not ok:
+        return {'ok': False, 'error': why}
+    if livegame.LIVE.proc is None:
+        livedata.live_sample()                   # attaches to the game, so its data (the cameras' arrays) can be found
+    # Everything from here under LIVE_LOCK, held to the end of the write: the app cannot attach to another run of the
+    # game in between, so the cameras' places, the history's and the proof all belong to the very game written to
+    # (until 2026-11-17 the cameras were found under one hold of the lock and written under another). Written through
+    # what the game is read through (a port with the game's memory in a window is written at the window's addresses),
+    # with a handle opened for this write and checked to be that same process (livestamps.open_writer).
+    with livegame.LIVE_LOCK:
+        reader = livegame.LIVE.proc
+        if reader is None or not _proved('autobuild', reader):
+            return {'ok': False, 'error': 'the game is not running'}
+        # Where the game keeps each slot's two cameras for its picture (autobuild.CAMERA, ICON_CAMERA), so the build
+        # is drawn from its maker's view; found through the game's data like any field.
+        cameras = []
+        gd = livegame.LIVE._gamedata('Vector3Array')
+        for field, v in ((autobuild.CAMERA, eye), (autobuild.ICON_CAMERA, icon)):
+            places = gd.array_places('Vector3Array', field) if gd else None
+            if places:
+                cameras.append((places, v))
+        live = autobuild.Live(reader, livegame.LIVE.base, autobuild.MGR) if livegame.LIVE.found == 'same' else named_autobuild()
+        if live is None:
+            return {'ok': False, 'error': "the game's data was not found"}
+        try:
+            handle = livestamps.open_writer(livegame.LIVE.pid, reader)
+        except OSError as e:
+            return {'ok': False, 'error': f'cannot write into the game: {e}'}
+        try:
+            slot = live.put(rec, lambda addr, data: livestamps.write(handle, reader, addr, data), cameras)
+        except OSError as e:
+            # (autobuild.Live.put puts back what it had written before the failure, and says whether it could)
+            return {'ok': False, 'error': f'writing into the game failed: {e}'}
+        finally:
+            mp.k32.CloseHandle(ctypes.wintypes.HANDLE(handle))
+    if slot is None:
+        return {'ok': False, 'error': "no free slot (every build in the history is a favourite), or the game's data not found"
+                if livegame.LIVE.found == 'same' else
+                'there is no build in the history that is not a favourite to put it in place of (on this game version the '
+                "app does not use an empty history slot), or the game's data was not found"}
+    # The menu's pictures of the builds are files the game keeps outside the saves (profile/cache/<n>/icon/
+    # Draft_NNN.png, numbered by an id of its own, not by slot) and draws again only when one is missing: removed, it
+    # draws them all from the builds as the Autobuild menu next scrolls past them, the new build's with them.
+    for f in glob.glob(os.path.join(t.cache_root(appstate.game_root()), '*', 'icon', 'Draft_*.png')):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
+    return {'ok': True, 'slot': slot, 'camera': len(cameras) == 2}
+
+
+def _number(v):
+    """A finite number from JSON (not a bool: True is an int to Python; json reads NaN and Infinity as floats)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _whole(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def marks_check(req, symbols, colours):
+    """Why a /api/marks request may not be done, or None: every value is checked here, before anything is asked of
+    the game (2026-11-17: NaN positions, a symbol of -2 picked an enum value from the end, an unknown kind cleared a
+    pin). symbols, colours: how many of each the game's enums have, Invalid not counted."""
+    act = req.get('action')
+    if act not in ('stamp', 'pin', 'remove'):
+        return 'The app asked for something it cannot do with stamps.'
+    if act == 'remove':
+        kind = req.get('kind')
+        if kind not in ('stamp', 'pin'):
+            return 'That is neither a stamp nor a pin.'
+        n = 2 if kind == 'stamp' else 3
+        pos, which = req.get('pos'), req.get('symbol' if kind == 'stamp' else 'colour')
+        if not _whole(req.get('slot')) or not (isinstance(pos, list) and len(pos) == n and all(map(_number, pos))) or not _whole(which):
+            return 'Which mark to remove was not said.'
+        return None
+    pos = req.get('pos')
+    if not (isinstance(pos, list) and len(pos) == 2 and all(map(_number, pos))):
+        return 'That is not a place on the map.'
+    x, z = pos
+    if not (MAP_X0 <= x < MAP_X0 + MAP_SECTION * MAP_COLS and MAP_Z0 <= z < MAP_Z0 + MAP_SECTION * MAP_ROWS):
+        return 'That spot is outside the map.'
+    if req.get('layer') not in savefields.LAYER_ENUM_NAMES:
+        return 'That is not one of the map\'s layers.'
+    if act == 'stamp':
+        return None if _whole(req.get('symbol')) and 0 <= req['symbol'] < symbols else 'That is not one of the game\'s stamps.'
+    if req.get('y') is not None and not _number(req['y']):
+        return 'That is not a height.'
+    return None if _whole(req.get('colour')) and 0 <= req['colour'] < colours else 'That is not one of the game\'s pin colours.'
+
+
+def marks_change(req):
+    """POST /api/marks: {action: 'stamp', pos [x, z], layer, symbol 0-9} | {action: 'pin', pos, layer, colour 0-5,
+    y?} | {action: 'remove', kind: 'stamp', slot, pos [x, z], symbol} | {action: 'remove', kind: 'pin', slot,
+    pos [x, y, z], colour}: a removal names the mark as the page showed it, and nothing is removed if that slot no
+    longer holds it (the game may have changed its marks since)."""
+    # The proof first: it attaches to the game, and marks() picks the measured or the by-name reader by what it found.
+    ok, why = write_proof('marks')
+    if not ok:
+        return {'ok': False, 'error': why, **marks_sample()}
+    m = marks()
+    why = marks_check(req, len(m.symbols) - 1, len(m.pins) - 1)
+    if why:
+        return {'ok': False, 'error': why}
+    act = req['action']
+    try:
+        if act == 'remove':
+            kind = req['kind']
+            expect = {'pos': req['pos'], 'symbol' if kind == 'stamp' else 'colour': req['symbol' if kind == 'stamp' else 'colour'] + 1}
+            ok = m.remove(kind, req['slot'], expect)
+        elif act in ('stamp', 'pin'):
+            layer = req['layer']
+            x, z = (float(v) for v in req['pos'])
+            if act == 'stamp':
+                ok = m.place_stamp(x, z, savefields.LAYER_ENUM_NAMES.index(layer), req['symbol'] + 1) is not None
+            else:
+                y = map_height(layer, x, z)
+                if y is None:
+                    y = req.get('y')
+                    y = float(y) if y is not None and PIN_Y[0] <= y <= PIN_Y[1] and pin_layer(float(y), x, z) == layer else PIN_HEIGHT[layer]
+                with livegame.LIVE_LOCK:
+                    link = livegame.LIVE.position()
+                    # (In a shrine his position is the shrine's own, around the world's origin: not where he is on the map.)
+                    if link and (health._try('map', livegame.LIVE.map_name) or '').startswith('Dungeon'):
+                        link = None
+                if link and math.hypot(x - link[0], z - link[2]) < PIN_REACHED[0] and PIN_REACHED[1] <= y - link[1] <= PIN_REACHED[2]:
+                    return {'ok': False, 'error': 'Link is within 20 m of that spot, and the game takes a pin away as soon as he reaches it: '
+                                                  'place it farther from him.', **marks_sample()}
+                ok = m.place_pin(x, y, z, req['colour'] + 1) is not None
+    except livestamps.Changed:
+        return {'ok': False, 'error': 'That mark has changed in the game since the map showed it: look again.', **marks_sample()}
+    except OSError:
+        # The write was refused or failed (the game was closed or started again between the check and the write).
+        return {'ok': False, 'error': 'The game could not be written to just now: try again.', **marks_sample()}
+    return {'ok': bool(ok), **marks_sample()}

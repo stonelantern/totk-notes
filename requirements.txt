@@ -1,0 +1,29 @@
+# The exact packages TotK Notes is built and tested with (Python 3.13.5, Windows 11). Install into the build's own
+# environment:
+#   py -3.13 -m venv build/venv
+#   build/venv/Scripts/python -m pip install -r requirements.txt
+#
+# What the program itself uses (shipped in it):
+numpy==2.5.4                 # images, models, memory searches
+backports.zstd==1.8.0        # the game's compressed files (Python 3.13 has no compression.zstd)
+fonttools==4.68.0            # the game's fonts, made ready for the page at the first run (importer.unhinted)
+pywebview==6.2.1             # the app's window, on Windows' WebView2
+pythonnet==3.2.1             # (pywebview's bridge to Windows)
+clr_loader==0.3.1
+cffi==2.1.1
+pycparser==3.12
+bottle==0.13.4
+proxy_tools==0.1.0
+typing_extensions==4.16.0
+# What only builds it (not shipped: build.py EXCLUDE):
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.9
+altgraph==0.17.5
+pefile==2024.8.26
+pywin32-ctypes==0.2.3
+packaging==26.3
+setuptools==84.2.1
+# Research only (spike/xref.py, the offline disassembly; not shipped):
+capstone==5.0.9
+# Development only: the static check for names a module uses but never defines (run on every module after a move).
+pyflakes==3.2.0

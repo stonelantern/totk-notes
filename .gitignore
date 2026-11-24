@@ -1,0 +1,10 @@
+# What the app builds from the player's own game files (Nintendo's work: never publish it), and its own data.
+cache/
+# The build's tools, its intermediate files and the shared program (build.py makes them again).
+build/
+dist/
+# Python's own.
+__pycache__/
+*.pyc
+# This PC's own folders and settings for Claude (personal: never published).
+CLAUDE.local.md

@@ -1,0 +1,51 @@
+TotK Notes
+==========
+
+A live map and notebook for The Legend of Zelda: Tears of the Kingdom on PC (the TotK PC recomp, game 1.4.3; other
+recomps and game versions work as "experimental"). It shows what you have found and what is left, from your saves,
+and follows Link while you play.
+
+Start
+-----
+1. Unzip the whole folder anywhere (for example your Documents). Keep the files together.
+2. Open "TotK Notes.exe".
+   - Windows may say "Windows protected your PC": the program is not signed. Click "More info", then "Run anyway".
+3. The first time, choose your game folder when asked (the folder with totk.exe and a romfs folder in it). If the
+   game is running, the app finds it by itself.
+4. The first start builds the map from your own game files: a minute or two. After that it opens in a few seconds.
+
+Use it beside the game, or on a second screen. The small "Compact window" (the button on the Link card) can stay on
+top of the game. Everything else explains itself in the app; hover over anything for a hint.
+
+What it changes
+---------------
+- It only reads your game and your saves, except when you ask it to write:
+  - placing or removing a stamp or pin from the map's Stamp Box (right click on the map), and
+  - putting a build into the game from the Autobuild page.
+  Those go into the running game's memory, as if you had done it in the game; your save changes only when the game
+  saves.
+- It never changes the game's files or your save files.
+- It needs no internet. It talks only to its own window, on your PC (address 127.0.0.1).
+
+Where its files are
+-------------------
+- The program: the folder you unzipped.
+- Its data (the map built from your game, your settings, its log): %LOCALAPPDATA%\TotK Notes
+  (paste that into the Explorer address bar).
+
+To remove it, delete both folders. Nothing else is installed.
+
+Something not working?
+----------------------
+Open the Status tab in the app and press "Copy report", then paste the report where you ask for help. It says what
+the app knows of your game and what went wrong. Your Windows user name and your personal folders (Documents,
+AppData and the like) are taken out; the game's own folder is in it, as the app needs it to find the cause. The full
+log is log.txt in the data folder.
+
+If the map says "The map cannot be drawn", update your graphics driver, or press "Draw without the graphics card".
+
+Licences
+--------
+TotK Notes is under the MIT licence (LICENSE). What ships with it, and each part's licence, is in
+THIRD_PARTY_NOTICES.txt. Tears of the Kingdom is Nintendo's; this app uses your own copy of the game's files and
+ships none of them.

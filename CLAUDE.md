@@ -1,0 +1,298 @@
+# TotK Notes: working notes for Claude
+
+A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.4.0 since 2026-11-10 (its totk.exe still the 2026-11-01 one; every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
+spirit of Nintendo's Zelda Notes. It also works with UltraTears (its own folder, `UltraTears.exe`,
+main at 0x800000000): `app/totkfmt.py` GAMES holds both folder layouts; saves and live data follow the one running. Read this first; read `docs/RESEARCH.md` (the full technical record: formats, offsets,
+how each thing was found) only for the section you need, and `PLANNED.md` for the backlog and measured performance.
+
+## Goals and rules (from the user)
+- Mimic the game exactly, built from the game's own files and code (icons, animations, colours); never invent looks.
+  The game's files and code are the source of truth; recordings and screenshots only prove that the work matches (user, 2026-11-11).
+- Work on any build of the game / any recomp that runs it: find things by signature or by matching the save, not by
+  fixed offsets (app/gamecode.py relocates globals; app/gamedata.py finds save fields live by name).
+- No changes to the game's code unless the user agrees (a code patch for the Daily Bonus was offered and parked).
+- Keep the UI uncluttered: new features go where the player already looks (tabs, cards), not more legend entries.
+- Approximation is the very last resort (user, 2026-11-13). Take a value from the game's own code, files or live state;
+  where a version has to be searched for, the search is measured and verified so that the result is exact once it has
+  finished, not a guess kept running. A calibrated constant (a delay, a radius, a threshold) must say how it was
+  measured and by what: a human pressing a key is not a measurement of a loading screen (it scatters by a second).
+  A game version the app cannot be exact on is shown as experimental, and the app walks the player through a short
+  test that lets it map what it needs; the report feature (`gamereport.game_report`) must carry everything needed to find
+  the cause of a problem from a player's report alone.
+- Never send the user's email to any service.
+- Allowed: moving Link in the game for tests (spike/gamectl.py), downloading needed tools.
+- In-game steps only the user can do (open a menu, place/remove a medallion, save): take a snapshot, ask with
+  AskUserQuestion, then diff. This worked well (see "Finding a field" below).
+- The user wants plain-language explanations of results; measure before and after for performance work.
+- Keep `Features and Test Checklist.html` current: whenever a feature is added, changed or fixed, add or edit its item in the `DATA` list in the same turn (a new stable `id`, flag `g` = needs the game running; no "new" tags, the user tests in bulk), so the user's ticks, flags and notes (kept by id in the browser) survive.
+  Every string in `DATA` is a single-quoted JavaScript string: an apostrophe inside it must be written `\'` (a bare one,
+  as in "the game's", ends the string and the whole page shows no checklist: it happened three times, 2026-11-13). Write
+  the row's text in a script file with `\\'` (or edit with the Edit tool) and ALWAYS run
+  `build/venv/Scripts/python.exe spike/check_checklist.py` after touching the file; it must say "no problems".
+
+## Layout
+- The server, split 2026-11-23 (audit step 9; each module's docstring says what it holds):
+  - `app/server.py`: HTTP only (the routes, the key and cookie guard, prefs, serving files), starting (`init_data`,
+    `warm_live`, `serve`, `scratch`).
+  - `app/appstate.py`: the shared state (`STATE`, `TILES`, `SETUP`, `CACHE`, the prefs/layouts/guide files,
+    `game_root`). Every module reads it as `appstate.NAME` when used, never `from appstate import`: tests and `scratch`
+    set it there.
+  - `app/savefields.py`: the save fields' hashes and pure helpers. `app/savestate.py`: `SaveState` (a slot's
+    progress).
+  - `app/livegame.py`: `class Live` (reading the running game) with the one `LIVE` and `LIVE_LOCK`.
+  - `app/livedata.py`: what the page is sent live (`LiveFeed`, `live_done`, Hero's Path, `live_sample`).
+  - `app/health.py`: the status list, failures, official/experimental and the guide.
+  - `app/mapmarks.py`: stamps, pins, the Autobuild put-in and `write_proof`.
+  - `app/gameassets.py`: rails, the map-open effect, part models. `app/gamereport.py`: Game setup answers and the
+    report.
+  - Modules import each other as `import mod` and use `mod.NAME` at call time (import loops are fine that way).
+    Patch a name where it lives: `testkit.patched` refuses a name its object does not have.
+- `app/totknotes.py`: the launcher (pywebview windows: main + compact `?compact=1`).
+- `app/gamesetup.py`: finding the game folder at start and the picker for a game the app has no layout for (also the panel's gear, `gamereport.game_choose`).
+  The panel's gear shows the Game setup cards in the panel's place (Game, Saves with Change..., Program); a saves folder the player
+  chose is kept in config.json "saves" and `totkfmt.save_root` / `save_files` follow it (`spike/test_saves.py`).
+- `app/builds.py`: the layout of each measured game version (1.0.0: Weeping of the Empire; 1.2.1: the recomp 0.4.0),
+  found by build id; 1.4.3 is `livegame.Live`'s class constants. A new version = a new row, measured as in PLANNED.md.
+- `app/firstrun.py`: builds `cache/` from the game's files; a build that stops goes back to the earlier game (`fall_back`, `spike/test_fallback.py`: a wrong game folder once left the app unable to start).
+- `app/gamecode.py attach` + `memprobe.GuestProc`: a port that keeps the game's memory in one window (SkyboundTOTK:
+  4 GiB at host 0x100000000000, 32-bit game addresses) is read by the game's own addresses; open a game with
+  `gamecode.attach(mp.Proc(pid))`, not `main_base` alone. The second riding word and the fast-travel word are the
+  upper halves of pointers (docs/RESEARCH.md "Game versions"): read with `Live._pointer_set`, never compared with 1 or 16.
+- Pins, stamps and Autobuild put-in: on 1.4.3 at its measured places; on every other build by the fields' names
+  (`gamedata.field_places`, `livestamps.NamedMarks`, `autobuild.NamedLive`), read freely, written only after
+  `mapmarks.write_proof` (what the names lead to equals a save slot, with Link in the world). The saves on this PC are
+  test saves: no copy is needed before a write test (user, 2026-11-13). The game removes a pin once Link is within 20 m of it (docs/RESEARCH.md "The
+  map's stamps and pins"): place a test pin farther from him. `spike/test_marks.py` checks it offline; `spike/markscheck.py`
+  compares names with measured places on the running game (reads only).
+- `app/autolayout.py`: a build with no row has its layout worked out from the running game (docs/RESEARCH.md "Game versions"),
+  kept in `layouts.json` once Link walking confirmed it. Link is looked for only in a loaded world (the map's name
+  is there) and taken only with his camera beside him: at the title screen and while a save loads the camera's own
+  transform is what the most places hold, and it was taken for Link (1.1.0, 2026-11-13). A search is good when made
+  in play; test a layout change by starting the game with a test server already up (title screen, then a save).
+  A layout kept by an older search is the likeliest cause of a live feature missing on a worked-out version: copy
+  `cache/layouts.json` to a scratch file for the test server, as `PREFS_FILE`, and set `autolayout.VERSION` when the
+  search's rules change. `python app/autolayout.py` compares the search with the row on the running game; `spike/test_autolayout.py` checks
+  it on a made-up game. `TOTKNOTES_NO_ROWS=1` makes a server treat every build as unknown (set `appstate.LAYOUTS_FILE`
+  to a scratch file with it, as `PREFS_FILE`). A test server samples the game only while something asks it to
+  (`/api/live` or the stream): poll it during a play test, and log every `autolayout.discover` result (wrap it).
+- Official and experimental: only valentderah's totk-pc-recomp with game 1.4.3 is official (`health.is_official`: the build id, the program totk.exe and its installer in the folder; the release number does not matter; the "main recomp"); every other game,
+  version or recomp is experimental and its status list opens with the guide's steps (`guide_of`, kept per build in
+  `guide.json`; `spike/test_guide.py`). A test server must redirect `appstate.GUIDE_FILE` to a scratch file.
+- Fast travel follows the loading screen's own frame counters, read from the game (`app/loadingfade.py`, the live reading's
+  `load`, docs/RESEARCH.md "When a fast travel shows"): the UI manager's table (found through the code that asks for the screen's
+  id, 0x012EA343), the screen's entry, its animation controllers matched to the running game's own `pai1` data, each
+  frame a float at +0x20 that rises 30 a second. The page starts each animation from the frame the game is at
+  (`noteLoad`, `travelStep`); the map change is fitted into the screen's Out when the load ends early (`mapChange.squeeze`),
+  and starts 23.4 frames after the Warp where its own counter does not move (Weeping). Read on 1.4.3 and 1.1.0 (1.2.1 and
+  Weeping found by the same route); a build whose class layouts differ is not read and says why in
+  the report and the status row "Fast travel timing" (experimental), and is then timed from the moment the position
+  jumps (web/travel.js TRAVEL: approximate, the Warp began 1.0 to 2.2 s after the screen opened while the jump comes
+  0.5 to 0.9 s after it, so no delay is right for all). The jump is the copy of Link's position beside the map's
+  name (`Live.AHEAD`, docs/RESEARCH.md "Game versions"; a new row needs it). Human key presses were not a measurement of any of it.
+- The game folder's files are listed at every start (`totkfmt.RomFS`): with loose files (SkyboundTOTK, 304,207 of
+  them) that took 24 s through os.walk and takes 0.7 s through os.scandir (`_files_under`). Time the start with a
+  profile before blaming new code.
+- `app/places.py`: the places Link is inside, read from the game's own `LocationMgr` list (docs/RESEARCH.md "The current place"):
+  found in any build by the string 'LocationMgr', its name method and vtable slot, validated by the object's structure
+  (`places.parse`); `spike/test_places.py`. It also holds a live base location (a `MapArea_*` string that follows Link but changes 500 to
+  900 units after the area grid's borders and is shown nowhere: docs/RESEARCH.md), not used. `app/areagrid.py`: the card's
+  region line, the game's own map area at Link's position from `Ecosystem/FieldMapArea` (app/areas.py); the
+  nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
+- `web/route.js` `FOOT`: the on-foot route's speeds, stamina costs and fall are measured on the game (docs/RESEARCH.md "The on-foot
+  route's numbers"; `spike/stamina_find.py`, `onfoot_log.py`, `onfoot_stats.py` redo it for another build): the current
+  stamina is not a GameData field and is found by narrowing; stamina is 1,000 to a wheel.
+- The map's view cone is its layout material, map x (1 + 0.7843 x the texture's alpha) in linear light (`gl.js` blend
+  'light', `images.js` `coneLight`), settled 2026-11-16 from a frame of the game's own GPU work, which overturned a
+  screenshot fit (docs/RESEARCH.md "The map's view cone"). For how the game draws something, use the recomp's frame dump, not
+  screenshots: start totk.exe with `TOTK_DUMP=<frame> TOTK_DUMP_UBO=1 TOTK_DUMP_DIR=<scratch> TOTK_FPS_LIMIT=60` (the
+  user closes the game first; frame 14400 = 4 minutes), have the screen up at that moment, then read `passes.txt` (each
+  pass's draws, shaders, textures, constant buffers) and the PNGs (float targets are stored linear; the last pass is the
+  screen). It does not show blend states; the game's memory holds them (docs/RESEARCH.md, the cone's "second look"). For
+  something that plays once (a tower's reveal), `spike/dumpwatch.py` sets the dump's frame and its text log's first frame
+  in the running program at the animation's own frame (docs/RESEARCH.md 'Tower reveal'); sampled textures' PNGs lose their alpha
+  (images.txt has the real values), and logged frames' constant buffers are partly overwritten (trust the dumped frame's).
+- `app/gamedata.py`: the running game's GameData read by field hash (scalars and arrays), found by matching a save.
+- `app/web/`: plain scripts that share one window, loaded in `index.html`'s order (it matters: a file uses what the
+  earlier ones declare; a top-level call to a later file's function fails at load). Each opens with what it holds.
+  The map (was `app.js`, split 2026-11-23): `core.js` (TYPES, state, helpers) → `images.js` → `tiles.js` → `view.js`
+  → `frames.js` (draw, the frame loop, the fps setting) → `travel.js` (fast travel) → `markers.js` (what is drawn,
+  render) → `input.js` → `dragons.js` → `panel.js` (Legend) → `main.js` (server calls, live readings, tabs, main()).
+  Then `mapgl.js` + `gl.js` (the WebGL renderer), `dragon3d.js`, `build3d.js`, and the panel's features (was
+  `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
+  `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
+  `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom). The side
+  panel is tabbed (Find / Notes / Legend / Status under the Link card).
+- `app/` also holds everything the app ships that reads the game (moved from `spike/` 2026-11-23, audit step 9): the
+  save reader `save.py`, `totkfmt.py` (romfs, zstd, SARC, config), `memprobe.py`, `gamecode.py`, `tiles.py` (+
+  `astc.dll`), `importer.py` → markers.json, `iconparts.py`, `dragonmodel.py`, `adventure.py`, `compendium.py` ... and
+  `live_sigs.json`. The build takes only `app/` (`build.py --paths`).
+- `spike/`: research only, nothing of it ships: `xref.py` (offline disassembly of `cache/work/main.bin`), `gamectl.py`,
+  `snapdiff.py`, the `*_cli.py` research commands of memprobe, gamecode (`make`/`locate` the signatures) and dragonscan,
+  and the tests. A research script that imports the app's modules puts `app/` on its path itself.
+- Documents: `README.md` (the front page, for contributors), `CHANGELOG.md`, `docs/RESEARCH.md` (the research
+  record, dated; code comments cite its sections), `PLANNED.md` (the backlog), `AUDIT 2026-11-17.md`. `.gitignore`
+  keeps `cache/` (built from Nintendo's files: never publish it), `build/` and `dist/` out of the repository.
+- `tools/astc/astc.c`: the source of `app/astc.dll` (the map tiles' ASTC decoder).
+- `cache/`: data built from the user's game files (markers, icons, tiles, dragons); regenerable. `cache/work/`:
+  `main.bin`/`main.json` (decompressed main, for xref.py), `names.tsv` (known field names), `gdl.pkl`.
+- `build.py` → `dist/TotK Notes/` and `dist/TotK-Notes.zip` (the shared build; it keeps its data in
+  `%LOCALAPPDATA%/TotK Notes`, built on first run from the recomp's game files).
+
+## Running and testing
+- Python: `build/venv/Scripts/python.exe` (3.13; numpy, capstone, pywebview, pyinstaller, backports.zstd). The
+  system `python` is not on PATH in the Bash tool; the recomp's own `python\` lacks numpy.
+- The user's app runs from `TotK Notes.bat` (port 47231, `server.APP_PORT`, else a free one). Do not restart it; test with a second server:
+  `build/venv/Scripts/python.exe app/server.py 8799 --scratch <scratchpad folder>` (run in background, from `app/`;
+  `--scratch` puts its prefs/guide/layouts files there, layouts copied from the app's). It prints the address to open
+  with this run's key (`http://127.0.0.1:8799/?key=...`): open that in the built-in browser (use 127.0.0.1, not
+  localhost: localhost costs 0.2 s per request in curl). The server answers nothing without the key (2026-11-17,
+  `Handler.guard`): scripts and curl send it as an `X-TotK-Key` header; POST bodies must be JSON. Its log is `log.txt` in the scratch folder (the app's own: `log.txt` in its data folder; `app/applog.py`).
+- Tests: `build/venv/Scripts/python.exe spike/run_tests.py` runs every `spike/test_*.py`, `check_checklist.py` and
+  `spike/test_*.js` (exit code 1 if any fails); `spike/test_http.py` checks what the server refuses (paths, Host, Origin,
+  bodies). The JS checks run the page's own scripts under node (`build/tools/node/node.exe`, portable v26.13.1, not
+  installed in Windows; without node they show as SKIP): `spike/jskit.js` loads a whole script or cuts named
+  declarations out of the page's scripts (`loadParts(files, names)`), so a rename or a move fails the check. Python checks share `spike/testkit.py`: `check`,
+  `scratch()` (a `totknotes-test-*` folder, always removed), `patched(obj, name=value)` (put back after the block: use it
+  for every change to a shipped module), `save_bytes` (a progress.sav from scratch, byte-checked against a real slot)
+  and `Memory` (a made-up process). A check must never touch the app's data folder, the game's saves or config.json.
+- The browser pane is often hidden: requestAnimationFrame does not run there. Set a viewport (resize_window
+  1400x900) and drive frames with `requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 7)`.
+- After changes: rebuild with `build/venv/Scripts/python.exe build.py > build/last_build.log` (about 30 s) and tell
+  the user to restart the app.
+- Saves: `profile/save/<uid>/slot_0N/progress.sav` (+ `footprint.sav`, `caption.jpg`) in the recomp folder, working
+  copy in `profile/save-tx/work/`, the recomp's own backups in `profile/save-backup/` (leave them).
+
+## Editing conventions
+- Most files are CRLF. Python edit scripts must use `open(p, encoding='utf8', newline='')` and replace `\n` with the
+  file's newline; plain text-mode writes on Windows also produce CRLF. Heredocs: watch `\\n` escaping and never write
+  NUL bytes (an earlier `'\\0'` did).
+- Comments explain how a thing was found or why, in full sentences (house style); keep it.
+- Scratch files go in the session scratchpad, never in the project; delete them when done.
+
+## Lessons from past sessions (do not repeat these)
+- Performance: the user wants every change that is a straight gain built (no worse feel, no new risk), measured before
+  and after on the real thing (a cold start beside the running game, a zoom sequence in the browser pane), with the
+  numbers written where the change is. Already done, keep: the frame rate setting (30 fps default), tile uploads capped
+  per frame with the coarser tile showing meanwhile (`mapgl.js tileTexture`: the coarser one is never held back, and a
+  reveal's `fxWarm` counts a tile ready only once uploaded), Hero's Path sent as a delta (`livedata.heropath_reply`:
+  epoch, first, from; never send the whole path per point again), `server.warm_live` (the first readings at start),
+  legend icons cached, gzip/ETag, no work under `LIVE_LOCK` that is not a reading.
+- Nothing ships from `spike/`; never put `spike/` back on an app module's path. Research scripts add `app/` themselves.
+- Tests: `spike/run_tests.py` before and after every change; a new test is only trusted once a deliberately planted bug
+  in the code it covers makes it fail (done for every test written 2026-11-23). Expected values come from the rules
+  and measurements, never from the code's own constants (`testkit.save_bytes` keeps its own copy of the save layout for
+  that reason). Use `testkit.patched` for any change to a module, `scratch()` for files.
+- Made-up ground for the route: land at exactly one height over 60 cells is water to `route.js` (a lake's surface);
+  tilt it. A diagonal step is 28 m: the route takes a face up to 23.8 m as walkable there (known, not changed).
+- A test server reads live progress only after something asked `/api/progress` (it needs the save as its base): a curl
+  test that skips it sees `{"ver": null}` and nothing is wrong.
+- The browser pane's resource timing keeps only 250 entries (icons and tiles fill it): time page events by polling
+  page state (`state.live`, `marksLive.on`, `liveDone.on`) instead.
+- Edits: Python heredocs lose backslashes (`\'`, `\s`, a backslash before a newline joins lines); write strings with
+  backslashes through the Edit tool. `sed -i` turns CRLF files into LF. Removing a project file: send it to the Recycle
+  Bin (PowerShell `Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(..., 'SendToRecycleBin')`), not `rm`.
+- Moving a function between modules: pyflakes does not see `mod.name`. `memprobe.refs_to` went to `spike/` with the
+  research commands (2026-11-23) and the place Link is in silently stopped being found (its search caught every
+  error); `spike/test_names.py` now checks every such name. A background search that catches errors must keep the
+  error for the report (`places.Places.error`), never only keep "looking".
+- Splitting or moving page code: a declaration must load before every file whose callbacks can use it, not only
+  before its load-time calls. A server reply can arrive between two scripts loading; a callback reaching a name from
+  a later file throws, and a `.catch(() => {})` hides it (the book's views had landed in heropath.js after their
+  users: moved to book.js, 2026-11-24). The final review compared the split against the pre-split copy, file by file.
+- Shared WebGL pieces live at the top of `gl.js` (loaded first): `glProgram`, `GL_FULLSCREEN_VS`, `GL_SRGB_ENCODE`. Use
+  them in a new shader instead of another copy.
+- Checking the packaged program (`dist/TotK Notes/TotK Notes.exe`): it holds a single-instance mutex, so with the
+  user's app running it only brings that window to the front (do it only when theirs is closed, and say a window
+  will open). A version bump makes it rebuild its data first (about 45 s, in its `log.txt`); a PrintWindow capture
+  of its window by title shows the page without taking focus; close it with CloseMainWindow, not a kill.
+- Reviews (the `reviewer` and `audit` agents) found real defects every time on 2026-11-23 (tests passing for the wrong
+  reason, a stale reply taken, a save's path mixed with another's): run one on every substantial change.
+
+## Finding a field (worked recipe)
+Snapshot every GameData table (entries plus the arrays they point to) via the manager global (0x3AD66B0 in this
+build) before and after the user's in-game action, diff, and look the hashes up in `cache/work/names.tsv`. Ignore
+`Sequence_IsPause` / pause counters and Vector3 camera noise. Then confirm on every save slot with `app/save.py`.
+Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
+`spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
+
+## Where things stand (2026-11-23)
+- The app is feature complete for a first release. What is left before it, in order: `PLANNED.md` "Before release";
+  the backlog after it: the rest of `PLANNED.md`. The audit (`AUDIT 2026-11-17.md`, its order of work in 0.3) is done
+  through step 9 (structure); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
+- Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
+  its own (`--scratch`). A `firstrun.VERSION` bump rebuilds the data at the next start (about a minute).
+- Slot 0's save holds a hidden Daily Bonus key item from a test (harmless).
+
+## Multi-model workflow
+
+### Sonnet — Primary developer and coordinator
+- Sonnet is the main developer and owns requirements, planning, implementation, debugging, integration, and final verification.
+- Sonnet remains responsible for every implementation decision.
+- Sonnet must understand the existing architecture before proposing changes. Prefer extending established patterns over introducing unnecessary abstractions or duplicate systems.
+- Sonnet is responsible for integrating feedback from Haiku and Opus, resolving disagreements, and ensuring the finished implementation meets the user's requirements.
+
+### Haiku — Specialized subagents
+Use the subagents in `.claude/agents/` for focused tasks:
+
+- `search`: Read-only codebase exploration, locating relevant implementations, tracing dependencies, and identifying existing patterns.
+- `tests`: Runs relevant tests and checks, reports failures, and identifies missing test coverage.
+- `audit`: Read-only independent review of code changes for bugs, regressions, missed requirements, and consistency with existing architecture.
+
+Guidelines:
+- Delegate only when the task is substantial enough to justify it.
+- Do not spawn agents for trivial lookups or single-file changes.
+- Avoid redundant searches, duplicate test runs, and unnecessary delegation.
+- Keep subagent responses concise. Never paste entire files or lengthy logs into the main context.
+- Subagents must not independently modify implementation files unless explicitly authorized.
+- Do not run Haiku's audit and Opus's independent review for the same changes by default. Use both only when the complexity or risk justifies independent reviews.
+
+### Opus — Independent reviewer (`reviewer` agent, `model: opus`)
+
+Use the `reviewer` agent in `.claude/agents/` once per substantial change, after it works and before declaring it done.
+Give it the changed files and the intent; it reads the real code and returns findings (correctness, regressions,
+compatibility, architecture fit, product quality). Skip it for small fixes (Haiku's `audit` is enough) and do not run both
+on the same change unless the risk justifies it.
+
+- Sonnet keeps ownership: weigh each finding against the code, fix the confirmed defects, ignore preferences that are not
+  justified, and avoid refactors unrelated to the task.
+- Architecture questions before building, and the same error twice, go to the advisor (below), not to a second reviewer.
+
+### Advisor
+
+Call the `advisor` tool (whichever model backs it) before committing to an approach on a task longer than a few steps, when the
+same error comes back twice, and before declaring a task done. Skip it for short reactive tasks. This names no model, so
+changing or dropping the advisor model needs no edit here; to remove the rule, delete this section.
+
+### Workflow execution
+
+For substantial tasks:
+
+1. Understand the requirements and existing implementation.
+2. Explore relevant files and dependencies.
+3. Develop an implementation plan.
+4. Ask the advisor about the approach when the task is longer than a few steps.
+5. Implement using Sonnet.
+6. Run relevant tests and verification.
+7. Use Haiku for focused testing or independent audits when beneficial.
+8. Run the `reviewer` agent (Opus) once on the finished change.
+9. Resolve justified findings.
+10. Run final verification.
+11. Update relevant documentation and `Features and Test Checklist.html`.
+12. Report completed work, test results, and outstanding limitations.
+
+For simple tasks, skip unnecessary delegation and reviews.
+
+### Quality standards
+
+- A feature is not complete merely because its primary functionality works.
+- Prioritize correctness, maintainability, consistency, performance, compatibility, and user experience.
+- Prefer measured improvements over assumptions, especially for performance-related changes.
+- Avoid overengineering and unnecessary abstractions.
+- Preserve existing functionality unless the user explicitly approves changing it.
+- Report unverified behavior and outstanding limitations honestly.
+
+### Safety and change management
+
+- No git here, so before editing a file in a substantial change, note what changed so it can be reviewed.
+- Do not make changes to the game's code without user approval.
+- Report failures honestly; never call something verified if it was not run.

@@ -1,0 +1,165 @@
+// The quick search over every place and item.
+// (Part of what was extras.js until 2026-11-23, split by feature for readers: audit step 9.)
+// ---- quick search
+
+// Type a name, a kind or a region ("bubbul", "hebra shrine", "hylian shroom"): every word must be in an icon's name,
+// its kind (the legend's label) or its region, and the matches are pinned as the legend pins (focus.js): Pin all, or
+// only the ones not done (the icons; Compendium entries by their rows, or when nothing else was found); a row pins
+// that one and shows it; Enter pins all, Escape clears. Searched: the icons the map
+// draws (the places with an icon of their own, not the place names, whose shrines would come twice) and the
+// Compendium's entries placed in the world (all their places pinned, as from their cards). An icon's region is the
+// nearest of the game's 16 region names on its layer (the Depths take the surface's above them): the location table
+// ties places only to their Skyview Tower's area and most icons to nothing, so near a border it can be the
+// neighbour's.
+const SEARCH_ROWS = 8;
+const searchText = new WeakMap();      // marker -> its words, lower case
+let regionLabels = null;
+
+function regionOf(m) {
+  if (!regionLabels) {
+    regionLabels = { sky: [], surface: [] };
+    for (const r of state.markers) {
+      if (r.type === 'location' && r.cat === 'Region') regionLabels[r.layer === 'sky' ? 'sky' : 'surface'].push(r);
+    }
+  }
+  let best = null, bd = Infinity;
+  for (const r of regionLabels[m.layer === 'sky' ? 'sky' : 'surface']) {
+    const d = (r.pos[0] - m.pos[0]) ** 2 + (r.pos[2] - m.pos[2]) ** 2;
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best ? placeName(best) : '';
+}
+
+// A marker's legend kind and name, or null when search leaves it out.
+function searchable(m) {
+  if (m.type === 'entrypin') return null;
+  let kind = m.type;
+  if (m.type === 'location') {
+    const pi = PARTS && placeIcon(m);
+    if (!pi) return null;
+    kind = pi.group;
+  }
+  if (!TYPES[kind] || TYPES[kind].text) return null;
+  return { kind, name: m.type === 'location' ? placeName(m) : m.name };
+}
+
+function searchWords(m, s) {
+  let t = searchText.get(m);
+  if (t === undefined) {
+    t = { all: `${s.name} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase() };
+    searchText.set(m, t);
+  }
+  return t;
+}
+
+const search = { markers: [], entries: [] };
+
+function runSearch() {
+  const box = $('searchres'), q = $('search').value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  // A word naming a kind ("shrine", "cave", "bubbul") asks for that kind, not for names with it in (the chests in
+  // shrines, the Bubbul Frogs' caves).
+  const kindWord = words.map((w) => Object.values(TYPES).some((t) => !t.text && t.legend !== false && t.label.toLowerCase().includes(w)));
+  if (!words.length) { box.hidden = true; search.markers = []; search.entries = []; return; }
+  // The Compendium comes in on the first search (then searched again, once it is in).
+  if (!compendiumByActor) loadCompendium().then(() => { if (compendiumByActor) runSearch(); });
+  const from = state.live || [state.cx, 0, state.cz], layer = state.live ? layerOf(state.live) : state.layer;
+  const markers = [];
+  for (let i = 0; i < state.markers.length; i++) {
+    const m = state.markers[i], s = searchable(m);
+    if (!s) continue;
+    const t = searchWords(m, s);
+    if (!words.every((w, k) => (kindWord[k] ? t.kind : t.all).includes(w))) continue;
+    const d = Math.hypot(m.pos[0] - from[0], m.pos[2] - from[2]);
+    markers.push({ i, m, kind: s.kind, name: s.name, done: state.done[i] === '1', d, far: m.layer !== layer });
+  }
+  markers.sort((a, b) => a.far - b.far || a.d - b.d);
+  const entries = (book.entries || []).filter((e) => e.places.length &&
+    words.every((w) => `${e.name} ${e.cat} compendium`.toLowerCase().includes(w)));
+  search.markers = markers;
+  search.entries = entries;
+  const todo = markers.filter((e) => !e.done).length;
+  const what = [markers.length ? `${markers.length} icon${markers.length > 1 ? 's' : ''}` : '',
+                entries.length ? `${entries.length} Compendium entr${entries.length > 1 ? 'ies' : 'y'}` : ''].filter(Boolean);
+  if (!what.length) { box.hidden = false; box.innerHTML = '<div class="note">Nothing found.</div>'; return; }
+  let html = `<div class="acts"><span>${what.join(', ')}</span><button class="btn" data-pinall="all">Pin all</button>` +
+    (todo && todo < markers.length ? `<button class="btn" data-pinall="todo">Pin ${todo} not done</button>` : '') + '</div>';
+  html += '<ol class="nearby">';
+  let rows = 0;
+  for (const e of entries.slice(0, 3)) {
+    html += `<li data-entry="${escapeHtml(e.actor)}" title="Pin all its places (${e.places.length})">` +
+      `<img src="/assets/compendium/${encodeURIComponent(e.actor)}.png" alt=""><span class="name">${escapeHtml(e.name)}</span>` +
+      `<span class="dist">Compendium · ${e.places.length}</span></li>`;
+    rows++;
+  }
+  for (const e of markers.slice(0, SEARCH_ROWS - rows)) {
+    const region = regionOf(e.m);
+    html += `<li data-i="${e.i}" title="${escapeHtml(`${TYPES[e.kind].label}${region ? ` · ${region}` : ''}${e.done ? ' · done' : ''}`)}\nClick: pin it">` +
+      `<img src="${smallIcon(e.kind)}" alt=""><span class="name">${escapeHtml(e.name)}</span>` +
+      `<span class="dist">${e.far ? escapeHtml(e.m.layer) : e.d < 1000 ? `${Math.round(e.d)} m` : `${(e.d / 1000).toFixed(1)} km`}</span></li>`;
+    rows++;
+  }
+  html += '</ol>';
+  const more = markers.length + entries.length - rows;
+  if (more > 0) html += `<div class="note">and ${more} more</div>`;
+  box.innerHTML = html;
+  box.hidden = false;
+  for (const b of box.querySelectorAll('[data-pinall]')) b.onclick = () => pinSearch(b.dataset.pinall);
+  for (const li of box.querySelectorAll('li[data-entry]')) {
+    li.onclick = () => { const e = compendiumByActor.get(li.dataset.entry); endSearch(); pinEntry(e, 'all'); };
+  }
+  for (const li of box.querySelectorAll('li[data-i]')) {
+    li.onclick = () => {
+      const i = +li.dataset.i;
+      focus.icons.add(keyOf(state.markers[i]));
+      endSearch();
+      focusChanged();
+      const m = state.markers[i];
+      if (!followToPin(m.layer, [m.pos[0], m.pos[2]])) focusMarker(i);
+    };
+  }
+}
+
+// The nearest of some places ([x, z, layer]) to Link on his layer: the one the map shows first (followToPin).
+function nearestToLink(places) {
+  if (!state.live) return null;
+  const here = layerOf(state.live);
+  let best = null, bd = Infinity;
+  for (const p of places) {
+    const d = p[2] === here ? Math.hypot(p[0] - state.live[0], p[1] - state.live[2]) : Infinity;
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
+function pinSearch(mode) {
+  const layers = new Set(), places = [];
+  for (const e of search.markers) {
+    if (mode === 'all' || !e.done) { focus.icons.add(keyOf(e.m)); layers.add(e.m.layer); places.push([e.m.pos[0], e.m.pos[2], e.m.layer]); }
+  }
+  // The Compendium entries found are pinned by their own rows, or by these when nothing else was found.
+  if (!search.markers.length) {
+    for (const e of search.entries) {
+      focus.entries[e.actor] = 'all';
+      for (const p of e.places || []) { layers.add(p[3]); places.push([p[0], p[2], p[3]]); }
+    }
+  }
+  endSearch();
+  focusChanged();
+  // Following Link, the auto-zoom takes in the nearest of them (when any lies on his layer), shown first.
+  const near = nearestToLink(places);
+  if (state.live && layers.has(layerOf(state.live))) followToPin(layerOf(state.live), near && [near[0], near[1]]);
+}
+
+function endSearch() {
+  $('search').value = '';
+  $('search').blur();
+  runSearch();
+}
+
+$('search').addEventListener('focus', () => { loadCompendium().then(runSearch); });
+$('search').addEventListener('input', runSearch);
+$('search').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (search.markers.length || search.entries.length)) pinSearch('all');
+  if (e.key === 'Escape') endSearch();
+});

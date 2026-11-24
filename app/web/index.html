@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TotK Notes</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="/assets/app.png">
+</head>
+<body>
+<main id="map">
+  <canvas id="canvas"></canvas>
+
+  <nav id="layers">
+    <button data-layer="sky" title="Sky"><img src="/assets/icons/MapTabIcon_Sky~s.png" alt=""><span>Sky</span></button>
+    <button data-layer="surface" class="on" title="Surface"><img src="/assets/icons/MapTabIcon_Ground~s.png" alt=""><span>Surface</span></button>
+    <button data-layer="depths" title="Depths"><img src="/assets/icons/MapTabIcon_Cave~s.png" alt=""><span>Depths</span></button>
+    <button id="followchip"></button>
+  </nav>
+
+
+  <aside id="panel">
+    <!-- the game's own pieces, faint behind the panel (swirl strip, ripples: style.css .t) -->
+    <i class="t band tint"></i><i class="t rip tint"></i>
+    <header>
+      <h1><span class="a">Tears of the Kingdom · Notes</span><span class="b">Game setup</span></h1>
+      <div id="saveinfo">Loading save…</div>
+      <div id="setupsub">Game, saves and program</div>
+      <button id="gearbtn" title="Game setup: which game and saves the app uses" aria-label="Game setup">
+        <svg class="gear" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <svg class="x" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="orn"><i></i></div>
+
+    <div id="mainpanel">
+      <section id="live" class="lcard">
+        <div class="row"><span id="livestate" class="dot"></span><b id="livetext">Game not running</b>
+          <button id="opencompact" class="ib" title="Compact window: a small window that follows Link, to keep beside or over the game" aria-label="Compact window">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1"/></svg>
+          </button>
+        </div>
+        <div id="place" hidden title="Where Link is: the nearest of the game's region names (an estimate near the borders between regions)">
+          <div id="placename"></div><div id="placehy"></div>
+        </div>
+        <div id="livecoord" class="coord"></div>
+        <div id="livevals" class="vit" title="Read live from the game"></div>
+        <button id="healthline" hidden title="Show what works with this game"></button>
+      </section>
+
+      <nav id="ptabs">
+        <button data-pane="f" class="on">Find</button><button data-pane="n">Notes</button><button data-pane="l">Legend</button><button data-pane="s">Status</button>
+      </nav>
+
+      <div class="pane on" data-pane="f">
+        <section id="searchsec">
+          <input id="search" type="search" placeholder="Find: a name, a kind, a region…" autocomplete="off" spellcheck="false">
+          <div id="searchres" hidden></div>
+        </section>
+        <section id="nearbysec">
+          <h2>Nearest to find</h2>
+          <ol id="nearby" class="nearby"></ol>
+          <div id="nchips" class="chips"></div>
+          <div id="nearbynote" class="note"></div>
+          <div id="nearorder" class="nearorder" hidden></div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="n">
+        <section>
+          <h2>Notes</h2>
+          <div class="tabs books">
+            <button class="btn" data-view="regions">Regions</button>
+            <button class="btn" data-view="compendium">Compendium</button>
+            <button class="btn" data-view="album">Album</button>
+            <button class="btn" data-view="adventure">Adventure Log</button>
+            <button class="btn" data-view="profiles">Profiles</button>
+            <button class="btn" data-view="achievements">Achievements</button>
+            <button class="btn" data-view="autobuild">Autobuild</button>
+          </div>
+        </section>
+        <section>
+          <h2>Progress</h2>
+          <dl id="stats" class="short"></dl>
+          <button id="statsmore" class="btn more">Show all</button>
+        </section>
+        <section id="sessionsec" hidden>
+          <h2>This session <button id="sessionreset" class="btn" title="Start counting from now">Restart</button></h2>
+          <dl id="session"></dl>
+          <p id="sessionnote" class="note"></p>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="l">
+        <section>
+          <h2>Show on the map</h2>
+          <div id="presets" class="pre">
+            <button class="btn" data-k="all">Everything</button><button class="btn" data-k="places">Places</button><button class="btn" data-k="collect">Collectibles</button><button class="btn" data-k="none">None</button>
+          </div>
+          <ul id="filters"></ul>
+          <div id="legname" class="note">Tap to show or hide; hover for the name.</div>
+        </section>
+        <section>
+          <h2>Options</h2>
+          <label class="sw"><input type="checkbox" id="hidedone"><u></u><span>Hide completed<small>Koroks, chests, caves, wells, Bubbul gems, signs, old map spots</small></span></label>
+          <label class="sw"><input type="checkbox" id="undiscovered"><u></u><span>Show undiscovered</span></label>
+          <div id="fpsrow" class="sw seg-row" title="How often the map is drawn while Link moves and its icons animate: 30 a second is lighter on the game; Unlocked follows your screen's refresh rate (smoother on a fast screen, up to several times the work). Moving the map with the mouse is smooth either way.">
+            <span>Frame rate</span>
+            <div class="seg"><button data-fps="30">30 fps</button><button data-fps="max">Unlocked</button></div>
+          </div>
+          <div id="dragonlook" class="sw seg-row" hidden title="How the dragons are drawn">
+            <span>Dragons</span>
+            <div class="seg"><button data-look="3d" title="Their models, live, turning and climbing as they fly">3D</button><button data-look="pictures" title="Their Compendium pictures">Pictures</button></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="pane" data-pane="s">
+        <div class="rep"><b id="reptitle">Status</b><button id="reportbtn" class="btn gold" title="Copies what the app knows of this game and its memory, to send when something does not work">Copy report</button></div>
+        <textarea id="gamereporttext" rows="9" readonly hidden></textarea>
+        <ul id="health"></ul>
+        <p id="healthnone" class="note">Shown while the game is running.</p>
+      </div>
+    </div>
+
+    <div id="gamesetup" hidden>
+      <div id="gamecards"></div>
+      <p id="gamenote" class="note"></p>
+    </div>
+  </aside>
+
+  <button id="toggle" title="Show or hide the panel">☰</button>
+  <div id="tip" hidden></div>
+  <div id="hint" hidden></div>
+  <div id="coords" class="coord"></div>
+  <div id="highlight" hidden></div>
+
+  <!-- compact window: what is nearest, over the map -->
+  <div id="compactbar" hidden>
+    <div class="tex"><i class="t rip"></i></div>
+    <ol id="compactnearby" class="nearby"></ol>
+    <div id="compactbtns">
+      <button id="pin" class="btn" title="Keep this window above the game">Keep on top</button>
+      <button id="compactskip" class="btn" title="Bring back the rows you skipped with a right click" hidden></button>
+    </div>
+  </div>
+</main>
+
+<!-- the Compendium, album and achievements, over the map -->
+<div id="book" hidden>
+  <div class="book">
+    <header>
+      <nav class="tabs" id="booktabs">
+        <button data-view="regions">Regions</button>
+        <button data-view="compendium">Compendium</button>
+        <button data-view="album">Album</button>
+        <button data-view="adventure">Adventure Log</button>
+        <button data-view="profiles">Profiles</button>
+        <button data-view="achievements">Achievements</button>
+        <button data-view="autobuild">Autobuild</button>
+      </nav>
+      <button id="bookclose" class="btn" title="Close (Esc)">✕</button>
+    </header>
+    <div id="bookbody"></div>
+  </div>
+</div>
+
+<div id="stop" hidden role="alertdialog" aria-labelledby="stoptitle">
+  <div class="box"><h2 id="stoptitle"></h2><p id="stoptext"></p><div class="btns" id="stopbtns"></div><p class="note" id="stopnote"></p></div>
+</div>
+
+<script src="prefs.js"></script>
+<script src="gl.js"></script>
+<script src="core.js"></script>
+<script src="images.js"></script>
+<script src="tiles.js"></script>
+<script src="view.js"></script>
+<script src="frames.js"></script>
+<script src="travel.js"></script>
+<script src="markers.js"></script>
+<script src="input.js"></script>
+<script src="dragons.js"></script>
+<script src="panel.js"></script>
+<script src="main.js"></script>
+<script src="mapgl.js"></script>
+<script src="dragon3d.js"></script>
+<script src="build3d.js"></script>
+<script src="book.js"></script>
+<script src="search.js"></script>
+<script src="nearby.js"></script>
+<script src="notes.js"></script>
+<script src="stamps.js"></script>
+<script src="heropath.js"></script>
+<script src="autobuild.js"></script>
+<script src="compendium.js"></script>
+<script src="route.js"></script>
+<script src="focus.js"></script>
+</body>
+</html>

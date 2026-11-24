@@ -1,0 +1,69 @@
+# Changelog
+
+What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); the audit
+these releases follow is `AUDIT 2026-11-17.md` (its section 0.3 is the order of work).
+
+## Unreleased: getting ready for the first release (2026-11-17 to 2026-11-23)
+
+The audit's plan, step by step:
+
+- **Security:**
+  - The local server answers only its own window: a per-run key with a cookie, Host, Origin and Sec-Fetch-Site
+    checks, and a CSP. Every file path is checked to stay inside its folder, and every POST takes a bounded JSON
+    object.
+- **Writing into the game:**
+  - Nothing unchecked reaches the game's memory: positions, enums, pin heights and Autobuild codes are all checked
+    first.
+  - Writes happen only after the app has proved it reads the game correctly.
+  - A put-in that fails part way puts back what it wrote.
+- **Your data and setup:**
+  - Settings and config files are written atomically.
+  - A build that stops part way is redone at the next start.
+  - The dragons' optional step can fail without stopping the build.
+- **Visible bugs and smoothness:**
+  - Fast travel no longer hides Link's arrow when a reading is lost.
+  - The map's frame loop survives a drawing error.
+  - The graphics card being reset reloads the map.
+  - There is a no-WebGL screen with a software-drawing option.
+  - A frame rate setting (30 fps by default, or Unlocked).
+- **Diagnosis:**
+  - A rotating log in the data folder.
+  - Copy report carries the app's version, failed readings and the log's tail, with personal folders and the user
+    name taken out.
+- **Memory and CPU:**
+  - The server at rest went from 1,016 to 255 MB, and its steady CPU from 31% to 8% of a core.
+  - Answers are gzipped and cached by ETag, and map tiles are evicted by bytes.
+  - Map tiles go to the GPU a few per frame: zooming no longer freezes, the longest frame 19.8 ms instead of 92.
+  - Hero's Path is sent as the new points only: 84 B instead of 883 KB per point.
+  - The first readings start as the app does: pins at 0.2 s instead of 4 s, Link at 1 s instead of 2.
+- **Ready to share:**
+  - Pinned requirements, and only what the app uses in the build.
+  - Generated third-party notices.
+  - The MeshCodec source checked and pinned to its commit.
+  - A one-page README.txt for players.
+- **Tests:**
+  - One command runs them all (`spike/run_tests.py`): the save reader, BoolExp and the progress on hand-built saves,
+    the live readers on made-up games, tilestore, firstrun, HTTP, data safety, and the page's route and fast-travel
+    code under node.
+  - Every new test was shown to fail on a planted bug.
+- **Structure:**
+  - The modules the app ships moved from `spike/` to `app/`.
+  - `server.py` (4,100 lines) was split into modules with one shared state (`appstate`), and its routes put in tables
+    with one error handler.
+  - `app.js` and `extras.js` were split by feature.
+  - One shader helper replaced four copies, with one full-screen vertex shader and one sRGB encoder (`gl.js`); one
+    rotation test in the layout search; dead code, unused imports and CSS removed (`app/` is clean under pyflakes).
+  - This README, the research record in `docs/`, and this changelog.
+
+## Before the audit (2026-11-01 to 2026-11-16)
+
+The features, each built from the game's own files and code and checked on the running game:
+- **The map:** every marker from the save, the game's map tiles by save, its icons and their animations, the Depths'
+  reveal round the lightroots, and the tower reveals.
+- **Live:** Link, his horse, warps and fast travel on the loading screen's clock, quests, medallions, what is found as
+  it happens, Hero's Path, the dragons in 3D, and the place and area Link is in.
+- **The panel:** Find (nearest, priority order, the on-foot route), Notes, Legend and Status, with Game setup.
+- **Other features:** the compact window, stamps and pins in both directions, Autobuild (its builds, pictures, codes,
+  QR pictures, and the put-in), the Compendium and the Adventure Log.
+- **Other games:** UltraTears, SkyboundTOTK and other game versions, as experimental, with a guide that maps what a
+  version needs.
