@@ -157,6 +157,11 @@ and screenshots are their own), and no screenshots are taken by hand (the player
 8. Skyview Tower regions: while Show undiscovered is off, hovering a part of the map the game has not revealed yet
    outlines that tower's region (the game's own masks, UI/Map/MainFieldOpenMask, already read for the reveal) and names
    its tower, with the distance from Link. No permanent lines on the map.
+   DONE 2026-11-24 (`web/towerarea.js`): the region traced through the game's ground mask (marching squares), the
+   tower named by the game's own place name (the importer now names all 15 towers from LocationMsg, "Rospro Pass
+   Skyview Tower", where they were "Skyview Tower (Tower15)"), "Not on your map yet", and the distance from Link. On
+   the sky the ground's region is outlined (a tower opens both). Checked in the page with one tower marked not
+   activated (the save here has all 15).
 9. A note of your own on a pinned icon (Map Genie's custom notes): a short text kept with the app's pins, shown in the
    icon's tooltip and its Nearest row. Small; worth it for reminders ("come back with a fire weapon").
 

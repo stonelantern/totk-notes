@@ -98,6 +98,7 @@ function renderGL() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawDragons(w, h);
   if (typeof drawHighlights === 'function') drawHighlights(w, h);
+  if (typeof drawTowerArea === 'function') drawTowerArea();     // (the hovered tower region's outline: towerarea.js)
 
   const m = state.mouse ? toWorld(...state.mouse) : [state.cx, state.cz];
   $('coords').textContent = `${gameNum(m[0])}, ${gameNum(-m[1])}`;

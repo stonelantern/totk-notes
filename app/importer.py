@@ -286,8 +286,10 @@ class Import:
             elif gy == 'FldObj_Cannon_A_01':
                 no = dyn.get('TowerNo', '')
                 # show: its place's IsVisitLocation (TowerNN, set as Link comes near), as for the shrines.
-                self.add('tower', f'Skyview Tower ({no})', lay, pos, {'bool': h(f'IsActivateCannon.{no}')},
-                         {'count': [h(f'IsOpenCannon.{no}'), h(f'IsActivateCannon.{no}')]}, self.visit_show(no))
+                # Its name is its place's (LocationMsg: Tower15 "Rospro Pass Skyview Tower"); key: TowerNN, the name its
+                # region's mask goes by (tilestore.py open_masks, web/towerarea.js).
+                self.add('tower', self.loc.get(no, f'Skyview Tower ({no})'), lay, pos, {'bool': h(f'IsActivateCannon.{no}')},
+                         {'count': [h(f'IsOpenCannon.{no}'), h(f'IsActivateCannon.{no}')]}, {'key': no, **self.visit_show(no)})
             elif gy.startswith('Enemy_CaveMaster'):
                 cave = dyn.get('LocationName', '')
                 fld = self.member('IsGetCaveMasterMedal', cave)

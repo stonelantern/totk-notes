@@ -64,7 +64,17 @@ function hoverAt(sx, sy) {
   const tip = $('tip');
   // The nearest icon under the mouse is the selected one.
   state.selected = hits.length ? hits.reduce((a, b) => (b[2] < a[2] ? b : a))[3] : -1;
-  if (!hits.length) { tip.hidden = true; return; }
+  // No icon: a Skyview Tower's region not revealed yet, with Show undiscovered off (towerarea.js), outlined and named.
+  const area = hits.length || typeof towerAreaAt !== 'function' ? null : towerAreaAt(...toWorld(sx, sy));
+  if ((area && area.tower) !== (areaHover && areaHover.tower)) areaHover = area;
+  if (!hits.length && !area) { tip.hidden = true; return; }
+  if (area) {
+    tip.innerHTML = towerAreaRows(area);
+    tip.hidden = false;
+    tip.style.left = `${Math.min(sx + 16, innerWidth - tip.offsetWidth - 10)}px`;
+    tip.style.top = `${Math.min(sy + 16, innerHeight - tip.offsetHeight - 10)}px`;
+    return;
+  }
   hits.sort((a, b) => a[1] - b[1]);
   const rows = hits.slice(0, 8).map(([m, done, , i], k) =>
     `<div><span class="${done ? 'done' : 'todo'}">${done ? '✓' : '◇'}</span> ${escapeHtml(placeName(m))}</div>` +
