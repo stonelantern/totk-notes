@@ -276,7 +276,7 @@ def start(exe, *args):
 # The running version's half: the check and the install, for the gear's card (server.py /api/update).
 _LOCK = threading.Lock()
 _STARTED = time.time()
-_S = {'state': None, 'latest': None, 'got': 0, 'error': ''}
+_S = {'state': None, 'latest': None, 'got': 0, 'error': '', 'by_itself': False}
 
 
 def _set(**kw):
@@ -284,16 +284,19 @@ def _set(**kw):
         _S.update(kw)
 
 
-def status(auto):
-    """What the gear's TotK Notes card shows. The first call with auto (the setting) starts the check of this run."""
+def status(auto, update_with=None):
+    """What the gear's TotK Notes card shows. The first call with auto (the setting "Check for updates") starts the
+    check of this run; given update_with (the setting "Update by itself": close_app), that check goes on to update when
+    it finds a new version, as the Update button would."""
     with _LOCK:
         if _S['state'] is None:
             if not FROZEN and not TEST_URL:
                 _S['state'] = 'source'
             elif auto:
-                _S['state'] = 'checking'
-                threading.Thread(target=_check, daemon=True, name='update check').start()
+                _S.update(state='checking', by_itself=update_with is not None)
+                threading.Thread(target=_check, args=(update_with,), daemon=True, name='update check').start()
         s = dict(_S, release=RELEASE, state=_S['state'] or 'off')
+    s['byItself'] = bool(s.pop('by_itself', False))
     s['result'] = last_result()
     if s['latest']:
         s['latest'] = {k: s['latest'][k] for k in ('release', 'notes', 'size')}
@@ -309,7 +312,7 @@ def check_now():
     return True
 
 
-def _check():
+def _check(update_with=None):
     try:
         rel = latest()
     except (OSError, ValueError) as e:
@@ -318,6 +321,21 @@ def _check():
     if not newer(rel):
         return _set(state='current' if rel else 'none', latest=None)
     _set(state='available', latest=rel)
+    # Updating by itself, except to a release whose update already failed here (the result says so, however old):
+    # that one waits for the player's button, or it would be tried again at every start.
+    if update_with is not None and not failed_before(rel['release']):
+        print(f'update: {rel["release"]} found, updating by itself (the setting "Update by itself")')
+        install(update_with)
+
+
+def failed_before(release):
+    """True if the last update's result is a failure of the update to release."""
+    try:
+        with open(_result_path(), encoding='utf-8') as f:
+            r = json.load(f)
+        return isinstance(r, dict) and not r.get('ok') and r.get('release') == release
+    except (OSError, ValueError):
+        return False
 
 
 def _reason(e):

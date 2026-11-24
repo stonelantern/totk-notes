@@ -21,7 +21,8 @@ important first:
    unzipped in 0.6 s, folders swapped, the new program started, leftovers removed; and with a 1.0.1 made to hang at
    start: ended after 90 s, the old version put back and started, the result saying why). The review's findings were
    fixed: the update is refused while the program folder holds anything not the app's (`KNOWN`), the new version is
-   copied beside the folder first, and the program ends once its windows close.
+   copied beside the folder first, and the program ends once its windows close. "Update by itself" (off by default,
+   the player, 2026-11-24): the start's check goes straight on to the update, except to a release whose update failed.
    **Gate on release day, before announcing:** publish v1.0.0 (public repository), then start a local build with
    `RELEASE = '0.9.9'` normally (a visible window) and press Update in the gear: it must update itself from the real
    GitHub to 1.0.0. That is the first check of the real API, its `digest` field and the download's redirect, and of

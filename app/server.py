@@ -534,8 +534,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_update(self, q, p):
         """GET /api/update: this version, the newest release, an update under way (updates.status). The check of this
-        run starts with the first call while the page's setting "Check for updates" is on."""
-        return self.send_json(updates.status(auto=prefs().get('totknotes.updatecheck') != '0'))
+        run starts with the first call while the page's setting "Check for updates" is on, and with "Update by itself" (off
+        by default) the update follows when it finds a new version."""
+        kept = prefs()
+        return self.send_json(updates.status(auto=kept.get('totknotes.updatecheck') != '0',
+                                             update_with=close_app if kept.get('totknotes.autoupdate') == '1' else None))
 
     def get_game_report(self, q, p):
         """GET /api/game/report"""

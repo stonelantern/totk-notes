@@ -259,7 +259,7 @@ def checks_install(base, tmp):
     folder(prog, {'TotK Notes.exe': 'old'})
     release(base, make_zip(GOOD))
     started, closed = [], []
-    with patched(updates, _S={'state': None, 'latest': None, 'got': 0, 'error': ''}, FROZEN=False, TEST_URL=f'{base}/latest',
+    with patched(updates, _S={'state': None, 'latest': None, 'got': 0, 'error': '', 'by_itself': False}, FROZEN=False, TEST_URL=f'{base}/latest',
                  start=lambda exe, *a: started.append((exe, a)), program_folder=lambda: prog):
         updates._S.update(state='available', latest=updates.latest())
         folder(prog, {'Other game.exe': 'x'})
@@ -307,6 +307,36 @@ def checks_install(base, tmp):
         while updates.status(True)['state'] == 'checking':
             time.sleep(0.05)
         check('no release found: "none", no error', updates.status(True)['state'] == 'none')
+
+        # "Update by itself": the start's check goes straight on to the update.
+        def first_check(update_with):
+            updates._S.update(state=None, latest=None, by_itself=False)
+            s = updates.status(True, update_with)
+            end = time.time() + 10
+            while s['state'] in ('checking', 'downloading') and time.time() < end:
+                time.sleep(0.05)
+                s = updates.status(True)
+            return s
+        release(base, make_zip(GOOD))
+        started.clear()
+        closed.clear()
+        updates._clear_result()
+        s = first_check(None)
+        check('without "Update by itself" a new release waits for the button', s['state'] == 'available' and not started, s)
+        s = first_check(lambda: closed.append(1))
+        end = time.time() + 5
+        while not closed and time.time() < end:
+            time.sleep(0.05)
+        check('with "Update by itself" the check updates at once, and tells the page', s['state'] == 'closing' and s['byItself']
+              and len(started) == 1 and closed == [1], (s, started, closed))
+        started.clear()
+        closed.clear()
+        with patched(updates, RELEASE='1.0.1'):
+            updates.write_result(False, 'made-up failure')
+        s = first_check(lambda: closed.append(1))
+        check('... but not to a release whose update failed before: that one waits for the button',
+              s['state'] == 'available' and not started and not closed, (s, started))
+        updates._clear_result()
 
 
 def checks_local():

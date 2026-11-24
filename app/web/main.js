@@ -375,8 +375,7 @@ function renderGame(g) {
       '<button class="btn" id="gameprogadd">Add</button></div><ul id="gameprogs"></ul>' +
       '<div class="gs">For a recomp the app does not find by itself. The list shows what runs now.</div>') +
     (g.software ? '<div class="gf">The map is drawn without the graphics card (chosen when it could not be drawn). ' +
-                  '<button class="btn" id="gamehardware">Use the graphics card again</button></div>' : '') +
-    '<div class="gf">Something not working? <a id="togstatus">Status tab → Copy report</a></div>';
+                  '<button class="btn" id="gamehardware">Use the graphics card again</button></div>' : '');
   renderPrograms(g);
 }
 function loadGame() { getJSON('/api/game').then(renderGame, () => { $('gamenote').textContent = 'Could not read the game setup.'; }); }
@@ -413,18 +412,21 @@ $('gamecards').addEventListener('click', (e) => {
   else if (b.id === 'gamesavesreset') gameAction('/api/game/saves/reset', b);
   else if (b.id === 'gamehardware') gameAction('/api/game/hardware', b);
   else if (b.id === 'gameprogadd') gameProgram($('gameprog').value, false);
-  else if (b.id === 'togstatus') { setSetup(false); setPane('s'); }
 });
+// (the setup's last line, after every card: index.html #gamehelp)
+$('togstatus').onclick = () => { setSetup(false); setPane('s'); };
 
 // TotK Notes itself, the last card (server.py /api/update, updates.py): its version, the check for a newer release
 // on GitHub, and the update in one click. The check is made once a start, at the first call (from main, 3 s in) while
 // the setting is on; nothing about the player is sent. The gear shows a dot while an update is waiting, or after one
-// that did not finish.
-const UPDATE_CHECK = 'totknotes.updatecheck';
+// that did not finish. With "Update by itself" (off by default) the server goes on to update as soon as that check
+// finds a new version: the setup is then opened, so that the player sees why the app closes.
+const UPDATE_CHECK = 'totknotes.updatecheck', UPDATE_AUTO = 'totknotes.autoupdate';
 let updateTimer = 0;
 function loadUpdate() {
   getJSON('/api/update').then((u) => {
     $('gearbtn').classList.toggle('news', u.state === 'available' || !!(u.result && !u.result.ok));
+    if (u.byItself && ['downloading', 'closing'].includes(u.state) && $('gamesetup').hidden) setSetup(true);
     if (!$('gamesetup').hidden) renderUpdate(u);
     clearTimeout(updateTimer);
     if (['checking', 'downloading'].includes(u.state)) updateTimer = setTimeout(loadUpdate, u.state === 'checking' ? 1500 : 400);
@@ -453,12 +455,18 @@ function renderUpdate(u) {
   const done = !r ? '' : r.ok ? (r.release === u.release ? `<div class="gs">Updated to ${escapeHtml(r.release)}.</div>` : '')
     : `<div class="gp warn">The update to ${escapeHtml(r.release)} did not finish: ${escapeHtml(r.error)}</div>`;
   const on = u.state !== 'source';
-  let auto = true;
-  try { auto = localStorage.getItem(UPDATE_CHECK) !== '0'; } catch (e) { /* (no storage: the default) */ }
+  let check1 = true, auto = false;
+  try {
+    check1 = localStorage.getItem(UPDATE_CHECK) !== '0';
+    auto = localStorage.getItem(UPDATE_AUTO) === '1';
+  } catch (e) { /* (no storage: the defaults) */ }
   $('appcard').innerHTML = gameCard(u.state !== 'available' && u.state !== 'failed', 'TotK Notes', tag, false, `Version ${u.release}`, '',
     warn, buttons, more + done +
-    (on ? `<label class="sw gsw"><input type="checkbox" id="updatecheck"${auto ? ' checked' : ''}><u></u><span>Check for updates` +
-          '<small>Asks GitHub for the newest version when the app starts. It sends nothing about you.</small></span></label>' : ''));
+    (on ? `<label class="sw gsw"><input type="checkbox" id="updatecheck"${check1 ? ' checked' : ''}><u></u><span>Check for updates` +
+          '<small>Asks GitHub for the newest version when the app starts. It sends nothing about you.</small></span></label>' +
+          `<label class="sw gsw${check1 ? '' : ' off'}"><input type="checkbox" id="updateauto"${auto && check1 ? ' checked' : ''}${check1 ? '' : ' disabled'}><u></u>` +
+          '<span>Update by itself<small>When the app starts and finds a new version, it updates right away: it closes and opens ' +
+          'again as the new version a few seconds later. Off: it asks you first.</small></span></label>' : ''));
 }
 $('appcard').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -467,9 +475,14 @@ $('appcard').addEventListener('click', (e) => {
   postJSON(b.id === 'updateinstall' ? '/api/update/install' : '/api/update/check').then(loadUpdate, loadUpdate);
 });
 $('appcard').addEventListener('change', (e) => {
+  if (e.target.id === 'updateauto') {
+    try { localStorage.setItem(UPDATE_AUTO, e.target.checked ? '1' : '0'); } catch (err) { /* (not kept) */ }
+    return;
+  }
   if (e.target.id !== 'updatecheck') return;
   try { localStorage.setItem(UPDATE_CHECK, e.target.checked ? '1' : '0'); } catch (err) { /* (not kept) */ }
   if (e.target.checked) postJSON('/api/update/check').then(loadUpdate, loadUpdate);
+  else loadUpdate();
 });
 
 // The programs the player named as the game (server.py game_program).

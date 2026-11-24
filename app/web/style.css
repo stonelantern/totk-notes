@@ -682,5 +682,6 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .gnotes { margin-top: 8px; max-height: 140px; overflow-y: auto; white-space: pre-wrap; color: var(--muted); font-size: 12px;
           border-left: 2px solid var(--line); padding-left: 8px; scrollbar-width: thin; }
 .gc .gsw { margin-top: 8px; }
+.gc .gsw.off { opacity: .45; }
 #gamereporttext { width: 100%; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .3);
                   color: var(--text); font: 11px/1.35 Consolas, monospace; }

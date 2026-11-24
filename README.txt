@@ -34,7 +34,7 @@ Updates
 -------
 When a new version is out, the gear (top right of the panel) shows a dot, and its TotK Notes card an "Update"
 button: the app downloads the new version from its GitHub page, checks it, closes, puts it in place of the program
-folder and opens again. Your data and settings stay. If anything goes wrong, the old version opens again and says
+folder and opens again. With "Update by itself" on (off at first), it does that without asking when it starts. Your data and settings stay. If anything goes wrong, the old version opens again and says
 why. The update replaces the whole program folder: it is refused while that folder holds files of your own,
 so keep TotK Notes in a folder of its own.
 
