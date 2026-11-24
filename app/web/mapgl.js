@@ -75,6 +75,7 @@ function renderGL() {
   drawTilesGL(w, h);
   if (!state.hideIcons) drawGeoglyphsGL();
   if (typeof drawHeroPathGL === 'function') drawHeroPathGL();
+  if (!state.hideIcons) drawKorokLinesGL();       // (the Korok puzzles' lines, under the icons: korok.js)
   // The pinned icons' rings under the icons, as the quest part draws its own (focus.js).
   if (!state.hideIcons && typeof drawFocusGL === 'function') drawFocusGL(now / 1000);
   if (!state.hideIcons) {
@@ -86,6 +87,7 @@ function renderGL() {
   }
   drawWarps(now / 1000);
   drawLink(now);
+  korokHint();
   GLR.end();
 
   // The 2D overlay: the dragons' rails and pictures, the highlights.

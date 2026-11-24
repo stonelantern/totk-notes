@@ -200,6 +200,23 @@ select {
 #tip .dev img { width: 26px; height: 26px; }
 #tip .dev .q { display: inline-block; width: 26px; text-align: center; font-weight: 700; color: var(--muted); }
 
+/* At a Korok puzzle's start (korok.js korokHint): at the foot of the map, where nothing else sits (the top's middle
+   has #hint and the pinned icons' #focuschip). */
+#korokhint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  width: max-content;
+  padding: 6px 14px;
+  background: var(--glass-hi);
+  border: 1px solid rgba(235, 190, 70, .55);
+  border-radius: 14px;
+  color: var(--text);
+  text-align: center;
+  pointer-events: none;
+}
 #hint {
   position: absolute;
   top: 62px;

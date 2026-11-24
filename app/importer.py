@@ -32,6 +32,7 @@ class Import:
         r = t.RomFS()
         self.gdl = pickle.load(open(os.path.join(t.WORK, 'gdl.pkl'), 'rb'))
         self.actors = pickle.load(open(os.path.join(t.WORK, 'actors.pkl'), 'rb'))
+        self.links = pickle.load(open(os.path.join(t.WORK, 'links.pkl'), 'rb'))
         mals = t.sarc_files(r.read('Mals/USen.Product.142.sarc.zs'))
         self.loc = t.msbt(mals['LocationMsg/Location.msbt'])
         # The game's location table: each place's category (SpotSmallMountain, City, ShopGeneral, ...) and type, which
@@ -111,8 +112,71 @@ class Import:
             out[name] = (pos, self.layer(m, f, pos), self.loc.get(name, name))
         return out
 
+    def korok_puzzles(self):
+        """What each Korok's puzzle is and, where the map files link its two ends, the other end: {actor hash: {'puzzle':
+        kind, 'link': [x, y, z]}} for the hidden Koroks and the Korok friends' keepers (docs/RESEARCH.md 'Korok
+        puzzles'). The game names no puzzle kinds (a Korok's HideType is a number, only reported in its statistics), so
+        a kind is given only where the objects the game places at that Korok say what to do, by their own names, and
+        none otherwise: a race (its goal links to its start and has a TimeLimit), a glide (a goal block linked to a
+        start that is always higher), a rock to lift, a bottle with a plug, a target, a pinwheel with targets, a circle
+        of stones, a pattern of rocks, offering plates. A line's two ends are only ever taken from links."""
+        here = [(gy, ah, pos, dyn or {}) for m, f, gy, ah, pos, dyn in self.actors if m == 'MainField']
+        where = {ah: pos for gy, ah, pos, dyn in here}
+        kind = {ah: gy for gy, ah, pos, dyn in here}
+        koroks = [(ah, pos, dyn.get('HideType')) for gy, ah, pos, dyn in here
+                  if gy in ('Npc_HiddenKorokFly', 'Npc_HiddenKorokGround')]
+
+        def near(names, radius):
+            pts = [pos for gy, ah, pos, dyn in here if gy in names]
+            return lambda p: any(sum((a - b) ** 2 for a, b in zip(p, q)) <= radius * radius for q in pts)
+        # (radii from the objects' distances to their Koroks, measured over all 800: 2 m where the Korok is in or
+        # under the object, 5 m where it sits among a puzzle's parts)
+        proof = {
+            None: ('rock', near({'Obj_LiftRockWhite_Korok_A_01', 'Obj_LiftRockGerudo_Korok_A_01',
+                                 'Obj_LiftRockEldin_Korok_A_01'}, 2)),
+            20: ('bottle', near({'FldObj_KorokBottle_A_02'}, 2)),
+            9: ('target', near({'FldObj_KorokTarget_A_01'}, 2)),
+            8: ('pinwheel', near({'FldObj_KorokPinwheel_A_01'}, 5)),
+            15: ('stones', near({'FldObj_KorokStone_A_01'}, 5)),
+            6: ('pattern', near({'Obj_DecorationLiftRockWhite_Korok_A_01', 'Obj_DecorationLiftRockGerudo_Korok_A_01',
+                                 'Obj_DecorationLiftRockEldin_Korok_A_01'}, 5)),
+            7: ('plate', near({'Obj_KorokPlate_A_01'}, 5)),
+        }
+        out = {}
+        for ah, pos, ht in koroks:
+            if ht in proof and proof[ht][1](pos):
+                out[ah] = {'puzzle': proof[ht][0]}
+        # Races and glides: the Korok appears at its goal, whose link names the start. A goal is taken for a Korok only
+        # when each is the only one of its kind within 12 m of the other (all 34 races and 28 glides are).
+        for goal, ht, puzzle in (('FldObj_KorokGoal_A_01', 4, 'race'), ('FldObj_KorokGoalBlock_A_02', 11, 'glide')):
+            goals = [(ah, pos) for gy, ah, pos, dyn in here if gy == goal]
+            mine = [(ah, pos) for ah, pos, k in koroks if k == ht]
+            d2 = lambda a, b: sum((x - y) ** 2 for x, y in zip(a, b))       # noqa: E731
+            for ah, pos in mine:
+                gs = [g for g in goals if d2(g[1], pos) <= 144]
+                if len(gs) != 1 or sum(1 for _, p in mine if d2(p, gs[0][1]) <= 144) != 1:
+                    continue
+                # (a set: an actor met twice in the map files must not make its one start look like two)
+                starts = {d for d in self.links.get(gs[0][0], ()) if kind.get(d) == 'FldObj_KorokStartingBlock_A_01'}
+                if len(starts) == 1:
+                    out[ah] = {'puzzle': puzzle, 'link': [round(c, 1) for c in where[next(iter(starts))]]}
+        # Korok friends: the Korok to carry (KorokCarryPassenger_Pair) links to its keeper (the save's record, the
+        # marker) and to its friend (KorokCarry_Destination). The line goes from the Korok itself ('from': the keeper
+        # is 3 m from it for most, but 112 m for one) to its friend.
+        for gy, ah, pos, dyn in here:
+            if gy != 'KorokCarryPassenger_Pair':
+                continue
+            linked = self.links.get(ah, ())
+            keep = list({d for d in linked if kind.get(d) == 'KorokCarryProgressKeeper'})
+            dest = list({d for d in linked if kind.get(d) == 'KorokCarry_Destination'})
+            if len(keep) == 1 and len(dest) == 1:
+                out[keep[0]] = {'puzzle': 'carry', 'link': [round(c, 1) for c in where[dest[0]]],
+                                'from': [round(c, 1) for c in pos]}
+        return out
+
     def run(self):
         seen_loc = set()
+        puzzles = self.korok_puzzles()
         loc_points, loc_areas = {}, {}
         anchors = self.anchors()
         # Where the Depths map's mask takes each lightroot to be: the place of its LocationArea (Location
@@ -155,10 +219,11 @@ class Import:
                           'mask': [round(c, 2) for c in cp_area.get(key, pos)[::2]]})
             elif gy in ('Npc_HiddenKorokFly', 'Npc_HiddenKorokGround'):
                 fld = self.member('IsAppearKorok', ah)
-                self.add('korok', 'Korok', lay, pos, fld and {'bool': fld})
+                self.add('korok', 'Korok', lay, pos, fld and {'bool': fld}, extra=puzzles.get(ah))
             elif gy == 'KorokCarryProgressKeeper':
                 fld = self.member('KorokCarryProgress', ah)
-                self.add('korok_carry', 'Korok friends', lay, pos, fld and {'enum': fld, 'is': h('Clear')})
+                self.add('korok_carry', 'Korok friends', lay, pos, fld and {'enum': fld, 'is': h('Clear')},
+                         extra=puzzles.get(ah))
             elif gy == 'Npc_CraftSignboard001':
                 # Addison: the actor's per-object flag is set once its sign is done (unconfirmed in game).
                 if ah in self.b64:

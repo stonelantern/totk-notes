@@ -69,7 +69,9 @@ function hoverAt(sx, sy) {
   const rows = hits.slice(0, 8).map(([m, done, , i]) =>
     `<div><span class="${done ? 'done' : 'todo'}">${done ? '✓' : '◇'}</span> ${escapeHtml(placeName(m))}</div>` +
     (m.contents ? `<div class="more devs">${dispenserHtml(m, i)}</div>` : '') +
-    (m.detail ? `<div class="more">${escapeHtml(m.detail)}</div>` : ''));
+    (m.detail ? `<div class="more">${escapeHtml(m.detail)}</div>` : '') +
+    // (a Korok's puzzle, the other end of its line, and where it is from Link: korok.js)
+    (m.type === 'korok' || m.type === 'korok_carry' ? korokTipRows(m).map((r) => `<div class="more">${escapeHtml(r)}</div>`).join('') : ''));
   if (hits.length > 8) rows.push(`<div class="more">and ${hits.length - 8} more</div>`);
   rows.push(`<div class="more coord">${gameCoords(hits[0][0].pos)}</div>`);
   tip.innerHTML = rows.join('');

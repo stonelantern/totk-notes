@@ -126,7 +126,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   earlier ones declare; a top-level call to a later file's function fails at load). Each opens with what it holds.
   The map (was `app.js`, split 2026-11-23): `core.js` (TYPES, state, helpers) → `images.js` → `tiles.js` → `view.js`
   → `frames.js` (draw, the frame loop, the fps setting) → `travel.js` (fast travel) → `markers.js` (what is drawn,
-  render) → `input.js` → `dragons.js` → `panel.js` (Legend) → `main.js` (server calls, live readings, tabs, main()).
+  render) → `korok.js` (Korok puzzles: words, lines, the hint at a start; data from `importer.py korok_puzzles`) → `input.js` → `dragons.js` → `panel.js` (Legend) → `main.js` (server calls, live readings, tabs, main()).
   Then `mapgl.js` + `gl.js` (the WebGL renderer), `dragon3d.js`, `build3d.js`, and the panel's features (was
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,

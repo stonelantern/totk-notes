@@ -27,7 +27,9 @@ class SaveState:
         self.depths = data.get('depths') or {'extend': []}
         # What the page needs: no save tests; a place's category and type decide how the map names it.
         self.public = [{k: m[k] for k in ('type', 'name', 'layer', 'pos', 'cat', 'loctype', 'incity', 'icon', 'zpos', 'region',
-                                          'contents', 'devices', 'glyph', 'key', 'ball', 'mask') if k in m} for m in self.markers]
+                                          'contents', 'devices', 'glyph', 'key', 'ball', 'mask',
+                                          # (a Korok's puzzle and the other end of its line: web/korok.js)
+                                          'puzzle', 'link', 'from') if k in m} for m in self.markers]
         import pickle
         with open(os.path.join(t.WORK, 'gdl.pkl'), 'rb') as f:
             gdl = pickle.load(f)

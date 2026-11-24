@@ -150,7 +150,6 @@ function visibleMarkers() {
   const out = [], solo = state.solo;
   for (let i = 0; i < state.markers.length; i++) {
     const m = state.markers[i];
-    const t = TYPES[m.type];
     if (m.type === 'location') {
       const pi = m.layer === state.layer && placeIcon(m);
       if (!pi || (solo ? solo !== pi.group : !state.enabled[pi.group])) continue;
@@ -164,16 +163,24 @@ function visibleMarkers() {
       out.push([m, done, 0, i]);
       continue;
     }
-    if (m.layer !== state.layer || t.text) continue;
-    if (solo ? solo !== m.type : !state.enabled[m.type]) continue;
-    const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
-    if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) continue;
-    if (done && state.hideDone && HIDE_DONE_KINDS.has(m.type)) continue;
-    if (!state.showUndiscovered && !discovered(m, done, st, i)) continue;
-    if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) continue;
-    out.push([m, done, st, i]);
+    const shown = markerShown(i);
+    if (shown) out.push(shown);
   }
   return out;
+}
+
+// One marker that is not a place (state.markers[i]) as visibleMarkers takes it: [m, done, state, i] if the map shows
+// it now, else null. Also used alone for the few markers a feature follows each frame (korok.js, the puzzle lines).
+function markerShown(i) {
+  const m = state.markers[i], t = TYPES[m.type], solo = state.solo;
+  if (m.layer !== state.layer || t.text) return null;
+  if (solo ? solo !== m.type : !state.enabled[m.type]) return null;
+  const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
+  if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) return null;
+  if (done && state.hideDone && HIDE_DONE_KINDS.has(m.type)) return null;
+  if (!state.showUndiscovered && !discovered(m, done, st, i)) return null;
+  if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) return null;
+  return [m, done, st, i];
 }
 
 // The game draws map icons at their layout size on a 1080-pixel-high screen, whatever the zoom: the same here,

@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 import totkfmt as t      # noqa: E402
 
 # Bumped when a step changes what it writes, so that an existing install builds again.
-VERSION = 32
+VERSION = 34
 STAMP = os.path.join(t.DATA, 'built.json')
 
 
@@ -152,7 +152,7 @@ def invalidate(recomp):
 # tile_rules.json).
 # (app.ico and app.png: the window's icon was made here from the game's Travel Medallion marker until 2026-11-24;
 # the windows and the page now use the program's own icon, app/web/app.ico, the player's choice.)
-LEFTOVERS = [os.path.join('work', 'actors.pkl'), 'tile_regions.json', 'app.ico', 'app.png']
+LEFTOVERS = [os.path.join('work', 'actors.pkl'), os.path.join('work', 'links.pkl'), 'tile_regions.json', 'app.ico', 'app.png']
 
 
 def clear_tiles():

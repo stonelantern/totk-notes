@@ -70,6 +70,18 @@ Already in place: README.txt for the zip (start, the Windows warning, what the a
 THIRD_PARTY_NOTICES.txt, the build's version in the Status report and the log, writes into the game only when the
 player asks.
 
+## The order of the work from here (the player, 2026-11-24)
+
+Every feature first, then the player's checklist pass, then the release steps:
+1. Build, in this order: the Korok features (puzzle lines, the puzzle type, help without screenshots: 1 to 3 below),
+   chest contents (4), boss pictures for pinned entries (6), Skyview Tower regions on hover (8), notes on pins (9),
+   statues, pots, trees and ores through search (7), the Autobuild share card, import builds from another save, the
+   Compact window hotkey, the map on a phone (the two "After the release" items, built before it).
+2. With the player in the game, recording flags during walks: the new collectibles (5), the Old Map spots, the
+   icon rules still to confirm (towers, lightroots, the Great Fairy's frame).
+3. The player's bulk test with the checklist, and the fixes it brings.
+4. VirusTotal (the player's go), then the GitHub build (Actions minutes: not before), signing and the release.
+
 ## After the release (agreed 2026-11-23)
 
 - **The map on a phone or tablet:** the app shows a QR code that opens the map on a phone on the same Wi-Fi (the
@@ -105,6 +117,23 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      the direction and distance to the target once Link stands at a puzzle's start. The near ping (pin8) as now.
    - Optional, later: a picture of the puzzle's object (glide target, stone circle, balloon, rock) drawn from the
      game's own model with the Autobuild renderer (web/build3d.js).
+   DONE 2026-11-24 (1 to 3; docs/RESEARCH.md "Korok puzzles", `importer.py korok_puzzles`, `web/korok.js`):
+   - 162 lines (100 Korok friends, 34 races, 28 glides), only from links, under the icons, following their Korok's
+     icon (with Show undiscovered on, the legend, the zoom), gone once it is found.
+   - Words for 424 of the 800 hidden Koroks (rock 160, stones 57, pattern 42, pinwheel 37, race 34, glide 28, bottle
+     26, target 23, plate 17) and all 100 friends, only where the objects at that Korok prove the kind: the game has
+     no names for them (its HideType is only a number in its play statistics).
+   - The tooltip: the kind, "Its start: 35 m north, 19 m above" (or its friend), "From Link: 6.4 km west". A line at
+     the top of the map while Link stands within 6 m of an unsolved race's or glide's start, or a Korok to carry.
+   - Not built: clicking the start in the tooltip (the tooltip cannot be clicked; the line shows the start on the
+     map), and the object pictures (optional).
+   - For the in-game session (step 2 of "The order of the work"): the kinds the objects do not explain, one Korok of
+     each to look at (the app's coordinates, as its corner shows them): 1 (75 Koroks) 821, -330; 2 (26, fish near)
+     -284, 609; 3 (45, `Obj_Plant_Korok_A_01`) -428, 249; 5 (38) 246, -822, high up; 10 (54, a pot on chains) 290,
+     -247; 12 (7, `HiddenKorokCheckRoofActor`) -2506, -1590; 13 (8) 762, 11; 17 (11, a starting block, no link) 285,
+     1960; 18 (6, a goal block, no link) -1403, -1523; 19 (28, catch base and seed) 617, -76; 23 (34, a roof tree)
+     -87, 401; 24 (27, a stone place) 63, -1753; 25 (3, a bell) -254, 1062. Then their words, and a line where a link
+     is found.
 4. What is in a chest, in its tooltip and in Quick search ("Hylian Shield" finds its chest): each chest's
    `Drop__DropActor` (checked: all 36 chests of three map sections have one), named by the game's item names. The
    game's map never shows it: only with Show undiscovered on, or once the chest is opened.
