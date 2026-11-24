@@ -98,8 +98,10 @@ function runSearch() {
   for (const e of markers.slice(0, SEARCH_ROWS - rows)) {
     const region = regionOf(e.m);
     html += `<li data-i="${e.i}" title="${escapeHtml(`${TYPES[e.kind].label}${region ? ` · ${region}` : ''}${e.done ? ' · done' : ''}`)}\nClick: pin it">` +
-      // (a chest whose contents are shown: the item's own icon, as the row names it)
-      `<img src="${e.loot && e.m.items && e.m.items.length ? lootIconUrl(e.m.items[0]) : smallIcon(e.kind)}" alt=""><span class="name">${escapeHtml(e.name)}</span>` +
+      // (a chest whose contents are shown: the item's own icon, as the row names it; the chest's if it cannot be had)
+      (e.loot && e.m.items && e.m.items.length
+        ? `<img src="${lootIconUrl(e.m.items[0])}" alt="" data-fallback="${e.kind}">` : `<img src="${smallIcon(e.kind)}" alt="">`) +
+      `<span class="name">${escapeHtml(e.name)}</span>` +
       `<span class="dist">${e.far ? escapeHtml(e.m.layer) : e.d < 1000 ? `${Math.round(e.d)} m` : `${(e.d / 1000).toFixed(1)} km`}</span></li>`;
     rows++;
   }
@@ -108,6 +110,9 @@ function runSearch() {
   if (more > 0) html += `<div class="note">and ${more} more</div>`;
   box.innerHTML = html;
   box.hidden = false;
+  for (const im of box.querySelectorAll('img[data-fallback]')) {
+    im.onerror = () => { im.onerror = null; im.src = smallIcon(im.dataset.fallback); };
+  }
   for (const b of box.querySelectorAll('[data-pinall]')) b.onclick = () => pinSearch(b.dataset.pinall);
   for (const li of box.querySelectorAll('li[data-entry]')) {
     li.onclick = () => { const e = compendiumByActor.get(li.dataset.entry); endSearch(); pinEntry(e, 'all'); };

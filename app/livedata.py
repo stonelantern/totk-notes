@@ -529,12 +529,14 @@ def _slow(name, fn, default=None):
 # the 950 the height rule took for the sky's start) the game's map and that point said sky while the app said surface
 # (found 2026-11-24, Link standing at -1398, 907, 1525). Taken only while the point is at Link (LINK_LAYER_NEAR across:
 # both are read in the same sample, and the point's coordinates are whole units); else, as on a build where the path
-# is not read, the layer whose ground is nearest under him (mapmarks.ground_layer).
+# is not read, the layer whose ground is nearest under him (mapmarks.ground_layer: worked out after LIVE_LOCK is let
+# go, as it reads the map's height files, not the game).
 LINK_LAYER_NEAR = 30.0
 
 
 def link_layer(pos):
-    """'sky', 'surface' or 'depths': the layer Link is on (see LINK_LAYER_NEAR)."""
+    """'sky', 'surface' or 'depths': the layer the game has Link on (see LINK_LAYER_NEAR), or None where it does not
+    say (layer_now then goes by the ground)."""
     last = livegame.LIVE.field('Int', savefields.FOOTPRINT_LAST)
     gd = livegame.LIVE._gamedata('UIntArray') if last is not None and last >= 0 else None
     got = gd.array_range('UIntArray', savefields.FOOTPRINT, last, 1) if gd is not None else None
@@ -542,7 +544,12 @@ def link_layer(pos):
         x, z, bits = savefields.footprint_points(got[1][:1], 0)
         if abs(x - pos[0]) <= LINK_LAYER_NEAR and abs(z - pos[2]) <= LINK_LAYER_NEAR and bits & 3 < 3:
             return savefields.LAYER_ENUM_NAMES[bits & 3]
-    return mapmarks.ground_layer(pos)
+    return None
+
+
+def layer_now(pos, game_layer):
+    """Link's layer: the game's (link_layer), else the one whose ground under him is nearest."""
+    return game_layer or mapmarks.ground_layer(pos)
 
 
 def live_sample():
@@ -570,7 +577,6 @@ def live_sample():
                                            'all': [p['name'] or p['key'] for p in spot['places']]}
         # The map area he is in, from the game's own area grid (areagrid.py): exact, with no delay.
         layer = health._try('layer', lambda: link_layer(pos)) if pos else None
-        area = health._try('area', lambda: livegame.LIVE.area_now(pos, layer)) if pos else None
         where =health._try('map', livegame.LIVE.map_name) if pos else None
         quest = _slow('quest', livegame.LIVE.tracked_quest) if pos else None
         horse, horse_gone = health._try('riding', lambda: livegame.LIVE.horse_now(pos), (None, False)) if pos else (None, False)
@@ -580,7 +586,7 @@ def live_sample():
                                                                  livegame.LIVE.field_array('IntArray', savefields.MEDALLION_SET))) if pos else None
         spots = _slow('spots', live_spots) if pos else None
         blocked_for = time.time() - livegame.LIVE.blocked[1] if livegame.LIVE.blocked and livegame.LIVE.proc is None else 0
-        sample = {'running': livegame.LIVE.proc is not None, 'pos': pos, 'layer': layer, 'facing': facing, 'camera': camera, 'warp': warp, 'load': load, 'place': place, 'area': area,
+        sample = {'running': livegame.LIVE.proc is not None, 'pos': pos, 'layer': layer, 'facing': facing, 'camera': camera, 'warp': warp, 'load': load, 'place': place, 'area': None,
                   'map': where, 'horse': horse, 'horseGone': horse_gone, 'horseOut': horse_out, 'riding': riding,
                   'medallions': medallions, 'spots': spots, 'vals': vals, 'seen': seen, 'dv': dv,
                   'tracked': appstate.STATE.quest_index(quest) if quest is not None and appstate.STATE else None,
@@ -599,4 +605,9 @@ def live_sample():
                       experimental=None if not guide else {'done': sum(s['state'] in ('ok', 'earlier') for s in guide if not s['optional']),
                                                            'total': sum(not s['optional'] for s in guide)},
                       noLink=bool(h and any(r['key'] == 'pos' and r['state'] == 'off' for r in h['rows'])) or sample['blocked'] or sample['denied'])
+    if pos:
+        # (from the game's files, not its memory: after the lock) His layer where the game does not say it, and the
+        # map area he is in on it, from the game's own area grid (areagrid.py): exact, with no delay.
+        layer = sample['layer'] = health._try('layer', lambda: layer_now(pos, layer), layer)
+        sample['area'] = health._try('area', lambda: livegame.LIVE.area_now(pos, layer))
     return sample

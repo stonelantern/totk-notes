@@ -45,6 +45,10 @@ def main():
                                                      (1, 1): (first + 29, 7)}, got)
     at, size = got[(1, 1)]
     check('the last piece is the file\'s end', data[at:at + size] == bytes([3]) * 7 and at + size == len(data))
+    many = bytearray(data)
+    many[0x50 + 3] = 2
+    check('pieces holding several surfaces (a layout not seen): not read', partmodel.txtg_surfaces(bytes(many)) == {})
+    check('an array in another format than ASTC 8 x 8: not decoded', partmodel.decode_layer(data, 0) is None)
     done()
 
 

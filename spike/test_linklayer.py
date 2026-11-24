@@ -1,7 +1,8 @@
 """Checks how Link's map layer is read (livedata.link_layer) on a made-up game: the layer the game gives the newest point
 of Hero's Path, which it keeps at Link as he moves, decides while that point is at him (on a low sky island, below the
 height the page's rule takes for the sky, it says sky); else, with no path, a point elsewhere or a layer the game has
-no name for, the layer whose ground is nearest (mapmarks.ground_layer).
+no name for, the layer whose ground is nearest (mapmarks.ground_layer, livedata.layer_now). And the Compendium's places
+follow the markers' rule (compendium.layer_of: importer.map_layer), so a place on a low sky island is on the sky.
 
   test_linklayer.py         runs every check; exit code 1 if one fails
 """
@@ -12,6 +13,7 @@ import server  # noqa: F401  (puts app/ on the path)
 import livedata  # noqa: E402
 import livegame  # noqa: E402
 import mapmarks  # noqa: E402
+import compendium  # noqa: E402
 
 
 def point(x, z, layer):
@@ -31,8 +33,8 @@ class Game:
 def layer_with(arr, last, pos):
     g = Game(arr, last)
     live = types.SimpleNamespace(pid=1, field=lambda typ, h: g.last, _gamedata=lambda typ: g)
-    with patched(livegame, LIVE=live), patched(mapmarks, ground_layer=lambda p: 'by ground'):
-        return livedata.link_layer(pos)
+    with patched(livegame, LIVE=live), patched(mapmarks, ground_layer=lambda p, romfs=None: 'by ground'):
+        return livedata.layer_now(pos, livedata.link_layer(pos))
 
 
 def main():
@@ -53,8 +55,20 @@ def main():
     got = layer_with([0], 0, island)
     check('a point not written yet: the ground decides', got == 'by ground', got)
     with patched(livegame, LIVE=types.SimpleNamespace(pid=1, field=lambda typ, h: None, _gamedata=lambda typ: None)), \
-            patched(mapmarks, ground_layer=lambda p: 'by ground'):
-        check('a game whose path is not read: the ground decides', livedata.link_layer(island) == 'by ground')
+            patched(mapmarks, ground_layer=lambda p, romfs=None: 'by ground'):
+        check('a game whose path is not read: the game says nothing', livedata.link_layer(island) is None)
+        check('... and the ground decides', livedata.layer_now(island, livedata.link_layer(island)) == 'by ground')
+
+    # The Compendium's places: the markers' rule.
+    with patched(mapmarks, ground_layer=lambda p, romfs=None: 'by ground'):
+        check("a place in the game's Sky folder: the sky at any height",
+              compendium.layer_of('MainField', 'Sky/X-1_Static.bcett.byml.zs', (0, 600, 0)) == 'sky')
+        check('elsewhere at a height both layers have ground: the nearest ground',
+              compendium.layer_of('MainField', 'X-1_Static.bcett.byml.zs', (0, 600, 0)) == 'by ground')
+        check('above the surface\'s highest ground: the sky', compendium.layer_of('MainField', '', (0, 1200, 0)) == 'sky')
+        check('low on the surface: the surface', compendium.layer_of('MainField', '', (0, 100, 0)) == 'surface')
+        check('the Depths', compendium.layer_of('MinusField', '', (0, -500, 0)) == 'depths')
+        check('inside a shrine (its own coordinates): none', compendium.layer_of('SmallDungeon', '', (0, 0, 0)) is None)
     done()
 
 

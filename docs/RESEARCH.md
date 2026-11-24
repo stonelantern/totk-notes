@@ -871,7 +871,9 @@ surface (whatever it is, the map now follows the game's).
 The map's markers had the same rule for things outside the game's `Sky/` files (whose things are on the sky at any
 height): a height from 422.6 to 993.5, where both layers have ground, now goes by the nearest ground
 (`importer.Import.layer`). It moved 6 Device Dispensers (placed by their own table, with no file: at 522 to 933, each on
-a sky island) and one chest (692 up, 10 m under a sky island's ground, 324 m over the surface's) onto the sky.
+a sky island) and one chest (692 up, 10 m under a sky island's ground, 324 m over the surface's) onto the sky. The
+Compendium's places use the same rule (`importer.map_layer`, `compendium.layer_of`: they had gone by height alone, so
+a place on a low island was on the surface while Link, there, was on the sky; found by the review).
 
 ### Map tiles (`app/tilestore.py`, `vtiles/`)
 

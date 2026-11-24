@@ -24,6 +24,24 @@ SKY_Y = 950.0   # surface actors above this height are on sky islands
 SKY_LOWEST, SURFACE_HIGHEST = 422.6, 993.5     # the sky's lowest ground and the surface's highest (mapmarks.PIN_Y)
 
 
+def map_layer(m, f, pos, romfs=None):
+    """The map layer of a thing placed in map m's file f at pos (the markers' and the Compendium's places' rule, the
+    one place it is written). The game's files keep the sky islands' things in their own folder (Sky/): those are on
+    the sky, whatever their height (a low island at 423). Anything else on MainField at a height where both layers
+    have ground (the sky's lowest, 422.6, to the surface's highest, 993.5: mapmarks.PIN_Y's measurement) is on the
+    layer whose ground under it is nearest (mapmarks.ground_layer): 6 Device Dispensers, placed by their own table
+    with no file, stand on sky islands at 522 to 933 and were put on the surface by height alone (found 2026-11-24).
+    romfs: the game's files, listed once by the caller (mapmarks.map_height)."""
+    if m == 'MinusField':
+        return 'depths'
+    if f.startswith('Sky/'):
+        return 'sky'
+    if m == 'MainField' and SKY_LOWEST <= pos[1] <= SURFACE_HIGHEST:
+        import mapmarks
+        return mapmarks.ground_layer(pos, romfs)
+    return 'sky' if pos[1] >= SKY_Y else 'surface'
+
+
 def h(s):
     return t.murmur3_32(s)
 
@@ -102,8 +120,10 @@ class Import:
         self.markers = []
         self.missing = {}
         self.romfs = r
-        self.msg = {k: t.msbt(mals[k]) for k in ('ActorMsg/PouchContent.msbt', 'LayoutMsg/AppMap_00.msbt',
-                                                  'StaticMsg/CookEffect.msbt')}
+        self.msg = {k: t.msbt(mals[k]) for k in ('ActorMsg/PouchContent.msbt', 'LayoutMsg/AppMap_00.msbt')}
+        # (the cooking effects' words, for the dishes' names: a build without them names a dish by its kind)
+        self.msg['StaticMsg/CookEffect.msbt'] = t.msbt(mals['StaticMsg/CookEffect.msbt']) \
+            if 'StaticMsg/CookEffect.msbt' in mals else {}
         self.cures, self.icons = {}, None       # (cook_effect's and loot_items' look-ups, filled as they are asked)
         # Every actor's name in the game's text (ActorMsg/*.msbt, <actor>_Name), the pouch's first: what a chest holds
         # is named from here (chest_loot).
@@ -144,20 +164,7 @@ class Import:
         self.markers.append(m)
 
     def layer(self, m, f, pos):
-        """The map layer of a thing placed in map m's file f at pos. The game's files keep the sky islands' things in
-        their own folder (Sky/): those are on the sky, whatever their height (a low island at 423). Anything else at a
-        height where both layers have ground (the sky's lowest, 422.6, to the surface's highest, 993.5: mapmarks.PIN_Y's
-        measurement) is on the layer whose ground under it is nearest (mapmarks.ground_layer): two Device Dispensers,
-        placed by their own table with no file, stand on sky islands at 860 and 933 and were put on the surface by
-        height alone (found 2026-11-24)."""
-        if m == 'MinusField':
-            return 'depths'
-        if f.startswith('Sky/'):
-            return 'sky'
-        if m == 'MainField' and SKY_LOWEST <= pos[1] <= SURFACE_HIGHEST:
-            import mapmarks
-            return mapmarks.ground_layer(pos, self.romfs)
-        return 'sky' if pos[1] >= SKY_Y else 'surface'
+        return map_layer(m, f, pos, self.romfs)
 
     def anchors(self):
         """World position, layer and name of each shrine (Dungeon000 ...) and temple (LargeDungeonFire ...), for
@@ -748,8 +755,11 @@ def import_ui():
     except (OSError, ValueError, KeyError):
         held = set()
     for item in sorted(set(ITEM_ICONS) | set(capsules) | held):
-        data = r.read(f'UI/Tex/Icon/{item}.bntx.zs')
-        sources += [(data, f'Item_{item}', tex) for _, *tex in tiles.bntx_textures(data)]
+        try:
+            data = r.read(f'UI/Tex/Icon/{item}.bntx.zs')
+            sources += [(data, f'Item_{item}', tex) for _, *tex in tiles.bntx_textures(data)]
+        except Exception as e:      # (one icon the build cannot give: its picture missing, not the whole step)
+            print(f'icon {item}: {e}')
     for kind in DRAGON_ICONS:
         data = r.read(f'UI/Tex/PictureBook/Enemy_Dragon_{kind}_Icon.bntx.zs')
         sources += [(data, f'Dragon_{kind.split("_")[0]}', tex) for _, *tex in tiles.bntx_textures(data)][:1]

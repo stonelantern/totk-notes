@@ -27,12 +27,10 @@ PLACES_PER_ENTRY = 600
 OUT_DIR = os.path.join(t.DATA, 'compendium')
 
 
-def layer_of(m, pos):
-    if m == 'MinusField':
-        return 'depths'
-    if m != 'MainField':
+def layer_of(m, f, pos, romfs=None):
+    if m not in ('MainField', 'MinusField'):
         return None             # shrine and temple interiors have coordinates of their own
-    return 'sky' if pos[1] >= importer.SKY_Y else 'surface'        # (the importer's rule, the one place it is written)
+    return importer.map_layer(m, f, pos, romfs)        # (the markers' rule: a low sky island's places on the sky)
 
 
 def main(pictures=True):
@@ -44,8 +42,8 @@ def main(pictures=True):
     common = t.sarc_files(r.read('Pack/ResidentCommon.pack.zs'))
     places = defaultdict(list)
     with open(os.path.join(t.WORK, 'actors.pkl'), 'rb') as f:
-        for m, _file, gyaml, _hash, pos, _dyn in pickle.load(f):
-            layer = layer_of(m, pos)
+        for m, file, gyaml, _hash, pos, _dyn in pickle.load(f):
+            layer = layer_of(m, file, pos, r)
             if layer:
                 places[gyaml].append([round(pos[0], 1), round(pos[1], 1), round(pos[2], 1), layer])
     entries, no = [], 0

@@ -178,7 +178,8 @@ function lootShown(m, done) {
 // as the first run exported it (icons/Item_<actor>.png).
 const lootIconUrl = (actor) => `/assets/icons/${encodeURIComponent(`Item_${actor}`)}.png`;
 function lootHtml(m) {
-  const pics = (m.items || []).map((a) => `<img src="${lootIconUrl(a)}" alt="">`).join('');
+  // (an icon the first run could not export is left out, not shown broken)
+  const pics = (m.items || []).map((a) => `<img src="${lootIconUrl(a)}" alt="" onerror="this.remove()">`).join('');
   return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(m.loot)}</span></div>`;
 }
 

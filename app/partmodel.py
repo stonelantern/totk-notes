@@ -114,7 +114,9 @@ def txtg_surfaces(data):
     n = layers * mips
     at, out = hs + 12 * n, {}
     for i in range(n):
-        layer, mip, _ = struct.unpack_from('<HBB', data, hs + 4 * i)
+        layer, mip, count = struct.unpack_from('<HBB', data, hs + 4 * i)
+        if count != 1:
+            return {}           # (pieces holding several surfaces: a layout not seen, not read)
         size = struct.unpack_from('<I', data, hs + 4 * n + 8 * i)[0]
         out[(layer, mip)] = (at, size)
         at += size
@@ -226,7 +228,7 @@ def export(romfs, actor, out=OUT):
         try:
             data = romfs.read(f'TexToGo/{base if arr else name}.txtg')
             img = dec(data)
-        except (KeyError, OSError):
+        except Exception:       # (a texture this build keeps otherwise: the model without it, not no model)
             img = None
         if img:
             w, h, rgba = img
