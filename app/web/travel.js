@@ -205,7 +205,8 @@ const TRAVEL = { out: 12, change: 23.4 };
 const FORM_WAIT = 15;       // seconds a travel on its timers waits for the game's word that Link has formed, after they end
 const TRAVEL_MAX = 120;     // seconds after which a travel ends whatever the game says: over five times the timers' longest
                             // wait (TRAVEL, MAP_CHANGE and FORM_WAIT together come to about 21 s), so never a real one
-let travel = null;          // {t0, from: {x, z, layer, angle, cam}, out, changed, far: whether the map has to go far, faded}
+let travel = null;          // {t0, from: {x, z, layer, angle, cam}, out, changed, far: whether the map has to go far, faded,
+                            //  arrived: his new place (a dungeon's map) taken, dungeon.js dungeonArrive}
 
 // Where the map change begins on the page's clock: where the game's counter for it is read, by it; where it is not (a
 // build whose MapChange counter does not move, Weeping of the Empire: it read 0 on every travel), TRAVEL.change frames
@@ -291,6 +292,7 @@ function travelStep(now) {
   if (now - tr.begun > TRAVEL_MAX ||
       (exact ? mine && c.closed : f >= timersEnd && (tr.formed || !linkWarp.readable || f >= timersEnd + FORM_WAIT * UI_FPS))) {
     travel = null;
+    if (typeof dungeonArrive === 'function') dungeonArrive();     // (his dungeon's map, if he went into one)
     if (state.live) linkArrives(state.live[0], state.live[2], layerOf(state.live), now);
     else { linkWarp.phase = null; linkWarp.inT = now; }
     return;
@@ -326,7 +328,8 @@ function startMapChange(o) {
 }
 
 function showView(v) {
-  if (v.layer !== state.layer) setLayer(v.layer);
+  // (on a dungeon's map its layer stays: setLayer would leave it)
+  if (v.layer !== state.layer && !state.dungeon) setLayer(v.layer);
   state.cx = v.cx;
   state.cz = v.cz;
   state.scale = v.scale;
@@ -359,8 +362,11 @@ function panOf(mc, f) {
   else {
     const from = mc.from, to = state.live;
     if (!from || !to) return null;
-    const dx = to[0] - from.x, dz = to[2] - from.z, d = Math.hypot(dx, dz);
+    let dx = to[0] - from.x, dz = to[2] - from.z;
+    const d = Math.hypot(dx, dz), t = state.turn;
     if (d < 1e-3) return null;
+    // (on a dungeon's turned map, the move as the screen shows it: view.js toScreen)
+    if (t) [dx, dz] = [t[0] * dx - t[1] * dz, t[1] * dx + t[0] * dz];
     ux = dx / d;
     uy = dz / d;
   }
@@ -402,7 +408,12 @@ function stepMapChange(now) {
     showView(mc.view);
     alpha = 1 - smooth(MAP_CHANGE.hold, MAP_CHANGE.out);
   } else {
-    if (!mc.toView) { mc.toView = mc.to(); showView(mc.toView); }
+    if (!mc.toView) {
+      // (a fast travel into or out of a temple or the Castle: its map, or the world's, from here, in the black)
+      if (mc.from && typeof dungeonArrive === 'function') dungeonArrive();
+      mc.toView = mc.to();
+      showView(mc.toView);
+    }
     else if (!mc.follow) showView(mc.toView);
     hold = !mc.follow;        // following Link, the map is on him from here
     alpha = smooth(MAP_CHANGE.out, MAP_CHANGE.in);

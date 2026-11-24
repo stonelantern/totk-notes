@@ -551,10 +551,11 @@ function applyLive(res) {
   if (!res.pos && res.running && state.live && now - lastSeen < HOLD) return;
   if (res.pos) lastSeen = now;
   noteLinkPosition(res.pos);
-  if (typeof noteDungeon === 'function') noteDungeon(res);
   noteWarp(res);
   if (res.pos && !res.facing) res.facing = state.facing;
   addReading(res);
+  // (after the two that see a fast travel begin: through one, the map stays on the place he left, dungeon.js)
+  if (typeof noteDungeon === 'function') noteDungeon(res);
   noteLoad(res);
   state.running = res.running;
   // The game's play time counter, read live once a second (the session's Played: heropath.js).

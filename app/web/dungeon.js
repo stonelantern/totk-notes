@@ -10,8 +10,8 @@ const DUNGEONS = new Map();          // place (LargeDungeonFire) -> its map (dun
 // map), in linear light for the GL renderer.
 const DUNGEON_BG = [0, 2, 13].map((v) => LINEAR[v]);
 // left: the dungeon the player left by hand while Link stayed inside (not entered again until he leaves it); back: the
-// world map's view to return to.
-const dungeonView = { left: null, back: null };
+// world map's view to return to; res: the last live reading (for dungeonArrive).
+const dungeonView = { left: null, back: null, res: null };
 
 function setDungeons(list) {
   DUNGEONS.clear();
@@ -90,17 +90,22 @@ function dungeonGoTo(pos, m = null) {
 
 // Where Link is: the game's own list of the places he is in (places.py; the sample's place.keys) where it names the
 // dungeon, and its floor where it holds one ('LargeDungeonThunder_2F', a floor area's place); else his position in
-// the dungeon's areas and floor areas (the same shapes the game's list is made from; whether the list holds the
-// dungeons' places has not been seen in the game yet).
+// the dungeon's areas and floor areas (the same shapes the game's list is made from). Seen in the game (2026-11-24,
+// Link in the Water Temple's 1F): the list held 'LargeDungeonWater', the dungeon's own place, which is also the
+// Location of that temple's 1F floor areas; so a floor area named after the dungeon counts only when no floor's own
+// place is in the list. A dungeon the list names is taken only where his position lies in its areas seen from above:
+// the list and the position come from two reads, and a list a moment older than a fast travel would otherwise keep
+// him in the dungeon he left.
 function linkDungeon(res) {
   if (!res.pos) return null;
   const keys = (res.place && res.place.keys) || [];
   const geo = dungeonAt(res.pos);
   for (const k of keys) {
     const d = DUNGEONS.get(k);
-    if (!d) continue;
-    const fa = d.floorAreas.find((s) => keys.includes(s.loc));
-    return { key: k, floor: fa ? fa.n : geo && geo.key === k ? geo.floor : d.default };
+    if (!d || !d.areas.some((s) => inShape(s, [res.pos[0], s.c[1], res.pos[2]]))) continue;
+    const fa = d.floorAreas.find((s) => s.loc !== k && keys.includes(s.loc)) || d.floorAreas.find((s) => keys.includes(s.loc));
+    const own = fa && fa.loc !== k;
+    return { key: k, floor: own ? fa.n : geo && geo.key === k ? geo.floor : fa ? fa.n : d.default };
   }
   return geo;
 }
@@ -155,7 +160,17 @@ function showFloor(n) {
 // does: his dungeon's map, on his floor when he changes floor (a floor picked by hand stays till then), and the world
 // map when he is in none, unless the player left his dungeon's map by hand (World map), till he leaves it. While
 // Follow Link is off or paused (the player looking about, a dungeon opened from its icon), the map stays as it is.
-function noteDungeon(res) {
+// Through a fast travel the map and Link's arrow stay where he left (travel.js) until the loading screen's map change
+// goes over to where he arrived, at its black (frame 70: stepMapChange calls dungeonArrive), or until the travel ends
+// where the map does not change: so his place is taken only then (arrive: dungeonArrive's call). Taken at once, a travel
+// from the Castle into the Water Temple showed the temple's map round the Castle's spot, no picture and no Link, and
+// played the map change over it (reported 2026-11-24).
+function travelHolds() {
+  return typeof travel !== 'undefined' && !!travel && !travel.arrived;
+}
+function noteDungeon(res, arrive = false) {
+  dungeonView.res = res;
+  if (!arrive && travelHolds()) return;
   const was = state.linkDungeon;
   const now = linkDungeon(res);
   state.linkDungeon = now;
@@ -177,6 +192,11 @@ function noteDungeon(res) {
     }
   }
   if (changed) floorTabs();
+}
+// Where the fast travel's hold ends (travel.js stepMapChange, travelStep): Link's place from the last reading.
+function dungeonArrive() {
+  if (typeof travel !== 'undefined' && travel) travel.arrived = true;
+  if (dungeonView.res) noteDungeon(dungeonView.res, true);
 }
 
 // ---- the floor tabs: as the game's map has them (AppMap_00 N_MapFloorTab_00, the top floor first; their names the

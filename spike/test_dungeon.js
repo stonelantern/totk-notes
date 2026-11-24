@@ -42,7 +42,7 @@ const $ = (id) => (els[id] = els[id] || { hidden: true, textContent: '', dataset
 let entered = 0, left = 0, paused = 0;
 const D = loadParts(['dungeon.js'], ['DUNGEONS', 'dungeonView', 'setDungeons', 'shapeLocal', 'inShape', 'shapeDistance',
   'dungeonAt', 'dungeonAtXZ', 'ADDED_KINDS', 'markerDungeon', 'dungeonShows', 'dungeonGoTo', 'linkDungeon', 'enterDungeon',
-  'leaveDungeon', 'showFloor', 'noteDungeon'], {
+  'leaveDungeon', 'showFloor', 'travelHolds', 'noteDungeon'], {
   state, TYPES, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, WeakMap,
   document: { body: { classList: { toggle() {} } } },
   setLayer: (l) => { state.layer = l; }, draw() {}, escapeHtml: (s) => s,
@@ -130,6 +130,80 @@ D.enterDungeon('LargeDungeonX', 0);
 paused = 0;
 D.noteDungeon({ pos: [1000, 6, 0] });
 check('Follow Link resumes: back to his dungeon', state.dungeon && state.dungeon.key === 'LargeDungeonY', state.dungeon);
+
+// ---- the game's list: a dungeon whose 1F floor areas are named after the dungeon itself (the Water Temple's, as the
+// game's list was seen with Link on its 1F: ['LargeDungeonWater']), and a list older than the position
+const fw1 = { ...f1, loc: 'LargeDungeonX' };
+const dw = { ...dx, floorAreas: [fw1, f2, fb] };
+D.setDungeons([dw, dy]);
+check('link: the dungeon\'s own place and a floor\'s: the floor\'s, not the 1F named after the dungeon', D.linkDungeon(
+  { pos: [0, -5, 0], place: { keys: ['LargeDungeonX', 'LargeDungeonX_B1'] } }).floor === -1);
+check('link: the dungeon\'s own place only: his position\'s floor', D.linkDungeon(
+  { pos: [0, 18, 0], place: { keys: ['LargeDungeonX'] } }).floor === 1);
+check('link: a list naming a dungeon his position is not in: his position\'s', D.linkDungeon(
+  { pos: [1000, 5, 0], place: { keys: ['LargeDungeonX'] } }).key === 'LargeDungeonY');
+D.setDungeons([dx, dy]);
+
+// ---- a fast travel from one dungeon into another (reported 2026-11-24: the Castle to the Water Temple): the map and
+// Link stay on the dungeon he left through the loading screen, and the map goes over to the other at the map change's
+// black (travel.js stepMapChange, frame 70), centred on him, with its turn; showView must not leave it for the layer.
+{
+  const st = { cx: 0, cz: 0, scale: 2, turn: null, dungeon: null, linkDungeon: null, layer: 'surface', live: null };
+  const T = loadParts(['dungeon.js', 'travel.js'], ['DUNGEONS', 'dungeonView', 'setDungeons', 'shapeLocal', 'inShape',
+    'shapeDistance', 'dungeonAt', 'linkDungeon', 'enterDungeon', 'leaveDungeon', 'showFloor', 'travelHolds', 'noteDungeon',
+    'dungeonArrive', 'travel', 'mapChange', 'MAP_CHANGE', 'PAN', 'panOf', 'showView', 'linkView', 'stepMapChange',
+    'finishMapChange', 'setMapAlpha'], {
+    state: st, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, UI_FPS: 30, frameSmooth: false,
+    canvas: { style: { opacity: '' }, clientWidth: 800 }, loadClock: { dir: null, lay: null },
+    document: { body: { classList: { toggle() {} } } }, draw() {}, escapeHtml: (s) => s,
+    setLayer: (l, keep) => { st.layer = l; if (!keep) { st.dungeon = null; st.turn = null; } },   // (as input.js)
+    following: () => true, pauseFollow() {}, layerOf: () => 'sky',
+  });
+  T.floorTabs = () => {};
+  // (its layer the one the travel starts on, Link's another: showView's layer must not take the map out of it)
+  const dz = { ...dy, turn: [0, 1], origin: [1000, 0, 0], layer: 'surface' };
+  T.setDungeons([dx, dz]);
+  st.live = [0, 5, 0];
+  T.noteDungeon({ pos: st.live });
+  check('travel: starts in the first dungeon', st.dungeon && st.dungeon.key === 'LargeDungeonX');
+  // Link's position jumps to the other dungeon; the travel has begun (travel.js linkLeaves) before noteDungeon sees it.
+  T.travel = { from: { x: 0, z: 0, layer: 'surface' } };
+  st.live = [1000, 5, 0];
+  T.noteDungeon({ pos: st.live });
+  check('travel: through the loading screen the map stays on the dungeon he left', st.dungeon.key === 'LargeDungeonX'
+        && st.linkDungeon.key === 'LargeDungeonX' && st.turn === dx.turn, [st.dungeon, st.linkDungeon]);
+  T.mapChange = { t0: 0, view: { cx: 0, cz: 0, scale: 2, layer: 'surface' }, to: T.linkView, follow: true, from: T.travel.from,
+                  toView: null, pan: null };
+  T.stepMapChange(60 / 30);
+  check('travel: before the black, still the dungeon he left', st.dungeon.key === 'LargeDungeonX' && st.cx === 0);
+  T.stepMapChange(75 / 30);
+  check('travel: from the black, the dungeon he went to, on him and turned as it is', st.dungeon && st.dungeon.key === 'LargeDungeonY'
+        && st.cx === 1000 && st.turn === dz.turn && st.linkDungeon.key === 'LargeDungeonY', [st.dungeon, st.cx, st.turn]);
+check('travel: from the black on, his readings are taken again (his floor) while the screen is still up', !T.travelHolds());
+  // Out of a dungeon to the world: the world map from the black, the way back's layer.
+  T.travel = { from: { x: 1000, z: 0, layer: 'sky' } };
+  st.live = [5000, 5, 0];
+  T.noteDungeon({ pos: st.live });
+  check('travel out: held on the dungeon', st.dungeon && st.dungeon.key === 'LargeDungeonY');
+  T.mapChange = { t0: 0, view: { cx: 1000, cz: 0, scale: 2, layer: 'sky' }, to: T.linkView, follow: true, from: T.travel.from,
+                  toView: null, pan: null };
+  T.stepMapChange(75 / 30);
+  check('travel out: the world map from the black, on him', st.dungeon === null && st.turn === null && st.cx === 5000, [st.dungeon, st.cx]);
+  // A travel the map does not change for (Follow Link off, or into a shrine): his place once it ends.
+  T.mapChange = null;
+  T.travel = { from: { x: 5000, z: 0, layer: 'sky' } };
+  st.live = [0, 5, 0];
+  T.noteDungeon({ pos: st.live });
+  check('travel, no map change: held while it lasts', st.dungeon === null);
+  T.travel = null;
+  T.dungeonArrive();
+  check('travel, no map change: his dungeon when it ends', st.dungeon && st.dungeon.key === 'LargeDungeonX');
+  // The pan's way from Link's move, on a turned map: as the screen shows the move (a quarter turn: east is down).
+  st.turn = [0, 1];
+  st.live = [100, 5, 0];
+  const pn = T.panOf({ from: { x: 0, z: 0 } }, 35);
+  check('travel: the pan follows the turned map (east goes down the screen)', pn && Math.abs(pn.x) < 1e-9 && pn.y < 0, pn);
+}
 
 // ---- the dungeons arrive before dungeon.js loads (main.js keeps them in state.dungeonList): taken as it loads
 const { loadScript } = require('./jskit');
