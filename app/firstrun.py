@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 import totkfmt as t      # noqa: E402
 
 # Bumped when a step changes what it writes, so that an existing install builds again.
-VERSION = 40
+VERSION = 41
 STAMP = os.path.join(t.DATA, 'built.json')
 
 

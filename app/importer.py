@@ -321,7 +321,21 @@ class Import:
             dest = list({d for d in linked if kind.get(d) == 'KorokCarry_Destination'})
             if len(keep) == 1 and len(dest) == 1:
                 out[keep[0]] = {'puzzle': 'KorokCarry', 'link': rnd(where[dest[0]]), 'from': rnd(pos)}
+                # The picture: the Korok to carry itself, with its own skin, mask and backpack (its map entry's
+                # looks), put together from the game's UMii parts (partmodel.korok_figure).
+                fig = self.korok_figure(dyn)
+                if fig:
+                    out[keep[0]]['scene'] = fig
         return out
+
+    def korok_figure(self, dyn):
+        """The parts of a Korok friend's picture for its looks, or None (a look missing, or the models not read)."""
+        import partmodel
+        try:
+            return partmodel.korok_figure(self.romfs, dyn or {})
+        except Exception as e:          # (no picture for it, not no markers)
+            print(f'korok figure: {e!r}', flush=True)
+            return None
 
     def run(self):
         seen_loc = set()

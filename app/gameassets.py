@@ -133,7 +133,8 @@ def part_model(actor):
         if os.path.isfile(none):
             return None
         romfs = appstate.TILES.r if appstate.TILES else t.RomFS()
-        if partmodel.model_path(romfs, actor) is None:
+        # (a Korok friend's part, partmodel.KOROK_PART, is put together from several models: no actor of its own)
+        if not partmodel.KOROK_PART.match(actor) and partmodel.model_path(romfs, actor) is None:
             os.makedirs(os.path.dirname(none), exist_ok=True)
             open(none, 'w').close()
             return None

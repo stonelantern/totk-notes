@@ -218,8 +218,9 @@ def skin_matrices(model, anim, frame):
 # is told here by the first mip's size: 16 bytes a 4 x 4 block, BC3 (a BC4 alpha block then a BC1 colour block);
 # 8, BC1, or BC4 for the single-channel emission masks (_Emm).
 
-def decode_txtg(data, single=False, largest=TEXTURE_SIZE):
-    """(width, height, RGBA bytes) of a texture's largest mip no wider or taller than `largest`, or None."""
+def decode_txtg(data, single=False, largest=TEXTURE_SIZE, bc5=False):
+    """(width, height, RGBA bytes) of a texture's largest mip no wider or taller than `largest`, or None. bc5: 16 bytes a
+    block are two one-channel blocks (red, green), not BC3 (partmodel.decode_map says which by the format byte)."""
     import ctypes
     import struct
     import tiles
@@ -254,8 +255,8 @@ def decode_txtg(data, single=False, largest=TEXTURE_SIZE):
         lin = ctypes.create_string_buffer(mip[:nx * ny * bpb])
     raw = lin.raw[:nx * ny * bpb]
     out = ctypes.create_string_buffer(w * h * 4)
-    if bpb == 8:
-        tiles._dll.bc_decode(raw, w, h, 4 if single else 1, out)
+    if bpb == 8 or bc5:
+        tiles._dll.bc_decode(raw, w, h, 5 if bc5 else 4 if single else 1, out)
         return w, h, out.raw
     blocks = np.frombuffer(raw, np.uint8).reshape(-1, 16)
     tiles._dll.bc_decode(blocks[:, 8:].tobytes(), w, h, 1, out)
