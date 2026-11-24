@@ -73,6 +73,18 @@ def main():
     check("icon: any Yiga Schematic, the first one's",
           items(Drop__DropActor='Obj_AutoBuilderDraftAssassin_22') == ['Obj_AutoBuilderDraftAssassin_00'])
     check('icon: none where the game has none', items(Drop__DropActor='Obj_Mystery_01') == [] and items() == [])
+    # Chests not there to be opened are not chests (the 6 the player looked at, 2026-11-24): already open from the start,
+    # and the locked stand-in at the same place as a real chest.
+    check('a chest to open', importer.is_chest('TBox_Field_Stone') and importer.is_chest('TBox_Dungeon_Iron'))
+    check('an open prop chest is not one', not importer.is_chest('TBox_Field_Iron_Opened')
+          and not importer.is_chest('TBox_Field_Iron_Zonau_Opened'))
+    check('a locked stand-in is not one', not importer.is_chest('TBox_Field_Stone_CanNotOpen'))
+    check('not a chest at all', not importer.is_chest('Obj_TreasureMap_00'))
+    # Cave entrances by the location table's category: a chasm is CaveEntranceSpecial (its own icon on the game's map).
+    info = {'DeepHole_X': {'Category': 'CaveEntranceSpecial'}, 'Cave_X': {'Category': 'CaveEntranceNormal'}}
+    check('a chasm by its category', importer.entrance_kind('DeepHole_X', info) == 'chasm')
+    check('a cave', importer.entrance_kind('Cave_X', info) == 'cave' and importer.entrance_kind('Unlisted', info) == 'cave')
+    check('a well by its name', importer.entrance_kind('Well_Y', info) == 'well')
     done()
 
 

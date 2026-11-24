@@ -30,7 +30,7 @@ const TIERS = [
     why: 'this Device Dispenser is not activated yet (the game still shows its devices as ?)' },
   { id: 'quests', tag: 'Quest', short: 'Other quests', label: 'Other quests under way', why: 'it is where another quest under way points' },
   { id: 'bubbul', tag: 'Gem', short: 'Bubbul gems', label: 'Bubbul gems not collected', why: 'its Bubbul gem is not collected yet' },
-  { id: 'collect', tag: 'Find', short: 'Koroks, caves, chests...', label: 'Koroks, caves, wells, Old map spots, Addison signs and chests not done', why: 'it is not done yet' },
+  { id: 'collect', tag: 'Find', short: 'Koroks, caves, chests...', label: 'Koroks, caves, wells, chasms, Old map spots, Addison signs and chests not done', why: 'it is not done yet' },
   { id: 'visit', tag: 'Visit', short: 'Places to visit', label: 'Places not yet visited', why: 'you have not been there yet' },
   { id: 'done', tag: 'Done', short: 'Done', label: 'Already done', why: 'nothing else is left nearby (this one is already done)' },
 ];

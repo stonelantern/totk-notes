@@ -104,6 +104,19 @@ PUZZLE_OBJECTS_ELSE = {
 # Domidak in the quest, and one behind a Zonai shutter in a Popla Foothills cave), and TBox_*_CanNotOpen is the locked
 # stand-in of the chest at the very same place, until Riju's Kara Kara Bazaar part of the quest (two in the bazaar).
 NOT_CHESTS = ('_Opened', '_CanNotOpen')
+
+
+def is_chest(gyaml):
+    """Whether a map actor is a chest to open (a TBox_ that is not one of NOT_CHESTS)."""
+    return gyaml.startswith('TBox_') and not gyaml.endswith(NOT_CHESTS)
+
+
+def entrance_kind(name, loc_info):
+    """The marker kind of a cave entrance's place: 'well', 'chasm' (the location table's category
+    CaveEntranceSpecial: the game's map draws it with the cave icon's third pattern) or 'cave'."""
+    if name.startswith('Well_'):
+        return 'well'
+    return 'chasm' if (loc_info.get(name) or {}).get('Category') == 'CaveEntranceSpecial' else 'cave'
 DIVE_PADS = ('Obj_Plant_WaterLily_', 'Obj_Plant_Lotus_', 'Obj_Plant_WaterSeaweed_')
 DIVE_RING = (9.5, 2.0, 6.0)          # within 9.5 m across, 2 to 6 m below the Korok
 # (Swirling leaves, an invisible Korok and a Korok to carry have no object: no picture. The Korok itself,
@@ -412,7 +425,7 @@ class Import:
                 cave = dyn.get('LocationName', '')
                 fld = self.member('IsGetCaveMasterMedal', cave)
                 self.add('bubbul', f'Bubbul Frog · {self.loc.get(cave, cave)}', lay, pos, fld and {'bool': fld})
-            elif gy.startswith('TBox_') and not gy.endswith(NOT_CHESTS):
+            elif is_chest(gy):
                 tests = []
                 fld = self.member('IsTreasureBoxOpen', ah)
                 if fld:
@@ -434,8 +447,7 @@ class Import:
                     # A chasm (the location table's category CaveEntranceSpecial: the 36 'DeepHole_' places) is one
                     # as well, with an icon of its own on the game's map (the cave icon's Pattern 2,
                     # MapIconCaveL_72x72; wells 0, caves 1, as the categories CaveEntranceWell and CaveEntranceNormal).
-                    cat = (self.loc_info.get(name) or {}).get('Category')
-                    kind = 'well' if name.startswith('Well_') else 'chasm' if cat == 'CaveEntranceSpecial' else 'cave'
+                    kind = entrance_kind(name, self.loc_info)
                     self.add(kind, self.loc.get(name, name), lay, pos, {'bool': fld})
                 elif name.startswith('Well_') and (name, m) not in seen_loc:
                     seen_loc.add((name, m))
