@@ -466,7 +466,10 @@ function renderUpdate(u) {
           '<small>Asks GitHub for the newest version when the app starts.</small></span></label>' +
           `<label class="sw gsw${check1 ? '' : ' off'}"><input type="checkbox" id="updateauto"${auto && check1 ? ' checked' : ''}${check1 ? '' : ' disabled'}><u></u>` +
           '<span>Auto Update<small>When the app starts and finds a new version, it updates right away: it closes and opens ' +
-          'again as the new version a few seconds later. Off: it asks you first.</small></span></label>' : ''));
+          'again as the new version a few seconds later. Off: it asks you first.</small></span></label>' : '') +
+    // (PLANNED.md "Before release", 3: the app's About, here)
+    '<div class="gs gabout">A fan-made app, not affiliated with, endorsed or sponsored by Nintendo. The map is built on ' +
+    'this PC from your own copy of the game: the app ships none of its files.</div>');
 }
 $('appcard').addEventListener('click', (e) => {
   const b = e.target.closest('button');

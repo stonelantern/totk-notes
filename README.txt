@@ -5,6 +5,10 @@ A live map and notebook for The Legend of Zelda: Tears of the Kingdom on PC (the
 recomps and game versions work as "experimental"). It shows what you have found and what is left, from your saves,
 and follows Link while you play.
 
+TotK Notes is a fan-made app. It is not affiliated with, endorsed or sponsored by Nintendo. The Legend of Zelda and
+Tears of the Kingdom are trademarks of Nintendo. Everything the map shows (pictures, icons, text) is built on your
+PC from your own copy of the game; the app ships none of the game's files.
+
 Start
 -----
 1. Unzip the whole folder anywhere (for example your Documents). Keep the files together.

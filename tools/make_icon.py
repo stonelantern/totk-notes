@@ -1,6 +1,6 @@
 """Draws app/web/app.ico (and app.png), the app's icon: TotK Notes' own picture (no game art, as it ships with the program):
-a glowing cyan diamond and a map pin on a dark round tile. The window uses the game's own Travel Medallion marker
-instead, made from the player's game files on the first run (app/appicon.py)."""
+a glowing cyan diamond and a map pin on a dark round tile. The program, its windows and the page all use it (until
+2026-11-24 the windows showed the game's Travel Medallion marker, made from the player's game files on the first run)."""
 import os
 import sys
 

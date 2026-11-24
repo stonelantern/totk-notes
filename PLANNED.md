@@ -37,6 +37,9 @@ important first:
 3. **A "not affiliated with Nintendo" notice** in README.txt and the gear's About, with the note that everything the
    map shows is built from the player's own game files (the zip ships none: checked 2026-11-23, 341 files, no game
    pictures, models or fonts).
+   DONE 2026-11-24: README.txt (at the top), README.md, the gear's TotK Notes card (the app's About) and the first-run
+   setup page. The zip checked again: 361 files, no game pictures, models, fonts or text (its only pictures are the
+   app's own icon, tools/make_icon.py).
 4. **The program checked by antivirus scanners** before it goes out (PyInstaller programs are often flagged): the
    player decides whether to upload it to a scanning service (it sends the program, not their data). Signing: SignPath
    Foundation, which signs open-source projects for free (decided 2026-11-23, as the audit chat suggested); it needs

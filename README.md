@@ -6,7 +6,8 @@ have found and what is left, from your own saves, and follows Link while you pla
 
 Everything it shows is built from **your own copy of the game's files** on its first run, and drawn the way the game
 draws it (icons, fonts, animations, colours, from the game's own layouts and code). The app ships none of the game's
-files. Not affiliated with or endorsed by Nintendo.
+files. A fan-made app, not affiliated with, endorsed or sponsored by Nintendo; The Legend of Zelda and Tears of the
+Kingdom are trademarks of Nintendo.
 
 ## What it does
 

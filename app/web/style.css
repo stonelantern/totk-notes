@@ -683,6 +683,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
           border-left: 2px solid var(--line); padding-left: 8px; scrollbar-width: thin; }
 .gc .gsw { margin-top: 8px; }
 .gc .gsw.off { opacity: .45; }
+.gc .gabout { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 
 /* The first-start tour (tour.js): a ring round what a tip is about, the rest dimmed by the ring's own shadow, and the
    tip's card beside it. #tour covers the page and takes the clicks meant for the map and panel under it (they do
