@@ -66,12 +66,14 @@ function hoverAt(sx, sy) {
   state.selected = hits.length ? hits.reduce((a, b) => (b[2] < a[2] ? b : a))[3] : -1;
   if (!hits.length) { tip.hidden = true; return; }
   hits.sort((a, b) => a[1] - b[1]);
-  const rows = hits.slice(0, 8).map(([m, done, , i]) =>
+  const rows = hits.slice(0, 8).map(([m, done, , i], k) =>
     `<div><span class="${done ? 'done' : 'todo'}">${done ? '✓' : '◇'}</span> ${escapeHtml(placeName(m))}</div>` +
     (m.contents ? `<div class="more devs">${dispenserHtml(m, i)}</div>` : '') +
     (m.detail ? `<div class="more">${escapeHtml(m.detail)}</div>` : '') +
-    // (a Korok's puzzle, the other end of its line, and where it is from Link: korok.js)
-    (m.type === 'korok' || m.type === 'korok_carry' ? korokTipRows(m).map((r) => `<div class="more">${escapeHtml(r)}</div>`).join('') : ''));
+    // (a Korok's puzzle, the other end of its line, and where it is from Link, and for the first one under the mouse
+    // its puzzle object's picture: korok.js)
+    (m.type === 'korok' || m.type === 'korok_carry'
+      ? (k === 0 ? korokPicture(m) : '') + korokTipRows(m).map((r) => `<div class="more">${escapeHtml(r)}</div>`).join('') : ''));
   if (hits.length > 8) rows.push(`<div class="more">and ${hits.length - 8} more</div>`);
   rows.push(`<div class="more coord">${gameCoords(hits[0][0].pos)}</div>`);
   tip.innerHTML = rows.join('');

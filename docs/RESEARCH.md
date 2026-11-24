@@ -731,40 +731,59 @@ they use, and every other frame's skinning matrices) and the textures; `web/drag
   - `{"enum": field, "is": value}`: an Enum field holds that value's hash
   - `{"flag": key}`: the per-object flag (Bool64bitKey) with that key is set
   - `{"any": [...]}`: one of several tests
-- `puzzle`, `link` (korok and korok_carry only): the Korok's puzzle kind and the other end of its line, see below.
+- `puzzle`, `obj`, `link`, `from` (korok and korok_carry only): the Korok's puzzle kind (the game's name), its
+  object (an actor, drawn in the tooltip), the other end of its line, and where a carried Korok sits; see below.
 
 ### Korok puzzles (`importer.py korok_puzzles`, `web/korok.js`, 2026-11-24)
 
-What a Korok's puzzle is, and its two ends, from the map files alone (spike scripts over every MainField actor,
+What a Korok's puzzle is, its object, and its two ends, from the game's files alone (spike scripts over every MainField actor,
 `actors.MAPS`; nothing from other maps' sites).
 
 - **The count.** The game's own table, `Banc/MainField/HiddenKorok/MainField.hiddenkorok.byml` (`HiddenKorok`: 800
   actor hashes with a position; `CarryKorok`: 100), matches the placed actors exactly: all 800 hidden Koroks
   (`Npc_HiddenKorokFly` and `Npc_HiddenKorokGround` across all of MainField's folders, `actors.MAPS`; the main,
   Cave, Sky and HiddenKorok folders alone hold 792) and the 100 `KorokCarryProgressKeeper`s. The table holds positions only.
-- **No names for the kinds.** A hidden Korok's `Dynamic.HideType` is a number (1 to 25, missing on 160). The game's
-  code uses the name `HiddenKorok_HideType` only as a field of its play statistics (`hidden_korok_appear`, a static
-  initializer at main+0xF7BCE4 with `HiddenKorok_Pos_X/Y/Z`, `_InstanceID`, `_TotalAppearNum`): there is no list of
-  names to read. So a kind is told by the objects the game places at each Korok, by their own names, measured per
-  HideType as the share of its Koroks with that object within 2 / 5 / 12 m:
-  - no HideType: `Obj_LiftRock{White,Gerudo,Eldin}_Korok_A_01` within 2 m of all 160: under a rock.
-  - 4: `FldObj_KorokGoal_A_01` within 12 m of all 34, one to one, each linking to one
-    `FldObj_KorokStartingBlock_A_01` (25 to 287 m away, median 73) and holding a `TimeLimit` (120 to 1600; the unit
-    is not known, so no time is shown): a race.
-  - 11: `FldObj_KorokGoalBlock_A_02` within 12 m of all 28, one to one, each linking to its starting block, which is
-    always higher (3 to 65 m, median 24): a glide down to the goal.
-  - 20: `FldObj_KorokBottle_A_02` within 2 m of all 26 (with `FldObj_KorokPlug_A_01`, `FldObj_KorokPlugFloat_A_01`
-    and `FldObj_Chain_KorokPlug_B`): a bottle with a plug.
-  - 9: `FldObj_KorokTarget_A_01` within 2 m of all 23: a target. 8: `FldObj_KorokPinwheel_A_01` within 5 m of 37 of
-    41 (targets within 12 m of 22): targets round a pinwheel.
-  - 15: `FldObj_KorokStone_A_01` within 5 m of 57 of 59: a circle of stones. 6:
-    `Obj_DecorationLiftRock*_Korok_A_01` within 5 m of 42 of 48: a pattern of rocks. 7: `Obj_KorokPlate_A_01` within
-    5 m of 17 of 19, with fruit beside them: offering plates.
-  - Not told (no words, no line): 1, 2, 5, 12, 13, 17 (a starting block near the Korok, no link), 18
-    (`FldObj_KorokGoalBlock_A_01`, linking nothing), 3 (`Obj_Plant_Korok_A_01`), 10 (`Obj_KorokPot_A_01` on chains),
-    19 (`FldObj_KorokCatchBase_A_01` and `CatchSeed`), 23 (`FldObj_KorokTooreRoofTree_Bottom_A_01`; the Korok links a
-    `DestinationAnchor` 8 to 53 m away, what is there not known), 24 (`FldObj_KorokStonePlace_A_01`), 25 (a village
-    bell, near 1 of 3). Their objects do not say what to do; PLANNED.md lists one of each to look at in the game.
+- **The kinds have the game's own names.** A hidden Korok's `Dynamic.HideType` is a number (1 to 25, missing on 160).
+  Its names are the enum `game::korok::HiddenKorokHideType`: the game's code holds them in the order of their values
+  (main+0x36B2240 in 1.4.3: LiftUpRock, LeafEffect, Diving, TrackingFlower, TimeLimitRing, InvisibleKorok,
+  MissingRock, Offering, KorokTarget, QuietlyTarget, QuietlyPot, AirlyJump, JizoUnderTheRoof,
+  RepairAbandonedBuilding, EscapeFlower, SilhouettePazzle, SnowballOffering, KorokCatch, StickWall, PetitKorokCatch,
+  PullOutPlug, Compass, StealthStatue, CeilingClipper, ReturnPushRock, BelRings, MakeFire; `importer.HIDE_TYPES`). The
+  Korok's own `GameParameter/HiddenKorokParam` names them too, but in another order (its list is not by value). A
+  first look had missed them (the name `HiddenKorok_HideType` in the code is only a field of the play statistics,
+  `hidden_korok_appear`, main+0xF7BCE4). The order was checked against the map files: every kind lines up with what is
+  placed at its Koroks (shares of its Koroks with the object within 2 / 5 / 12 m):
+  - 0 LiftUpRock (no HideType, 160): `Obj_LiftRock{White,Gerudo,Eldin}_Korok_A_01` within 2 m of all.
+  - 4 TimeLimitRing (34): `FldObj_KorokGoal_A_01` within 12 m of all, one to one, each linking to one
+    `FldObj_KorokStartingBlock_A_01` (a stump with a leaf mark; 25 to 287 m away, median 73) and holding a
+    `TimeLimit` (120 to 1600; the unit is not known, so no time is shown).
+  - 11 AirlyJump (28): `FldObj_KorokGoalBlock_A_02` (a stump with a target) within 12 m of all, one to one, each
+    linking to its starting stump, always higher (3 to 65 m, median 24).
+  - 20 PullOutPlug (26): `FldObj_KorokBottle_A_02` within 2 m of all (with `FldObj_KorokPlug_A_01`,
+    `FldObj_KorokPlugFloat_A_01`, `FldObj_Chain_KorokPlug_B`).
+  - 9 QuietlyTarget (23): `FldObj_KorokTarget_A_01` within 2 m of all. 8 KorokTarget (41):
+    `FldObj_KorokPinwheel_A_01` within 5 m of 37, targets within 12 m of 22.
+  - 15 SilhouettePazzle (59): each `HiddenKorok_SilhouettePazzle_0NN` (a stone block; 59 of them) links ('Snapping') to
+    its `_Anchor`, the place it fits, 3 m from its Korok for half of them, 18 m at most; the block lies 0 to 35 m
+    from its place (median 8). `FldObj_KorokStone_A_01` (the stones outlining the shape) within 5 m of 57.
+  - 6 MissingRock (48): `Obj_DecorationLiftRock*_Korok_A_01` within 5 m of 42. 7 Offering (19):
+    `Obj_KorokPlate_A_01` within 5 m of 17, fruit beside them.
+  - 3 TrackingFlower (45): `Obj_Plant_Korok_A_01` (a yellow flower) within 5 m of 39. 10 QuietlyPot (54):
+    `Obj_KorokPot_A_01` (an acorn-shaped pot, a WeakObject: it breaks) within 2 m of 45, some on chains or vines.
+    19 PetitKorokCatch (28): `FldObj_KorokCatchBase_A_01` (a dandelion stalk) and `FldObj_KorokCatchSeed_A_01` (its
+    fluffy seed, moved by gusts: GustVelocity, Fluff_On) within 5 m of all. 24 ReturnPushRock (27):
+    `FldObj_KorokStonePlace_A_01` (a forked stick) within 12 m of all. 12 JizoUnderTheRoof (7):
+    `HiddenKorokCheckRoofActor` (its logic asks ExistRoof / NotExistRoof) at all. 25 BelRings (3): a village bell near
+    two. 5 InvisibleKorok (38): its Korok moves on a rail (the Korok's `HiddenKorok_RailMove` condition: HideType 5).
+  - 1 LeafEffect (75), 2 Diving (26, in water: fish near), 13 RepairAbandonedBuilding (8), 17 KorokCatch (11, a
+    starting stump near): their names only.
+  - Words left out, for a look in the game: 23 CeilingClipper (34: `FldObj_KorokTooreRoofTree_Bottom_A_01`, a curved
+    panel of bark, within 5 m of all; the Korok links a `DestinationAnchor` 8 to 53 m away, its logic's
+    `CeilingClipperGoalPos`) and 18 StickWall (6: `FldObj_KorokGoalBlock_A_01`, a stump with a leaf mark, within
+    12 m of all, linking nothing). Their objects' pictures show in the tooltip.
+  The objects were looked at drawn from their own models (the Autobuild renderer, `web/build3d.js`), which is also how
+  the tooltip shows them. The Korok rocks' material (`Mt_Rock_WhiteRock_A`) has no textures in the rocks' own model
+  files, so they would be drawn plain white: no picture for them (`web/korok.js korokPicture`).
 - **The puzzles' hub.** `KorokAnswerResponce` (589) links a puzzle's parts (303 to Korok stones, 49 to rocks, 42 to
   plates, 33 to Koroks) and 66 Koroks link back to it; it does not lead from a Korok to a start, so it is not used.
 - **Korok friends.** Each `KorokCarryPassenger_Pair` (the Korok to carry) links to its keeper (the save's

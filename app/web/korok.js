@@ -1,29 +1,53 @@
-// Korok puzzles (PLANNED.md "Next features" 1 to 3): what a Korok's puzzle is, a line between the two ends the map
-// files link (a race's or a glide's start and its goal, where the Korok appears; a Korok to carry and its friend), the
-// distances in its tooltip, and a line at the top of the map while Link stands at a puzzle's start. The kinds and ends
-// come from the first run (importer.py korok_puzzles: only where the game's own objects and links prove them; a Korok
-// whose puzzle they do not prove has no line and no words). A line follows its Korok's icon: shown while the icon is
-// (Show undiscovered, the legend, the zoom, Hide completed), gone once the Korok is found.
+// Korok puzzles (PLANNED.md "Next features" 1 to 3): what a Korok's puzzle is, a picture of its object drawn from the
+// game's model, a line between the two ends the map files link (a race's or a glide's start and its goal, where the
+// Korok appears; a silhouette's stone block and the place it fits; a Korok to carry and its friend), the distances in
+// its tooltip, and a line at the foot of the map while Link stands at a puzzle's start. The kinds are the game's own
+// names (importer.py HIDE_TYPES), the objects and ends come from the first run (importer.py korok_puzzles). A line
+// follows its Korok's icon: shown while the icon is (Show undiscovered, the legend, the zoom, Hide completed), gone once
+// the Korok is found.
 'use strict';
 
 // Where a line or the hint starts: a Korok to carry sits where it is ('from', the Korok itself; its marker is the
-// save's record, which can be far from it), a race's or a glide's start is the other end ('link').
-const korokFrom = (m) => (m.puzzle === 'carry' ? m.from || m.pos : m.link);
-const korokTo = (m) => (m.puzzle === 'carry' ? m.link : m.pos);
+// save's record, which can be far from it); a race's or a glide's start and a silhouette's block are the other end
+// ('link'), and the line goes from there to the Korok.
+const korokFrom = (m) => (m.puzzle === 'KorokCarry' ? m.from || m.pos : m.link);
+const korokTo = (m) => (m.puzzle === 'KorokCarry' ? m.link : m.pos);
+// What the tooltip calls a line's other end.
+const KOROK_END = { TimeLimitRing: 'Its start', AirlyJump: 'Its start', SilhouettePazzle: 'Its stone block', KorokCarry: 'Its friend' };
 
-// Each kind's words, the app's own (the game names no kinds). race: the goal has a time limit (TimeLimit); glide: the
-// start is always higher than the goal (3 to 65 m).
+// Each kind's words: the app's own, saying what the game's name for it says (importer.py HIDE_TYPES), checked against
+// the objects the game places at those Koroks and their models (docs/RESEARCH.md 'Korok puzzles'). TimeLimitRing's
+// goals have a time limit; AirlyJump's start is always 3 to 65 m above its goal. StickWall and CeilingClipper have no
+// words yet (what to do is not clear from their names and objects): their picture shows what is there.
 const KOROK_PUZZLES = {
-  rock: 'Under a rock: lift it.',
-  bottle: 'A Korok in a bottle: pull out the plug.',
-  target: 'Shoot the target.',
-  pinwheel: 'Shoot the targets around the pinwheel.',
-  stones: 'Complete the circle of stones.',
-  pattern: 'Complete the pattern of rocks.',
-  plate: 'Offering plates: put the same fruit on the empty plate.',
-  race: 'A race against the clock, from its start to the goal.',
-  glide: 'From its start, high up, land on the goal below.',
-  carry: 'Carry this Korok to its friend.',
+  LiftUpRock: 'Under a rock: lift it.',
+  LeafEffect: 'Look for swirling leaves nearby and go to them.',
+  Diving: 'Dive into the water here.',
+  TrackingFlower: 'Touch the yellow flower, then follow the flowers that appear.',
+  TimeLimitRing: 'A race against the clock: touch the stump at its start, then reach the ring in time.',
+  InvisibleKorok: 'An invisible Korok moves along a path here: find it.',
+  MissingRock: 'A rock is missing from the pattern: put one in its place.',
+  Offering: 'Offering plates: put the same fruit on the empty plate.',
+  KorokTarget: 'Shoot all the targets around the pinwheel.',
+  QuietlyTarget: 'Shoot the target.',
+  QuietlyPot: 'A Korok in an acorn pot: break it.',
+  AirlyJump: 'From the stump at its start, glide down onto the target stump.',
+  JizoUnderTheRoof: 'Give the little statue a roof over its head.',
+  RepairAbandonedBuilding: 'Repair the broken-down building.',
+  EscapeFlower: 'A flower that runs away: catch it.',
+  SilhouettePazzle: 'Stones outline a shape: put the matching stone block in it.',
+  KorokCatch: 'Catch the Korok.',
+  PetitKorokCatch: 'Catch the dandelion seed.',
+  PullOutPlug: 'A Korok in a bottle: pull out the plug.',
+  ReturnPushRock: 'Push the rock back to its place by the forked stick.',
+  BelRings: 'Ring the bell.',
+  KorokCarry: 'Carry this Korok to its friend.',
+};
+// The puzzles Link starts somewhere else (korokHint).
+const KOROK_HINTS = {
+  TimeLimitRing: (way) => `At the start of a Korok race: the ring is ${way}.`,
+  AirlyJump: (way) => `At the start of a Korok glide: the target is ${way}.`,
+  KorokCarry: (way) => `A Korok to carry: its friend is ${way}.`,
 };
 const KOROK_AT_START = 6;          // m from a start (across and up) at which Link counts as standing there
 
@@ -43,9 +67,36 @@ function wayTo(from, to) {
 function korokTipRows(m) {
   const rows = [];
   if (m.puzzle && KOROK_PUZZLES[m.puzzle]) rows.push(KOROK_PUZZLES[m.puzzle]);
-  if (m.link) rows.push(m.puzzle === 'carry' ? `Its friend: ${wayTo(korokFrom(m), m.link)}.` : `Its start: ${wayTo(m.pos, m.link)}.`);
+  // (from the Korok: a carried one is where it sits, 'from'; the others are the marker)
+  const at = m.puzzle === 'KorokCarry' ? korokFrom(m) : m.pos;
+  if (m.link && KOROK_END[m.puzzle]) rows.push(`${KOROK_END[m.puzzle]}: ${wayTo(at, m.link)}.`);
   if (state.live && layerOf(state.live) === m.layer) rows.push(`From Link: ${wayTo(state.live, m.pos)}.`);
   return rows;
+}
+
+// The picture of a Korok's puzzle object (m.obj, an actor the first run found at it), drawn from the game's model by
+// the Autobuild renderer (build3d.js, as the game draws its build pictures), once per kind of object and kept. The
+// tooltip shows it once drawn: the first hover asks for it and the tooltip is filled again when it is ready.
+const korokPics = new Map();         // actor -> data URL ('' if it cannot be drawn), or the promise while it is drawn
+function korokPicture(m) {
+  if (!m.obj || typeof build3dPicture !== 'function') return '';
+  const got = korokPics.get(m.obj);
+  if (typeof got === 'string') return got ? `<img class="kpic" src="${got}" alt="">` : '';
+  if (!got) {
+    const obj = m.obj;
+    // A model whose material's textures its own files do not hold (the Korok rocks' Mt_Rock_WhiteRock_A, 2026-11-24)
+    // would be drawn plain white, which is not how the game shows it: no picture then.
+    korokPics.set(obj, getJSON(`/api/autobuild/part?a=${encodeURIComponent(obj)}`)
+      .then((info) => (info && info.shapes && info.shapes.every((sh) => sh.albedo)
+        ? build3dPicture(`korok:${obj}`, [{ actor: obj, m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] }]) : ''))
+      .then((url) => {
+        korokPics.set(obj, url || '');
+        try {
+          if (url && state.mouse && !$('tip').hidden) hoverAt(...state.mouse);
+        } catch (e) { /* (the tooltip is filled again at the next mouse move) */ }
+      }, () => korokPics.delete(obj)));       // (the server not reached: asked again at the next hover)
+  }
+  return '';
 }
 
 // The markers with a line, found once the markers are in (their indices into state.markers).
@@ -112,12 +163,11 @@ function korokHint() {
       const m = state.markers[i];
       if (m.layer !== layer || state.done[i] === '1') continue;
       if (state.solo ? state.solo !== m.type : !state.enabled[m.type]) continue;
-      if (m.puzzle === 'carry' && !state.showUndiscovered) continue;
+      if (m.puzzle === 'KorokCarry' && !state.showUndiscovered) continue;
+      if (!KOROK_HINTS[m.puzzle]) continue;
       const start = korokFrom(m), end = korokTo(m);
       if (Math.hypot(start[0] - live[0], start[2] - live[2]) > KOROK_AT_START || Math.abs(start[1] - live[1]) > KOROK_AT_START) continue;
-      text = m.puzzle === 'carry' ? `A Korok to carry: its friend is ${wayTo(live, end)}.`
-        : m.puzzle === 'race' ? `At the start of a Korok race: the goal is ${wayTo(live, end)}.`
-          : `At the start of a Korok glide: the goal is ${wayTo(live, end)}.`;
+      text = KOROK_HINTS[m.puzzle](wayTo(live, end));
       break;
     }
   }

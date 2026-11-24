@@ -1,6 +1,7 @@
-"""Checks how the first run gives each Korok its puzzle and its line (app/importer.py Import.korok_puzzles) on made-up
-map actors: a kind only where the objects at that Korok prove it, a line only where links give both ends, and no
-line where the pairing of a Korok with its goal is not one to one. Nothing is read from the game.
+"""Checks how the first run gives each Korok its puzzle, its object and its line (app/importer.py Import.korok_puzzles)
+on made-up map actors: the kind is the game's name for its HideType, the object the nearest of its kind within reach,
+a line only where links give both ends, and no line where the pairing of a Korok with its goal is not one to one.
+Nothing is read from the game.
 
   test_korok.py     runs every check; exit code 1 if one fails
 """
@@ -43,33 +44,42 @@ def main():
         # a Korok under a rock, and one whose rock is too far to be its own
         (GROUND, 51, (3000, 0, 0), {}), ('Obj_LiftRockWhite_Korok_A_01', 52, (3001, 0, 0), {}),
         (GROUND, 53, (3500, 0, 0), {}), ('Obj_LiftRockWhite_Korok_A_01', 54, (3510, 0, 0), {}),
-        # a circle of stones, and the same kind of Korok with none near it
-        (GROUND, 61, (4000, 0, 0), {'HideType': 15}), ('FldObj_KorokStone_A_01', 62, (4003, 0, 0), {}),
+        # a silhouette: its stone block links to the place it fits, beside the Korok; and one with no block
+        (GROUND, 61, (4000, 0, 0), {'HideType': 15}), ('HiddenKorok_SilhouettePazzle_001', 62, (4008, 0, 0), {}),
+        ('HiddenKorok_SilhouettePazzle_001_Anchor', 64, (4002, 0, 0), {}),
         (GROUND, 63, (4500, 0, 0), {'HideType': 15}),
-        # a kind the objects do not prove (a pot): no words
+        # a Korok in a pot: the game's name, and the pot for its picture
         (GROUND, 71, (5000, 0, 0), {'HideType': 10}), ('Obj_KorokPot_A_01', 72, (5000, 0, 0), {}),
+        # a HideType the game has no name for: nothing
+        (GROUND, 75, (5500, 0, 0), {'HideType': 99}),
         # a Korok friend: the one to carry links to its keeper (the marker) and to its friend
         ('KorokCarryPassenger_Pair', 81, (6000, 0, 0), {}), ('KorokCarryProgressKeeper', 82, (6002, 0, 0), {}),
         ('KorokCarry_Destination', 83, (6300, 10, 0), {}),
     ]
-    L = {2: [3], 12: [13], 22: [24], 23: [24], 33: [34], 42: [43], 81: [82, 83]}
+    L = {2: [3], 12: [13], 22: [24], 23: [24], 33: [34], 42: [43], 62: [64], 81: [82, 83]}
     p = run(A, L)
-    check('a race: its kind, and its line to the start its goal links', p.get(1) == {'puzzle': 'race', 'link': [0, 20, 50]}, p.get(1))
-    check('a glide: its kind, and its line to its start', p.get(11) == {'puzzle': 'glide', 'link': [500, 30, 40]}, p.get(11))
-    check('two goals in reach of one Korok: nothing', 21 not in p, p.get(21))
-    check('one goal in reach of two Koroks: nothing for either', 31 not in p and 32 not in p, (p.get(31), p.get(32)))
-    check('a goal linked to something that is no start: nothing', 41 not in p, p.get(41))
-    check('a Korok under a rock', p.get(51) == {'puzzle': 'rock'}, p.get(51))
-    check('a rock 10 m away is not its rock', 53 not in p, p.get(53))
-    check('a circle of stones', p.get(61) == {'puzzle': 'stones'}, p.get(61))
-    check('the same kind with no stones near: nothing', 63 not in p, p.get(63))
-    check('a puzzle its objects do not explain gets no words', 71 not in p, p.get(71))
+    race, glide = 'TimeLimitRing', 'AirlyJump'      # (the game's names for HideType 4 and 11)
+    check('a race: the game\'s name, its line to the start its goal links, the start\'s stump for its picture',
+          p.get(1) == {'puzzle': race, 'link': [0, 20, 50], 'obj': 'FldObj_KorokStartingBlock_A_01'}, p.get(1))
+    check('a glide: its line to its start, the target it lands on for its picture',
+          p.get(11) == {'puzzle': glide, 'link': [500, 30, 40], 'obj': 'FldObj_KorokGoalBlock_A_02'}, p.get(11))
+    check('two goals in reach of one Korok: its kind, no line', p.get(21) == {'puzzle': race}, p.get(21))
+    check('one goal in reach of two Koroks: no line for either', p.get(31) == p.get(32) == {'puzzle': race}, (p.get(31), p.get(32)))
+    check('a goal linked to something that is no start: no line', p.get(41) == {'puzzle': glide}, p.get(41))
+    check('a Korok with no HideType: under a rock, the rock for its picture',
+          p.get(51) == {'puzzle': 'LiftUpRock', 'obj': 'Obj_LiftRockWhite_Korok_A_01'}, p.get(51))
+    check('a rock 10 m away is not its rock', p.get(53) == {'puzzle': 'LiftUpRock'}, p.get(53))
+    check('a silhouette: the line from its block, the block for its picture',
+          p.get(61) == {'puzzle': 'SilhouettePazzle', 'link': [4008, 0, 0], 'obj': 'HiddenKorok_SilhouettePazzle_001'}, p.get(61))
+    check('a silhouette with no block near: its kind only', p.get(63) == {'puzzle': 'SilhouettePazzle'}, p.get(63))
+    check('a Korok in a pot', p.get(71) == {'puzzle': 'QuietlyPot', 'obj': 'Obj_KorokPot_A_01'}, p.get(71))
+    check('a HideType the game does not name: nothing', 75 not in p, p.get(75))
     check('a Korok friend: the keeper gets the line, from the Korok itself to its friend',
-          p.get(82) == {'puzzle': 'carry', 'link': [6300, 10, 0], 'from': [6000, 0, 0]}, p.get(82))
+          p.get(82) == {'puzzle': 'KorokCarry', 'link': [6300, 10, 0], 'from': [6000, 0, 0]}, p.get(82))
     # The same actor met twice in the map files (its links listed twice): still one start.
     p2 = run(A, {**L, 2: [3, 3]})
-    check('a start linked twice is still one start', p2.get(1) == {'puzzle': 'race', 'link': [0, 20, 50]}, p2.get(1))
-    check('nothing else is given a puzzle', set(p) == {1, 11, 51, 61, 82}, sorted(p))
+    check('a start linked twice is still one start', p2.get(1) == p.get(1), p2.get(1))
+    check('nothing else is given a puzzle', set(p) == {1, 11, 21, 31, 32, 41, 51, 53, 61, 63, 71, 82}, sorted(p))
     done()
 
 

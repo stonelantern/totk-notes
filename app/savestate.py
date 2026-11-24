@@ -29,7 +29,7 @@ class SaveState:
         self.public = [{k: m[k] for k in ('type', 'name', 'layer', 'pos', 'cat', 'loctype', 'incity', 'icon', 'zpos', 'region',
                                           'contents', 'devices', 'glyph', 'key', 'ball', 'mask',
                                           # (a Korok's puzzle and the other end of its line: web/korok.js)
-                                          'puzzle', 'link', 'from') if k in m} for m in self.markers]
+                                          'puzzle', 'link', 'from', 'obj') if k in m} for m in self.markers]
         import pickle
         with open(os.path.join(t.WORK, 'gdl.pkl'), 'rb') as f:
             gdl = pickle.load(f)

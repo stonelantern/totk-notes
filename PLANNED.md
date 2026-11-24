@@ -118,22 +118,21 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    - Optional, later: a picture of the puzzle's object (glide target, stone circle, balloon, rock) drawn from the
      game's own model with the Autobuild renderer (web/build3d.js).
    DONE 2026-11-24 (1 to 3; docs/RESEARCH.md "Korok puzzles", `importer.py korok_puzzles`, `web/korok.js`):
-   - 162 lines (100 Korok friends, 34 races, 28 glides), only from links, under the icons, following their Korok's
-     icon (with Show undiscovered on, the legend, the zoom), gone once it is found.
-   - Words for 424 of the 800 hidden Koroks (rock 160, stones 57, pattern 42, pinwheel 37, race 34, glide 28, bottle
-     26, target 23, plate 17) and all 100 friends, only where the objects at that Korok prove the kind: the game has
-     no names for them (its HideType is only a number in its play statistics).
-   - The tooltip: the kind, "Its start: 35 m north, 19 m above" (or its friend), "From Link: 6.4 km west". A line at
-     the top of the map while Link stands within 6 m of an unsolved race's or glide's start, or a Korok to carry.
-   - Not built: clicking the start in the tooltip (the tooltip cannot be clicked; the line shows the start on the
-     map), and the object pictures (optional).
-   - For the in-game session (step 2 of "The order of the work"): the kinds the objects do not explain, one Korok of
-     each to look at (the app's coordinates, as its corner shows them): 1 (75 Koroks) 821, -330; 2 (26, fish near)
-     -284, 609; 3 (45, `Obj_Plant_Korok_A_01`) -428, 249; 5 (38) 246, -822, high up; 10 (54, a pot on chains) 290,
-     -247; 12 (7, `HiddenKorokCheckRoofActor`) -2506, -1590; 13 (8) 762, 11; 17 (11, a starting block, no link) 285,
-     1960; 18 (6, a goal block, no link) -1403, -1523; 19 (28, catch base and seed) 617, -76; 23 (34, a roof tree)
-     -87, 401; 24 (27, a stone place) 63, -1753; 25 (3, a bell) -254, 1062. Then their words, and a line where a link
-     is found.
+   - Every hidden Korok's kind by the game's own name for it (its HideType: the enum's names in the game's code,
+     `importer.HIDE_TYPES`, checked against what the map files place at each kind), and words for every kind but
+     CeilingClipper (34) and StickWall (6): 760 of the 800, and all 100 friends.
+   - 221 lines (100 Korok friends, 59 silhouettes from their stone block, 34 races, 28 glides), only from links, under
+     the icons, following their Korok's icon (with Show undiscovered on, the legend, the zoom), gone once it is found.
+   - The tooltip: the puzzle object's picture drawn from the game's model (the Autobuild renderer; 21 objects, all but
+     the rocks, whose textures are not in their model files), the kind, "Its start: 35 m north, 19 m above" (its
+     stone block, its friend), "From Link: 6.4 km west". A line at the foot of the map while Link stands within 6 m of
+     an unsolved race's or glide's start, or a Korok to carry.
+   - Not built: clicking the start in the tooltip (the tooltip cannot be clicked; the line shows it on the map).
+   - For the in-game session (step 2 of "The order of the work"): words for CeilingClipper (23: one Korok at -87, 401,
+     the app's coordinates) and StickWall (18: -1403, -1523); and a look at one of each kind worded from its name
+     only, to confirm the words: LeafEffect (1) 821, -330; Diving (2) -284, 609; InvisibleKorok (5) 246, -822;
+     RepairAbandonedBuilding (13) 762, 11; KorokCatch (17) 285, 1960. The rocks' textures (Mt_Rock_WhiteRock_A: in
+     which file the game keeps them) for their picture.
 4. What is in a chest, in its tooltip and in Quick search ("Hylian Shield" finds its chest): each chest's
    `Drop__DropActor` (checked: all 36 chests of three map sections have one), named by the game's item names. The
    game's map never shows it: only with Show undiscovered on, or once the chest is opened.

@@ -27,6 +27,39 @@ def h(s):
     return t.murmur3_32(s)
 
 
+# The game's names for a hidden Korok's HideType, in the order of their values: the enum game::korok::HiddenKorokHideType
+# as its names stand in the game's code (main+0x36B2240 in 1.4.3, "LiftUpRock" to "MakeFire"). A Korok with no
+# HideType is the first. Checked against what the map files place at each kind (docs/RESEARCH.md 'Korok puzzles'):
+# TimeLimitRing's goals have a TimeLimit, AirlyJump's start is always above its goal, PullOutPlug sits in a bottle.
+HIDE_TYPES = ('LiftUpRock', 'LeafEffect', 'Diving', 'TrackingFlower', 'TimeLimitRing', 'InvisibleKorok', 'MissingRock',
+              'Offering', 'KorokTarget', 'QuietlyTarget', 'QuietlyPot', 'AirlyJump', 'JizoUnderTheRoof',
+              'RepairAbandonedBuilding', 'EscapeFlower', 'SilhouettePazzle', 'SnowballOffering', 'KorokCatch', 'StickWall',
+              'PetitKorokCatch', 'PullOutPlug', 'Compass', 'StealthStatue', 'CeilingClipper', 'ReturnPushRock', 'BelRings',
+              'MakeFire')
+# The object each kind is about (its picture in the Korok's tooltip, web/korok.js), the nearest within this many metres
+# of the Korok: the distances measured over all 800 (2 m where the Korok is in or under it, 5 m among a puzzle's parts,
+# 12 m for a rock's place). Races, glides and silhouettes take theirs from their links (korok_puzzles).
+PUZZLE_OBJECTS = {
+    'LiftUpRock': ({'Obj_LiftRockWhite_Korok_A_01', 'Obj_LiftRockGerudo_Korok_A_01', 'Obj_LiftRockEldin_Korok_A_01'}, 2),
+    'TrackingFlower': ({'Obj_Plant_Korok_A_01'}, 5),
+    'MissingRock': ({'Obj_DecorationLiftRockWhite_Korok_A_01', 'Obj_DecorationLiftRockGerudo_Korok_A_01',
+                     'Obj_DecorationLiftRockEldin_Korok_A_01'}, 5),
+    'Offering': ({'Obj_KorokPlate_A_01'}, 5),
+    'KorokTarget': ({'FldObj_KorokPinwheel_A_01'}, 5),
+    'QuietlyTarget': ({'FldObj_KorokTarget_A_01'}, 2),
+    'QuietlyPot': ({'Obj_KorokPot_A_01'}, 5),
+    'PetitKorokCatch': ({'FldObj_KorokCatchSeed_A_01'}, 5),
+    'PullOutPlug': ({'FldObj_KorokBottle_A_02'}, 2),
+    'ReturnPushRock': ({'FldObj_KorokStonePlace_A_01'}, 12),
+    # (StickWall and CeilingClipper, whose words wait for a look in the game: their object's picture already shows
+    # what is there; KorokCatch's stump and BelRings' bell, worded from their names)
+    'StickWall': ({'FldObj_KorokGoalBlock_A_01'}, 12),
+    'CeilingClipper': ({'FldObj_KorokTooreRoofTree_Bottom_A_01', 'SkyObj_KorokTooreRoofTree_Bottom_A_01'}, 5),
+    'KorokCatch': ({'FldObj_KorokStartingBlock_A_01'}, 12),
+    'BelRings': ({'TwnObj_Village_IchikaraBell_A_01', 'TwnObj_Village_HatenoBell_A_01'}, 12),
+}
+
+
 class Import:
     def __init__(self):
         r = t.RomFS()
@@ -113,53 +146,65 @@ class Import:
         return out
 
     def korok_puzzles(self):
-        """What each Korok's puzzle is and, where the map files link its two ends, the other end: {actor hash: {'puzzle':
-        kind, 'link': [x, y, z]}} for the hidden Koroks and the Korok friends' keepers (docs/RESEARCH.md 'Korok
-        puzzles'). The game names no puzzle kinds (a Korok's HideType is a number, only reported in its statistics), so
-        a kind is given only where the objects the game places at that Korok say what to do, by their own names, and
-        none otherwise: a race (its goal links to its start and has a TimeLimit), a glide (a goal block linked to a
-        start that is always higher), a rock to lift, a bottle with a plug, a target, a pinwheel with targets, a circle
-        of stones, a pattern of rocks, offering plates. A line's two ends are only ever taken from links."""
+        """What each Korok's puzzle is, the object it is about and, where the map files link its two ends, the other end:
+        {actor hash: {'puzzle': kind, 'obj': actor name, 'link': [x, y, z], 'from': [x, y, z]}} for the hidden Koroks
+        and the Korok friends' keepers (docs/RESEARCH.md 'Korok puzzles'). The kind is the game's own name for the
+        Korok's HideType (HIDE_TYPES). 'obj' is the puzzle's object at that Korok (drawn in its tooltip from its model):
+        the nearest of its kind's objects within the distance measured for it, or the object a link names. A line's two
+        ends are only ever taken from links: a race's or a glide's start, a silhouette's block, a carried Korok's
+        friend."""
         here = [(gy, ah, pos, dyn or {}) for m, f, gy, ah, pos, dyn in self.actors if m == 'MainField']
         where = {ah: pos for gy, ah, pos, dyn in here}
         kind = {ah: gy for gy, ah, pos, dyn in here}
-        koroks = [(ah, pos, dyn.get('HideType')) for gy, ah, pos, dyn in here
-                  if gy in ('Npc_HiddenKorokFly', 'Npc_HiddenKorokGround')]
+        ht = lambda dyn: dyn.get('HideType', 0) if isinstance(dyn.get('HideType', 0), int) else -1   # noqa: E731
+        koroks = [(ah, pos, HIDE_TYPES[ht(dyn)] if 0 <= ht(dyn) < len(HIDE_TYPES) else None)
+                  for gy, ah, pos, dyn in here if gy in ('Npc_HiddenKorokFly', 'Npc_HiddenKorokGround')]
+        d2 = lambda a, b: sum((x - y) ** 2 for x, y in zip(a, b))       # noqa: E731
+        rnd = lambda p: [round(c, 1) for c in p]                         # noqa: E731
 
-        def near(names, radius):
-            pts = [pos for gy, ah, pos, dyn in here if gy in names]
-            return lambda p: any(sum((a - b) ** 2 for a, b in zip(p, q)) <= radius * radius for q in pts)
-        # (radii from the objects' distances to their Koroks, measured over all 800: 2 m where the Korok is in or
-        # under the object, 5 m where it sits among a puzzle's parts)
-        proof = {
-            None: ('rock', near({'Obj_LiftRockWhite_Korok_A_01', 'Obj_LiftRockGerudo_Korok_A_01',
-                                 'Obj_LiftRockEldin_Korok_A_01'}, 2)),
-            20: ('bottle', near({'FldObj_KorokBottle_A_02'}, 2)),
-            9: ('target', near({'FldObj_KorokTarget_A_01'}, 2)),
-            8: ('pinwheel', near({'FldObj_KorokPinwheel_A_01'}, 5)),
-            15: ('stones', near({'FldObj_KorokStone_A_01'}, 5)),
-            6: ('pattern', near({'Obj_DecorationLiftRockWhite_Korok_A_01', 'Obj_DecorationLiftRockGerudo_Korok_A_01',
-                                 'Obj_DecorationLiftRockEldin_Korok_A_01'}, 5)),
-            7: ('plate', near({'Obj_KorokPlate_A_01'}, 5)),
-        }
+        def nearest(names, pos, radius):
+            best = min(((d2(p, pos), gy) for gy, ah, p, dyn in here if gy in names), default=None)
+            return best[1] if best and best[0] <= radius * radius else None
+
         out = {}
-        for ah, pos, ht in koroks:
-            if ht in proof and proof[ht][1](pos):
-                out[ah] = {'puzzle': proof[ht][0]}
-        # Races and glides: the Korok appears at its goal, whose link names the start. A goal is taken for a Korok only
-        # when each is the only one of its kind within 12 m of the other (all 34 races and 28 glides are).
-        for goal, ht, puzzle in (('FldObj_KorokGoal_A_01', 4, 'race'), ('FldObj_KorokGoalBlock_A_02', 11, 'glide')):
-            goals = [(ah, pos) for gy, ah, pos, dyn in here if gy == goal]
+        for ah, pos, name in koroks:
+            if not name:
+                continue
+            out[ah] = {'puzzle': name}
+            if name in PUZZLE_OBJECTS:
+                names, radius = PUZZLE_OBJECTS[name]
+                obj = nearest(names, pos, radius)
+                if obj:
+                    out[ah]['obj'] = obj
+
+        def pair(ends, ht, obj_of, reach=12):
+            """ends: [(the position of the actor beside a Korok, {the hashes its link names})]. Each end is taken for
+            the one Korok of kind ht within reach metres of it, when each is the only one within reach of the other,
+            and its link names one actor: that actor is the line's other end ('link') and obj_of(it) the picture's."""
             mine = [(ah, pos) for ah, pos, k in koroks if k == ht]
-            d2 = lambda a, b: sum((x - y) ** 2 for x, y in zip(a, b))       # noqa: E731
-            for ah, pos in mine:
-                gs = [g for g in goals if d2(g[1], pos) <= 144]
-                if len(gs) != 1 or sum(1 for _, p in mine if d2(p, gs[0][1]) <= 144) != 1:
+            for end_pos, linked in ends:
+                ks = [(ah, pos) for ah, pos in mine if d2(pos, end_pos) <= reach * reach]
+                if len(ks) != 1 or sum(1 for p, _ in ends if d2(p, ks[0][1]) <= reach * reach) != 1 or len(linked) != 1:
                     continue
-                # (a set: an actor met twice in the map files must not make its one start look like two)
-                starts = {d for d in self.links.get(gs[0][0], ()) if kind.get(d) == 'FldObj_KorokStartingBlock_A_01'}
-                if len(starts) == 1:
-                    out[ah] = {'puzzle': puzzle, 'link': [round(c, 1) for c in where[next(iter(starts))]]}
+                other = next(iter(linked))
+                out[ks[0][0]].update(link=rnd(where[other]), obj=obj_of(other))
+
+        # Races and glides: the Korok appears at its goal, whose link names its start (a set: an actor met twice in the
+        # map files must not make its one start look like two). Silhouettes: the block to fit links to its place
+        # (_Anchor), beside the Korok; the line goes from the block.
+        # (the picture: a race's start, the stump to touch; a glide's goal, the target to land on)
+        for goal, ht, obj in (('FldObj_KorokGoal_A_01', 'TimeLimitRing', 'FldObj_KorokStartingBlock_A_01'),
+                              ('FldObj_KorokGoalBlock_A_02', 'AirlyJump', 'FldObj_KorokGoalBlock_A_02')):
+            pair([(pos, {d for d in self.links.get(ah, ()) if kind.get(d) == 'FldObj_KorokStartingBlock_A_01'})
+                  for gy, ah, pos, dyn in here if gy == goal], ht, lambda other, obj=obj: obj)
+        # (a silhouette's place is 3 m from its Korok for half of them, 18 m at most: within 20 m)
+        ends = []
+        for gy, ah, pos, dyn in here:
+            if gy.startswith('HiddenKorok_SilhouettePazzle_') and not gy.endswith('_Anchor'):
+                places = {d for d in self.links.get(ah, ()) if str(kind.get(d, '')).endswith('_Anchor')}
+                if len(places) == 1:
+                    ends.append((where[next(iter(places))], {ah}))
+        pair(ends, 'SilhouettePazzle', lambda other: kind[other], reach=20)
         # Korok friends: the Korok to carry (KorokCarryPassenger_Pair) links to its keeper (the save's record, the
         # marker) and to its friend (KorokCarry_Destination). The line goes from the Korok itself ('from': the keeper
         # is 3 m from it for most, but 112 m for one) to its friend.
@@ -170,8 +215,7 @@ class Import:
             keep = list({d for d in linked if kind.get(d) == 'KorokCarryProgressKeeper'})
             dest = list({d for d in linked if kind.get(d) == 'KorokCarry_Destination'})
             if len(keep) == 1 and len(dest) == 1:
-                out[keep[0]] = {'puzzle': 'carry', 'link': [round(c, 1) for c in where[dest[0]]],
-                                'from': [round(c, 1) for c in pos]}
+                out[keep[0]] = {'puzzle': 'KorokCarry', 'link': rnd(where[dest[0]]), 'from': rnd(pos)}
         return out
 
     def run(self):

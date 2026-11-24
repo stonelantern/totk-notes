@@ -194,6 +194,8 @@ select {
 #tip .done { color: var(--ok); }
 #tip .todo { color: var(--gold); }
 #tip .more { color: var(--muted); }
+/* A Korok puzzle's object, drawn from its model (korok.js korokPicture). */
+#tip .kpic { display: block; width: 176px; height: 99px; object-fit: contain; margin: 3px 0 1px; }
 /* A Device Dispenser's devices: the game's item icon beside each name, a ? for those not known yet. */
 #tip .devs { display: flex; flex-wrap: wrap; gap: 2px 10px; max-width: 340px; white-space: normal; margin-top: 2px; }
 #tip .dev { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

@@ -8,7 +8,7 @@ const { check, done, loadParts } = require('./jskit');
 
 const el = { textContent: '', hidden: true };
 const state = { live: null, markers: [], done: '', enabled: { korok: true, korok_carry: true }, solo: null, showUndiscovered: true };
-const K = loadParts(['korok.js'], ['korokFrom', 'korokTo', 'KOROK_PUZZLES', 'KOROK_AT_START', 'wayTo', 'korokTipRows', 'korokLinked', 'korokLinks', 'korokHintText', 'korokHint'],
+const K = loadParts(['korok.js'], ['korokFrom', 'korokTo', 'KOROK_END', 'KOROK_PUZZLES', 'KOROK_HINTS', 'KOROK_AT_START', 'wayTo', 'korokTipRows', 'korokLinked', 'korokLinks', 'korokHintText', 'korokHint'],
                     { state, $: () => el, layerOf: () => 'surface' });
 
 check('north is -z', K.wayTo([0, 0, 0], [0, 0, -100]) === '100 m north', K.wayTo([0, 0, 0], [0, 0, -100]));
@@ -17,21 +17,28 @@ check('south-west, below', K.wayTo([0, 0, 0], [-30, -5, 30]) === '42 m south-wes
 check('far away in km', K.wayTo([0, 0, 0], [-6375, 0, 0]) === '6.4 km west', K.wayTo([0, 0, 0], [-6375, 0, 0]));
 check('a height under 2 m is not said', K.wayTo([0, 0, 0], [0, 1.5, 10]) === '10 m south', K.wayTo([0, 0, 0], [0, 1.5, 10]));
 
-const race = { type: 'korok', layer: 'surface', pos: [0, 0, 0], puzzle: 'race', link: [0, 20, -50] };
-const carry = { type: 'korok_carry', layer: 'surface', pos: [1000, 0, -40], from: [1000, 0, 0], puzzle: 'carry', link: [1000, 0, 300] };
+const race = { type: 'korok', layer: 'surface', pos: [0, 0, 0], puzzle: 'TimeLimitRing', link: [0, 20, -50] };
+const carry = { type: 'korok_carry', layer: 'surface', pos: [1000, 0, -40], from: [1000, 0, 0], puzzle: 'KorokCarry', link: [1000, 0, 300] };
 const plain = { type: 'korok', layer: 'surface', pos: [2000, 0, 0] };
 check('a race\'s tooltip: its words and its start',
-      JSON.stringify(K.korokTipRows(race)) === JSON.stringify([K.KOROK_PUZZLES.race, 'Its start: 50 m north, 20 m above.']), K.korokTipRows(race));
+      JSON.stringify(K.korokTipRows(race)) === JSON.stringify([K.KOROK_PUZZLES.TimeLimitRing, 'Its start: 50 m north, 20 m above.']), K.korokTipRows(race));
 check('a Korok friend\'s tooltip names its friend', K.korokTipRows(carry)[1] === 'Its friend: 300 m south.', K.korokTipRows(carry));
 check('a Korok with no proven puzzle: no lines', K.korokTipRows(plain).length === 0, K.korokTipRows(plain));
 state.live = [0, 0, 100];
 check('with Link known: where it is from him', K.korokTipRows(plain)[0] === 'From Link: 2.0 km east.', K.korokTipRows(plain));
+const shape = { type: 'korok', layer: 'surface', pos: [3000, 0, 0], puzzle: 'SilhouettePazzle', link: [3000, 0, 8] };
+check('a silhouette\'s tooltip: where its stone block is', K.korokTipRows(shape)[1] === 'Its stone block: 8 m south.', K.korokTipRows(shape));
+state.markers = [shape];
+state.done = '0';
+state.live = [3000, 0, 8];
+K.korokHint();
+check('beside a silhouette\'s block: no line at the foot (it is no start)', el.hidden, el.textContent);
 
 state.markers = [race, carry, plain];
 state.done = '000';
 state.live = [2, 20, -51];
 K.korokHint();
-check('at a race\'s start: the line names the goal', !el.hidden && el.textContent === 'At the start of a Korok race: the goal is 51 m south, 20 m below.', el.textContent);
+check('at a race\'s start: the line names the goal', !el.hidden && el.textContent === 'At the start of a Korok race: the ring is 51 m south, 20 m below.', el.textContent);
 state.live = [0, 20, -50 + K.KOROK_AT_START + 1];
 K.korokHint();
 check('a few metres off the start: no line', el.hidden && el.textContent === '', el.textContent);
