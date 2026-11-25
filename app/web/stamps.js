@@ -65,6 +65,9 @@ function openStampBox(sx, sy) {
       <span class="sbcount">${6 - placed.size} / 6</span></div>
     ${mine ? `<button class="sbremove" data-remove="1">Remove ${escapeHtml(mine.name)}</button>` : ''}
     ${hit && typeof togglePin === 'function' ? `<button class="sbremove" data-pinicon="1">${focus.icons.has(markerKey(hit)) ? 'Unpin' : 'Pin'} ${escapeHtml(placeName(hit))}</button>` : ''}
+    ${typeof noteAllowed === 'function' && noteAllowed(hit) ? `<button class="sbremove sbnotebtn" data-noteicon="1">${pinNote(hit) ? 'Edit the note' : 'Add a note'}</button>
+      <div class="sbnoteedit" hidden><input type="text" maxlength="${PIN_NOTE_MAX}" placeholder="Your note (empty removes it)"
+        value="${escapeHtml(pinNote(hit))}"><button class="sbremove" data-notesave="1">Save</button></div>` : ''}
     <div class="sbnote">${marksLive.on ? 'Placed in your game: its map shows it the next time you open it.'
                                       : 'Start the game to place stamps and pins in it.'}</div>`;
   box.hidden = false;
@@ -88,6 +91,22 @@ function openStampBox(sx, sy) {
   }
   const pinb = box.querySelector('[data-pinicon]');
   if (pinb) pinb.onclick = () => { togglePin(hit); closeStampBox(); };
+  // The note's field opens in the box (which is moved up if it now runs off the window); Enter or Save keeps it.
+  const noteb = box.querySelector('[data-noteicon]');
+  if (noteb) {
+    const edit = box.querySelector('.sbnoteedit'), input = edit.querySelector('input');
+    const save = () => { setPinNote(hit, input.value); closeStampBox(); };
+    noteb.onclick = () => {
+      noteb.hidden = true;
+      edit.hidden = false;
+      box.style.left = `${Math.max(8, Math.min(sx + 8, innerWidth - box.offsetWidth - 8))}px`;
+      box.style.top = `${Math.max(8, Math.min(sy + 8, innerHeight - box.offsetHeight - 8))}px`;
+      input.focus();
+      input.select();
+    };
+    edit.querySelector('[data-notesave]').onclick = save;
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
+  }
   const rm = box.querySelector('[data-remove]');
   // A removal names the mark as the map shows it: the server removes nothing if the game has changed that slot since.
   if (rm) {

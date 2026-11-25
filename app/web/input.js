@@ -88,6 +88,8 @@ function hoverAt(sx, sy) {
   hits.sort((a, b) => a[1] - b[1]);
   const rows = hits.slice(0, 8).map(([m, done, , i], k) =>
     `<div><span class="${done ? 'done' : 'todo'}">${done ? '✓' : '◇'}</span> ${escapeHtml(placeName(m))}</div>` +
+    // (your own note on it, focus.js pinNote)
+    (typeof pinNote === 'function' && pinNote(m) ? `<div class="pnote">✎ ${escapeHtml(pinNote(m))}</div>` : '') +
     (m.contents ? `<div class="more devs">${dispenserHtml(m, i)}</div>` : '') +
     (m.detail ? `<div class="more">${escapeHtml(m.detail)}</div>` : '') +
     (lootShown(m, done, i) ? lootHtml(m, i) : '') +

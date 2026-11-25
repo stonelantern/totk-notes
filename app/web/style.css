@@ -247,6 +247,10 @@ select {
 #tip .devs { display: flex; flex-wrap: wrap; gap: 2px 10px; max-width: 340px; white-space: normal; margin-top: 2px; }
 #tip .dev { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 #tip .dev img { width: 26px; height: 26px; }
+/* Your note on an icon (focus.js pinNote): wrapped, as a note can be 200 characters long. */
+#tip .pnote { color: #ffe39a; font-style: italic; max-width: 300px; white-space: normal; overflow-wrap: anywhere; margin: 1px 0 2px; }
+/* In a Nearest row, its own short line under the name (beside the name it was cut to nothing in the panel's width). */
+.nearby .pnote { display: block; color: #e8cf86; font-style: italic; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
 #tip .dev .q { display: inline-block; width: 26px; text-align: center; font-weight: 700; color: var(--muted); }
 
 /* At a Korok puzzle's start (korok.js korokHint): at the foot of the map, where nothing else sits (the top's middle
@@ -523,6 +527,11 @@ body.compact #layers #followchip { padding: 4px 9px; font-size: 11px; }
 #stampbox .pins button.used { opacity: .45; }
 #stampbox .sbremove { width: auto; height: auto; padding: 4px 10px; margin-top: 6px; color: #ffd0d0; font: inherit; }
 #stampbox .sbnote { margin-top: 6px; font-size: 11px; color: #9fc4e0; }
+#stampbox .sbnoteedit { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+#stampbox .sbnoteedit[hidden] { display: none; }
+#stampbox .sbnoteedit input { flex: 1; min-width: 220px; padding: 4px 7px; border-radius: 4px; font: inherit; color: #e6f4ff;
+  background: rgba(6, 14, 30, .95); border: 1px solid rgba(120, 170, 220, .45); }
+#stampbox .sbnoteedit .sbremove { margin-top: 0; color: #d8f0ff; }
 
 /* Pinned icons (focus.js): the chip above the map, and the legend's right-click menu. */
 /* One line: what is pinned (cut short with ... where it does not fit; the full list is its tooltip), Options (the

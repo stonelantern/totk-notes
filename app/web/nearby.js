@@ -366,7 +366,9 @@ function renderNearby(ol, n, compact) {
     const tier = TIERS[e.tier];
     const members = e.cluster || [e.m];
     li.dataset.keys = members.map(keyOf).join('\n');
-    li.insertAdjacentHTML('beforeend', `<span class="name">${escapeHtml(name)}</span>` +
+    // Your note on it (focus.js pinNote), a short line under its name (the whole note in the row's tooltip).
+    const note = !e.cluster && typeof pinNote === 'function' ? pinNote(e.m, keyOf(e.m)) : '';
+    li.insertAdjacentHTML('beforeend', `<span class="name">${escapeHtml(name)}${note ? `<small class="pnote">${escapeHtml(note)}</small>` : ''}</span>` +
       (e.tier * 3 + e.group !== prevRun ? `<span class="tier${e.group ? ' far' : ''}">${tier.tag}</span>` : '') +
       `<span class="dist">${e.d < 1000 ? `${Math.round(e.d)} m` : `${(e.d / 1000).toFixed(1)} km`}` +
       `${Math.abs(dy) >= 15 ? `<small>${dy > 0 ? '▲' : '▼'}${Math.abs(dy)}</small>` : ''}</span>` +
@@ -378,6 +380,7 @@ function renderNearby(ol, n, compact) {
     li.title = [
       e.cluster ? `${name} close together (within ${NEAR_WEIGHT.clusterRadius} m); the nearest one is shown`
                 : name === kindLabel || `${name}s` === kindLabel ? name : `${name} (${kindLabel})`,
+      note ? `Your note: ${note}` : '',
       `${far} away${Math.abs(dy) >= 15 ? `, ${Math.abs(dy)} m ${dy > 0 ? 'above' : 'below'} you` : ''}`,
       `Listed because ${tier.why}${e.group === 1 ? '; ranked lower, being farther than this kind usually counts' : ''}`,
       up ? `Moved up because ${up}` : '',

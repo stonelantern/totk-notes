@@ -201,6 +201,11 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    activated (the save here has all 15).
 9. A note of your own on a pinned icon (Map Genie's custom notes): a short text kept with the app's pins, shown in the
    icon's tooltip and its Nearest row. Small; worth it for reminders ("come back with a fire weapon").
+   DONE 2026-11-24: `web/focus.js` (`pinNote`, `setPinNote`; kept by the icon's key in `totknotes.pinnotes`, which
+   the server keeps with the other settings), written from the right-click box (`stamps.js`). Writing a note pins the
+   icon; unpinning keeps the note (an Unpin all must not wipe them), emptying it removes it. Only the game's placed
+   icons take one: the kinds the app makes from the save or the live game move or go. `spike/test_pinnotes.js`;
+   the tooltip and the Nearest row checked in the page. To check: the player's checklist row pin13.
 
 **Not taken:** the lightroot under each shrine (each lightroot lies under a shrine: it would only show what Show
 undiscovered already shows, and spoil it with it off), screenshots, accounts and cloud progress, share links,

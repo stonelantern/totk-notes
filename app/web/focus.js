@@ -310,6 +310,50 @@ function togglePin(m) {
   focusChanged();
 }
 
+// ---- a note of your own on an icon (Map Genie's custom notes; PLANNED.md "notes on pins"): a short text kept by the
+// icon's key (markerKey) under totknotes.pinnotes, shown in the icon's tooltip (input.js hoverAt) and its Nearest row
+// (nearby.js). Written from the right-click box (stamps.js); writing one pins the icon. Unpinning keeps the note
+// (an "Unpin all" must not wipe them): it goes when its text is emptied. Only the game's own placed icons take one:
+// the kinds the app makes from the save or the live game (the game's stamps and pins, the horse, a medallion, a
+// quest's step, R.I.P., the last location, a Compendium place) move or go, and their notes would be left behind.
+const PIN_NOTE_MAX = 200;
+const NOTE_NOT_KINDS = new Set(['quest', 'questall', 'stamp', 'pin', 'rip', 'lastloc', 'medallion', 'horse', 'entrypin']);
+const pinNotes = (() => {
+  try { const v = JSON.parse(localStorage.getItem('totknotes.pinnotes') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+})();
+function noteAllowed(m) {
+  return !!m && !NOTE_NOT_KINDS.has(m.type) && !!TYPES[m.type] && !TYPES[m.type].live && !TYPES[m.type].path;
+}
+function pinNote(m, key) {
+  if (!noteAllowed(m)) return '';
+  const t = pinNotes[key || markerKey(m)];
+  return typeof t === 'string' ? t : '';
+}
+function setPinNote(m, text) {
+  if (!noteAllowed(m)) return;
+  // (cut by characters, not UTF-16 units, so an emoji at the end is not split in half)
+  const key = markerKey(m), t = Array.from(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, PIN_NOTE_MAX).join('').trim();
+  if (t) pinNotes[key] = t; else delete pinNotes[key];
+  try { localStorage.setItem('totknotes.pinnotes', JSON.stringify(pinNotes)); } catch (e) { /* not kept */ }
+  if (t && !focus.icons.has(key)) { focus.icons.add(key); focusChanged(); } else draw();
+  pinNotesShown();
+}
+// The Nearest rows are made again at once (else they show the old note until the next live reading).
+function pinNotesShown() {
+  if (typeof onLive === 'function' && typeof nearbyAt !== 'undefined') { nearbyAt = 0; onLive(); }
+}
+// A note written in the app's other window.
+addEventListener('storage', (e) => {
+  if (e.key !== 'totknotes.pinnotes') return;
+  let v = {};
+  try { v = JSON.parse(e.newValue || '{}'); } catch (err) { return; }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return;      // not a set of notes: this window's kept
+  for (const k of Object.keys(pinNotes)) delete pinNotes[k];
+  for (const [k, t] of Object.entries(v)) if (typeof t === 'string') pinNotes[k] = t;
+  draw();
+  pinNotesShown();
+});
+
 function pinKind(kind, mode) {
   if (mode) focus.kinds[kind] = mode; else delete focus.kinds[kind];
   // A kind's markers pinned one by one go with it.

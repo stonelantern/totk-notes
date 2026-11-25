@@ -5,6 +5,9 @@ these releases follow is `AUDIT 2026-11-17.md` (its section 0.3 is the order of 
 
 ## Unreleased: after the audit (2026-11-24 on)
 
+- **Notes on icons:** right-click an icon, Add a note: a short reminder of your own ("come back with a fire weapon"),
+  shown in the icon's tooltip and its Nearest row. Writing one pins the icon; the notes stay when you unpin.
+
 - **Temple and Castle maps:** Hyrule Castle and the Wind, Fire, Water and Lightning Temples show the game's own map of
   the place, a floor at a time, with each chest and Korok inside on its floor. The map turns to it when Link goes in
   (with Follow Link on) and back when he leaves; a temple's icon on the world map opens it too.
