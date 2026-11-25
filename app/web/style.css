@@ -243,6 +243,12 @@ select {
 #tip .more { color: var(--muted); }
 /* A Korok puzzle's object, drawn from its model (korok.js korokPicture). */
 #tip .kpic { display: block; width: 176px; height: 99px; object-fit: contain; margin: 3px 0 1px; }
+/* A Korok hint that is an effect (korok.js korokEffect): its textures side by side, a flipbook played as a loop. */
+#tip .kfx { display: flex; align-items: center; gap: 10px; height: 64px; margin: 3px 0 1px; }
+#tip .kfx img { height: 56px; width: auto; }
+#tip .kfxa { width: 44px; height: 44px; background-repeat: no-repeat; animation-name: kfx-flip;
+             animation-iteration-count: infinite; }
+@keyframes kfx-flip { from { background-position: 0% 0; } to { background-position: 100% 0; } }
 /* A Device Dispenser's devices: the game's item icon beside each name, a ? for those not known yet. */
 #tip .devs { display: flex; flex-wrap: wrap; gap: 2px 10px; max-width: 340px; white-space: normal; margin-top: 2px; }
 #tip .dev { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

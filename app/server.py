@@ -23,7 +23,8 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               object, and every request needs this run's key (Handler.guard, entry_url)
   GET /tiles/<layer>/<zoom>/<col>-<row>.png?v=<variant>, /tiles/<layer>/0s/<col>-<row>-<i>-<j>.png?v=<variant>
       (zoom-0 pieces): the variant a save calls for (progress's "tiles"), decoded from the game's files on first use
-      (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, /assets/dungeons/<texture>.png (the
+      (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, /assets/effects/<texture>.png (the Korok hints'),
+      /assets/dungeons/<texture>.png (the
       temples' and the Castle's maps: dungeonmaps.py), and the page under web/
 """
 import glob
@@ -770,7 +771,7 @@ class Handler(BaseHTTPRequestHandler):
         parts = p.split('/')[2:]
         if parts == ['icon_parts.json']:
             return self.send_file(os.path.join(appstate.CACHE, 'icon_parts.json'))
-        if len(parts) == 2 and parts[0] in ('icons', 'fonts', 'compendium', 'dragons', 'profiles', 'dungeons'):
+        if len(parts) == 2 and parts[0] in ('icons', 'fonts', 'compendium', 'dragons', 'profiles', 'dungeons', 'effects'):
             return self.send_file(inside(os.path.join(appstate.CACHE, parts[0]), unquote(parts[1])))
         return self.send_error(404)
 

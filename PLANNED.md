@@ -139,8 +139,10 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      bell, and the strays farther from their objects (the distances measured again). No picture for the 241 with no
      object (75 swirling leaves, 38 invisible, 26 diving, 100 to carry, 2 with nothing near): the Korok itself would
      be one, but its bark colour is applied by its own shader at run time (docs/RESEARCH.md "Korok puzzles").
-     Left: 75 swirling leaves and 38 invisible Koroks (particle effects: their leaf, sparkle and glow textures are
-     read, docs/RESEARCH.md; the effect itself would mean the game's effect system). The 2 river dives float over
+     The 75 swirling leaves and 38 invisible Koroks (particle effects) show their effects' own textures since
+     2026-11-24 (`app/korokfx.py`: the leaf, the sparkle as a loop, the glow; the player's choice, option 1 of three).
+     Not done: the effect as it moves (option 2: decoding the emitters' settings and running the particles, days of
+     work), so every Korok has a picture of some kind now. The 2 river dives float over
      seaweed (found from the player's screenshot): all 26 dives have their ring.
    - The 8 Autobuild parts with a BC5 normal map (format byte 7: `DungeonWater01_Nrm` and the like) are read as BC5
      since 2026-11-24 (they were noise before); their blue, which build3d.js takes as the gloss, is the file's own

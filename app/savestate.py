@@ -35,7 +35,7 @@ class SaveState:
         self.public = [{k: m[k] for k in ('type', 'name', 'layer', 'pos', 'cat', 'loctype', 'incity', 'icon', 'zpos', 'region',
                                           'contents', 'devices', 'glyph', 'key', 'ball', 'mask',
                                           # (a Korok's puzzle and the other end of its line: web/korok.js)
-                                          'puzzle', 'link', 'from', 'obj', 'scene', 'loot', 'items',
+                                          'puzzle', 'link', 'from', 'obj', 'scene', 'fx', 'loot', 'items',
                                           # (the dungeon map it is on, and its floor: web/dungeon.js)
                                           'dungeon', 'floor') if k in m} for m in self.markers]
         import pickle

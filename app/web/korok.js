@@ -84,6 +84,7 @@ function korokTipRows(m) {
 const KOROK_ONE = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const korokPics = new Map();         // obj or ring -> data URL ('' if it cannot be drawn), or the promise while it is drawn
 function korokPicture(m) {
+  if (m.fx) return korokEffect(m);
   if (!(m.obj || m.scene) || typeof build3dPicture !== 'function') return '';
   const parts = m.scene ? m.scene.map(([actor, mm]) => ({ actor, m: mm })) : [{ actor: m.obj, m: KOROK_ONE }];
   const key = m.scene ? JSON.stringify(m.scene) : m.obj;
@@ -105,6 +106,19 @@ function korokPicture(m) {
       }, () => korokPics.delete(key)));       // (the server not reached: asked again at the next hover)
   }
   return '';
+}
+
+// The swirling leaves and the invisible Korok are effects, not objects: their picture is the effect's own textures
+// (m.fx: [[texture, frames], ...], importer.py from app/korokfx.py; /assets/effects/<texture>.png), side by side: the
+// leaf, the sparkle and, for the invisible Korok, the glow. A texture of several frames (the sparkle's three) is played
+// as a loop, KOROK_FX_FRAME seconds a frame: the emitter's own speed is not read (an approximation, the only one here).
+const KOROK_FX_FRAME = 0.12;
+function korokEffect(m) {
+  const url = (n) => `/assets/effects/${encodeURIComponent(n).replace(/[()']/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}.png`;
+  return '<div class="kfx">' + m.fx.map(([n, frames]) => (frames > 1
+    ? `<span class="kfxa" style="background-image:url('${url(n)}');background-size:${frames * 100}% 100%;` +
+      `animation-timing-function:steps(${frames}, jump-none);animation-duration:${(frames * KOROK_FX_FRAME).toFixed(2)}s"></span>`
+    : `<img src="${url(n)}" alt="" onerror="this.remove()">`)).join('') + '</div>';
 }
 
 // The markers with a line, found once the markers are in (their indices into state.markers).

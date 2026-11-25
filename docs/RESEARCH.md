@@ -1114,11 +1114,18 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
   the guid (found by searching each EMTR for the `Textures` guids). The textures are ordinary `TexToGo/<name>.txtg`:
   the leaves `TreeLeaf_Alb` (112 x 177, format byte 0x3C 2: BC1 with see-through edges, a green leaf in its own
   colours), the sparkle `KiraKiraAnim` (384 x 128: three 128 x 128 frames, 0x3C 7: BC5, red the shape, green the
-  soft alpha) and the glow `Glow07` (0x3C 5, BC3 by the byte's meaning, see "How the game colours a Korok"; read as
-  BC5 its red was a soft glow, not checked further). `dragonmodel.decode_txtg` misread them (its byte 0x13 test calls
+  soft alpha) and the glow `Glow07` (0x3C 5, but its view reads red, red, red, green, as BC5's two channels do: read
+  as BC3 it is noise, as BC5 a soft round glow, so byte 5 is not always BC3). `dragonmodel.decode_txtg` misread them (its byte 0x13 test calls
   them one-channel); BC5 (0x3C 7) has been read as BC5 since (`partmodel.decode_map`). The
   emitters' colours and motion are in each EMTR, whose sections differ in length between emitters (not decoded; a
   green (0.2918, 0.5317, 0.1646) stands in both Grass emitters, its role unknown).
+  In the app since 2026-11-24 (`app/korokfx.py`, the tooltip's `korok.js korokEffect`): each set's textures by the
+  guids in its own emitters (the set's name is the first name after its ESET), normal maps left out: `Korog_Sign`
+  (the swirling leaves) TreeLeaf_Alb and KiraKiraAnim, `Npc_HiddenKorok_InvisibleMove_Sign` the same and Glow07;
+  exported by the first run as `effects/<texture>.png` and shown side by side in the tooltips of the 75 and the 38,
+  the sparkle's three frames (as wide as three of its heights) played as a loop at 0.12 s a frame (the emitter's own
+  speed is not read). Two-channel textures by their view (0, 0, 0, 1), not by the format byte; the leaf (BC1, byte
+  0x13 0) by the format byte, as `partmodel.decode_map`'s one-channel test takes it for a mask.
 - **The puzzles' hub.** `KorokAnswerResponce` (589) links a puzzle's parts (303 to Korok stones, 49 to rocks, 42 to
   plates, 33 to Koroks) and 66 Koroks link back to it; it does not lead from a Korok to a start, so it is not used.
 - **Korok friends.** Each `KorokCarryPassenger_Pair` (the Korok to carry) links to its keeper (the save's

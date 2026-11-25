@@ -19,6 +19,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import totkfmt as t
 import levelsensor  # noqa: E402
+import korokfx  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = t.DATA
@@ -120,11 +121,9 @@ def entrance_kind(name, loc_info):
     return 'chasm' if (loc_info.get(name) or {}).get('Category') == 'CaveEntranceSpecial' else 'cave'
 DIVE_PADS = ('Obj_Plant_WaterLily_', 'Obj_Plant_Lotus_', 'Obj_Plant_WaterSeaweed_')
 DIVE_RING = (9.5, 2.0, 6.0)          # within 9.5 m across, 2 to 6 m below the Korok
-# (Swirling leaves, an invisible Korok and a Korok to carry have no object: no picture. The Korok itself,
-# Npc_Korogu_M_000, would be one, but its bark is coloured at run time by its UMii skin colour (the material animation
-# UMii_Korogu_Body_ColorChange_fcl, two colours a skin) through its own shader, which the build renderer does not do:
-# drawn as it is, it is white. The leaves and the invisible Korok's trail are particle effects
-# (Effect/HiddenKorok.esetb). docs/RESEARCH.md 'Korok puzzles'.)
+# (Swirling leaves and an invisible Korok have no object: their pictures are their sign effects' own textures
+# (app/korokfx.py, the marker's 'fx'). A Korok to carry is drawn as itself (partmodel.korok_figure).
+# docs/RESEARCH.md 'Korok puzzles'.)
 
 
 class Import:
@@ -281,11 +280,17 @@ class Import:
             best = min(((d2(p, pos), gy) for gy, ah, p, dyn in here if gy in names), default=None)
             return best[1] if best and best[0] <= radius * radius else None
 
+        # The hints that are effects (swirling leaves, an invisible Korok): their textures, for the tooltip.
+        try:
+            fx = korokfx.textures(self.romfs, t.byml) if getattr(self, 'romfs', None) else {}
+        except Exception as e:      # (another build's effect file: no pictures for these two kinds, not no markers)
+            print(f'korok effects not read: {e!r}')
+            fx = {}
         out = {}
         for ah, pos, name in koroks:
             if not name:
                 continue
-            out[ah] = {'puzzle': name}
+            out[ah] = {'puzzle': name, **({'fx': fx[name]} if fx.get(name) else {})}
             for table in (PUZZLE_OBJECTS, PUZZLE_OBJECTS_ELSE):
                 if name in table and 'obj' not in out[ah]:
                     obj = nearest(table[name][0], pos, table[name][1])
@@ -925,8 +930,11 @@ def import_ui():
         held = {a for m in mk['markers'] for a in m.get('items', ())}
         # (and every weapon a chest's may become: the level sensor's series, levelsensor.py)
         held |= {e[4] for g in (mk.get('levelsensor') or {}).get('groups', ()) for e in g if e[4]}
+        fx = {n for m in mk['markers'] for n, _ in m.get('fx', ())}
     except (OSError, ValueError, KeyError):
-        held = set()
+        held, fx = set(), set()
+    # The Korok hints' effect textures (korokfx.py), as effects/<texture>.png.
+    korokfx.export(r, fx, os.path.join(CACHE, 'effects'))
     for item in sorted(set(ITEM_ICONS) | set(capsules) | held):
         try:
             data = r.read(f'UI/Tex/Icon/{item}.bntx.zs')
