@@ -149,13 +149,17 @@ imp = Imp()
 imp.romfs, imp.loc, imp.actors = None, {}, []
 imp.msg = {'LayoutMsg/AppMap_00.msbt': {'Floor_B1F': 'B1', 'Floor_1F': '1F'}}
 imp.markers = [{'type': 'chest', 'pos': [0, 5, 0], 'layer': 'sky'}, {'type': 'location', 'key': 'LargeDungeonX', 'pos': [0, 1, 0], 'layer': 'sky'},
-               {'type': 'well', 'pos': [1, 1, 1], 'layer': 'sky'}, {'type': 'korok', 'pos': [900, 5, 0], 'layer': 'sky'}]
+               {'type': 'well', 'pos': [1, 1, 1], 'layer': 'sky'}, {'type': 'korok', 'pos': [900, 5, 0], 'layer': 'sky'},
+               {'type': 'location', 'key': 'Elsewhere', 'pos': [0, 1, 0], 'layer': 'sky'}]
 made = [dict(dg[0], floors=[{'n': 0, 'label': '1F', 'tex': 'a'}, {'n': -1, 'label': 'B1F', 'tex': 'b'}])]
 with patched(dm, build=lambda *a: made):
     imp.add_dungeons()
 check('add_dungeons: a chest inside gets the dungeon and its floor', imp.markers[0].get('dungeon') == 'LargeDungeonX'
       and imp.markers[0].get('floor') == 0, imp.markers[0])
-check('add_dungeons: places and wells stay on the world map', 'dungeon' not in imp.markers[1] and 'dungeon' not in imp.markers[2])
+check('add_dungeons: other places and wells stay world icons (no floor)', 'dungeon' not in imp.markers[4]
+      and 'dungeon' not in imp.markers[2], (imp.markers[2], imp.markers[4]))
+check("add_dungeons: the dungeon's own place icon is on the floor it lies in", imp.markers[1].get('dungeon') == 'LargeDungeonX'
+      and imp.markers[1].get('floor') == 0, imp.markers[1])
 check('add_dungeons: a marker outside is left as it is', 'dungeon' not in imp.markers[3])
 check('add_dungeons: the map\'s layer is its place\'s icon\'s', imp.dungeons[0].get('layer') == 'sky')
 check('add_dungeons: the floors named in the game\'s words', [f['label'] for f in imp.dungeons[0]['floors']] == ['1F', 'B1'])

@@ -19,6 +19,7 @@ never reached), load a save at an un-activated tower, run this, then activate th
                                          reaches FRAME (finish 8, skyopen 16: the dumped frame's constants say which
                                          frame it really is, up to 2 earlier)
   dumpwatch.py warp OUT.json FRAME       dump when a fast travel's loading screen icon reaches FRAME of its Warp (0-45)
+  dumpwatch.py now OUT.json              dump the next whole frame (the screen the player has up)
 
 One dump per run of the game (the dump closes its files); logging slowed the game to about 4 frames a second.
 """
@@ -117,7 +118,7 @@ def warp_mode(proc, base, exe, host, pid, a_frames, a_dump, a_fin, out, at):
             print(events[-1], flush=True)
             break
         time.sleep(0.004)
-    while host.read(a_fin, 1) != b'':
+    while host.read(a_fin, 1) != b'\x01':
         time.sleep(0.2)
     print('dump finished', flush=True)
     with open(out, 'w') as f:
@@ -144,13 +145,21 @@ def main():
     print(f'exe {exe} base {hb:#x}; frames {f0} -> {f1} in 0.5 s; dump_frame {dump}', flush=True)
     # (both globals must hold what this totk.exe's dump gives them before anything is written: a rebuilt program has
     # other addresses, and a write there would land in some other global of the running game)
-    if mode in ('arm', 'files', 'warp') and not (dump and dump > f1 + 100000):
+    if mode in ('arm', 'files', 'warp', 'now') and not (dump and dump > f1 + 100000):
         sys.exit('dump_frame is not the far-away value the game was started with: not armed')
     if mode in ('arm', 'files') and host.u64(a_log) != 0:
         sys.exit('log_from is not 0 (no TOTK_DUMP_LOG): its address may be another global in this build; not armed')
     if mode == 'files':
         return files_mode(pid, host, a_frames, a_dump, a_log, a_fin, out, sys.argv[3],
                           float(sys.argv[4]) if len(sys.argv) > 4 else 180.0)
+    if mode == 'now':
+        # (the screen as it is: the player has it up and says so; two presents ahead, so the frame is a whole one)
+        fr = host.u64(a_frames)
+        print(f'presents {fr}, dump_frame -> {fr + 2} ({write_u64(pid, a_dump, fr + 2)})', flush=True)
+        while host.read(a_fin, 1) != b'\x01':
+            time.sleep(0.2)
+        print('dump finished', flush=True)
+        return
     if mode == 'warp':
         return warp_mode(proc, base, exe, host, pid, a_frames, a_dump, a_fin, out, float(sys.argv[3]))
 

@@ -897,6 +897,16 @@ made, all from the game's files except where said:
   A marker inside the dungeon's place areas is on the floor of the floor area it is in (of two that overlap, the one
   whose bottom is higher), else of the nearest (Wind's chests stand 1 unit below their floor area). 60 chests, 8
   Koroks and a shrine (the Castle's area takes in its grounds) are on a dungeon map.
+- **What else the game's dungeon map shows** (2026-11-24: the player's look, and two frame dumps with
+  `spike/dumpwatch.py now`, Hyrule Castle's B3 and the Water Temple's 1F). The world's icons round the dungeon, over
+  the dark background (Sepapa Shrine, 390 units east of the Castle; Igoshon Shrine under the Water Temple), and the
+  world's icons inside it on every floor: Serutabomac Shrine, which lies in the Castle's B1 floor area, is drawn on its
+  B3 (the player: on every Castle floor). The dungeon's own world icon (its place's: 'Water Temple Entrance', at the
+  place's position) on its entrance floor only. No place names. The app does the same (`dungeon.js dungeonShows`):
+  a shrine the importer put in a dungeon shows on every floor, any other marker on the dungeon's layer outside every
+  dungeon on every floor, and the dungeon's own place icon on one floor: the floor area it lies in (the Castle's: 1F)
+  or else the floor of the dungeon's own warp point (each temple's lies on its 1F; their place icons stand outside
+  every floor area). The chests and Koroks, which the game's map does not show, keep their floors.
 - **Link.** The game's place list (`places.py`, the live sample's `place.keys`) where it names the dungeon, and its
   floor where it holds a floor area's place; else his position in the same areas. Seen in the game (2026-11-24): in
   the Water Temple's 1F the list was `['LargeDungeonWater']`, on its B1 `['LargeDungeonWater_B1',

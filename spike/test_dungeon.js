@@ -37,7 +37,7 @@ const els = {};
 const $ = (id) => (els[id] = els[id] || { hidden: true, textContent: '', dataset: {}, innerHTML: '', querySelectorAll: () => [] });
 let entered = 0, left = 0, paused = 0;
 const D = loadParts(['dungeon.js'], ['DUNGEONS', 'dungeonView', 'setDungeons', 'shapeLocal', 'inShape', 'shapeDistance',
-  'dungeonAt', 'dungeonAtXZ', 'ADDED_KINDS', 'markerDungeon', 'dungeonShows', 'dungeonGoTo', 'linkDungeon', 'enterDungeon',
+  'dungeonAt', 'dungeonAtXZ', 'ADDED_KINDS', 'markerDungeon', 'FLOORLESS', 'dungeonShows', 'dungeonGoTo', 'linkDungeon', 'enterDungeon',
   'leaveDungeon', 'showFloor', 'travelHolds', 'noteDungeon'], {
   state, TYPES, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, WeakMap, performance,
   document: { body: { classList: { toggle() {} } } },
@@ -73,6 +73,21 @@ check('... on every floor', D.dungeonShows({ type: 'stamp', pos: [10, -300, 10] 
 check('a stamp outside it seen from above is not', !D.dungeonShows({ type: 'stamp', pos: [500, -300, 10] }));
 check('a tracked quest inside is shown', D.dungeonShows({ type: 'quest', pos: [5, 900, 5] }));
 check('an importer marker with no tag is not placed by its place', !D.dungeonShows({ type: 'korok', pos: [0, 5, 0] }));
+// As the game's dungeon map (frame dumps of 2026-11-24): the world's icons round the dungeon and a shrine inside it
+// on every floor, the dungeon's own icon on its floor only, the app's chests on theirs.
+check('a world icon on the dungeon\'s layer, outside it: shown', D.dungeonShows({ type: 'shrine', layer: 'surface', pos: [500, 0, 0] }));
+check('...a place icon too', D.dungeonShows({ type: 'location', layer: 'surface', pos: [500, 0, 0] }));
+check('a world icon on another layer: not', !D.dungeonShows({ type: 'shrine', layer: 'sky', pos: [500, 900, 0] }));
+check('a shrine inside the dungeon, tagged B1: shown on 2F too',
+      D.dungeonShows({ type: 'shrine', layer: 'surface', dungeon: 'LargeDungeonX', floor: -1, pos: [0, -10, 0] }));
+check('the dungeon\'s own icon on another floor: not',
+      !D.dungeonShows({ type: 'location', layer: 'surface', dungeon: 'LargeDungeonX', floor: 0, pos: [0, 5, 0] }));
+check('a chest tagged for another dungeon: not here, whatever its layer',
+      !D.dungeonShows({ type: 'chest', layer: 'surface', dungeon: 'LargeDungeonY', floor: 1, pos: [900, 5, 0] }));
+state.dungeon.floor = 0;
+check('the dungeon\'s own icon on its floor: shown',
+      D.dungeonShows({ type: 'location', layer: 'surface', dungeon: 'LargeDungeonX', floor: 0, pos: [0, 5, 0] }));
+state.dungeon.floor = 1;
 // Going to a place from the panel: its floor in this dungeon, else the world map.
 D.dungeonGoTo([0, 5, 0], { type: 'chest', dungeon: 'LargeDungeonX', floor: -1 });
 check('go to a marker in this dungeon: its floor', state.dungeon && state.dungeon.floor === -1, state.dungeon);

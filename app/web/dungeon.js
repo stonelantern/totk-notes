@@ -72,10 +72,23 @@ function markerDungeon(m) {
   const key = dungeonAtXZ(m.pos);
   return key ? { key, floor: null } : null;
 }
-// Whether the dungeon view shows a marker: one on the floor on view (or on every floor).
+// Whether the dungeon view shows a marker. The game's dungeon map is drawn over the world's icons: two frame dumps of
+// 2026-11-24 (Hyrule Castle's B3, the Water Temple's 1F) and the player's look showed the world's icons round the
+// dungeon (Sepapa Shrine east of the Castle, Igoshon Shrine under the Water Temple) and the world's icons inside it on
+// every floor (Serutabomac Shrine, in the Castle's B1 floor area, on its B3), the dungeon's own icon (its place, 'Water
+// Temple Entrance') on its entrance floor only (importer.add_dungeons gives it that floor), and no place names. So:
+// - a marker the importer put in this dungeon: on its floor, but for FLOORLESS kinds (the world's icons), on every one;
+//   in another dungeon: not here (it is on that one's map);
+// - the markers the page adds, inside this dungeon seen from above: on every floor (their height is not true);
+// - anything else on the dungeon's layer (a world icon outside every dungeon): on every floor.
+// What the game's map has no icon for (chests, Koroks: the app's own kinds) keeps its floor.
+const FLOORLESS = new Set(['shrine']);
 function dungeonShows(m) {
+  const key = state.dungeon.key, d = DUNGEONS.get(key);
+  if (m.dungeon) return m.dungeon === key && (FLOORLESS.has(m.type) || m.floor === state.dungeon.floor);
   const w = markerDungeon(m);
-  return !!w && w.key === state.dungeon.key && (w.floor === null || w.floor === state.dungeon.floor);
+  if (w) return w.key === key;
+  return !!d && m.layer === d.layer;
 }
 
 // Before the view goes to a place (Find, the book, the Compendium, Hero's Path): on a dungeon's map, the floor it is

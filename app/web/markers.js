@@ -151,8 +151,8 @@ function visibleMarkers() {
   for (let i = 0; i < state.markers.length; i++) {
     const m = state.markers[i];
     if (m.type === 'location') {
-      // (a dungeon's map names no places: the world map's)
-      const pi = m.layer === state.layer && !state.dungeon && placeIcon(m);
+      // (a dungeon's map draws the world's place icons too, never their names: dungeon.js dungeonShows)
+      const pi = (state.dungeon ? dungeonShows(m) : m.layer === state.layer) && placeIcon(m);
       if (!pi) continue;
       const done = state.done[i] === '1';
       if (solo ? solo !== pi.group : !state.enabled[pi.group] && !pinnedHere(m, done)) continue;

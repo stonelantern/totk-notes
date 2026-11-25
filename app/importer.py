@@ -478,12 +478,13 @@ class Import:
         self.add_dispensers()
         self.add_old_maps()
         self.add_geoglyphs()
-        self.add_dungeons()
         # Every place fast travel lands Link: the game's warp points (DgnObj_WarpPoint_*: 152 shrines, 15 towers, 120
         # lightroots, the temples' entrances, 302 in all on 1.4.3), where he stands after a travel, within a unit. The
-        # page tells a fast travel from going into a shrine by them (web/main.js atTravelPoint).
+        # page tells a fast travel from going into a shrine by them (web/main.js atTravelPoint); a temple's icon is on
+        # the floor of its own (add_dungeons).
         self.warps = [[round(c, 1) for c in pos] for m, f, gy, ah, pos, dyn in self.actors
                       if m in ('MainField', 'MinusField') and 'WarpPoint' in gy]
+        self.add_dungeons()
 
     def add_dungeons(self):
         """The game's maps of the temples and Hyrule Castle (dungeonmaps.py), and for each marker inside one of them its
@@ -510,6 +511,24 @@ class Import:
             where = dungeonmaps.locate(self.dungeons, m['pos'])
             if where:
                 m['dungeon'], m['floor'] = where
+        # A dungeon's own icon on the world map (its place: 'Water Temple Entrance', 'Hyrule Castle') is on its map too,
+        # on one floor: seen in the game (2026-11-24, the player and a frame dump of the Water Temple's 1F), the
+        # temple's icon at its place, on its entrance floor only. Its floor: the floor area it lies in (the Castle's
+        # icon, 1F), else the floor of the dungeon's own warp point (each temple's lies on its 1F, where a travel there
+        # lands; the temples' icons stand outside every floor area).
+        for m in self.markers:
+            d = next((d for d in self.dungeons if m['type'] == 'location' and m.get('key') == d['key']), None)
+            if d is None:
+                continue
+            floor = next((s['n'] for s in d['floorAreas'] if dungeonmaps.inside(s, m['pos'])), None)
+            if floor is None:
+                own = [w for w in getattr(self, 'warps', []) if (dungeonmaps.locate([d], w) or (None,))[0] == d['key']]
+                if own:
+                    near = min(own, key=lambda w: sum((a - b) ** 2 for a, b in zip(w, m['pos'])))
+                    floor = dungeonmaps.locate([d], near)[1]
+            if floor is None:
+                floor = (dungeonmaps.locate([d], m['pos']) or (None, d['default']))[1]
+            m['dungeon'], m['floor'] = d['key'], floor
 
     def chest_loot(self, dyn):
         """What a chest holds, in the game's words ("Large Zonai Charge", "Arrow x10", "Soldier's Spear + Horriblin
