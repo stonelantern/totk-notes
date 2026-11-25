@@ -17,7 +17,7 @@ const state = {
   done: '100', states: [], mapShown: '', showUndiscovered: false, hideDone: false, live: null, cx: 0, cz: 0, layer: 'surface',
 };
 const S = loadParts(['markers.js', 'search.js'],
-                    ['HIDE_DONE_KINDS', 'discovered', 'togglesShow', 'LOOT_UNKNOWN', 'lootOf', 'lootShown', 'lootIconUrl',
+                    ['HIDE_DONE_KINDS', 'discovered', 'togglesShow', 'LOOT_UNKNOWN', 'lootNow', 'lootOf', 'lootItems', 'lootShown', 'lootIconUrl',
                      'SEARCH_ROWS', 'searchText', 'regionLabels', 'regionOf', 'searchable', 'searchWords', 'search', 'runSearch'],
                     { state, escapeHtml, $: (id) => el[id], PARTS: null, placeName: (m) => m.name,
                       TYPES: { korok: { label: 'Korok Seeds' }, chest: { label: 'Treasure Chests' } },

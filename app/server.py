@@ -386,6 +386,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/marks': 'post_marks',
         '/api/autobuild/put': 'post_autobuild_put',
         '/api/prefs': 'post_prefs',
+        '/api/pagelog': 'post_pagelog',
         **{f'/api/game/{k}': 'post_game' for k in ('choose', 'forget', 'program', 'saves', 'saves/reset', 'hardware')},
     }
     POST_PREFIXES = (('/api/window/', 'post_window'), ('/api/update/', 'post_update'))
@@ -427,6 +428,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(prefs_change(req))
         except (ValueError, TypeError, OSError) as e:
             return self.send_json({'ok': False, 'error': str(e)}, 400)
+
+    # What the page may write in the log: why the map could not be drawn (core.js, gl.js GLR.failure). The window gives
+    # no other trace of it, and a player once saw "The map cannot be drawn" at one start and not at the next
+    # (2026-11-24): the report's log lines now say what the browser answered.
+    PAGELOG_WHAT = {'webgl'}
+    PAGELOG_CHARS = 400
+
+    def post_pagelog(self, q, p):
+        """POST /api/pagelog {what, detail}: one line in the log (log.txt)."""
+        req = self.read_json(4096)
+        what, detail = req.get('what'), req.get('detail')
+        if not isinstance(what, str) or what not in self.PAGELOG_WHAT or not isinstance(detail, str):
+            return self.send_json({'ok': False}, 400)
+        text = ''.join(c if c.isprintable() else ' ' for c in detail)[:self.PAGELOG_CHARS]
+        print(f'page: {what}: {text}')
+        return self.send_json({'ok': True})
 
     def post_game(self, q, p):
         """POST /api/game/*: the Game setup's buttons (the page shows their 'note')."""

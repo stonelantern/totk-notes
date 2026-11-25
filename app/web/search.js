@@ -45,14 +45,14 @@ function searchable(m) {
   return { kind, name: m.type === 'location' ? placeName(m) : m.name };
 }
 
-function searchWords(m, s) {
+function searchWords(m, s, i) {
   let t = searchText.get(m);
   if (t === undefined) {
-    t = { all: `${s.name} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase(),
-          loot: lootOf(m).toLowerCase() };
+    t = { all: `${s.name} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase() };
     searchText.set(m, t);
   }
-  return t;
+  // (what a chest holds is not kept: it changes with the save, markers.js lootOf)
+  return { ...t, loot: lootOf(m, i).toLowerCase() };
 }
 
 const search = { markers: [], entries: [] };
@@ -73,11 +73,11 @@ function runSearch() {
     if (!s) continue;
     const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
     if (!togglesShow(m, s.kind, done, st, i)) continue;
-    const t = searchWords(m, s), loot = lootShown(m, done);
+    const t = searchWords(m, s, i), loot = lootShown(m, done, i);
     // (a word naming a kind still finds a chest that holds it: "shield", "old map")
     if (!words.every((w, k) => (kindWord[k] ? t.kind : t.all).includes(w) || (loot && t.loot.includes(w)))) continue;
     const d = Math.hypot(m.pos[0] - from[0], m.pos[2] - from[2]);
-    markers.push({ i, m, kind: s.kind, name: loot ? `${s.name}: ${lootOf(m)}` : s.name, loot, done, d, far: m.layer !== layer });
+    markers.push({ i, m, kind: s.kind, name: loot ? `${s.name}: ${lootOf(m, i)}` : s.name, loot, done, d, far: m.layer !== layer });
   }
   markers.sort((a, b) => a.far - b.far || a.d - b.d);
   const entries = (book.entries || []).filter((e) => e.places.length &&
@@ -102,8 +102,8 @@ function runSearch() {
     const region = regionOf(e.m);
     html += `<li data-i="${e.i}" title="${escapeHtml(`${TYPES[e.kind].label}${region ? ` · ${region}` : ''}${e.done ? ' · done' : ''}`)}\nClick: pin it">` +
       // (a chest whose contents are shown: the item's own icon, as the row names it; the chest's if it cannot be had)
-      (e.loot && e.m.items && e.m.items.length
-        ? `<img src="${lootIconUrl(e.m.items[0])}" alt="" data-fallback="${e.kind}">` : `<img src="${smallIcon(e.kind)}" alt="">`) +
+      (e.loot && lootItems(e.m, e.i).length
+        ? `<img src="${lootIconUrl(lootItems(e.m, e.i)[0])}" alt="" data-fallback="${e.kind}">` : `<img src="${smallIcon(e.kind)}" alt="">`) +
       `<span class="name">${escapeHtml(e.name)}</span>` +
       `<span class="dist">${e.far ? escapeHtml(e.m.layer) : e.d < 1000 ? `${Math.round(e.d)} m` : `${(e.d / 1000).toFixed(1)} km`}</span></li>`;
     rows++;

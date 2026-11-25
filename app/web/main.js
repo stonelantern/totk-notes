@@ -54,6 +54,8 @@ async function pollProgress() {
       // The game's own (applyLive) while it runs: the save's is only as new as its last save.
       if (liveTracked == null) state.tracked = res.tracked == null ? -1 : res.tracked;
       state.profiles = res.profiles || '';
+      // What the chests whose weapon the game upgrades give for this save (markers.js lootOf).
+      state.loot = res.loot || {};
       state.dragonBook = res.dragon_book || {};
       state.pver = res.pver || [];
       // The save's stamps, unless the game's own are being read live (stamps.js, pollMarks).

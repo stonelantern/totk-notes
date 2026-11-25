@@ -162,6 +162,10 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    `importer.py loot_items`). For the in-game session: the 41 that name nothing (35 in the temples and Hyrule Castle,
    6 surface chests already open or not to be opened): what one of the temple chests gives (the chests' own default
    is a Small Key; docs/RESEARCH.md "Chest contents").
+   A chest's weapon follows the player's progress since 2026-11-24 (`app/levelsensor.py`, docs/RESEARCH.md "What a
+   chest's weapon becomes"): the game's level sensor turns it into a better one of its series ("Royal Claymore with a
+   random bonus" where the files say Knight's Claymore), worked out from the save. For the in-game session: a chest
+   with a fused material (is the material turned too?) and one in a shrine, opened and compared.
 5. Collectibles not on the map yet: Sage's Wills, Yiga schematics, the Autobuild schematic stones, paraglider fabrics.
    Each needs its found flag, recorded during a walk as for the dispensers (log every flag with Link's position).
 

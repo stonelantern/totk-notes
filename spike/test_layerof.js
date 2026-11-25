@@ -9,7 +9,7 @@ const { check, done, loadParts } = require('./jskit');
 
 const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const state0 = { showUndiscovered: true };
-const V = loadParts(['view.js', 'markers.js'], ['layerOf', 'lootIconUrl', 'LOOT_UNKNOWN', 'lootOf', 'lootShown', 'lootHtml'], { escapeHtml, state: state0 });
+const V = loadParts(['view.js', 'markers.js'], ['layerOf', 'lootIconUrl', 'LOOT_UNKNOWN', 'lootNow', 'lootOf', 'lootItems', 'lootShown', 'lootHtml'], { escapeHtml, state: state0 });
 
 check('by height: 907 is the surface', V.layerOf([0, 907, 0]) === 'surface');
 check('by height: the Depths under -150', V.layerOf([0, -400, 0]) === 'depths');
@@ -40,6 +40,13 @@ check('a chest naming nothing: unknown', V.lootOf({ type: 'chest' }) === 'unknow
 check('...said in its tooltip', V.lootHtml({ type: 'chest' }).includes('Holds: unknown'), V.lootHtml({ type: 'chest' }));
 check('anything else naming nothing: no contents', V.lootOf({ type: 'korok' }) === '' && !V.lootShown({ type: 'korok' }, true));
 check('a named chest keeps its name', V.lootOf({ type: 'chest', loot: 'Opal' }) === 'Opal');
+// A chest whose weapon the game upgrades for this save (state.loot by marker index, savestate.chest_loot): the save's
+// words and icons over the placed weapon's, the placed ones for any other chest.
+state0.loot = { 3: ['Royal Claymore with a random bonus', ['Weapon_Lsword_124']] };
+const knight = { type: 'chest', loot: "Knight's Claymore", items: ['Weapon_Lsword_113'] };
+check("the save's weapon over the placed one", V.lootOf(knight, 3) === 'Royal Claymore with a random bonus'
+      && V.lootHtml(knight, 3).includes('Item_Weapon_Lsword_124.png') && !V.lootHtml(knight, 3).includes('_113'), V.lootHtml(knight, 3));
+check('a chest the save does not change: as placed', V.lootOf(knight, 4) === "Knight's Claymore" && V.lootItems(knight, 4)[0] === 'Weapon_Lsword_113');
 state0.showUndiscovered = false;
 check('with Show undiscovered off, an unopened chest says nothing', !V.lootShown({ type: 'chest' }, false) && V.lootShown({ type: 'chest' }, true));
 

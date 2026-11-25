@@ -205,6 +205,13 @@ def main():
         st, _, body = req('POST', '/api/window/topmost?on=1', js, b'{}')
         check('POST /api/window/topmost: the window call, with its query', st == 200 and calls and calls[-1].get('on') == ['1'], (st, calls))
         check('POST /debug/shot (removed): not found', req('POST', '/debug/shot', js, b'{}')[0] == 404)
+        # -- the page's line in the log (why the map could not be drawn): only what it names, as text
+        st, _, body = req('POST', '/api/pagelog', js, b'{"what": "webgl", "detail": "no WebGL2 context"}')
+        check('POST /api/pagelog: a webgl line taken', st == 200 and b'"ok":true' in body, (st, body))
+        check('...another kind: refused', req('POST', '/api/pagelog', js, b'{"what": "other", "detail": "x"}')[0] == 400)
+        check('...a kind that is not text: refused, not a failure', req('POST', '/api/pagelog', js, b'{"what": ["webgl"], "detail": "x"}')[0] == 400)
+        check('...a detail that is not text: refused', req('POST', '/api/pagelog', js, b'{"what": "webgl", "detail": 5}')[0] == 400)
+        check('...without the key: refused', req('POST', '/api/pagelog', {'Content-Type': 'application/json'}, b'{}')[0] == 403)
 
         # -- the route tables: every path leads to a method that is there
         names = [*server.Handler.GET_ROUTES.values(), *(m for _, m in server.Handler.GET_PREFIXES),

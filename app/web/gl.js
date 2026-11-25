@@ -120,16 +120,28 @@ const GLR = (() => {
 
   // Whether the map can be drawn: false where the browser gives no WebGL2 (a blocked or very old graphics driver), or
   // where a shader does not compile on it (before, that threw out of core.js's first lines and the page stopped).
+  // `failure` says why, in the browser's words where it gives any (its webglcontextcreationerror's statusMessage, a
+  // shader's log): core.js writes it in the app's log, the only trace a player's report can carry of it.
+  let failure = '';
   function init(el) {
     canvas = el;
+    let said = '';
+    const heard = (e) => { said = e.statusMessage || ''; };
+    canvas.addEventListener('webglcontextcreationerror', heard);
     try {
       gl = canvas.getContext('webgl2', { alpha: false, antialias: false, premultipliedAlpha: false });
-      if (!gl) return false;
+      if (!gl) {
+        failure = `no WebGL2 context${said ? `: ${said}` : ' (the browser gave no reason)'}`;
+        return false;
+      }
       return setup();
     } catch (e) {
       console.error(e);
+      failure = `the map's drawing did not start: ${e && e.message ? e.message : e}`;
       gl = null;
       return false;
+    } finally {
+      canvas.removeEventListener('webglcontextcreationerror', heard);
     }
   }
 
@@ -572,5 +584,5 @@ const GLR = (() => {
 
   return { init, begin, end, picture, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
            pathBegin, pathLines, pathEnd,
-           get ok() { return !!gl; }, get format() { return fboFormat; } };
+           get ok() { return !!gl; }, get format() { return fboFormat; }, get failure() { return failure; } };
 })();

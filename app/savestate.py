@@ -7,6 +7,7 @@ import threading
 import totkfmt as t        # noqa: E402
 import save as S           # noqa: E402
 import boolexp                      # noqa: E402
+import levelsensor  # noqa: E402
 import appstate  # noqa: E402
 import livedata  # noqa: E402
 import livegame  # noqa: E402
@@ -27,6 +28,9 @@ class SaveState:
         self.depths = data.get('depths') or {'extend': []}
         # The temples' and the Castle's own maps (dungeonmaps.py), for the page's dungeon view (web/dungeon.js).
         self.dungeons = data.get('dungeons') or []
+        # The level sensor's tables (importer.sensor_tables): what a chest's weapon becomes for the save (chest_loot).
+        self.sensor = data.get('levelsensor')
+        self.upgrades = {i: m['upgrade'] for i, m in enumerate(self.markers) if m.get('upgrade')}
         # What the page needs: no save tests; a place's category and type decide how the map names it.
         self.public = [{k: m[k] for k in ('type', 'name', 'layer', 'pos', 'cat', 'loctype', 'incity', 'icon', 'zpos', 'region',
                                           'contents', 'devices', 'glyph', 'key', 'ball', 'mask',
@@ -217,6 +221,8 @@ class SaveState:
             'korok_seeds': [k_d + 2 * c_d, k_n + 2 * c_n],
             'counts': counts,
         }
+        level = levelsensor.weapon_level(self.sensor, lambda f: sv.get('Int', f)) if self.sensor else None
+        stats['weapon_level'] = None if level is None else round(level, 2)
         # The Compendium: one digit per entry, its State's index (0 not registered, 1 photographed, 2 bought).
         book = ''.join(state({'enum': f}) for f in self.book_fields)
         stats['compendium'] = [sum(c != '0' for c in book), len(book)]
@@ -243,13 +249,32 @@ class SaveState:
         qoff = self.quest_off(quests, sv)
         tracked = sv.get('UInt', savefields.TRACKED_QUEST)
         tracked = next((i for i, q in enumerate(self.adventure['quests']) if savefields.h(q['id']) == tracked), -1)
-        return {'done': bits, 'states': states, 'seen': seen, 'shown': shown, 'stats': stats, 'tiles': tiles_, 'compendium': book, 'tracked': tracked,
+        return {'loot': self.chest_loot(level), 'done': bits, 'states': states, 'seen': seen, 'shown': shown, 'stats': stats, 'tiles': tiles_, 'compendium': book, 'tracked': tracked,
                 'quests': quests, 'qoff': qoff, 'profiles': profiles, 'pver': pver, 'dragon_book': self.dragon_book, 'stamps': self.stamps(sv),
                 'last_location': self.spot(sv.get('Vector3', savefields.FRONTIER_POS), path),
                 'medallions': mapmarks.medallion_spots(sv.get('Vector3Array', savefields.MEDALLIONS), sv.get('IntArray', savefields.MEDALLION_SET)),
                 'horse': {'out': (sv.get('Int', savefields.HORSE_OUT) if sv.get('Int', savefields.HORSE_OUT) is not None else -1) >= 0,
                           'pos': list(sv.get('Vector3', savefields.HORSE_POS) or ())},
                 'rip': self.spot(self.footprint_value('Vector3', savefields.DEAD_POS, path), path)}
+
+    def chest_loot(self, level):
+        """{marker index: [what it holds, its icons]} for each chest whose weapon the game turns into another, or gives
+        a bonus, at this weapon level (app/levelsensor.py): the page shows these words in place of the placed weapon's
+        (web/markers.js lootOf). Chests it leaves as placed are not listed."""
+        out = {}
+        if level is None:
+            return out
+        for i, up in self.upgrades.items():
+            group = self.sensor['groups'][up['group']]
+            got = levelsensor.pick([e[:3] for e in group], up['actor'], level)
+            if not got:
+                continue
+            actor, plus = got
+            step = next(e for e in group if e[0] == actor)
+            text = step[3] + (' with a random bonus' if plus else '') + up['rest']
+            icons = ([step[4]] if step[4] else []) + up.get('rest_items', [])
+            out[i] = [text, icons]
+        return out
 
     def quest_off(self, quests, sv):
         """{quest index: one digit per destination of its current step, 1 = taken off the map}: for the quests whose

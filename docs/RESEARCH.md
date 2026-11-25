@@ -779,6 +779,55 @@ own text: `ActorMsg/*.msbt` `<actor>_Name`, the pouch's first (1323 of them dire
   temple's middle (24 of them naming contents, often other contents than the copy's chest at the same spot). The
   importer leaves the scenes out: 1,507 chests, none "unknown" on 1.4.3.
 
+#### What a chest's weapon becomes (`app/levelsensor.py`, 2026-11-24)
+
+The player opened the Hyrule Castle chest at -342, 1093, 260, which the app said held a Knight's Claymore (its
+`Drop__DropActor` is `Weapon_Lsword_113`), and got a Royal Claymore. The game turns a chest's weapon into a better one
+of its series as the player gets stronger: its level sensor (BotW had one too; TotK's is new code and files).
+- **The file**: the Bootup pack's `GameBalance/LevelSensorTargetDefine/Default.game__gamebalance__LevelSensorTargetDefine.bgyml`.
+  `PointDefineList` (65): an enemy's GameData Ints by hash (`DefeatedNumGameDataHash`, `DefeatedNoDamageCountHash`,
+  `GuardJustCountHash`, `JustAvoidCountHash`, `HeadShotCountHash`; all saved, SaveFileIndex 0), its `Point` (5 for an
+  Electric Wizzrobe, 300 for a temple boss, 800 for Ganondorf), and for the bosses `MaxNum` (2) and
+  `IsEnableBossPlayerSkillRate`. The rates at the top level: `NoDamageDefeatedRate` 0.5, `HeadShotRate` 0.5,
+  `GuardJustRate` 1, `JustAvoidRate` 1, `BossPlayerSkillPonintRate` 0.1, `WeaponAttackPowerRate` 0.0075,
+  `EnemyAttackPowerRate` 0.01. `WeaponGroupList` (116 series, `EquipmentType` Sword, LSword, Spear, Shield, Bow): each
+  step an `ActorName`, a `ConvertPointThreshold` and a `Plus` (0, 1, 2); the claymores' series is the Traveler's at
+  11/15/19, the Soldier's at 16/20/24, the Knight's (`Weapon_Lsword_113`) at 29/33/37, the Royal (`_124`) at 46/50/54.
+  `EnemyGroupList`, `AttachmentGroupList` (horns by enemy) and `ShopWeaponGroupList` are the enemies', their fused
+  materials' and a shop's.
+- **The code** (1.4.3's main, `spike/xref.py`; the field names from the reflection visitors at 0x1da6xxx-0x1daaxxx,
+  each `bl <accessor>` beside its name):
+  - The param struct: `BossPlayerSkillPonintRate` +0xF8, `EnemyAttackPowerRate` +0xFC, `GuardJustRate` +0x100,
+    `HeadShotRate` +0x104, `JustAvoidRate` +0x108, `NoDamageDefeatedRate` +0x10C, `WeaponAttackPowerRate` +0x110.
+    A point element: its game data element +0x30, `MaxNum` +0x38, `Point` +0x3C, `IsEnableBossPlayerSkillRate` +0x40;
+    its constructor (0x1da8d3c) writes `0xBF800000_0000000A` at +0x38: MaxNum 10 and Point -1 where the file gives none.
+  - 0x22bde4, one enemy per call (round robin): its defeats from GameData (0 leaves its entry as it was), capped at
+    MaxNum; base = Point x defeats; then for each of no-damage defeats, head shots, guard-justs and just-avoids that is
+    1 or more, Point x count x rate. The just-avoids take `GuardJustRate`'s accessor (0x1da7afc), not
+    `JustAvoidRate`'s (0x1da7b50): both are 1.0, so it changes nothing today.
+  - 0x22b920, the sum: for each enemy whose base is above 0, bonus = guard + head shot + just-avoid + no-damage (that
+    order, 32-bit floats), times `BossPlayerSkillPonintRate` where the element's flag holds, then total = (total +
+    base) + min(base, bonus) (0x22ba5c, 0x22ba74). Stored at +4; +8 is total x `WeaponAttackPowerRate` (the weapons' level), +0xC total x
+    `EnemyAttackPowerRate` (the enemies'). A value at +0x10 of 0 or more replaces the sum (a debug override).
+  - 0x21c1498, a weapon by name (via 0x21c1b50, which first tries the enemy and attachment groups at the enemy
+    level): in each `WeaponGroupList` series, the first step j short of the last whose threshold is below the weapon
+    level and whose actor hash is the weapon's; then 0x21c26d0 gives the first step after j whose threshold is at or
+    above the level, else the last step. Its actor replaces the weapon; a `Plus` of 1 or 2 calls 0x21c1f9c, which picks
+    a bonus per equipment type with the game's random generator (0xc8b920): the bonus's kind is not predictable.
+  - `IsLevelSensorTarget` is a placement field (the reflection of every placed actor, 0x17a19c, beside IsInWater):
+    no chest of any map the app reads sets it, so every chest goes the same way.
+- **The player's save** (2026-11-24): 7,720 points, weapon level 57.9. The Knight's Claymore: j = its first step (29),
+  and every later step is below 57.9, so the last: the Royal Claymore at Plus 2, the weapon the player got. With that
+  level, 472 of the 475 chests holding a weapon of a series give another weapon or a bonus.
+- **The app**: the importer keeps the tables and each such chest's series (`markers.json` `levelsensor`, a chest's
+  `upgrade`); the server works out the weapon level from the slot's save and names what each chest gives now
+  (`savestate.chest_loot`: "Royal Claymore with a random bonus", the fused material kept); the page shows it in the
+  tooltip and Quick search. It follows the save (each save the game writes), not the live game.
+- **Not followed**: whether a chest's fused material is turned too (the enemies' are, by the enemy level, through
+  `AttachmentGroupList`; the chest's route to 0x21c1b50 is through virtual calls not traced). The app keeps the
+  material as placed. Shrine chests are taken to follow the same rule (no placement field says otherwise; not looked at
+  in the game).
+
 ### Dungeon maps (`app/dungeonmaps.py`, `web/dungeon.js`, 2026-11-24)
 
 While Link is inside Hyrule Castle or a temple, the game's map is the place's own map, a floor at a time. How it is

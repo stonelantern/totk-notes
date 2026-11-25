@@ -174,18 +174,23 @@ function visibleMarkers() {
 // look at in the game and Pin all). On 1.4.3 there is none since 2026-11-24: the 35 there were were copies from the
 // temples' and the Castle's own scenes, which the game does not play, and the 6 others are not there to be opened
 // (docs/RESEARCH.md "Chest contents", "Dungeon maps"); another build's files may still have some.
+// A chest's weapon is not always what was placed in it: the game turns it into a better one of its series as the
+// player defeats more enemies (app/levelsensor.py). The server names, for the save, what each such chest gives now
+// (state.loot, by marker index: [words, icons]; savestate.chest_loot); the placed weapon's words are the rest.
 const LOOT_UNKNOWN = 'unknown';
-const lootOf = (m) => m.loot || (m.type === 'chest' ? LOOT_UNKNOWN : '');
-function lootShown(m, done) {
-  return !!lootOf(m) && (state.showUndiscovered || done);
+const lootNow = (i) => (i != null && state.loot && state.loot[i]) || null;
+const lootOf = (m, i) => (lootNow(i) || [m.loot])[0] || (m.type === 'chest' ? LOOT_UNKNOWN : '');
+const lootItems = (m, i) => (lootNow(i) || [null, m.items])[1] || [];
+function lootShown(m, done, i) {
+  return !!lootOf(m, i) && (state.showUndiscovered || done);
 }
 // The game's item icon of what it holds (m.items: the item, then a weapon's fused attachment; importer.py loot_items),
 // as the first run exported it (icons/Item_<actor>.png).
 const lootIconUrl = (actor) => `/assets/icons/${encodeURIComponent(`Item_${actor}`)}.png`;
-function lootHtml(m) {
+function lootHtml(m, i) {
   // (an icon the first run could not export is left out, not shown broken)
-  const pics = (m.items || []).map((a) => `<img src="${lootIconUrl(a)}" alt="" onerror="this.remove()">`).join('');
-  return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(lootOf(m))}</span></div>`;
+  const pics = lootItems(m, i).map((a) => `<img src="${lootIconUrl(a)}" alt="" onerror="this.remove()">`).join('');
+  return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(lootOf(m, i))}</span></div>`;
 }
 
 // Whether Hide completed and Show undiscovered leave a marker of this kind (its Legend kind: a place's icon group)

@@ -18,6 +18,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import totkfmt as t
+import levelsensor  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = t.DATA
@@ -155,6 +156,13 @@ class Import:
                                       for e in mask['MinusFieldMapMaskParam']['ExtendArrivalPointList']]}
         except (KeyError, TypeError):
             self.balls, self.depths = [], {'extend': []}
+        # The level sensor's tables: what a chest's weapon becomes as the player gets stronger (app/levelsensor.py).
+        try:
+            self.sensor = levelsensor.read(boot, t.byml)
+        except (KeyError, TypeError, ValueError) as e:
+            print(f'level sensor not read: {e!r}')
+            self.sensor = None
+        self.sensor_used = set()                # (the series some chest holds a weapon of, by index)
         self.markers = []
         self.missing = {}
         self.romfs = r
@@ -433,9 +441,12 @@ class Import:
                     loot = self.chest_loot(dyn)
                     # items: the icons of what it holds (loot_items; web/input.js shows them beside the words)
                     items = self.loot_items(dyn) if loot else []
+                    extra = {'loot': loot, **({'items': items} if items else {})} if loot else None
+                    up = self.chest_upgrade(dyn, loot) if loot else None
+                    if up:
+                        extra['upgrade'] = up
                     self.add('chest', f'Treasure chest · {where}' if where else 'Treasure chest', lay, pos,
-                             tests[0] if len(tests) == 1 else {'any': tests},
-                             extra={'loot': loot, **({'items': items} if items else {})} if loot else None)
+                             tests[0] if len(tests) == 1 else {'any': tests}, extra=extra)
             elif gy == 'LocationArea':
                 name = dyn.get('Location', '')
                 fld = self.member('IsVisitLocationArea_CaveEntrance', ah)
@@ -517,6 +528,34 @@ class Import:
         if isinstance(att, str) and self.names.get(att):
             loot += f' + {self.names[att]}'
         return loot
+
+    def chest_upgrade(self, dyn, loot):
+        """For a chest holding a weapon of a level sensor series: {'group': the series' index, 'actor': the weapon,
+        'rest': the words after the weapon's name (its fused attachment's, " + Horriblin Horn"), 'rest_items': the
+        attachment's icon}; the server names what
+        it holds for the save's weapon level from it (savestate.chest_loot, app/levelsensor.py). None for other chests."""
+        actor = dyn.get('Drop__DropActor')
+        if not self.sensor or not isinstance(actor, str):
+            return None
+        g = levelsensor.group_of(self.sensor, actor)
+        name = self.names.get(actor)
+        if g is None or not name or not loot.startswith(name):
+            return None
+        self.sensor_used.add(g)
+        att = self.loot_items({'Drop__DropActor_Attachment': dyn.get('Drop__DropActor_Attachment')})
+        return {'group': g, 'actor': actor, 'rest': loot[len(name):], **({'rest_items': att} if att else {})}
+
+    def sensor_tables(self):
+        """The level sensor's tables for markers.json: the points' (for the save's weapon level), and the weapon series
+        some chest holds, each step [actor, threshold, plus, its name, its icon or None] (the others left empty, so
+        the indexes stay the game's)."""
+        if not self.sensor:
+            return None
+        if self.icons is None:
+            self.loot_items({})
+        groups = [[[a, thr, plus, self.names.get(a, a), a if a in self.icons else None] for a, thr, plus in g]
+                  if i in self.sensor_used else [] for i, g in enumerate(self.sensor['groups'])]
+        return {'rates': self.sensor['rates'], 'points': self.sensor['points'], 'groups': groups}
 
     def bundle_item(self, actor):
         """(the item, how many) of a pouch actor: a bundle's item and count (the pouch table's BundleActor and
@@ -746,7 +785,8 @@ class Import:
         path = os.path.join(CACHE, 'markers.json')
         with open(path, 'w', encoding='utf-8') as f:
             json.dump({'format': 1, 'game': '1.4.3', 'markers': self.markers, 'depths': self.depths,
-                       'dungeons': getattr(self, 'dungeons', [])}, f, ensure_ascii=False, separators=(',', ':'))
+                       'dungeons': getattr(self, 'dungeons', []), 'levelsensor': self.sensor_tables()},
+                      f, ensure_ascii=False, separators=(',', ':'))
         try:
             self.write_schematics()
         except (KeyError, OSError, ValueError, TypeError) as e:
@@ -881,7 +921,10 @@ def import_ui():
     # And what the chests hold (the markers' items, importer.loot_items: written by the step before this one).
     try:
         with open(os.path.join(CACHE, 'markers.json'), encoding='utf-8') as f:
-            held = {a for m in json.load(f)['markers'] for a in m.get('items', ())}
+            mk = json.load(f)
+        held = {a for m in mk['markers'] for a in m.get('items', ())}
+        # (and every weapon a chest's may become: the level sensor's series, levelsensor.py)
+        held |= {e[4] for g in (mk.get('levelsensor') or {}).get('groups', ()) for e in g if e[4]}
     except (OSError, ValueError, KeyError):
         held = set()
     for item in sorted(set(ITEM_ICONS) | set(capsules) | held):
