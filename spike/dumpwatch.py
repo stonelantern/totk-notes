@@ -18,6 +18,7 @@ never reached), load a save at an un-activated tower, run this, then activate th
   dumpwatch.py arm OUT.json KEY FRAME    log from the first clock reset (or Download's start), dump when KEY's frame
                                          reaches FRAME (finish 8, skyopen 16: the dumped frame's constants say which
                                          frame it really is, up to 2 earlier)
+  dumpwatch.py warp OUT.json FRAME       dump when a fast travel's loading screen icon reaches FRAME of its Warp (0-45)
 
 One dump per run of the game (the dump closes its files); logging slowed the game to about 4 frames a second.
 """
@@ -98,6 +99,31 @@ def files_mode(pid, host, a_frames, a_dump, a_log, a_fin, out, pattern, limit):
         json.dump({'events': events}, f)
 
 
+def warp_mode(proc, base, exe, host, pid, a_frames, a_dump, a_fin, out, at):
+    """Dumps the frame at which the fast travel loading screen's player icon (PaLoadingFadeMapIconPlayer_00) is at
+    frame `at` of its Warp (45 frames, 30 a second), read by the app's own loadingfade.Screen; no text log (logging
+    slows the game to a crawl and would stretch the animation). The dumped frame's constant buffers say which frame it
+    really was (the reading and the present counter are a game frame or two apart)."""
+    scr = lf.Screen(proc, base, os.path.dirname(exe))
+    events, start = [], time.time()
+    print('waiting for a fast travel', flush=True)
+    while True:
+        r = scr.poll()
+        w = r.get('warp') if r and r.get('on') else None
+        if w is not None and w >= at:
+            fr = host.u64(a_frames)
+            ok = write_u64(pid, a_dump, fr + 1)
+            events.append(f'{time.time() - start:.2f}s warp frame {w:.2f}; presents {fr}, dump_frame -> {fr + 1} ({ok})')
+            print(events[-1], flush=True)
+            break
+        time.sleep(0.004)
+    while host.read(a_fin, 1) != b'':
+        time.sleep(0.2)
+    print('dump finished', flush=True)
+    with open(out, 'w') as f:
+        json.dump({'events': events}, f)
+
+
 def main():
     mode, out = sys.argv[1], sys.argv[2]
     arm_key, arm_frame = (sys.argv[3], float(sys.argv[4])) if mode == 'arm' else (None, None)
@@ -118,13 +144,15 @@ def main():
     print(f'exe {exe} base {hb:#x}; frames {f0} -> {f1} in 0.5 s; dump_frame {dump}', flush=True)
     # (both globals must hold what this totk.exe's dump gives them before anything is written: a rebuilt program has
     # other addresses, and a write there would land in some other global of the running game)
-    if mode in ('arm', 'files') and not (dump and dump > f1 + 100000):
+    if mode in ('arm', 'files', 'warp') and not (dump and dump > f1 + 100000):
         sys.exit('dump_frame is not the far-away value the game was started with: not armed')
     if mode in ('arm', 'files') and host.u64(a_log) != 0:
         sys.exit('log_from is not 0 (no TOTK_DUMP_LOG): its address may be another global in this build; not armed')
     if mode == 'files':
         return files_mode(pid, host, a_frames, a_dump, a_log, a_fin, out, sys.argv[3],
                           float(sys.argv[4]) if len(sys.argv) > 4 else 180.0)
+    if mode == 'warp':
+        return warp_mode(proc, base, exe, host, pid, a_frames, a_dump, a_fin, out, float(sys.argv[3]))
 
     files = t.sarc_files(t.RomFS(os.path.dirname(exe)).read(lf.ARCHIVE))
     secs = {k: lf.pai1_of(files[f'anim/{n}.bflan']) for k, n in ANIMS.items()}

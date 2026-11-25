@@ -1360,6 +1360,30 @@ Earlier the same day a table of seconds-after-the-word per build (`builds.TRAVEL
 the user pressing a key at "the icon's teleport animation": the presses came 3.3 to 3.4 s after the word, which the
 pictures show is the fade, not the icon, so the number was wrong and was removed again.
 
+#### The warp's haze and a travel from beside a shrine (2026-11-24)
+
+- **The haze.** The player saw an oval haze around Link's icon as it warps on the loading screen's map that the app
+  did not draw. A frame dump at frame 10 of the icon's Warp (`spike/dumpwatch.py warp OUT 10`: the app's own
+  loadingfade reading fires the dump, no text log) shows the loading layout's pass drawing the icon's three effect
+  panes as the app does: P_Effect_06 (G_Beam, the ring), P_EfLine_12 (Ofx_Line, the streak) and P_EfLine_13
+  (Ofx_Line with two Ohtasan_Elec, a 415 x 257 quad at that frame: the game's matrix scales 384 x 117 by 1.08 and
+  2.2, the pane's animated w and its h). The haze is P_EfLine_13. Its fragment shader (83939914d77ac161) is: colour
+  t0 + t1 x t1.a + t2 x t2.a, alpha t0.a with t1.a and then t2.a, each the smaller where the material's word sets bit 7
+  (and bit 15), the larger otherwise; this material's word is 0x8080, both smaller. The app had a guess for three
+  textures (colours summed, alphas multiplied), which made the line about three times fainter: now the game's
+  (`gl.js` mode 3). Ofx_Line's alpha is 0.01 to 0.1 over most of the quad with a bright core, so the haze is faint
+  and wide, as in the game's frame. The Ohtasan_Elec coordinates were checked against the game's texture matrices
+  (rotation 45 and 30 degrees, scale 3.29 x 4 at the dumped frame, about the pane's UV): as the app's.
+- **A travel from beside a shrine.** The page tells going into a shrine (a jump of hundreds of units from beside its
+  door) from fast travel (a jump that lands where one can travel to). The places one can travel to were the shrine,
+  tower and lightroot icons; the temples' entrances were not among them, so a travel from Serutabomac Shrine's door
+  to the Water Temple was taken for going into Serutabomac, and Link was shown there for SHRINE_WAIT (12 s); his jump
+  was then seen late, the travel began after the game had already brought him in, and his arrow waited for an arrival
+  that had passed, until AWAY_MAX (45 s). Recorded with the player (the live stream and the page's state at each
+  reading). The travel points are now the game's own warp points: every `DgnObj_WarpPoint_*` and the like in
+  MainField and MinusField (302: 152 shrines, 15 towers, 120 lightroots, the temples' entrances, a few others), where
+  Link stands within a unit after a travel; no shrine's inside start (152 `StartPos`) is within reach of one.
+
 #### The loading screen's own frame counters
 
 (`app/loadingfade.py`, `Live.loading_screen`, the live reading's `load`,

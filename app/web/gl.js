@@ -87,7 +87,13 @@ const GLR = (() => {
   // alpha alone, which the app used before and which broke the ring into dashes by frame 6 where the game's stays
   // whole to about frame 15). The white and black step is then colour x (white - black) + black, and the alpha's
   // likewise, or (alpha - black) / (white - black) when thresholding, clamped, times the vertex alpha.
-  // The three-texture layers (mode 3, the warp's electric line) have no program among the 42: kept as before.
+  // Three textures (mode 3: the warp's electric line, P_EfLine_13, its only user) are not among the 42: the game's own
+  // program for it was read from a frame dump of a fast travel's loading screen (2026-11-24, warp frame 10; fs
+  // 83939914d77ac161): colour t0 + t1 x t1.a + t2 x t2.a (each stage Add), alpha t0.a with t1.a, then with t2.a, each by
+  // the larger or, where the material's flag bit says (bit 7 for the second texture, bit 15 for the third; 0x8080 for
+  // this line), the smaller, as the two-texture rule above (vP.w: 1 the second stage's smaller, 2 the third's). Before,
+  // the colours were summed unweighted and the alphas multiplied: the line, a 430 x 257 soft oval at frame 10 in the
+  // game, came out about three times fainter, and the player missed the game's "oval haze" around the warp.
   const FS = `#version 300 es
   precision highp float;
   in vec2 vUv0, vUv1, vUv2; in vec4 vWhite, vBlack, vP;
@@ -103,7 +109,9 @@ const GLR = (() => {
     else if (mode == 5) { vec4 b = texture(uT1, vUv1); c = vec4(b.rgb * b.a + a.rgb, min(a.a, b.a)); }
     else if (mode == 6) { vec4 b = texture(uT1, vUv1); c = vec4(a.rgb * b.rgb, min(a.a, b.a)); }
     else if (mode == 3) { vec4 b = texture(uT1, vUv1), d = texture(uT2, vUv2);
-                          c = vec4(a.rgb + b.rgb + d.rgb, a.a * b.a * d.a); }
+                          int f = int(vP.w + 0.5);
+                          float ab = (f & 1) != 0 ? min(a.a, b.a) : max(a.a, b.a);
+                          c = vec4(d.rgb * d.a + (b.rgb * b.a + a.rgb), (f & 2) != 0 ? min(d.a, ab) : max(d.a, ab)); }
     vec3 rgb = mix(vBlack.rgb, vWhite.rgb, c.rgb);
     float al = vP.z > 0.5 ? clamp((c.a - vBlack.a) / max(vWhite.a - vBlack.a, 0.001), 0.0, 1.0)
                           : mix(vBlack.a, vWhite.a, c.a);
@@ -291,7 +299,7 @@ const GLR = (() => {
   }
 
   // One quad: corners [x, y] in CSS pixels (top-left, top-right, bottom-left, bottom-right), uvs [3][8], colours.
-  function put(corners, uvs, white, black, alpha, mode, tevAlpha) {
+  function put(corners, uvs, white, black, alpha, mode, tevAlpha, smaller = 0) {
     let o = quads * 4 * FLOATS;
     for (let v = 0; v < 4; v++) {
       data[o] = corners[2 * v]; data[o + 1] = corners[2 * v + 1];
@@ -301,7 +309,7 @@ const GLR = (() => {
       }
       data[o + 8] = white[0]; data[o + 9] = white[1]; data[o + 10] = white[2]; data[o + 11] = white[3];
       data[o + 12] = black[0]; data[o + 13] = black[1]; data[o + 14] = black[2]; data[o + 15] = black[3];
-      data[o + 16] = alpha; data[o + 17] = mode; data[o + 18] = tevAlpha ? 1 : 0; data[o + 19] = 0;
+      data[o + 16] = alpha; data[o + 17] = mode; data[o + 18] = tevAlpha ? 1 : 0; data[o + 19] = smaller;
       o += FLOATS;
     }
     quads++;
@@ -379,6 +387,8 @@ const GLR = (() => {
     const col = L.color, blk = L.black;
     return { tex, wrap, uvs, blend, w, h, mode: !tev.length ? 0 : tev.length === 2 ? 3 : tev[0][0] === 'Modulate' ? 6 : tev[0][0] !== 'Add' ? 1 : tev[0][1] === 'Modulate' ? 5 : 2,
              tevAlpha: !!(m && m.thr), alpha: L.alpha * L.fade,
+             // (three textures: which stages take the smaller alpha, as the FS's mode 3 says; Modulate's alpha does)
+             smaller: tev.length === 2 ? (tev[0][1] === 'Modulate' ? 1 : 0) | (tev[1][1] === 'Modulate' ? 2 : 0) : 0,
              white: [col[0] / 255, col[1] / 255, col[2] / 255, col[3] / 255],
              black: [blk[0] / 255, blk[1] / 255, blk[2] / 255, blk[3] / 255] };
   }
@@ -396,7 +406,7 @@ const GLR = (() => {
         c[i + 1] = cy + dx * sn + dy * cs;
       }
     }
-    put(c, q.uvs, q.white, q.black, q.alpha * fade, q.mode, q.tevAlpha);
+    put(c, q.uvs, q.white, q.black, q.alpha * fade, q.mode, q.tevAlpha, q.smaller);
     if (quads >= MAX_QUADS) flush();
   }
 
