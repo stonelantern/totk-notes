@@ -86,6 +86,8 @@ Every feature first, then the player's checklist pass, then the release steps:
 
 - **The Link card's play time**: once the number grows (hours in the hundreds), where it sits in the card does not
   look good. Review how the Link card's UI is laid out (hearts, stamina, rupees, the play time and its total).
+  DONE 2026-11-24: the play time is in the card's top row beside "Link", the hearts and rupees side by side in the
+  middle of the line under the coordinates (checked with 1,234 and 9,876 hours and 999,999 rupees).
 
 ## After the release (agreed 2026-11-23)
 

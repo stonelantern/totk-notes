@@ -586,14 +586,15 @@ function applyLive(res) {
   }
   const where = res.pos ? gameCoords(res.pos).replace(/, /g, ' · ') : '';
   if ($('livecoord').textContent !== where) $('livecoord').textContent = where;
-  // Rupees, hearts and play time read live (server.py live_values), a compact line under the coordinates; the save's
-  // numbers in the stats list below stay as they are.
+  // Rupees and hearts read live (server.py live_values), a compact line under the coordinates, and the play time in the
+  // card's top row; the save's numbers in the stats list below stay as they are.
   const v = res.pos && res.vals;
   // (the game's own heart, rupee and clock pictures, tinted)
   const vt = v ? [v.hearts != null ? `<div title="Hearts"><i class="gi heart"></i>${v.hearts}${v.maxHearts != null ? `<small>/${v.maxHearts}</small>` : ''}</div>` : '',
-    v.rupees != null ? `<div title="Rupees"><i class="gi rupee"></i>${v.rupees.toLocaleString()}</div>` : '',
-    v.playtime != null ? `<div title="Play time"><i class="gi clock"></i>${hms(v.playtime)}</div>` : ''].join('') : '';
+    v.rupees != null ? `<div title="Rupees"><i class="gi rupee"></i>${v.rupees.toLocaleString()}</div>` : ''].join('') : '';
   if ($('livevals').dataset.html !== vt) { $('livevals').dataset.html = vt; $('livevals').innerHTML = vt; }
+  const pt = v && v.playtime != null ? `<i class="gi clock"></i>${hms(v.playtime)}` : '';
+  if ($('liveplay').dataset.html !== pt) { $('liveplay').dataset.html = pt; $('liveplay').innerHTML = pt; $('liveplay').hidden = !pt; }
   if (!res.pos) draw();
   if (typeof onLive === 'function') onLive();
 }
