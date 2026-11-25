@@ -37,7 +37,7 @@ const els = {};
 const $ = (id) => (els[id] = els[id] || { hidden: true, textContent: '', dataset: {}, innerHTML: '', querySelectorAll: () => [] });
 let entered = 0, left = 0, paused = 0;
 const D = loadParts(['dungeon.js'], ['DUNGEONS', 'dungeonView', 'setDungeons', 'shapeLocal', 'inShape', 'shapeDistance',
-  'dungeonAt', 'dungeonAtXZ', 'ADDED_KINDS', 'markerDungeon', 'FLOORLESS', 'dungeonShows', 'dungeonGoTo', 'linkDungeon', 'enterDungeon',
+  'dungeonAt', 'dungeonAtXZ', 'ADDED_KINDS', 'markerDungeon', 'FLOORLESS', 'APP_KINDS', 'dungeonShows', 'dungeonGoTo', 'linkDungeon', 'enterDungeon',
   'leaveDungeon', 'showFloor', 'travelHolds', 'noteDungeon'], {
   state, TYPES, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, WeakMap, performance,
   document: { body: { classList: { toggle() {} } } },
@@ -78,6 +78,8 @@ check('an importer marker with no tag is not placed by its place', !D.dungeonSho
 check('a world icon on the dungeon\'s layer, outside it: shown', D.dungeonShows({ type: 'shrine', layer: 'surface', pos: [500, 0, 0] }));
 check('...a place icon too', D.dungeonShows({ type: 'location', layer: 'surface', pos: [500, 0, 0] }));
 check('a world icon on another layer: not', !D.dungeonShows({ type: 'shrine', layer: 'sky', pos: [500, 900, 0] }));
+check('a chest or a Korok outside the dungeon (the app\'s own kinds): not',
+      !D.dungeonShows({ type: 'chest', layer: 'surface', pos: [500, 0, 0] }) && !D.dungeonShows({ type: 'korok', layer: 'surface', pos: [500, 0, 0] }));
 check('a shrine inside the dungeon, tagged B1: shown on 2F too',
       D.dungeonShows({ type: 'shrine', layer: 'surface', dungeon: 'LargeDungeonX', floor: -1, pos: [0, -10, 0] }));
 check('the dungeon\'s own icon on another floor: not',

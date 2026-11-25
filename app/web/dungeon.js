@@ -80,15 +80,17 @@ function markerDungeon(m) {
 // - a marker the importer put in this dungeon: on its floor, but for FLOORLESS kinds (the world's icons), on every one;
 //   in another dungeon: not here (it is on that one's map);
 // - the markers the page adds, inside this dungeon seen from above: on every floor (their height is not true);
-// - anything else on the dungeon's layer (a world icon outside every dungeon): on every floor.
-// What the game's map has no icon for (chests, Koroks: the app's own kinds) keeps its floor.
+// - anything else on the dungeon's layer (a world icon outside every dungeon): on every floor, but for the APP_KINDS.
+// What the game's map has no icon for (chests, Koroks: the app's own kinds) keeps its floor, and outside the dungeon
+// is not on its map at all (the player, 2026-11-24: the chests and Koroks round the Castle were not wanted there).
 const FLOORLESS = new Set(['shrine']);
+const APP_KINDS = new Set(['chest', 'korok', 'korok_carry', 'bubbul', 'addison', 'entrypin']);
 function dungeonShows(m) {
   const key = state.dungeon.key, d = DUNGEONS.get(key);
   if (m.dungeon) return m.dungeon === key && (FLOORLESS.has(m.type) || m.floor === state.dungeon.floor);
   const w = markerDungeon(m);
   if (w) return w.key === key;
-  return !!d && m.layer === d.layer;
+  return !!d && m.layer === d.layer && !APP_KINDS.has(m.type);
 }
 
 // Before the view goes to a place (Find, the book, the Compendium, Hero's Path): on a dungeon's map, the floor it is
