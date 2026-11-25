@@ -111,7 +111,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   leaves it out) and as the copy placed in the world (played); the maps are drawn round the scene, so a world point
   goes to a picture's pixel through the copy's turn and shift (worked out by pairing the two) and 6 x MapImageScale
   pixels a unit. An area's Translate is the middle of its bottom, its Scale its half size. `web/dungeon.js` shows them
-  (`state.dungeon`, `state.turn` turns `view.js toScreen`); `spike/test_dungeonmaps.py`, `spike/test_dungeon.js`.
+  (`state.dungeon`; the view stays north up and the picture is drawn turned, as the game's frame dump showed); a fast
+  travel changes it at the map change's black (`dungeonArrive`); `spike/test_dungeonmaps.py`, `spike/test_dungeon.js`.
 - `app/places.py`: the places Link is inside, read from the game's own `LocationMgr` list (docs/RESEARCH.md "The current place"):
   found in any build by the string 'LocationMgr', its name method and vtable slot, validated by the object's structure
   (`places.parse`); `spike/test_places.py`. It also holds a live base location (a `MapArea_*` string that follows Link but changes 500 to

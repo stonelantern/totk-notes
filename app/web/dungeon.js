@@ -1,17 +1,16 @@
 // The game's own maps of the temples and Hyrule Castle (app/dungeonmaps.py, docs/RESEARCH.md 'Dungeon maps'): the map
 // a dungeon shows while Link is inside it, a floor at a time, with the chests and other markers inside on their floors.
-// The view is the dungeon's own: the game drew each map round the dungeon's scene, which the world's copy turns
-// (Fire and Wind 45 degrees, Lightning 90, Water 160, the Castle none), so the map is turned the same way here
-// (view.js toScreen, state.turn) and every marker, Link and the mouse follow it.
+// The map stays north up, as the game's: the game drew each picture round the dungeon's scene, which the world's copy
+// turns (Fire and Wind 45 degrees, Lightning 90, Water 160, the Castle none), and its map draws the picture turned
+// into the world's frame (the frame dump of 2026-11-24, docs/RESEARCH.md: the picture's pane at a turn of 160 degrees
+// in the Water Temple, the background's pane, which is the world's, not turned).
 'use strict';
 
 const DUNGEONS = new Map();          // place (LargeDungeonFire) -> its map (dungeonmaps.build), from /api/markers
-// The dungeon map layout's background (PaLargeDungeonMap_00, P_BG_00: material colour (0, 2, 13), alpha 245 over the
-// map), in linear light for the GL renderer.
-const DUNGEON_BG = [0, 2, 13].map((v) => LINEAR[v]);
 // left: the dungeon the player left by hand while Link stayed inside (not entered again until he leaves it); back: the
-// world map's view to return to; res: the last live reading (for dungeonArrive).
-const dungeonView = { left: null, back: null, res: null };
+// world map's view to return to; res: the last live reading (for dungeonArrive); opened: when its map opened (the
+// background's loop).
+const dungeonView = { left: null, back: null, res: null, opened: 0 };
 
 function setDungeons(list) {
   DUNGEONS.clear();
@@ -116,7 +115,7 @@ function enterDungeon(key, floor) {
   if (!d) return;
   if (!state.dungeon) dungeonView.back = { cx: state.cx, cz: state.cz, scale: state.scale, layer: state.layer };
   state.dungeon = { key, floor: d.floors.some((f) => f.n === floor) ? floor : d.default };
-  state.turn = d.turn;
+  dungeonView.opened = performance.now() / 1000;
   if (d.layer && d.layer !== state.layer) setLayer(d.layer, true);
   const here = state.linkDungeon && state.linkDungeon.key === key;
   if (!here) {
@@ -137,7 +136,6 @@ function leaveDungeon() {
   if (!state.dungeon) return;
   if (state.linkDungeon && state.linkDungeon.key === state.dungeon.key) dungeonView.left = state.dungeon.key;
   state.dungeon = null;
-  state.turn = null;
   if (typeof releaseDungeonImgs === 'function') releaseDungeonImgs(0);
   const b = dungeonView.back;
   dungeonView.back = null;
@@ -219,12 +217,48 @@ function floorTabs() {
 }
 $('dungeonback').onclick = () => leaveDungeon();
 
-// ---- drawing: the outline (every floor's ground, dark) and the floor on view over it, each 3000 pixels square, the
-// texture's middle at the scene's origin, size / k units of the world across.
+// ---- drawing, as the game's dungeon map layout (PaLargeDungeonMap_00) and its frame dump (2026-11-24, the Water
+// Temple's map open, docs/RESEARCH.md 'Dungeon maps') have it, in its order: the world's map, the background over it,
+// the outline (every floor's ground, dark) and the floor on view.
+//   - The background, P_BG_00: the world's own pane (36000 x 30000 layout units, 3 a world unit, its middle the world's
+//     origin, moved and zoomed with the map and never turned), alpha 245, material white (0, 2, 13) as it is (not an
+//     sRGB colour: the dump's constant buffer holds 0, 0.00784, 0.05098, and its pixels reach 36 of 1023 of blue where
+//     sRGB-decoded it would be 3), black (0, 0, 0, 0), one combiner stage Modulate / Modulate of the fibre pattern
+//     (CmnTexWallBoxPartsFiberB_00^r, plain data) and the cloud (Cloud512_01^o, sRGB), each projected from the pane at
+//     its own size through its SRT: the fibre at scale 2 (128 world units a repeat), the cloud at 0.5 (1024 / 3), its V
+//     moved by the Loop animation's curve, 0 to 1 every 300 frames from frame 27. Fitted on the dump's pixels: the fibre
+//     at correlation 0.81 anchored so and 0.005 anchored to the screen; the cloud best at 1024 / 3 (0.628, against
+//     0.622 at 384 and less at 512), its light at 0.98 of the formula's. So the world's map shows through at 10 / 255
+//     where the fibre is dark, as in the game. (A draw the dump shows between the tiles and the background, a 12 x 12
+//     texture over the whole pane, is not drawn here: what it is was not found.)
+//   - The pictures, P_Field_00: 3000 layout units square, the texture's middle at the scene's origin, size / k units
+//     of the world across, turned by the copy's turn (the dump's pane: 0.54 x a turn of 160 degrees in the Water
+//     Temple, its middle where dungeonmaps.to_texture puts the origin, to 0.01 layout units). The game drew the 2100
+//     pixel `_L` pictures at the zoom it opened at; which zoom takes the 3000 ones was not found, and the app draws
+//     those.
 // Each picture is 3000 x 3000 (36 MB once decoded, as much again on the graphics card), so only what is drawn is
 // loaded, and at most DUNGEON_KEEP of them are kept (the outline and the last floors looked at); leaving the map lets
 // them all go.
 const DUNGEON_KEEP = 3;
+const DUNGEON_BG = { white: [0, 2 / 255, 13 / 255, 1], alpha: 245 / 255, fibre: 128, cloud: 1024 / 3, loop: 300, from: 27 };
+const dungeonBgTex = {};
+// (a texture the game's files do not give, as another build's bank might not: the material's colour flat, a white
+// texture in its place, so that the world's map still lies dim under it as in the game, not at full light)
+for (const [k, name, srgb] of [['fibre', 'CmnTexWallBoxPartsFiberB_00~r', false], ['cloud', 'Cloud512_01~o', true]]) {
+  const img = new Image();
+  img.onload = () => { dungeonBgTex[k] = { img, srgb }; draw(); };
+  img.onerror = () => {
+    console.warn(`dungeon map background: ${name} not found, drawn flat`);
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 1, 1);
+    dungeonBgTex[k] = { img: c, srgb: false };
+    draw();
+  };
+  img.src = `/api/effecttex?name=${encodeURIComponent(name)}`;
+}
 const dungeonImgs = new Map();         // texture -> {img, ok, used}
 let dungeonFrame = 0;
 function dungeonImg(name) {
@@ -247,18 +281,43 @@ function releaseDungeonImgs(keep) {
     dungeonImgs.delete(name);
   }
 }
-function dungeonDrawGL() {
+// The background's texture coordinates at a world point: [fibre u, v, cloud u, v] (the cloud's V moved by t, the loop).
+function dungeonBgUv(wx, wz, t) {
+  const B = DUNGEON_BG;
+  return [wx / B.fibre + 0.5, wz / B.fibre + 0.5, wx / B.cloud + 0.5, wz / B.cloud + 0.5 + t];
+}
+// The picture's turn on screen, about its middle: the inverse of to_texture's (x, z) -> [[c, -s], [s, c]] (x, z).
+function dungeonPictureAngle(d) {
+  return -Math.atan2(d.turn[1], d.turn[0]);
+}
+function dungeonDrawGL(w, h, now) {
   const d = DUNGEONS.get(state.dungeon.key);
   if (!d) return;
   dungeonFrame++;
+  const B = DUNGEON_BG, fb = dungeonBgTex.fibre, cl = dungeonBgTex.cloud;
+  if (fb && cl) {
+    // (its loop's frame: the cloud moves a whole repeat in 10 s, so a frame is drawn at the UI's rate meanwhile)
+    const f = ((now - dungeonView.opened) * UI_FPS + B.from) % B.loop, t = f / B.loop;
+    const corners = [0, 0, w, 0, 0, h, w, h], uv0 = [], uv1 = [];
+    for (let i = 0; i < 8; i += 2) {
+      const [wx, wz] = toWorld(corners[i], corners[i + 1]);
+      const u = dungeonBgUv(wx, wz, t);
+      uv0.push(u[0], u[1]);
+      uv1.push(u[2], u[3]);
+    }
+    GLR.material([GLR.pictureTexture(fb.img, 0, fb.srgb), GLR.pictureTexture(cl.img, 0, cl.srgb)], [1, 1], corners,
+                 [uv0, uv1], B.white, [0, 0, 0, 0], B.alpha, 6, 'normal');
+    frameAnimated = true;
+  }
   const floor = d.floors.find((f) => f.n === state.dungeon.floor);
   const size = d.size / d.k * state.scale;
   const [x, y] = toScreen(d.origin[0], d.origin[2]);
+  const angle = dungeonPictureAngle(d);
   for (const name of [d.outline, floor && floor.tex]) {
     if (!name) continue;
     const e = dungeonImg(name);
     const tex = e.ok ? tileTexture(e.img, true) : null;
-    if (tex) GLR.picture(tex, x - size / 2, y - size / 2, size, size);
+    if (tex) GLR.picture(tex, x - size / 2, y - size / 2, size, size, { angle, cx: x, cy: y });
   }
   if (dungeonImgs.size > DUNGEON_KEEP) releaseDungeonImgs(DUNGEON_KEEP);
 }

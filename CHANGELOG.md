@@ -11,6 +11,10 @@ these releases follow is `AUDIT 2026-11-17.md` (its section 0.3 is the order of 
 - **No more doubled temple chests:** the 59 chests drawn in a pile at each temple's middle (35 of them "Holds:
   unknown") were copies from versions of the temples the game does not play. They are gone; the temples' real chests
   were already on the map where they stand.
+- **Temple maps as the game draws them** (checked against a frame of the game's own): north up with the picture
+  turned into place, the world's map faint under the game's own swirl pattern, the floor tabs at the left. A fast
+  travel into or out of a temple now changes the map in the loading screen's black, as the game does; before, the map
+  went dark with no picture and no Link until it caught up.
 
 ## Unreleased: getting ready for the first release (2026-11-17 to 2026-11-23)
 

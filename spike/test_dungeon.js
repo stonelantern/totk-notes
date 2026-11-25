@@ -1,4 +1,5 @@
-// Checks the dungeon maps on the page (app/web/dungeon.js, view.js): the turned view and its way back, which dungeon
+// Checks the dungeon maps on the page (app/web/dungeon.js, view.js): the view north up, the picture turned and the
+// background where the game's frame dump has them, which dungeon
 // and floor a point is on (as app/dungeonmaps.py locate), Link's from the game's place list or his position, what the
 // view shows of the markers, and when the map turns to a dungeon's and back (Link going in and out, the player
 // leaving it by hand).
@@ -8,24 +9,19 @@
 const { check, done, loadParts } = require('./jskit');
 
 const close = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
-const state = { cx: 0, cz: 0, scale: 2, turn: null, dungeon: null, linkDungeon: null, layer: 'surface', follow: true };
+const state = { cx: 0, cz: 0, scale: 2, dungeon: null, linkDungeon: null, layer: 'surface', follow: true };
 const mapView = { w: 800, h: 600 };
-const V = loadParts(['view.js'], ['toScreen', 'toWorld', 'screenDelta', 'viewAngle'], { state, mapView });
+const V = loadParts(['view.js'], ['toScreen', 'toWorld', 'screenDelta'], { state, mapView });
 
-// ---- the view turned to a dungeon's frame: screen = scale x [[c, -s], [s, c]] (world - centre), as to_texture
-const a = 160 * Math.PI / 180;
-state.turn = [Math.cos(a), Math.sin(a)];
+// ---- north up, a dungeon's map too (the game's frame dump: its background, the world's pane, is not turned)
 state.cx = 100; state.cz = -50;
+state.dungeon = { key: 'LargeDungeonX', floor: 0 };
 const p = V.toScreen(110, -50);       // 10 east of the centre
-check('turned: a point east of the centre goes where the turn takes it',
-      close(p[0], 400 + 2 * 10 * Math.cos(a)) && close(p[1], 300 + 2 * 10 * Math.sin(a)), p);
+check('a dungeon\'s map is north up: east is right', p[0] === 420 && p[1] === 300, p);
 const back = V.toWorld(...p);
-check('turned: toWorld undoes toScreen', close(back[0], 110) && close(back[1], -50), back);
-const dlt = V.screenDelta(30, -12), w2 = V.toWorld(400 + 30, 300 - 12);
-check('screenDelta is the move toWorld makes', close(dlt[0] + 100, w2[0]) && close(dlt[1] - 50, w2[1]), [dlt, w2]);
-check('viewAngle: the turn\'s angle', close(V.viewAngle(), a));
-state.turn = null;
-check('not turned: as before', V.toScreen(110, -50)[0] === 420 && V.viewAngle() === 0);
+check('toWorld undoes toScreen', close(back[0], 110) && close(back[1], -50), back);
+check('screenDelta is the move toWorld makes', JSON.stringify(V.screenDelta(30, -12)) === JSON.stringify([15, -6]));
+state.dungeon = null;
 
 // ---- shapes: centre, half sizes, the world-to-box rotation (dungeonmaps.shape)
 const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -43,7 +39,7 @@ let entered = 0, left = 0, paused = 0;
 const D = loadParts(['dungeon.js'], ['DUNGEONS', 'dungeonView', 'setDungeons', 'shapeLocal', 'inShape', 'shapeDistance',
   'dungeonAt', 'dungeonAtXZ', 'ADDED_KINDS', 'markerDungeon', 'dungeonShows', 'dungeonGoTo', 'linkDungeon', 'enterDungeon',
   'leaveDungeon', 'showFloor', 'travelHolds', 'noteDungeon'], {
-  state, TYPES, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, WeakMap,
+  state, TYPES, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, WeakMap, performance,
   document: { body: { classList: { toggle() {} } } },
   setLayer: (l) => { state.layer = l; }, draw() {}, escapeHtml: (s) => s,
   following: () => state.follow && !paused, pauseFollow: () => { paused++; },
@@ -83,7 +79,7 @@ check('go to a marker in this dungeon: its floor', state.dungeon && state.dungeo
 D.dungeonGoTo([0, 18, 0]);
 check('go to a place in this dungeon: its floor', state.dungeon && state.dungeon.floor === 1, state.dungeon);
 D.dungeonGoTo([900, 5, 0]);
-check('go to a place outside it: the world map', state.dungeon === null && state.turn === null);
+check('go to a place outside it: the world map', state.dungeon === null);
 state.dungeon = null;
 
 // ---- switching: in when Link goes in (following), floor to floor with him, out when he leaves
@@ -91,13 +87,13 @@ D.noteDungeon({ pos: [900, 5, 0] });
 check('outside: the world map', state.dungeon === null);
 D.noteDungeon({ pos: [0, 5, 0] });
 check('Link goes in: the dungeon\'s map, his floor', state.dungeon && state.dungeon.key === 'LargeDungeonX' && state.dungeon.floor === 0
-      && state.turn === dx.turn, state.dungeon);
+      , state.dungeon);
 D.noteDungeon({ pos: [0, 18, 0] });
 check('Link goes up a floor: the map shows it', state.dungeon.floor === 1, state.dungeon);
 D.showFloor(-1);
 check('a floor chosen by hand', state.dungeon.floor === -1);
 D.noteDungeon({ pos: [900, 5, 0] });
-check('Link leaves: the world map again', state.dungeon === null && state.turn === null);
+check('Link leaves: the world map again', state.dungeon === null);
 D.noteDungeon({ pos: [0, 5, 0] });
 D.leaveDungeon();
 D.noteDungeon({ pos: [0, 6, 0] });
@@ -120,7 +116,7 @@ check('a floor it has not: its default', state.dungeon.floor === 0);
 // Follow Link picks up again by itself (input.js resumeFollow) with Link still outside: the world map, where he is.
 paused = 0;
 D.noteDungeon({ pos: [810, 5, 0] });
-check('Follow Link resumes, Link outside: the world map again', state.dungeon === null && state.turn === null, state.dungeon);
+check('Follow Link resumes, Link outside: the world map again', state.dungeon === null, state.dungeon);
 // A dungeon opened by hand while Link is in another, then Follow Link resumes: his.
 const dy = { ...dx, key: 'LargeDungeonY', areas: [{ ...area, c: [1000, 50, 0] }], floorAreas: [{ ...f1, c: [1000, 10, 0] }] };
 D.setDungeons([dx, dy]);
@@ -146,17 +142,17 @@ D.setDungeons([dx, dy]);
 
 // ---- a fast travel from one dungeon into another (reported 2026-11-24: the Castle to the Water Temple): the map and
 // Link stay on the dungeon he left through the loading screen, and the map goes over to the other at the map change's
-// black (travel.js stepMapChange, frame 70), centred on him, with its turn; showView must not leave it for the layer.
+// black (travel.js stepMapChange, frame 70), centred on him; showView must not leave it for the layer.
 {
-  const st = { cx: 0, cz: 0, scale: 2, turn: null, dungeon: null, linkDungeon: null, layer: 'surface', live: null };
+  const st = { cx: 0, cz: 0, scale: 2, dungeon: null, linkDungeon: null, layer: 'surface', live: null };
   const T = loadParts(['dungeon.js', 'travel.js'], ['DUNGEONS', 'dungeonView', 'setDungeons', 'shapeLocal', 'inShape',
     'shapeDistance', 'dungeonAt', 'linkDungeon', 'enterDungeon', 'leaveDungeon', 'showFloor', 'travelHolds', 'noteDungeon',
     'dungeonArrive', 'travel', 'mapChange', 'MAP_CHANGE', 'PAN', 'panOf', 'showView', 'linkView', 'stepMapChange',
     'finishMapChange', 'setMapAlpha'], {
-    state: st, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, UI_FPS: 30, frameSmooth: false,
+    state: st, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, UI_FPS: 30, performance, frameSmooth: false,
     canvas: { style: { opacity: '' }, clientWidth: 800 }, loadClock: { dir: null, lay: null },
     document: { body: { classList: { toggle() {} } } }, draw() {}, escapeHtml: (s) => s,
-    setLayer: (l, keep) => { st.layer = l; if (!keep) { st.dungeon = null; st.turn = null; } },   // (as input.js)
+    setLayer: (l, keep) => { st.layer = l; if (!keep) st.dungeon = null; },   // (as input.js)
     following: () => true, pauseFollow() {}, layerOf: () => 'sky',
   });
   T.floorTabs = () => {};
@@ -171,14 +167,14 @@ D.setDungeons([dx, dy]);
   st.live = [1000, 5, 0];
   T.noteDungeon({ pos: st.live });
   check('travel: through the loading screen the map stays on the dungeon he left', st.dungeon.key === 'LargeDungeonX'
-        && st.linkDungeon.key === 'LargeDungeonX' && st.turn === dx.turn, [st.dungeon, st.linkDungeon]);
+        && st.linkDungeon.key === 'LargeDungeonX', [st.dungeon, st.linkDungeon]);
   T.mapChange = { t0: 0, view: { cx: 0, cz: 0, scale: 2, layer: 'surface' }, to: T.linkView, follow: true, from: T.travel.from,
                   toView: null, pan: null };
   T.stepMapChange(60 / 30);
   check('travel: before the black, still the dungeon he left', st.dungeon.key === 'LargeDungeonX' && st.cx === 0);
   T.stepMapChange(75 / 30);
-  check('travel: from the black, the dungeon he went to, on him and turned as it is', st.dungeon && st.dungeon.key === 'LargeDungeonY'
-        && st.cx === 1000 && st.turn === dz.turn && st.linkDungeon.key === 'LargeDungeonY', [st.dungeon, st.cx, st.turn]);
+  check('travel: from the black, the dungeon he went to, on him', st.dungeon && st.dungeon.key === 'LargeDungeonY'
+        && st.cx === 1000 && st.linkDungeon.key === 'LargeDungeonY', [st.dungeon, st.cx]);
 check('travel: from the black on, his readings are taken again (his floor) while the screen is still up', !T.travelHolds());
   // Out of a dungeon to the world: the world map from the black, the way back's layer.
   T.travel = { from: { x: 1000, z: 0, layer: 'sky' } };
@@ -188,7 +184,7 @@ check('travel: from the black on, his readings are taken again (his floor) while
   T.mapChange = { t0: 0, view: { cx: 1000, cz: 0, scale: 2, layer: 'sky' }, to: T.linkView, follow: true, from: T.travel.from,
                   toView: null, pan: null };
   T.stepMapChange(75 / 30);
-  check('travel out: the world map from the black, on him', st.dungeon === null && st.turn === null && st.cx === 5000, [st.dungeon, st.cx]);
+  check('travel out: the world map from the black, on him', st.dungeon === null && st.cx === 5000, [st.dungeon, st.cx]);
   // A travel the map does not change for (Follow Link off, or into a shrine): his place once it ends.
   T.mapChange = null;
   T.travel = { from: { x: 5000, z: 0, layer: 'sky' } };
@@ -198,16 +194,38 @@ check('travel: from the black on, his readings are taken again (his floor) while
   T.travel = null;
   T.dungeonArrive();
   check('travel, no map change: his dungeon when it ends', st.dungeon && st.dungeon.key === 'LargeDungeonX');
-  // The pan's way from Link's move, on a turned map: as the screen shows the move (a quarter turn: east is down).
-  st.turn = [0, 1];
-  st.live = [100, 5, 0];
-  const pn = T.panOf({ from: { x: 0, z: 0 } }, 35);
-  check('travel: the pan follows the turned map (east goes down the screen)', pn && Math.abs(pn.x) < 1e-9 && pn.y < 0, pn);
+}
+
+// ---- drawing, against the game's frame dump of the Water Temple's map (2026-11-24) and dungeonmaps.py's rule
+{
+  const G = loadParts(['dungeon.js'], ['DUNGEON_BG', 'dungeonBgUv', 'dungeonPictureAngle'], {});
+  // The picture: texture pixel 1500 + k (c x - s z, s x + c z) of a world offset (x, z) (dungeonmaps.to_texture) must be
+  // drawn where that world point is. The picture is drawn size px square about its middle, turned by the angle (as
+  // gl.js picture: (px - c) turned by the angle, y down).
+  const c = Math.cos(-160 * Math.PI / 180), s = Math.sin(-160 * Math.PI / 180), k = 8.4, sc = 2;   // (the Water Temple's)
+  const ang = G.dungeonPictureAngle({ turn: [c, s] });
+  check('the Water Temple\'s picture turned 160 degrees on screen, as the game\'s pane', close(ang, 160 * Math.PI / 180), ang);
+  let worst = 0;
+  for (const [x, z] of [[10, 0], [0, 10], [-7, 23]]) {
+    const tx = k * (c * x - s * z), tz = k * (s * x + c * z);            // texture pixels from the middle
+    const f = sc / k;                                                     // screen px a texture px
+    const sx = (Math.cos(ang) * tx - Math.sin(ang) * tz) * f, sy = (Math.sin(ang) * tx + Math.cos(ang) * tz) * f;
+    worst = Math.max(worst, Math.hypot(sx - x * sc, sy - z * sc));
+  }
+  check('a world point\'s picture pixel drawn on that point', worst < 1e-9, worst);
+  // The background: the fibre repeats every 128 world units, the cloud every 1024 / 3, both at 0.5 at the world's origin
+  // (the pane's middle), the cloud's V moved by the loop; the layout colour as it is, not sRGB-decoded.
+  const o = G.dungeonBgUv(0, 0, 0), a = G.dungeonBgUv(128, 1024 / 3, 0.25);
+  check('background: 0.5 at the world\'s origin', o.every((v) => close(v, 0.5)), o);
+  check('background: the fibre a repeat in 128 units, the cloud in 1024 / 3, the loop on the cloud\'s V',
+        close(a[0], 1.5) && close(a[2] - 0.5, 128 / (1024 / 3)) && close(a[3], 1.75) && close(a[1], 0.5 + 1024 / 3 / 128), a);
+  check('background: white (0, 2, 13) / 255 as it is, alpha 245', close(G.DUNGEON_BG.white[2], 13 / 255) &&
+        close(G.DUNGEON_BG.white[1], 2 / 255) && close(G.DUNGEON_BG.alpha, 245 / 255), G.DUNGEON_BG);
 }
 
 // ---- the dungeons arrive before dungeon.js loads (main.js keeps them in state.dungeonList): taken as it loads
 const { loadScript } = require('./jskit');
-const late = loadScript('dungeon.js', { state: { dungeonList: [dx], dungeon: null }, $, LINEAR: new Float32Array(256),
+const late = loadScript('dungeon.js', { state: { dungeonList: [dx], dungeon: null }, $, Image: function Image() {},
                                         document: { body: { classList: { toggle() {} } } } });
 check('loaded after the reply: the dungeons are there', late.DUNGEONS.size === 1 && late.DUNGEONS.has('LargeDungeonX'), late.DUNGEONS.size);
 done();

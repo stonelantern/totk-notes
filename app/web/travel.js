@@ -362,11 +362,8 @@ function panOf(mc, f) {
   else {
     const from = mc.from, to = state.live;
     if (!from || !to) return null;
-    let dx = to[0] - from.x, dz = to[2] - from.z;
-    const d = Math.hypot(dx, dz), t = state.turn;
+    const dx = to[0] - from.x, dz = to[2] - from.z, d = Math.hypot(dx, dz);
     if (d < 1e-3) return null;
-    // (on a dungeon's turned map, the move as the screen shows it: view.js toScreen)
-    if (t) [dx, dz] = [t[0] * dx - t[1] * dz, t[1] * dx + t[0] * dz];
     ux = dx / d;
     uy = dz / d;
   }

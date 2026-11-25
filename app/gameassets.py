@@ -34,12 +34,15 @@ _MAPOPEN = None
 
 
 _EFFECT_TEX = {}
+EFFECT_TEXTURES = ('Sd_CmnTexWallBoxPartsFiberB_00~s', 'Abstract04~w', 'CmnTexWallBoxPartsFiberB_00~r', 'Cloud512_01~o')
 
 
 def effect_texture(name):
-    """The PNG of one of the map-opening effect's textures from the game's layout texture bank (timg/__Combined.bntx):
-    the fibre pattern's alpha (Sd_CmnTexWallBoxPartsFiberB_00^s) and the noise (Abstract04^w). Names use ~ for ^."""
-    if name not in ('Sd_CmnTexWallBoxPartsFiberB_00~s', 'Abstract04~w'):
+    """The PNG of one of the layout textures the map's effects draw with, from the game's layout texture bank
+    (timg/__Combined.bntx): the map-opening effect's fibre pattern's alpha (Sd_CmnTexWallBoxPartsFiberB_00^s) and noise
+    (Abstract04^w), and the dungeon map's background (PaLargeDungeonMap_00 P_BG_00): the fibre pattern itself
+    (CmnTexWallBoxPartsFiberB_00^r, one channel) and the cloud (Cloud512_01^o, sRGB). Names use ~ for ^."""
+    if name not in EFFECT_TEXTURES:
         return None
     if name not in _EFFECT_TEX:
         r = appstate.TILES.r if appstate.TILES else t.RomFS()

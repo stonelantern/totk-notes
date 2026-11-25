@@ -76,7 +76,7 @@ html, body {
 #layers button.on { background: rgba(233, 207, 122, .16); color: var(--glow); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .5); }
 #layers button.on img { opacity: 1; filter: drop-shadow(0 0 4px rgba(255, 228, 138, .8)) sepia(1) saturate(3) hue-rotate(5deg); }
 /* A dungeon's own map (dungeon.js): its name and the way back under the layer tabs, which it leaves; its floors down
-   the map's right side (the left is the panel's), the top floor first, as the game's map lists them (AppMap_00
+   the map's left side (beside the panel while it shows), the top floor first, as the game's map lists them (AppMap_00
    N_MapFloorTab_00). */
 body.indungeon #layers button[data-layer] { display: none; }
 #dungeonbar {
@@ -104,9 +104,10 @@ body.indungeon #layers button[data-layer] { display: none; }
   cursor: pointer;
 }
 #dungeonbar button { padding: 6px 14px; box-shadow: inset 0 0 0 1px var(--line); }
+/* At the map's left, as the game's floor tabs (AppMap_00 N_MapFloorTab_00), beside the side panel while it shows. */
 #floors {
   position: absolute;
-  right: 14px;
+  left: 322px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
@@ -117,6 +118,7 @@ body.indungeon #layers button[data-layer] { display: none; }
   border: 1px solid var(--line);
   border-radius: 22px;
 }
+body:has(#panel.hidden) #floors { left: 14px; }
 #floors button { min-width: 46px; padding: 8px 10px; }
 #floors button.on { background: rgba(233, 207, 122, .16); color: var(--glow); box-shadow: inset 0 0 0 1px rgba(255, 228, 138, .5); }
 #floors button.link::after { content: " ▲"; color: var(--glow); font-size: 10px; }

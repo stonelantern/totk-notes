@@ -618,7 +618,7 @@ function drawLink(now) {
   if (!look) return;
   drawPart(PLAYER.part, x, y, playerScale() * iconScale() * look.scale, {
     frames: { ...PLAYER.frames, IsCurrentLayer: here ? 1 : 0 }, time: now / 1000, alpha: look.alpha,
-    turns: { N_PlayerRotate_00: s.angle + viewAngle(), P_Light_00: s.cam == null ? s.cam : s.cam + viewAngle() },
+    turns: { N_PlayerRotate_00: s.angle, P_Light_00: s.cam },
     hide: s.cam == null ? ['P_Light_00', 'P_Light_01'] : null,
   });
 }

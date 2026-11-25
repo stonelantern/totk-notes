@@ -66,7 +66,8 @@ const GLR = (() => {
     gl_Position = vec4(aPos.x / uView.x * 2.0 - 1.0, 1.0 - aPos.y / uView.y * 2.0, 0.0, 1.0);
   }`;
   // vP: x the picture's alpha (pane alpha x the map's own fading), y the combiner mode: 0 one texture, 1 Replace /
-  // Modulate (the cloud noise layers), 2 Add / Replace (the beam rings), 5 Add / Modulate, 3 Add / Modulate twice
+  // Modulate (the cloud noise layers), 2 Add / Replace (the beam rings), 5 Add / Modulate, 6 Modulate / Modulate (the
+  // dungeon map's background, dungeon.js), 3 Add / Modulate twice
   // (three textures), 4 a plain picture (colour x white, used for tiles, labels and sprites); z 1 for a material with
   // thresholding alpha interpolation (flag bit 18: the beam rings of the warp, the quest marker, an icon chosen and
   // the other icons' rings): its alpha is how far the combined alpha lies from black's alpha to white's, clamped, so
@@ -100,6 +101,7 @@ const GLR = (() => {
     if (mode == 1) { vec4 b = texture(uT1, vUv1); c = vec4(mix(a.rgb, b.rgb, b.a), min(a.a, b.a)); }
     else if (mode == 2) { vec4 b = texture(uT1, vUv1); c = vec4(b.rgb * b.a + a.rgb, max(a.a, b.a)); }
     else if (mode == 5) { vec4 b = texture(uT1, vUv1); c = vec4(b.rgb * b.a + a.rgb, min(a.a, b.a)); }
+    else if (mode == 6) { vec4 b = texture(uT1, vUv1); c = vec4(a.rgb * b.rgb, min(a.a, b.a)); }
     else if (mode == 3) { vec4 b = texture(uT1, vUv1), d = texture(uT2, vUv2);
                           c = vec4(a.rgb + b.rgb + d.rgb, a.a * b.a * d.a); }
     vec3 rgb = mix(vBlack.rgb, vWhite.rgb, c.rgb);
@@ -363,7 +365,7 @@ const GLR = (() => {
     for (let i = tex.length; i < 3; i++) { tex.push(null); wrap.push(0); }
     const tev = m ? m.tev : [];
     const col = L.color, blk = L.black;
-    return { tex, wrap, uvs, blend, w, h, mode: !tev.length ? 0 : tev.length === 2 ? 3 : tev[0][0] !== 'Add' ? 1 : tev[0][1] === 'Modulate' ? 5 : 2,
+    return { tex, wrap, uvs, blend, w, h, mode: !tev.length ? 0 : tev.length === 2 ? 3 : tev[0][0] === 'Modulate' ? 6 : tev[0][0] !== 'Add' ? 1 : tev[0][1] === 'Modulate' ? 5 : 2,
              tevAlpha: !!(m && m.thr), alpha: L.alpha * L.fade,
              white: [col[0] / 255, col[1] / 255, col[2] / 255, col[3] / 255],
              black: [blk[0] / 255, blk[1] / 255, blk[2] / 255, blk[3] / 255] };

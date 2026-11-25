@@ -71,12 +71,12 @@ function drawPartGL(name, x, y, px, opts, key = null) {
 
 function renderGL() {
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio, now = performance.now();
-  // A dungeon's map (dungeon.js) in place of the world's: its pictures on its background, the markers on its floor,
-  // Link; nothing drawn in the world's own frame (the tiles, the lines, the labels, the towers' regions, the dragons).
+  // A dungeon's map (dungeon.js): the world's tiles under its background, its pictures, the markers on its floor,
+  // Link; nothing else of the world's map (the lines, the labels, the towers' regions, the dragons), as the game's.
   const dg = !!state.dungeon;
-  GLR.begin(w, h, dpr, dg ? DUNGEON_BG : MAP_BG);
-  if (dg) dungeonDrawGL();
-  else drawTilesGL(w, h);
+  GLR.begin(w, h, dpr, MAP_BG);
+  drawTilesGL(w, h);
+  if (dg) dungeonDrawGL(w, h, now / 1000);
   if (!state.hideIcons && !dg) drawGeoglyphsGL();
   if (typeof drawHeroPathGL === 'function' && !dg) drawHeroPathGL();
   if (!state.hideIcons && !dg) drawKorokLinesGL();       // (the Korok puzzles' lines, under the icons: korok.js)

@@ -849,8 +849,12 @@ made, all from the game's files except where said:
   whose bottom is higher), else of the nearest (Wind's chests stand 1 unit below their floor area). 60 chests, 8
   Koroks and a shrine (the Castle's area takes in its grounds) are on a dungeon map.
 - **Link.** The game's place list (`places.py`, the live sample's `place.keys`) where it names the dungeon, and its
-  floor where it holds a floor area's place; else his position in the same areas. Not seen in the game yet: whether
-  the list holds these places (the player's saves have no temple done and the Gerudo one is closed to them).
+  floor where it holds a floor area's place; else his position in the same areas. Seen in the game (2026-11-24): in
+  the Water Temple's 1F the list was `['LargeDungeonWater']`, on its B1 `['LargeDungeonWater_B1',
+  'LargeDungeonWater']`. The Water Temple's 1F floor areas carry the dungeon's own place as their `Location`, so a
+  floor's own place wins over a floor area named after the dungeon, and a dungeon the list names counts only where
+  his position lies in its areas seen from above (two reads: a list a moment older than a fast travel must not keep
+  him in the dungeon he left).
 - **What the page does** (`web/dungeon.js`): while the map follows Link it shows where he is: his dungeon's map
   when he is in one, his floor when he changes floor (a floor picked by hand stays till then), the world map when he
   is in none. A temple's or the Castle's icon on the world map opens its map (its tooltip says so) and pauses Follow
@@ -860,16 +864,44 @@ made, all from the game's files except where said:
   medallions, the horse) have no true height (a stamp's is 0), so they are on a dungeon's map when their place lies
   in it seen from above, on every floor. Only the pictures drawn are loaded, three at most kept (36 MB each decoded).
   The build's step for the pictures is optional (as the dragons'): a failure leaves no dungeon maps and a note.
-  The view is turned as the scene lies (`view.js toScreen`, `state.turn`), so the pictures stand as drawn and the
-  markers, Link (his arrow turned with it) and the mouse follow; drawn on the layout's background colour (0, 2, 13),
-  the outline under the floor. Not drawn there: the world's tiles, labels, Hero's Path and the Korok lines (drawn in
-  the world's frame), the dragons. Not done: the background's fibre and cloud textures, the Fire Temple's rails
-  (`PaMapLargeDungeonFireRail_00`), the floor tabs' own pictures (`PaMapFloorTab_00`, with IsPlayerIcon and
-  IsCheckPoint), the `_L` pictures, the game's zoom rates (the app opens the map whole), and whether the game shows
-  the map only after `MapData.LargeDungeon.<Label>.IsGetMap` (`Scene/Component/LargeDungeonParam`).
-- **To confirm in the game:** with the recomp's frame dump (`TOTK_DUMP`, CLAUDE.md), the Castle's map open: the
-  `P_Field_00` draw's constant buffer against Link's icon gives the scale and the turn the game uses; whether the game
-  shows the map turned as the scene (as here) or north up is the one choice here not read from its files.
+  The map stays north up and the pictures are drawn turned (below); the world's tiles under the background, the
+  outline under the floor. Not drawn there: the world's labels, Hero's Path and the Korok lines, the dragons. Not
+  done: the Fire Temple's rails (`PaMapLargeDungeonFireRail_00`), the floor tabs' own pictures (`PaMapFloorTab_00`,
+  with IsPlayerIcon and IsCheckPoint), the `_L` pictures, the game's zoom rates (the app opens the map whole), and
+  whether the game shows the map only after `MapData.LargeDungeon.<Label>.IsGetMap`
+  (`Scene/Component/LargeDungeonParam`).
+- **Through a fast travel** (reported 2026-11-24: from the Castle to the Water Temple the map went dark with no
+  picture and no Link, then panned): the page took Link's new dungeon the moment his position jumped, before the
+  loading screen's map change, so it showed the temple's map round the Castle's spot and played the change over it.
+  His place is now taken at the map change's black (its frame 70, `travel.js stepMapChange` calls
+  `dungeon.js dungeonArrive`), or when the travel ends where the map does not change; until then the map and his
+  arrow stay on the place he left, as for any travel. His arrow comes back as the game's loading screen closes, as
+  before (the game's own timing, not a delay).
+- **The game's own frame** (2026-11-24, the recomp's frame dump, `spike/dumpwatch.py files OUT NOMATCH 0`: dumps two
+  frames after it runs; the Water Temple's map open on B1, as opened, dragged off centre). The dungeon map is drawn
+  into its own 4500 x 2160 `rgb10a2` target (a 2250 x 1080 layout at 2 pixels a unit, pass 10, eight draws), then
+  put on the screen: four 840 x 840 tiles of the world's map (scale 1.512), a 12 x 12 texture over a 36002 x 30002
+  quad (not identified), `P_BG_00`, the outline and the floor (`P_Field_00`). Read from their constant buffers:
+  - `P_BG_00`'s matrix is 1.512 x the identity at (-15035.4, -3348.16): the world's own pane, 3 layout units a world
+    unit, its middle the world's origin, never turned. The Water Temple's origin through it lands at (307.31,
+    -26.94).
+  - `P_Field_00`'s matrix is 0.54 x a turn of 160 degrees at (307.302, -26.9353): the picture turned into the world's
+    frame. Three world points through `to_texture` and this matrix land where `P_BG_00`'s puts them, within 0.01
+    layout units. So the turn, the shift and 6 x MapImageScale are the game's (4.536 / 0.54 = 8.4 = 6 x 1.4: the 2
+    is confirmed), and the game shows the map north up with the picture turned, not the view turned as the app had
+    it: the app now draws it so (`dungeon.js dungeonPictureAngle`, `view.js` north up again).
+  - The pictures drawn were the 2100 pixel `_L` ones at this zoom.
+  - `P_BG_00`'s material colour reaches the shader as it is, (0, 0.00784, 0.05098), not sRGB-decoded (the app had
+    decoded it, nearly black): the background's blue tops out at 36 of 1023 levels in the target, which the colour
+    as it is gives.
+  - Its texture: the fibre pattern (`CmnTexWallBoxPartsFiberB_00^r`, BC4, one channel) times the cloud
+    (`Cloud512_01^o`, sRGB), each projected from the pane at its own size through its SRT (fibre 2, cloud 0.5: 128
+    and 1024 / 3 world units a repeat), the cloud's V moved by `PaLargeDungeonMap_00_Loop` (0 to 1 every 300
+    frames). Fitted on the target's pixels: the fibre so anchored at correlation 0.81 (0.005 fixed to the screen);
+    the cloud, with the world tiles' floor taken out, best at 1024 / 3 (0.628; 384 0.622, 512 lower), its light 0.98
+    of the formula's with the cloud sRGB-decoded. So where the fibre is dark the world's map shows through at 10 / 255,
+    as on the game's screen (the sky islands' brown under the Water Temple).
+  - The game's floor tabs stand at the map's left; the app's are there too, beside its side panel.
 
 ### Chasms (`importer.py`, `web/core.js` TYPES.chasm, 2026-11-24)
 

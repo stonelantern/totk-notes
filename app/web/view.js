@@ -9,14 +9,10 @@
 const mapView = { w: canvas.clientWidth, h: canvas.clientHeight };
 function measureView() { mapView.w = canvas.clientWidth; mapView.h = canvas.clientHeight; }
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measureView).observe(canvas);
-// On a dungeon's map the view is turned as the dungeon's own scene lies (state.turn = [cos, sin] of the copy's turn,
-// dungeon.js): what is on screen is the scene's (x, z), [[cos, -sin], [sin, cos]] times the world's (dungeonmaps.py
-// to_texture).
+// North up everywhere, a dungeon's map too: the game draws a dungeon's picture turned into the world's frame, not the
+// world turned (its frame dump, 2026-11-24: dungeon.js).
 function toScreen(x, z) {
-  let dx = x - state.cx, dz = z - state.cz;
-  const t = state.turn;
-  if (t) { const lx = t[0] * dx - t[1] * dz; dz = t[1] * dx + t[0] * dz; dx = lx; }
-  return [dx * state.scale + mapView.w / 2, dz * state.scale + mapView.h / 2];
+  return [(x - state.cx) * state.scale + mapView.w / 2, (z - state.cz) * state.scale + mapView.h / 2];
 }
 function toWorld(sx, sy) {
   const [dx, dz] = screenDelta(sx - mapView.w / 2, sy - mapView.h / 2);
@@ -24,14 +20,7 @@ function toWorld(sx, sy) {
 }
 // A move on screen, in CSS pixels, as a move in the world.
 function screenDelta(dx, dy) {
-  let wx = dx / state.scale, wz = dy / state.scale;
-  const t = state.turn;
-  if (t) { const x = t[0] * wx + t[1] * wz; wz = -t[1] * wx + t[0] * wz; wx = x; }
-  return [wx, wz];
-}
-// How much the view is turned: an angle measured in the world (0 north, clockwise) plus this is the one on screen.
-function viewAngle() {
-  return state.turn ? Math.atan2(state.turn[1], state.turn[0]) : 0;
+  return [dx / state.scale, dy / state.scale];
 }
 
 // The game's icon layers, bottom to top: the order of the icon groups in the map's own layout (blyt/PaMapIcon_00.bflyt,

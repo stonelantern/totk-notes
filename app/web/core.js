@@ -231,9 +231,8 @@ const state = {
   showUndiscovered: loadFlag('totknotes.undiscovered', false),
   live: null, facing: null, shown: null, running: false, follow: storedFollow(),
   mouse: null, selected: -1,
-  // The dungeon map on view ({key, floor}: dungeon.js), the turn of its view ([cos, sin]: view.js toScreen) and the
-  // dungeon and floor Link is in.
-  dungeon: null, turn: null, linkDungeon: null,
+  // The dungeon map on view ({key, floor}: dungeon.js) and the dungeon and floor Link is in.
+  dungeon: null, linkDungeon: null,
   dungeonList: [],          // (the dungeons' maps from /api/markers, kept here for dungeon.js, which loads after main.js)
 };
 
