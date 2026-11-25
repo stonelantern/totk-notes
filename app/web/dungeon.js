@@ -85,8 +85,12 @@ function markerDungeon(m) {
 // is not on its map at all (the player, 2026-11-24: the chests and Koroks round the Castle were not wanted there).
 const FLOORLESS = new Set(['shrine']);
 const APP_KINDS = new Set(['chest', 'korok', 'korok_carry', 'bubbul', 'addison', 'entrypin']);
+// Not on a dungeon's map at all: the chasms (the player, 2026-11-24: Hyrule Castle's, which the game's map there does
+// not show).
+const NOT_ON_DUNGEON_MAPS = new Set(['chasm']);
 function dungeonShows(m) {
   const key = state.dungeon.key, d = DUNGEONS.get(key);
+  if (NOT_ON_DUNGEON_MAPS.has(m.type)) return false;
   if (m.dungeon) return m.dungeon === key && (FLOORLESS.has(m.type) || m.floor === state.dungeon.floor);
   const w = markerDungeon(m);
   if (w) return w.key === key;

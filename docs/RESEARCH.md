@@ -908,6 +908,7 @@ made, all from the game's files except where said:
   or else the floor of the dungeon's own warp point (each temple's lies on its 1F; their place icons stand outside
   every floor area). The chests and Koroks, which the game's map does not show, keep their floors, and those outside
   the dungeon are not on its map (the player, 2026-11-24).
+  Nor are the chasms (the player: Hyrule Castle's is not on the game's map of it).
 - **Link.** The game's place list (`places.py`, the live sample's `place.keys`) where it names the dungeon, and its
   floor where it holds a floor area's place; else his position in the same areas. Seen in the game (2026-11-24): in
   the Water Temple's 1F the list was `['LargeDungeonWater']`, on its B1 `['LargeDungeonWater_B1',
