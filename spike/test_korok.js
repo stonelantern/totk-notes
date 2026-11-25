@@ -67,13 +67,4 @@ state.done = '010';
 K.korokHint();
 check('once solved: no line', el.hidden, el.textContent);
 
-// A hint that is an effect (swirling leaves, an invisible Korok): its textures side by side, a flipbook as a loop.
-const F = loadParts(['korok.js'], ['KOROK_FX_FRAME', 'korokEffect', 'korokPicture'], { korokPics: new Map() });
-const fx = F.korokPicture({ type: 'korok', puzzle: 'InvisibleKorok', fx: [['TreeLeaf_Alb', 1], ['KiraKiraAnim', 3], ['Glow07', 1]] });
-const at = (s) => fx.indexOf(s);
-check('an effect: its textures in order, from the first run\'s effects folder',
-      at('/assets/effects/TreeLeaf_Alb.png') > 0 && at('TreeLeaf_Alb') < at('KiraKiraAnim') && at('KiraKiraAnim') < at('Glow07'), fx);
-check('a texture of 3 frames: a loop through the 3', /kfxa[^>]*KiraKiraAnim[^>]*background-size:300% 100%[^>]*steps\(3, jump-none\)/.test(fx), fx);
-check('a picture of one frame: an image', /<img src="\/assets\/effects\/Glow07.png"/.test(fx), fx);
-check('no effect and no object: no picture', F.korokPicture({ type: 'korok', puzzle: 'LiftUpRock' }) === '');
 done();

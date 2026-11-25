@@ -91,13 +91,21 @@ let lastSeen = 0;
 // units; one that starts within SHRINE_REACH of a shrine is taken as going into that shrine, the next one as leaving
 // (by its door or by fast travel). A jump that lands at a place one can fast travel to is fast travel, not going into
 // a shrine: fast travel to a shrine puts Link at its entrance, and the next warp from there is not going in.
+// The places one can travel to are the game's own warp points (state.warps, importer.py: every DgnObj_WarpPoint_*,
+// where Link stands after a travel) and the medallions. Before 2026-11-24 they were the shrine, tower and lightroot
+// icons only: a travel from beside a shrine to a temple's entrance (no icon of those kinds) was taken for going into
+// that shrine, and Link was shown in it for SHRINE_WAIT seconds, his jump unseen by the travel (the player, Serutabomac
+// Shrine to the Water Temple). No shrine's inside start is within reach of a warp point (checked on all 152).
 // Not measured, chosen with room: a shrine's door is a few units from its marker, a jump into a shrine's own space is
 // thousands of units long, and a fast travel lands within a few units of its place.
 const SHRINE_REACH = 30, JUMP = 300, TRAVEL_REACH = 40;
 const TRAVEL_TYPES = new Set(['shrine', 'tower', 'lightroot', 'medallion']);
 function atTravelPoint(pos) {
-  return state.markers.some((m) => (TRAVEL_TYPES.has(m.type) || m.type === 'location' && m.travel) &&
-    Math.hypot(m.pos[0] - pos[0], m.pos[2] - pos[2]) < TRAVEL_REACH && Math.abs(m.pos[1] - pos[1]) < 60);
+  const near = (p) => Math.hypot(p[0] - pos[0], p[2] - pos[2]) < TRAVEL_REACH && Math.abs(p[1] - pos[1]) < 60;
+  if (state.warps && state.warps.length) {
+    return state.warps.some(near) || state.markers.some((m) => m.type === 'medallion' && near(m.pos));
+  }
+  return state.markers.some((m) => TRAVEL_TYPES.has(m.type) && near(m.pos));     // (data from before the warp points)
 }
 // The map's name and Link's position do not change in the same reading (game 1.1.0, 2026-11-13: going in, the name
 // came 0.9 s before the position; coming out by the door, 4.7 s before; which comes first depends on which copy of
@@ -644,6 +652,7 @@ async function main() {
   state.markers = res.markers;
   state.depths = res.depths || { extend: [] };
   state.dungeonList = res.dungeons || [];
+  state.warps = res.warps || [];
   if (typeof setDungeons === 'function') setDungeons(state.dungeonList);   // (else dungeon.js takes them as it loads)
   state.finishedTiles = res.finished || null;
   state.done = '0'.repeat(state.markers.length);

@@ -29,6 +29,20 @@ check("placeLive: the position carries the reading's layer", out.pos.layer === '
 const inside = P.placeLive({ pos: [0, -2000, 0], layer: 'surface', map: 'Dungeon050' });
 check("inside a shrine: the shrine's place and layer", inside.layer === 'sky' && inside.pos.layer === 'sky' && inside.pos[1] === 1113, inside);
 
+// A fast travel from beside a shrine to a temple's entrance is not going into the shrine (the player's travel of
+// 2026-11-24, as recorded: Serutabomac Shrine's warp point, then the Water Temple's). The places one can travel to are
+// the game's warp points (state.warps); a jump from beside a shrine to anywhere else is still going in.
+const sero = { type: 'shrine', key: 'Dungeon010', name: 'Serutabomac Shrine', pos: [-178.8, 399.1, -1170.1], layer: 'surface' };
+const st2 = { markers: [sero], warps: [[-179.7, 385.6, -1170.5], [3358.0, 1848.2, -770.1]] };
+const T = loadParts(['main.js'], ['SHRINE_REACH', 'TRAVEL_TYPES', 'atTravelPoint', 'SHRINE_WAIT', 'placeLive'],
+                    { state: st2, performance: { now: () => 0 }, rawLast: null, insideShrine: null, shrineWait: null });
+T.placeLive({ pos: [-180.3, 385.8, -1170.8], layer: 'surface', map: 'MainField' });
+const temple = T.placeLive({ pos: [3358.27, 1848.17, -770.38], layer: 'sky', map: 'MainField' });
+check('a travel from beside a shrine to a temple: at the temple, not in the shrine', !temple.shrine && temple.pos[0] > 3000, temple);
+T.placeLive({ pos: [-180.3, 385.8, -1170.8], layer: 'surface', map: 'MainField' });
+const into = T.placeLive({ pos: [-98, 1, 36], layer: 'surface', map: 'MainField' });
+check('a jump from beside the shrine to no warp point: into the shrine', into.shrine === 'Serutabomac Shrine', into);
+
 const html = V.lootHtml({ loot: "Soldier's Broadsword + Horriblin Horn", items: ['Weapon_Sword_112', 'Item_Enemy_168'] });
 const at = (s) => html.indexOf(s);
 check('a chest: its item\'s icon, its attachment\'s, then its words',

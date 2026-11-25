@@ -568,7 +568,7 @@ class Handler(BaseHTTPRequestHandler):
         # finished: each map tile's finished version (every tower's region surveyed, every story change made),
         # which "Show undiscovered" shows on every layer.
         return self.send_json({'markers': appstate.STATE.public, 'depths': appstate.STATE.depths,
-                               'dungeons': appstate.STATE.dungeons,
+                               'dungeons': appstate.STATE.dungeons, 'warps': appstate.STATE.warps,
                                'finished': appstate.TILES.choose(None) if appstate.TILES else None})
 
     def get_progress(self, q, p):

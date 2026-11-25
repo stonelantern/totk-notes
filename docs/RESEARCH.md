@@ -1119,7 +1119,8 @@ What a Korok's puzzle is, its object, and its two ends, from the game's files al
   them one-channel); BC5 (0x3C 7) has been read as BC5 since (`partmodel.decode_map`). The
   emitters' colours and motion are in each EMTR, whose sections differ in length between emitters (not decoded; a
   green (0.2918, 0.5317, 0.1646) stands in both Grass emitters, its role unknown).
-  In the app since 2026-11-24 (`app/korokfx.py`, the tooltip's `korok.js korokEffect`): each set's textures by the
+  Exported by the first run since 2026-11-24 (`app/korokfx.py`; shown in the tooltip for a few hours, then taken off
+  at the player's word: the pieces side by side did not look like the game): each set's textures by the
   guids in its own emitters (the set's name is the first name after its ESET), normal maps left out: `Korog_Sign`
   (the swirling leaves) TreeLeaf_Alb and KiraKiraAnim, `Npc_HiddenKorok_InvisibleMove_Sign` the same and Glow07;
   exported by the first run as `effects/<texture>.png` and shown side by side in the tooltips of the 75 and the 38,

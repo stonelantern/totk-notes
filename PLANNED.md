@@ -82,6 +82,11 @@ Every feature first, then the player's checklist pass, then the release steps:
 3. The player's bulk test with the checklist, and the fixes it brings.
 4. VirusTotal (the player's go), then the GitHub build (Actions minutes: not before), signing and the release.
 
+## To look into (the player, 2026-11-24)
+
+- **The Link card's play time**: once the number grows (hours in the hundreds), where it sits in the card does not
+  look good. Review how the Link card's UI is laid out (hearts, stamina, rupees, the play time and its total).
+
 ## After the release (agreed 2026-11-23)
 
 - **The map on a phone or tablet:** the app shows a QR code that opens the map on a phone on the same Wi-Fi (the
@@ -139,10 +144,13 @@ and screenshots are their own), and no screenshots are taken by hand (the player
      bell, and the strays farther from their objects (the distances measured again). No picture for the 241 with no
      object (75 swirling leaves, 38 invisible, 26 diving, 100 to carry, 2 with nothing near): the Korok itself would
      be one, but its bark colour is applied by its own shader at run time (docs/RESEARCH.md "Korok puzzles").
-     The 75 swirling leaves and 38 invisible Koroks (particle effects) show their effects' own textures since
-     2026-11-24 (`app/korokfx.py`: the leaf, the sparkle as a loop, the glow; the player's choice, option 1 of three).
-     Not done: the effect as it moves (option 2: decoding the emitters' settings and running the particles, days of
-     work), so every Korok has a picture of some kind now. The 2 river dives float over
+     The 75 swirling leaves and 38 invisible Koroks (particle effects): no picture. Option 1, their effects' own
+     textures side by side (the leaf, the sparkle as a loop, the glow), was built and shown to the player on
+     2026-11-24, who did not like how it looked: taken off the tooltip. The first run still exports the textures
+     (`app/korokfx.py`, effects/<texture>.png), which option 2 needs. **Parked (the player, 2026-11-24): option 2**, the
+     effect as it moves in the game: decode each emitter's settings in `Effect/HiddenKorok.esetb` (count, where they
+     spawn, speed, spin, size and colour over time, life) and run the particles in a small animated picture. Days of
+     work, mostly the VFXB emitter format. The 2 river dives float over
      seaweed (found from the player's screenshot): all 26 dives have their ring.
    - The 8 Autobuild parts with a BC5 normal map (format byte 7: `DungeonWater01_Nrm` and the like) are read as BC5
      since 2026-11-24 (they were noise before); their blue, which build3d.js takes as the gloss, is the file's own

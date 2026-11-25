@@ -479,6 +479,11 @@ class Import:
         self.add_old_maps()
         self.add_geoglyphs()
         self.add_dungeons()
+        # Every place fast travel lands Link: the game's warp points (DgnObj_WarpPoint_*: 152 shrines, 15 towers, 120
+        # lightroots, the temples' entrances, 302 in all on 1.4.3), where he stands after a travel, within a unit. The
+        # page tells a fast travel from going into a shrine by them (web/main.js atTravelPoint).
+        self.warps = [[round(c, 1) for c in pos] for m, f, gy, ah, pos, dyn in self.actors
+                      if m in ('MainField', 'MinusField') and 'WarpPoint' in gy]
 
     def add_dungeons(self):
         """The game's maps of the temples and Hyrule Castle (dungeonmaps.py), and for each marker inside one of them its
@@ -790,7 +795,8 @@ class Import:
         path = os.path.join(CACHE, 'markers.json')
         with open(path, 'w', encoding='utf-8') as f:
             json.dump({'format': 1, 'game': '1.4.3', 'markers': self.markers, 'depths': self.depths,
-                       'dungeons': getattr(self, 'dungeons', []), 'levelsensor': self.sensor_tables()},
+                       'dungeons': getattr(self, 'dungeons', []), 'levelsensor': self.sensor_tables(),
+                       'warps': getattr(self, 'warps', [])},
                       f, ensure_ascii=False, separators=(',', ':'))
         try:
             self.write_schematics()

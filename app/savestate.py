@@ -28,6 +28,8 @@ class SaveState:
         self.depths = data.get('depths') or {'extend': []}
         # The temples' and the Castle's own maps (dungeonmaps.py), for the page's dungeon view (web/dungeon.js).
         self.dungeons = data.get('dungeons') or []
+        # The game's warp points, where fast travel lands Link (importer: web/main.js atTravelPoint).
+        self.warps = data.get('warps') or []
         # The level sensor's tables (importer.sensor_tables): what a chest's weapon becomes for the save (chest_loot).
         self.sensor = data.get('levelsensor')
         self.upgrades = {i: m['upgrade'] for i, m in enumerate(self.markers) if m.get('upgrade')}
