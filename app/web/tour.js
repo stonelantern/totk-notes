@@ -43,6 +43,7 @@ const tour = { step: -1, pane: null, el: null };
 
 function tourStart() {
   if (COMPACT || tour.el) return;
+  closeReleasePop();
   if (!$('gamesetup').hidden) setSetup(false);
   $('panel').classList.remove('hidden');
   tour.pane = document.querySelector('#ptabs button.on')?.dataset.pane || 'f';

@@ -438,21 +438,85 @@ $('togstatus').onclick = () => { setSetup(false); setPane('s'); };
 // that did not finish. With "Auto Update" (off by default) the server goes on to update as soon as that check
 // finds a new version: the setup is then opened, so that the player sees why the app closes.
 const UPDATE_CHECK = 'totknotes.updatecheck', UPDATE_AUTO = 'totknotes.autoupdate';
-let updateTimer = 0;
+const SHOWN_RELEASE = 'totknotes.shownrelease';
+let updateTimer = 0, lastLatest = null;
+
+// Markdown renderer for release notes: HTML is escaped first, then a strict whitelist of inline patterns
+// (## headers, **bold**, - bullets, ---, https:// links only) is applied; nothing else is interpreted.
+function applyInline(s) {
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  // Link pattern uses new RegExp so jskit can extract the function (the character class [^)\n]
+  // has an unbalanced ) that confuses the bracket counter in jskit.js statementEnd).
+  s = s.replace(new RegExp("\\[([^\\]\\n]+)\\]\\((https://[^\\s()]+)\\)", 'g'),
+    (_, text, url) => `<a href="#" class="extlink" data-url="${url}">${text}</a>`);
+  return s;
+}
+function renderNotes(md) {
+  if (!md || !md.trim()) return '';
+  const lines = escapeHtml(md).split('\n');
+  const out = [];
+  let inList = false;
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (/^---+$/.test(line)) { if (inList) { out.push('</ul>'); inList = false; } out.push('<hr>'); continue; }
+    const hm = line.match(/^(#{2,3}) (.+)/);
+    if (hm) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<h${hm[1].length}>${applyInline(hm[2])}</h${hm[1].length}>`); continue; }
+    const lm = line.match(/^- (.+)/);
+    if (lm) { if (!inList) { out.push('<ul>'); inList = true; } out.push(`<li>${applyInline(lm[1])}</li>`); continue; }
+    if (inList && /^\s/.test(line) && line.trim()) { out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, ` ${applyInline(line.trim())}</li>`); continue; }
+    if (inList) { out.push('</ul>'); inList = false; }
+    if (!line.trim()) { out.push(''); continue; }
+    out.push(`<p>${applyInline(line)}</p>`);
+  }
+  if (inList) out.push('</ul>');
+  return out.join('\n');
+}
+
+// Release notes popup: shown automatically when a new version is detected (once per release), and
+// opened by "What's new?" in the gear's TotK Notes card.
+function closeReleasePop() { const el = $('rnpop'); if (el) el.remove(); }
+function showReleasePop(l) {
+  if ($('rnpop')) return;
+  const el = document.createElement('div');
+  el.id = 'rnpop';
+  el.innerHTML = '<div class="rndim"></div><div id="rncard">' +
+    `<div class="rn-head"><h2>What\'s new in TotK Notes ${escapeHtml(l.release)}</h2></div>` +
+    (l.notes.trim() ? `<div class="rn-body">${renderNotes(l.notes)}</div>` : '') +
+    '<div class="rn-foot"><button class="btn gold" id="rndismiss">Got it</button><span></span>' +
+    '<a href="#" class="extlink" data-url="https://github.com/stonelantern/totk-notes/releases">All releases ↗</a></div>' +
+    '</div>';
+  document.body.appendChild(el);
+  el.querySelector('.rndim').onclick = closeReleasePop;
+  el.querySelector('#rndismiss').onclick = closeReleasePop;
+  el.querySelectorAll('.extlink').forEach(a => { a.onclick = (e) => { e.preventDefault(); window.open(a.dataset.url, '_blank'); }; });
+  el.addEventListener('pointerdown', (e) => { if (!e.target.closest('#rncard')) e.preventDefault(); });
+  try { localStorage.setItem(SHOWN_RELEASE, l.release); } catch (e) { /* (not kept) */ }
+}
+function maybeShowReleasePop(u) {
+  if (u.state !== 'available' || u.byItself || COMPACT || tour.el) return;
+  const l = u.latest;
+  if (!l || !l.notes || !l.notes.trim()) return;
+  let shown;
+  try { shown = localStorage.getItem(SHOWN_RELEASE); } catch (e) { /* */ }
+  if (shown === l.release) return;
+  showReleasePop(l);
+}
 function loadUpdate() {
   getJSON('/api/update').then((u) => {
     $('gearbtn').classList.toggle('news', u.state === 'available' || !!(u.result && !u.result.ok));
     if (u.byItself && ['downloading', 'closing'].includes(u.state) && $('gamesetup').hidden) setSetup(true);
     if (!$('gamesetup').hidden) renderUpdate(u);
+    maybeShowReleasePop(u);
     clearTimeout(updateTimer);
     if (['checking', 'downloading'].includes(u.state)) updateTimer = setTimeout(loadUpdate, u.state === 'checking' ? 1500 : 400);
   }, () => {});
 }
 function renderUpdate(u) {
+  lastLatest = u.latest;
   const l = u.latest, r = u.result, mb = (n) => (n / 1e6).toFixed(1);
   const btn = (id, text, title) => `<button class="btn" id="${id}" title="${title}">${text}</button>`;
   const check = btn('updatenow', 'Check now', 'Ask GitHub for the newest version now');
-  const notes = l && l.notes.trim() ? `<div class="gnotes">${escapeHtml(l.notes.trim())}</div>` : '';
+  const whatsNew = l && l.notes.trim() ? `<div class="gs">${btn('releasenotes', "What's new?", `See what changed in ${escapeHtml(l.release)}`)}</div>` : '';
   // Each state's tag, warning, buttons, and what comes under them (a note, the release's notes).
   const say = (text) => `<div class="gs">${text}</div>`;
   const rel = l ? escapeHtml(l.release) : '';
@@ -460,13 +524,13 @@ function renderUpdate(u) {
     source: ['from the source', '', '', say('Running from the source: update it with git.')],
     off: ['not checked', '', check, ''],
     checking: ['checking…', '', '', ''],
-    current: ['up to date', '', check, ''],
+    current: ['up to date', '', check, whatsNew],
     none: ['not checked', '', check, say('No release was found on GitHub.')],
     offline: ['not checked', `Could not check for updates (${escapeHtml(u.error)}).`, check, ''],
-    available: [`${rel} is out`, '', btn('updateinstall', `Update to ${rel}`, 'Download it, close TotK Notes and open the new version (your data and settings stay)'), notes],
+    available: [`${rel} is out`, '', btn('updateinstall', `Update to ${rel}`, 'Download it, close TotK Notes and open the new version (your data and settings stay)'), whatsNew],
     downloading: ['updating…', '', '', say(l ? `Downloading ${rel}: ${mb(u.got)} of ${mb(l.size)} MB` : '')],
     closing: ['updating…', '', '', say(`TotK Notes closes now and opens again as ${rel}.`)],
-    failed: ['update failed', `The update to ${rel} did not work: ${escapeHtml(u.error)}`, btn('updateinstall', 'Try again', 'Download the new version again'), notes],
+    failed: ['update failed', `The update to ${rel} did not work: ${escapeHtml(u.error)}`, btn('updateinstall', 'Try again', 'Download the new version again'), whatsNew],
   }[u.state] || ['', '', check, ''];
   const done = !r ? '' : r.ok ? (r.release === u.release ? `<div class="gs">Updated to ${escapeHtml(r.release)}.</div>` : '')
     : `<div class="gp warn">The update to ${escapeHtml(r.release)} did not finish: ${escapeHtml(r.error)}</div>`;
@@ -490,9 +554,11 @@ function renderUpdate(u) {
 $('appcard').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  if (b.id === 'releasenotes') { if (lastLatest) showReleasePop(lastLatest); return; }
   b.disabled = true;
   postJSON(b.id === 'updateinstall' ? '/api/update/install' : '/api/update/check').then(loadUpdate, loadUpdate);
 });
+addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReleasePop(); });
 $('appcard').addEventListener('change', (e) => {
   if (e.target.id === 'updateauto') {
     try { localStorage.setItem(UPDATE_AUTO, e.target.checked ? '1' : '0'); } catch (err) { /* (not kept) */ }
