@@ -166,6 +166,8 @@ class Import:
         self.missing = {}
         self.romfs = r
         self.msg = {k: t.msbt(mals[k]) for k in ('ActorMsg/PouchContent.msbt', 'LayoutMsg/AppMap_00.msbt')}
+        self.msg['StaticMsg/Tips.msbt'] = t.msbt(mals['StaticMsg/Tips.msbt']) if 'StaticMsg/Tips.msbt' in mals else {}
+        self.pray = {}                          # (prays' answers, by actor)
         # (the cooking effects' words, for the dishes' names: a build without them names a dish by its kind)
         self.msg['StaticMsg/CookEffect.msbt'] = t.msbt(mals['StaticMsg/CookEffect.msbt']) \
             if 'StaticMsg/CookEffect.msbt' in mals else {}
@@ -211,6 +213,47 @@ class Import:
 
     def layer(self, m, f, pos):
         return map_layer(m, f, pos, self.romfs)
+
+    def prays(self, actor):
+        """Whether Link can pray at this actor, as the game decides it: its ActorParam (or the one it inherits,
+        `$parent`) names an attention sender whose client list holds an Action of ActionType Pray
+        (Attention/ClientParam/Statue_Pray, Statue_Pray_Large, StatueSuper). So found on 1.4.3 (2026-11-30): the 11
+        Goddess Statues of the towns and stables (TwnObj_GoddesStatue_A_02), the three Springs' (A_10), the Forgotten
+        Temple's (TwnObj_SuperGoddesStatue_A_01) and one on a sky island near Joku-u Shrine (A_04, which inherits
+        A_02's), the Temple of Time's (A_01) and the Great Goddess Statue on Great Sky Island; not the six copies
+        round the Temple of Time's (A_03), which have no sender. (Also the Horned Statue and seven unnamed statues,
+        TwnObj_DemonStatue_*, FldObj_AmosStatue_A_02, which run() leaves out.)"""
+        if actor in self.pray:
+            return self.pray[actor]
+        ok = False
+        try:
+            fs = t.sarc_files(self.romfs.read(f'Pack/Actor/{actor}.pack.zs'))
+
+            def get(ref):
+                # '?Component/X.bgyml' or 'Work/Component/X.gyml': the pack's Component/X.bgyml (anything else: none)
+                if not isinstance(ref, str):
+                    return None
+                p = ref.lstrip('?')
+                p = p[5:] if p.startswith('Work/') else p
+                p = p[:-5] + '.bgyml' if p.endswith('.gyml') else p
+                return t.byml(fs[p]) if p in fs else None
+
+            param, sender = get(f'Actor/{actor}.engine__actor__ActorParam.bgyml'), None
+            for _ in range(8):                  # (a chain of parents, never a loop)
+                if not isinstance(param, dict):
+                    break
+                sender = (param.get('Components') or {}).get('AttentionSenderRef')
+                if sender:
+                    break
+                param = get(param['$parent']) if param.get('$parent') else None
+            clients = (get(sender) or {}).get('ClientList', ()) if sender else ()
+            ok = any((get(c) or {}).get('ActionType') == 'Pray' and (get(c) or {}).get('AttentionType') == 'Action'
+                     for c in clients)
+        except (KeyError, OSError, ValueError, TypeError) as e:
+            # (a build without the actor's pack, or one laid out otherwise: no statue, said why)
+            print(f'{actor}: not read ({e!r})')
+        self.pray[actor] = ok
+        return ok
 
     def anchors(self):
         """World position, layer and name of each shrine (Dungeon000 ...), for the chests inside it: a shrine's
@@ -376,6 +419,10 @@ class Import:
         cp_area = {dyn['Location']: pos for m, f, gy, ah, pos, dyn in self.actors
                    if m == 'MinusField' and gy == 'LocationArea' and dyn
                    and str(dyn.get('Location', '')).startswith('CheckPoint')}
+        statues = []                            # (the Goddess Statues' places so far: one marker a spot)
+        # The cooking pots' name: the game's Tips title ("Cooking Pots", StaticMsg/Tips.msbt Material_06_Name) as one.
+        tips = self.msg.get('StaticMsg/Tips.msbt', {})
+        self.cook_name = re.sub(r's$', '', str(tips.get('Material_06_Name', '')).strip()) or 'Cooking Pot'
         for m, f, gy, ah, pos, dyn in self.actors:
             dyn = dyn or {}
             where = ''
@@ -452,6 +499,23 @@ class Import:
                         extra['upgrade'] = up
                     self.add('chest', f'Treasure chest · {where}' if where else 'Treasure chest', lay, pos,
                              tests[0] if len(tests) == 1 else {'any': tests}, extra=extra)
+            elif 'GoddesStatue' in gy and self.prays(gy):
+                # A Goddess Statue: one Link can pray at (prays), named as the game names it (the Springs' and the
+                # Forgotten Temple's "Goddess Statue", the "Temple of Time Statue", the "Great Goddess Statue"; the
+                # towns' have no name of their own: "Goddess Statue"). The three Springs' are each placed twice at the
+                # same spot (TwnObj_GoddesStatue_A_10 and its _Courage/_Power/_Wisdom one): one marker. Not this kind:
+                # the other statues the game lets Link pray at (the Horned Statue and seven unnamed ones).
+                if not any(math.dist(pos, p) < 5 for p in statues):
+                    statues.append(pos)
+                    self.add('statue', self.names.get(gy) or self.names.get('TwnObj_SuperGoddesStatue_A_01', 'Goddess Statue'),
+                             lay, pos, {'never': True})
+            elif gy.startswith('Item_CookSet'):
+                # A cooking pot (lit or not, with its wood or a pan only: every Item_CookSet actor has the game's Cook
+                # action), named as the game's Tips name them ("Cooking Pots").
+                self.add('cookpot', self.cook_name, lay, pos, {'never': True},
+                         extra={'detail': 'Lit' if 'OnFire' in gy else 'Not lit'})
+            elif gy.startswith('Obj_TreeCherry_'):
+                self.add('cherry', self.names.get('Obj_TreeCherry_A_01', 'Cherry-blossom tree'), lay, pos, {'never': True})
             elif gy == 'LocationArea':
                 name = dyn.get('Location', '')
                 fld = self.member('IsVisitLocationArea_CaveEntrance', ah)
@@ -879,7 +943,8 @@ UI_ICONS = re.compile(r'^(LoadingGrid|MapIcon|MapPin|MapPlayer|MapCursor|MapTab|
                       # The Autobuild menu's tab icons (PaAutoBuilderTabBtn_00's Pattern: star, schematic, history,
                       # each with its shadow) and its favourite badge (PaAutoBuilderPhotoBtn_00).
                       r'Nt_PauseIconL_06|Nt_StarIconSh_00|IconBluePrint|IconHistory|AutoBuilderFavoriteMark)')
-ITEM_ICONS = ('CaveMasterMedal', 'Obj_KorokNuts')
+# (Item_CookSet: the cooking pot's own item icon, which the map draws a pinned pot with: core.js TYPES.cookpot)
+ITEM_ICONS = ('CaveMasterMedal', 'Obj_KorokNuts', 'Item_CookSet')
 # The dragons' Hyrule Compendium pictures (the game has no map icon for them), as Dragon_<kind>.
 DRAGON_ICONS = ('Light_001', 'Fire', 'Electric', 'Ice')
 # Addison's signs have no map icon: the portrait of Hudson painted on the sign boards he holds up

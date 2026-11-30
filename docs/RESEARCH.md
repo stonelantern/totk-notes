@@ -18,6 +18,7 @@ game readers until 2026-11-23; `server.py` was split into modules the same day: 
 - [Dragon models (`app/dragonmodel.py`, `app/bfres.py`, `tools/mc_decode`)](#dragon-models-appdragonmodelpy-appbfrespy-toolsmc_decode)
 - [Cache (`cache/`)](#cache-cache)
   - [`markers.json`](#markersjson)
+  - [Goddess Statues, cooking pots and cherry trees (`importer.py prays`, `web/core.js` findOnly, 2026-11-30)](#goddess-statues-cooking-pots-and-cherry-trees-importerpy-prays-webcorejs-findonly-2026-11-30)
   - [Dungeon maps (`app/dungeonmaps.py`, `web/dungeon.js`, 2026-11-24)](#dungeon-maps-appdungeonmapspy-webdungeonjs-2026-11-24)
   - [Map tiles (`app/tilestore.py`, `vtiles/`)](#map-tiles-apptilestorepy-vtiles)
 - [Reading the game's code (`spike/xref.py`)](#reading-the-games-code-spikexrefpy)
@@ -827,6 +828,39 @@ of its series as the player gets stronger: its level sensor (BotW had one too; T
   `AttachmentGroupList`; the chest's route to 0x21c1b50 is through virtual calls not traced). The app keeps the
   material as placed. Shrine chests are taken to follow the same rule (no placement field says otherwise; not looked at
   in the game).
+
+### Goddess Statues, cooking pots and cherry trees (`importer.py prays`, `web/core.js` findOnly, 2026-11-30)
+
+Found through Quick search only, as agreed (PLANNED.md "Also agreed" 7): no legend entry, nothing on the map until
+pinned. The game's map has no icon for any of them.
+- **Which statues:** the ones Link can pray at, as the game decides it. An actor's ActorParam (or its `$parent`'s)
+  names an attention sender, and Pray is offered when one of its clients is an `Action` of `ActionType: Pray`
+  (`Attention/ClientParam/Statue_Pray`, `Statue_Pray_Large`, `StatueSuper`, in the actor's own pack). On 1.4.3, 18
+  Goddess Statues:
+  - the 11 `TwnObj_GoddesStatue_A_02` of the towns and stables (no name of their own in the game's text: "Goddess
+    Statue" as the others');
+  - the three Springs' (`A_10`, each placed twice at the same spot with its `_Courage`/`_Power`/`_Wisdom` copy: one
+    marker);
+  - the Forgotten Temple's (`TwnObj_SuperGoddesStatue_A_01`);
+  - one on a sky island near Joku-u Shrine (`A_04`, through its parent `A_02`);
+  - the Temple of Time Statue (`A_01`);
+  - the Great Goddess Statue on Great Sky Island.
+
+  Not prayable: the six `A_03` round the Temple of Time's statue (no attention sender). Also prayable but left out
+  (not Goddess Statues): the Horned Statue (`TwnObj_DemonStatue_A_01`) and seven statues with no name in the game's text
+  (`TwnObj_DemonStatue_C_01`-`06` in the Depths, `FldObj_AmosStatue_A_02` at Lookout Landing).
+- **Cooking pots:** every `Item_CookSet*` actor (`Item_CookSet`, `_C`, `_PanOnly` and their `OnFire` lit versions:
+  170, all with the game's Cook action, `Item_CookSet_Cook`). They are named as the game's Tips name them ("Cooking
+  Pots", `StaticMsg/Tips.msbt Material_06_Name`), and lit or not by the actor's name. The map draws a pinned one with
+  the pot's own item icon (`UI/Tex/Icon/Item_CookSet`).
+- **Cherry-blossom trees:** `Obj_TreeCherry_A_01` (7) and `_CentralHyrule` (1), named by the game
+  (`SheikahCameraTarget.msbt`).
+- **Statue and tree icons:** drawn as the chests are, the game's cave-stamp frame with a Stamp Box stamp in it (heart,
+  leaf), without its check mark.
+- **Ores and Zonaite** need nothing new: their Compendium entries (Ore Deposit, Rare Ore Deposit, Luminous Stone
+  Deposit, Zonaite Deposit) are found by Quick search and pinned with their places. The Compendium keeps at most 600
+  places an entry (`compendium.py PLACES_PER_ENTRY`), so Ore Deposit (741 placed) is pinned at every second place and
+  Zonaite Deposit (5,437) at every tenth.
 
 ### Dungeon maps (`app/dungeonmaps.py`, `web/dungeon.js`, 2026-11-24)
 

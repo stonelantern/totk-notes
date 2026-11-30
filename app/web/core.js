@@ -128,6 +128,18 @@ const TYPES = {
   temples:     { label: 'Temple entrances', place: true, on: true, sample: ['PaMapIconDungeonLarge_00', { Type: 0, Color: 2 }] },
   labs:        { label: 'Ancient tech labs', place: true, on: true, sample: ['PaMapIconLabo_00', { Color: 2 }] },
   start:       { label: 'Room of Awakening', place: true, on: true, sample: ['PaMapIconStartPoint_00', { Color: 2 }] },
+  // Found through Quick search only (PLANNED.md "Also agreed" 7; `findOnly`): no legend entry (the rule: no more legend
+  // entries) and nothing on the map until pinned (markers.js markerShown), then shown like any pin, at every zoom and
+  // in Nearest; nothing to collect, so always "discovered". The game's map has no icon for them: a cooking pot is its
+  // own item icon (UI/Tex/Icon/Item_CookSet), the statues and trees the game's cave-stamp frame with the Stamp Box's
+  // heart and leaf stamps in it, as the chests are drawn with its treasure-box stamp (without its check mark:
+  // nothing to do there).
+  statue:      { label: 'Goddess Statues', findOnly: true, legend: false, on: false, part: 'PaMapIconCave_00', size: 38, scale: 1,
+                 zoom: 0, frames: () => ({ Pattern: 1 }), tex: { P_Stamp_00: 'MapIconHeart_72x72~w' }, hide: CAVE_CHECK },
+  cookpot:     { label: 'Cooking pots', findOnly: true, legend: false, on: false, icon: 'Item_Item_CookSet', size: 34, scale: 1,
+                 zoom: 0 },
+  cherry:      { label: 'Cherry-blossom trees', findOnly: true, legend: false, on: false, part: 'PaMapIconCave_00', size: 38,
+                 scale: 1, zoom: 0, frames: () => ({ Pattern: 1 }), tex: { P_Stamp_00: 'MapIconLeaf_72x72~w' }, hide: CAVE_CHECK },
   // Where Link has been (the save's footprint.sav; heropath.js draws it): off at first, as the game's mode is.
   heropath:    { label: "Hero's Path", path: true, on: false, size: 30, scale: 1, zoom: 0 },
   // Read live from the game (server /api/dragons); not markers.
@@ -260,7 +272,8 @@ function loadPrefs() {
   const out = {};
   for (const [k, t] of Object.entries(TYPES)) out[k] = t.on;
   try { Object.assign(out, JSON.parse(localStorage.getItem('totknotes.types2') || '{}')); } catch (e) { /* defaults */ }
-  for (const [k, t] of Object.entries(TYPES)) if (t.legend === false) out[k] = true;    // no switch for these
+  // No switch for these: on, but for the kinds shown only while pinned (findOnly).
+  for (const [k, t] of Object.entries(TYPES)) if (t.legend === false) out[k] = !t.findOnly;
   return out;
 }
 function savePrefs() {

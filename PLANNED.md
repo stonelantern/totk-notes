@@ -191,6 +191,11 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    Zonaite and ore deposits: not legend kinds (the rule: no more legend entries), so nothing new shows by itself. They
    are found through Quick search ("cooking pot": Pin nearest / Pin all), and the ores and Zonaite join the item finder
    and the farming route. The map stays as it is until the player asks for one.
+   DONE 2026-11-30 (docs/RESEARCH.md "Goddess Statues, cooking pots and cherry trees"): 18 Goddess Statues (the
+   ones the game lets Link pray at), 170 cooking pots (lit or not), 8 cherry-blossom trees, as kinds found only
+   through Quick search (`core.js` findOnly: off, no legend switch, shown once pinned, and listed in Nearest). The
+   ores and Zonaite were already there through their Compendium entries; they are pinned at every 2nd and 10th place
+   (the Compendium's 600 places an entry). `spike/test_findonly.js`; checked in the page. To check: row pin14.
 8. Skyview Tower regions: while Show undiscovered is off, hovering a part of the map the game has not revealed yet
    outlines that tower's region (the game's own masks, UI/Map/MainFieldOpenMask, already read for the reveal) and names
    its tower, with the distance from Link. No permanent lines on the map.

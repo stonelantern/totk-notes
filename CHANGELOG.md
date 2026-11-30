@@ -5,6 +5,11 @@ these releases follow is `AUDIT 2026-11-17.md` (its section 0.3 is the order of 
 
 ## Unreleased: after the audit (2026-11-24 on)
 
+- **Goddess Statues, cooking pots and cherry trees in Quick search:** search "goddess statue", "cooking pot" or
+  "cherry" and pin them; they stay off the map and the Legend until pinned. Ore and Zonaite deposits are found through
+  their Compendium entries, as before.
+- **Nearest to find lists what you pinned** even when its kind is off in the Legend (pinned chests were left out).
+
 - **Notes on icons:** right-click an icon, Add a note: a short reminder of your own ("come back with a fire weapon"),
   shown in the icon's tooltip and its Nearest row. Writing one pins the icon; the notes stay when you unpin.
 

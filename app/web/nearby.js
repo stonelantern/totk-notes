@@ -241,8 +241,13 @@ function nearest(n, compact) {
       if (!pi) continue;
       kind = pi.group;
     }
-    if (!state.enabled[kind] || TYPES[kind].text) continue;
+    if (TYPES[kind].text) continue;
     const done = state.done[i] === '1', st = +(state.states[i] || 0);
+    // A kind off in the Legend (or one found only through search, core.js findOnly) still lists what is pinned of it,
+    // as the map shows it (markers.js markerShown, focus.js isFocused: a kind pinned "all" keeps its done ones too; by
+    // the cached key here, as isFocused's markerKey for every chest four times a second is what keyOf saves).
+    const km = focus.kinds[kind];
+    if (!state.enabled[kind] && !(focus.icons.size && focus.icons.has(keyOf(m))) && !(km === 'all' || (km === 'todo' && !done))) continue;
     if (done && state.hideDone && HIDE_DONE_KINDS.has(kind)) continue;
     if (!state.showUndiscovered && m.type !== 'location' && !discovered(m, done, st, i)) continue;
     const ex = m.pos[0] - lx, ez = m.pos[2] - lz, d = Math.hypot(ex, ez), dy = m.pos[1] - ly;

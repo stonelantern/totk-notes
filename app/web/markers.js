@@ -45,6 +45,7 @@ function discovered(m, done, st, i) {
   if (m.type === 'dispenser') return m.gate ? state.mapShown[i] === '1' : true;
   // Nothing to find at these: always shown (the old map spots, as the targets they are).
   if (['oldmap', 'quest', 'questall', 'stamp', 'pin', 'rip', 'lastloc', 'medallion', 'horse', 'entrypin'].includes(m.type)) return true;
+  if (TYPES[m.type] && TYPES[m.type].findOnly) return true;         // (a statue, a pot, a tree: core.js)
   return done;
 }
 
