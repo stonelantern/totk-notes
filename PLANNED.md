@@ -60,10 +60,14 @@ important first:
      then becomes downloadable by security researchers, not any of the player's data). If one flags it, the next
      step is building PyInstaller's loader from source in the workflow (a fresh loader is not in the scanners' lists of
      known PyInstaller loaders).
-   - SignPath Foundation: once the repository is public, apply on signpath.org for the open-source programme (the
-     project's page, its MIT licence, the workflow that builds it). They then give the project a SignPath organization
-     and the details for their GitHub action; a signing step goes into build.yml between the build and the release,
-     with their key kept as a repository secret. Check their current conditions when applying.
+   - SignPath Foundation: apply at signpath.org/apply (a JavaScript form; the player submits it). They need: a
+     public repository, an MIT or similar OSI licence, and a CI-built binary. All three are in place as of 1.0.0.
+     Mention plainly in the application that the app reads and writes another process's memory (the game). Once
+     approved, they give a SignPath organization and the details for their GitHub action; a signing step goes into
+     build.yml between the build and the release, with their key kept as a repository secret.
+     When the signing step lands: the exe changes, so the zip's TotK-Notes.zip.sha256 must be recomputed from the
+     signed zip in the workflow before the release job runs (not from build.py's output). Give the
+     upload-artifact step an `id:` so SignPath's action can reference it.
 5. **The player's bulk test** (Features and Test Checklist.html) and the fixes it brings.
 6. **Running on another PC** (the last step, the player, 2026-11-16).
 Already in place: README.txt for the zip (start, the Windows warning, what the app writes), LICENSE and
