@@ -15,9 +15,14 @@ async function pollMarks() {
   setTimeout(pollMarks, document.hidden ? 5000 : 1000);
 }
 
-function applyMarks(r) {
+// mine: the reply to the app's own change (POST /api/marks), not a reading of the game: it judges no note.
+function applyMarks(r, mine = false) {
   marksLive.on = !!(r && r.live);
-  if (!marksLive.on) return;
+  if (!marksLive.on) { if (typeof marksLost === 'function') marksLost(); return; }
+  // (every reading, the same or not: a removed mark's note goes once it has stayed gone a few readings, focus.js)
+  // (Link in the world, out of any loading screen the game's frames show: travel.js loadClock)
+  const inWorld = !!state.live && !(typeof loadClock !== 'undefined' && loadClock.on);
+  if (!mine && typeof pruneMarkNotes === 'function') pruneMarkNotes(r.stamps, r.pins, r.loaded == null ? null : r.loaded, inWorld);
   const sig = JSON.stringify([r.stamps, r.pins]);
   if (sig === marksLive.sig) return;
   state.stamps = r.stamps;
@@ -78,7 +83,7 @@ function openStampBox(sx, sy) {
       const r = await fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                             body: JSON.stringify(body) }).then((x) => x.json());
       if (!r.ok) box.querySelector('.sbnote').textContent = r.error || (r.live === false ? 'The game is not running.' : 'Could not place it.');
-      else { marksLive.sig = ''; applyMarks(r); closeStampBox(); }
+      else { marksLive.sig = ''; applyMarks(r, true); closeStampBox(); }
     } catch (e) { box.querySelector('.sbnote').textContent = 'Server not reachable.'; }
   };
   for (const b of box.querySelectorAll('[data-stamp]')) {

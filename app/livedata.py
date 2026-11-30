@@ -253,6 +253,22 @@ def heropath_reply(epoch=None, end=None):
     return {'ver': ver, 'epoch': ep, 'first': first, 'from': start, 'points': out[3 * (start - first):], 'capacity': capacity}
 
 
+def play_jump(now):
+    """A save loaded in the game shows as a jump of the play time counter (it follows the save's, where in play it only
+    counts up, by about the time that passed, less while the game is paused): _DONE['jump_t'] is when the last one was
+    seen. A tower that opens in the same reading is a load showing the save's towers, not a first activation (the page
+    plays no reveal for it); a stamp gone with it was not removed (mapmarks.marks_sample 'loaded'). Read before
+    live_done's agreement with the shown save, which a save far from it fails until the page takes it up (up to 20 s,
+    review 2026-11-30): the load must be seen at once."""
+    play = livegame.LIVE.field('UInt', savefields.PLAYTIME) if livegame.LIVE.proc is not None else None
+    if play is None:
+        return
+    last = _DONE.get('play')
+    if last and not (-1 <= play - last[1] <= (now - last[0]) + 3):
+        _DONE['jump_t'] = now
+    _DONE['play'] = (now, play)
+
+
 def live_done():
     """The version of the live done/state strings (bumped when they change), or None where they cannot be had; the
     strings are served by /api/live/done. At most one reading a second."""
@@ -260,6 +276,7 @@ def live_done():
     if now - _DONE['t'] < 1.0:
         return _DONE['ver']
     _DONE['t'] = now
+    play_jump(now)
     base = appstate.STATE.base if appstate.STATE else None
     gb, ge = (livegame.LIVE._gamedata('Bool'), livegame.LIVE._gamedata('Enum')) if base else (None, None)
     if not gb or not ge:
@@ -348,15 +365,6 @@ def live_done():
         v = livegame.LIVE.field(typ, name if isinstance(name, int) else savefields.h(name))
         if v is not None:
             stats[key] = v / scale if scale != 1 else v
-    # A save loaded in the game shows as a jump of the play time counter (it follows the save's, where in play it only
-    # counts up, by about the time that passed, less while the game is paused). A tower that opens in the same reading is
-    # a load showing the save's towers, not a first activation: the page plays no reveal for it.
-    play = stats.get('playtime')
-    if play is not None:
-        last = _DONE.get('play')
-        if last and not (-1 <= play - last[1] <= (now - last[0]) + 3):
-            _DONE['jump_t'] = now
-        _DONE['play'] = (now, play)
     hp_changed = live_heropath()
     if tiles != _DONE.get('tiles'):
         _DONE['tiles_load'] = now - _DONE.get('jump_t', -99.0) < 3

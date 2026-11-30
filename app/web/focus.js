@@ -313,13 +313,22 @@ function togglePin(m) {
 }
 
 // ---- a note of your own on an icon (Map Genie's custom notes; PLANNED.md "notes on pins"): a short text kept by the
-// icon's key (markerKey) under totknotes.pinnotes, shown in the icon's tooltip (input.js hoverAt) and its Nearest row
-// (nearby.js). Written from the right-click box (stamps.js); writing one pins the icon. Unpinning keeps the note
-// (an "Unpin all" must not wipe them): it goes when its text is emptied. Only the game's own placed icons take one:
-// the kinds the app makes from the save or the live game (the game's stamps and pins, the horse, a medallion, a
-// quest's step, R.I.P., the last location, a Compendium place) move or go, and their notes would be left behind.
+// icon's key (noteKey) under totknotes.pinnotes, shown in the icon's tooltip (input.js hoverAt) and its Nearest row
+// (nearby.js). Written from the right-click box (stamps.js); writing one does not pin the icon (the player,
+// 2026-11-30: a note is not a pin). It goes when its text is emptied. The game's own placed icons take one, and the
+// player's stamps and pins on the game's map: a stamp's or pin's note is kept by its kind, symbol or colour and place,
+// and goes when that mark is taken off the map (pruneMarkNotes). The other kinds the app makes from the save or the
+// live game (the horse, a medallion, a quest's step, R.I.P., the last location, a Compendium place) move or go on
+// their own, and their notes would be left behind.
 const PIN_NOTE_MAX = 200;
-const NOTE_NOT_KINDS = new Set(['quest', 'questall', 'stamp', 'pin', 'rip', 'lastloc', 'medallion', 'horse', 'entrypin']);
+const NOTE_NOT_KINDS = new Set(['quest', 'questall', 'rip', 'lastloc', 'medallion', 'horse', 'entrypin']);
+// A note's key: an icon's markerKey; a stamp's or pin's also says which symbol or colour it is, so that another mark
+// put at the same place does not take its note.
+function noteKey(m) {
+  if (m.type === 'stamp') return `stamp|${m.stamp}|${m.layer}|${Math.round(m.pos[0])}|${Math.round(m.pos[2])}`;
+  if (m.type === 'pin') return `pin|${m.pin}|${m.layer}|${Math.round(m.pos[0])}|${Math.round(m.pos[2])}`;
+  return markerKey(m);
+}
 const pinNotes = (() => {
   try { const v = JSON.parse(localStorage.getItem('totknotes.pinnotes') || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
 })();
@@ -328,18 +337,66 @@ function noteAllowed(m) {
 }
 function pinNote(m, key) {
   if (!noteAllowed(m)) return '';
-  const t = pinNotes[key || markerKey(m)];
+  const t = pinNotes[MARK_KINDS.has(m.type) || !key ? noteKey(m) : key];
   return typeof t === 'string' ? t : '';
 }
 function setPinNote(m, text) {
   if (!noteAllowed(m)) return;
   // (cut by characters, not UTF-16 units, so an emoji at the end is not split in half)
-  const key = markerKey(m), t = Array.from(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, PIN_NOTE_MAX).join('').trim();
+  const key = noteKey(m), t = Array.from(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, PIN_NOTE_MAX).join('').trim();
   if (t) pinNotes[key] = t; else delete pinNotes[key];
-  try { localStorage.setItem('totknotes.pinnotes', JSON.stringify(pinNotes)); } catch (e) { /* not kept */ }
-  if (t && !focus.icons.has(key)) { focus.icons.add(key); focusChanged(); } else draw();
+  saveNotes();
+  draw();
   pinNotesShown();
 }
+function saveNotes() {
+  try { localStorage.setItem('totknotes.pinnotes', JSON.stringify(pinNotes)); } catch (e) { /* not kept */ }
+}
+// The stamps' and pins' notes go with their marks (stamps.js applyMarks gives every live reading, a second apart). Judged
+// only on live readings (the save's copy is not the game's map now, and the pins have none), when one mark went and
+// nothing else changed but perhaps one put elsewhere (a pin moved: its note goes too), as the game removes marks one at
+// a time, and only once the mark has stayed gone for MARK_GONE_READS readings in a row with Link in the world and no
+// save loaded meanwhile (the reading's `loaded`: the server's play time jump, livedata.py): loading another save, a
+// loading screen or a reading caught half way changes the marks without any being removed (audit 2026-11-30: a save
+// with one noted stamp, then one with none, looked like that stamp removed). A note whose mark is not on the map when
+// the app opens stays: nothing says it was removed.
+const MARK_KINDS = new Set(['stamp', 'pin']);
+const MARK_GONE_READS = 3;
+let marksBefore = null;            // {keys, loaded} of the last live reading taken as the map's, or null
+let markGone = null;               // {key, reads}: a mark seen going, not yet confirmed
+function markKeys(stamps, pins) {
+  return new Set([...(stamps || []).map((s) => noteKey({ type: 'stamp', stamp: s.symbol, layer: s.layer, pos: [s.pos[0], 0, s.pos[1]] })),
+                  ...(pins || []).map((p) => noteKey({ type: 'pin', pin: p.colour, layer: p.layer, pos: [p.pos[0], p.y, p.pos[1]] }))]);
+}
+function pruneMarkNotes(stamps, pins, loaded, inWorld) {
+  const now = markKeys(stamps, pins), before = marksBefore;
+  // (Link not in the world, or a save loaded since: the next readings start afresh)
+  if (!inWorld || (before && before.loaded !== loaded)) { marksLost(); marksBefore = { keys: now, loaded }; return; }
+  if (markGone) {
+    // (the mark back, or anything else changed: not a removal)
+    if (now.has(markGone.key) || now.size !== before.keys.size) { markGone = null; marksBefore = { keys: now, loaded }; return; }
+    if (++markGone.reads < MARK_GONE_READS) return;
+    const key = markGone.key;
+    markGone = null;
+    marksBefore = { keys: now, loaded };
+    if (!(key in pinNotes)) return;
+    delete pinNotes[key];
+    saveNotes();
+    pinNotesShown();
+    return;
+  }
+  if (before) {
+    const gone = [...before.keys].filter((k) => !now.has(k)), added = [...now].filter((k) => !before.keys.has(k));
+    if (gone.length === 1 && added.length <= 1 && gone[0] in pinNotes) {
+      markGone = { key: gone[0], reads: 1 };
+      marksBefore = { keys: now, loaded };
+      return;
+    }
+  }
+  marksBefore = { keys: now, loaded };
+}
+// (no live reading: the next one starts afresh, as the game may have changed meanwhile)
+function marksLost() { marksBefore = null; markGone = null; }
 // The Nearest rows are made again at once (else they show the old note until the next live reading).
 function pinNotesShown() {
   if (typeof onLive === 'function' && typeof nearbyAt !== 'undefined') { nearbyAt = 0; onLive(); }

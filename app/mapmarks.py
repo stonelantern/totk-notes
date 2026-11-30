@@ -271,7 +271,9 @@ def marks_sample():
     r = marks().read()
     if r is None:
         return {'live': False}
-    return {'live': True,
+    # loaded: when the game last loaded a save (livedata's play time jump), for the page's notes on marks (focus.js
+    # pruneMarkNotes: a mark gone with a save loaded is not a mark removed).
+    return {'live': True, 'loaded': livedata._DONE.get('jump_t'),
             'stamps': [{'pos': s['pos'], 'layer': savefields.LAYER_ENUM_NAMES[s['layer']], 'symbol': s['symbol'] - 1,
                         'slot': s['slot']} for s in r['stamps']],
             'pins': [{'pos': [p['pos'][0], p['pos'][2]], 'y': p['pos'][1], 'layer': pin_layer(p['pos'][1], p['pos'][0], p['pos'][2]),
