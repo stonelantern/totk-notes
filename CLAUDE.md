@@ -140,7 +140,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   The map (was `app.js`, split 2026-11-23): `core.js` (TYPES, state, helpers) → `images.js` → `tiles.js` → `view.js`
   → `frames.js` (draw, the frame loop, the fps setting) → `travel.js` (fast travel) → `markers.js` (what is drawn,
   render) → `korok.js` (Korok puzzles: words, lines, the hint at a start; data from `importer.py korok_puzzles`) → `input.js` → `dragons.js` → `panel.js` (Legend) → `main.js` (server calls, live readings, tabs, main()).
-  Then `mapgl.js` + `gl.js` (the WebGL renderer), `towerarea.js` (a tower's region outlined on hover), `dungeon.js` (the temples' maps), `dragon3d.js`, `build3d.js`, and the panel's features (was
+  Then `mapgl.js` + `gl.js` (the WebGL renderer), `dungeon.js` (the temples' maps), `dragon3d.js`, `build3d.js`, and the panel's features (was
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
   `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), and
@@ -154,8 +154,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `snapdiff.py`, the `*_cli.py` research commands of memprobe, gamecode (`make`/`locate` the signatures) and dragonscan,
   and the tests. A research script that imports the app's modules puts `app/` on its path itself.
 - Documents: `README.md` (the front page, for contributors), `CHANGELOG.md`, `docs/RESEARCH.md` (the research
-  record, dated; code comments cite its sections), `PLANNED.md` (the backlog), `AUDIT 2026-11-17.md`. `.gitignore`
-  keeps `cache/` (built from Nintendo's files: never publish it), `build/` and `dist/` out of the repository.
+  record, dated; code comments cite its sections), `PLANNED.md` (the backlog). `.gitignore`
+  keeps `cache/` (built from Nintendo's files: never publish it), `build/` and `dist/` out of the repository, and
+  the files kept only on this PC: `Features and Test Checklist.html`, `AUDIT 2026-11-17.md` (2026-11-30, the user).
 - `tools/astc/astc.c`: the source of `app/astc.dll` (the map tiles' ASTC decoder).
 - `cache/`: data built from the user's game files (markers, icons, tiles, dragons); regenerable. `cache/work/`:
   `main.bin`/`main.json` (decompressed main, for xref.py), `names.tsv` (known field names), `gdl.pkl`.

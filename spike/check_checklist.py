@@ -107,6 +107,10 @@ def check(text=None):
 
 
 if __name__ == '__main__':
+    # (the checklist is kept on the maintainer's PC only, .gitignore: a clone has none, and nothing to check)
+    if not os.path.isfile(PATH):
+        print('no checklist here (not in the repository); nothing to check')
+        sys.exit(0)
     probs, rows = check()
     for p in probs:
         print(p)

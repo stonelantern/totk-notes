@@ -24,7 +24,7 @@ import savefields  # noqa: E402
 # ---- live position
 
 class Live:
-    """Follows Link's position in totk.exe through pointer chains from the game's globals (see spike/chains.txt).
+    """Follows Link's position in totk.exe through pointer chains from the game's globals (spike/memprobe_cli.py finds them).
     Reattaches when the game restarts; reports nothing unless two chains agree.
 
     The globals' addresses below are offsets into the game's main program as built from TotK 1.4.x

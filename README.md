@@ -94,8 +94,7 @@ build/venv/Scripts/python spike/run_tests.py
 
 runs every check: the save reader, the progress, the live readers on made-up games, the HTTP guard, the data
 safety rules, and the page's route and fast-travel code under node (a portable node in `build/tools/node`, or node on
-PATH; without it those are listed as skipped). `Features and Test Checklist.html` is the manual test list, run
-against the real game.
+PATH; without it those are listed as skipped).
 
 ## Contributing
 

@@ -8,3 +8,9 @@ __pycache__/
 *.pyc
 # This PC's own folders and settings for Claude (personal: never published).
 CLAUDE.local.md
+# Kept on the maintainer's PC, not published (2026-11-30): the manual test checklist (its ticks live in the browser),
+# the finished pre-release audit, the chains spike/memprobe_cli.py writes, and the Daily Bonus save-editing test.
+Features and Test Checklist.html
+AUDIT 2026-11-17.md
+spike/chains.txt
+spike/addkeyitem.py
