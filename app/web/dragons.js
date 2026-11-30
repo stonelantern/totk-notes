@@ -166,9 +166,12 @@ function drawDragons(w, h) {
   const rails = [];
   for (const d of list) {
     if (!dragonOnLayer(d.pos) || !dragonState.rails) continue;
-    // The rail it is on (the Light Dragon has several, one at a time): found once per reading of the dragons.
+    // The rail it is on (the Light Dragon has several, one at a time): found once per reading of the dragons. The one
+    // the reading names (d.rail, the same the 3D body follows: dragon3d.js track), else the one nearest to it (the
+    // line and the body were on two of the Light Dragon's rails where they come close, 2026-11-30).
     if (d.onRail === undefined) {
-      d.onRail = dragonState.rails.filter((r) => r.kind === d.kind)
+      const named = d.rail && dragonState.rails.find((r) => r.name === d.rail);
+      d.onRail = named ? [named, 0] : dragonState.rails.filter((r) => r.kind === d.kind)
         .map((r) => [r, Math.min(...r.line.map((p) => Math.hypot(p[0] - d.pos[0], p[1] - d.pos[1], p[2] - d.pos[2])))])
         .sort((a, b) => a[1] - b[1])[0] || null;
     }

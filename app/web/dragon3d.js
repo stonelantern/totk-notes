@@ -8,6 +8,13 @@
 // it is carried on along the rail at that speed; its body follows the same rail behind the head, each bone placed
 // at its distance back along it, with the Wait loop's own movement kept on top. The game's "up" at the head is
 // carried along the body (parallel transport), so the body does not twist where the rail climbs straight up.
+// The body's line is drawn at the head's height (skin): the view's slant (TILT) then shows the body's own shape and
+// not the rail's climb, so the body lies on its rail's line on the map wherever the rail climbs or dives (it slid off
+// the line by TILT x the height difference, the more so zoomed out where the body is drawn longer, 2026-11-30); the
+// climb shows as the body turning up or down along its rail. Measured on the running game (the drawn pixels' mean
+// distance from their rail's line, at zoom 0.135, 0.3 and 1): Ice, on a rail climbing 990 units within 500 of it, 21,
+// 21 and 46 px before, 2, 3 and 6 after; Fire (911) 5, 8 and 20 before, 2, 2 and 8 after; Light (level) 2, 2 and 4
+// both ways.
 
 // Not from the game (audit A49, to do): the light, its shading (0.5 + 0.7 x the facing), the slant TILT and the depth
 // scale are the app's own, picked by eye; the models, their textures, rails and motion are the game's. The game's map
@@ -374,7 +381,7 @@ const Dragon3D = (() => {
       A[11] = 0;
       const fr = b.at(back);
       F[0] = fr.x[0]; F[1] = fr.y[0]; F[2] = fr.z[0]; F[3] = fr.p[0] - centre[0];
-      F[4] = fr.x[1]; F[5] = fr.y[1]; F[6] = fr.z[1]; F[7] = fr.p[1];
+      F[4] = fr.x[1]; F[5] = fr.y[1]; F[6] = fr.z[1]; F[7] = b.head[1];      // (at the head's height: above)
       F[8] = fr.x[2]; F[9] = fr.y[2]; F[10] = fr.z[2]; F[11] = fr.p[2] - centre[1];
       mul34(F, 0, A, 0, B, 0);
       mul34(B, 0, m.inv, i * 12, out, i * 12);
