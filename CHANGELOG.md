@@ -13,6 +13,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Legend: None and Pinned only.** None empties the map, your pins included; Pinned only keeps just what you pinned.
 - **"Show where it is placed"** shows the entry's picture at each place, as pinning does; a picture that failed to
   load is asked for again.
+- **Faster updates:** after an update the app rebuilds only the data that changed (from a few seconds to most of the
+  minute, by what changed) and keeps the map's decoded tiles.
+- **Dragons stay on their flight path:** where a dragon climbs or dives, its 3D body no longer slides off its line
+  (it drifted up to 46 pixels from it), and the line drawn is always the path the dragon is really on.
 - **Chasms you have found show at every zoom.**
 - **Temple and Castle maps show only what is inside** the place, not the icons round it.
 - **Removed: the Skyview Tower region outline on hover.**
@@ -28,7 +32,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Nearest to find lists what you pinned** even when its kind is off in the Legend (pinned chests were left out).
 
 - **Notes on icons:** right-click an icon, Add a note: a short reminder of your own ("come back with a fire weapon"),
-  shown in the icon's tooltip and its Nearest row. Writing one pins the icon; the notes stay when you unpin.
+  shown in the icon's tooltip and its Nearest row. Writing one does not pin the icon. Your own stamps and pins on the
+  game's map take notes too; a note goes a few seconds after you take its stamp or pin off the map in the game
+  (loading another save removes none).
 
 - **Temple and Castle maps:** Hyrule Castle and the Wind, Fire, Water and Lightning Temples show the game's own map of
   the place, a floor at a time, with each chest and Korok inside on its floor. The map turns to it when Link goes in

@@ -97,12 +97,14 @@ placed" pictures and a retry (9); None and Pinned only (5); the repository clean
 (13, 15): each counted step numbered and naming the status row it confirms, that row tagged "check N", the line under
 the live row gone once all are done (Riding and the horse step are the same thing: the step is what to do, the row
 what the app saw; it stays optional, not every save has a horse).
+Notes on the player's stamps and pins (2) DONE 2026-11-30: keyed by kind, symbol or colour and place
+(focus.js noteKey); a note pins nothing; a mark's note goes when one mark goes between two live readings
+(pruneMarkNotes: loading another save or a failed reading changes many and removes nothing). To check: row pin15.
 Still to do, in this order:
-- Notes on the player's in-game stamps and pins (2): keyed by kind, symbol or colour and position; adding a note must
-  not pin anything (also for other icons); a stamp's or pin's note goes when the mark goes, judged only on a live
-  reading (pins have no save fallback).
-- Investigate, then build: the dragon off its line (7: the line is flat, the body drawn with height; the line and the
-  body may come from different rails; the body runs straight, not along the curve); the pin animations (3: the game's
+- The dragon off its line (7) DONE 2026-11-30: the body's line drawn at the head's height (the slant had moved it by
+  its height difference), the line taken from the rail the reading names; measured in dragon3d.js. (The body already
+  followed the rail's curve.)
+- Investigate, then build: the pin animations (3: the game's
   PaAppMapPinBtn_00 In, LoopRandom and Sp animations and its colour curves, a frame dump of a pin being placed).
 - Later: left-click cards for icons (8: a design first); live first, save fallback (11: the Link card's values skip
   the agreement check, pins have no save fallback, medallions and R.I.P. fall back during loading screens, quest count,

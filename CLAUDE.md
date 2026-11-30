@@ -247,7 +247,9 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
   the backlog after it: the rest of `PLANNED.md`. The audit (`AUDIT 2026-11-17.md`, its order of work in 0.3) is done
   through step 9 (structure); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
-  its own (`--scratch`). A `firstrun.VERSION` bump rebuilds the data at the next start (about a minute).
+  its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds
+  only it and the steps that read it (`STEP_NEEDS`; `spike/test_rebuildplan.py`); `firstrun.VERSION` rebuilds all
+  (about a minute), `TILES_VERSION` clears the decoded tiles.
 - Slot 0's save holds a hidden Daily Bonus key item from a test (harmless).
 
 ## Multi-model workflow

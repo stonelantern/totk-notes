@@ -14,7 +14,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 import totkfmt as t      # noqa: E402
 
-# Bumped when a step changes what it writes, so that an existing install builds again.
+# Bumped to build everything again at the next start (a change to the build itself, or to what every step shares).
+# A change to what one step writes bumps that step's version in STEP_VERSIONS instead: an update then builds only that
+# step and the steps that read what it writes (STEP_NEEDS), not the whole minute.
 VERSION = 51
 STAMP = os.path.join(t.DATA, 'built.json')
 
@@ -106,11 +108,61 @@ STEPS = [('Reading the game data list', gdl), ('Collecting the map\'s actors', a
          ('The Adventure Log and Character Profiles', adventure),
          ("The dragons' models", dragons), ('Tower regions of the map tiles', regions)]
 
+# Each step's own version (by its function's name; a step not named here is at 1). Bump one when that step changes what
+# it writes. The times are those of a whole build on 1.4.3 (2026-11-30, 64 s in all): gdl 1 s, actors 11 s, markers
+# 12 s, dungeon_maps 10 s, ui 19 s, compendium 5 s, adventure 1 s, dragons 5 s, regions 0 s.
+STEP_VERSIONS = {'gdl': 1, 'actors': 1, 'markers': 1, 'dungeon_maps': 1, 'ui': 1, 'compendium': 1, 'adventure': 1,
+                 'dragons': 1, 'regions': 1}
+# What each step reads of another's (work/gdl.pkl, work/actors.pkl, markers.json): built again with it. The actors'
+# file is removed after a build (LEFTOVERS), so a step that reads it has the actors collected again first; the same
+# actors, so that alone builds nothing else again.
+STEP_NEEDS = {'markers': ('gdl', 'actors'), 'dungeon_maps': ('markers',), 'ui': ('markers',), 'compendium': ('actors',),
+              'adventure': ('gdl',), 'regions': ('gdl',)}
+# And the other way: a step that changes another's output can only run after that one has run again. The temples' maps
+# write markers.json's dungeons empty when they fail (dungeon_maps), so running them again alone would read that empty
+# list and export nothing (review 2026-11-30). (The icons, ui, read markers.json for the chests' items and the Korok
+# effects, importer.import_ui.)
+STEP_REDOES = {'dungeon_maps': ('markers',)}
+# The decoded map tiles (cache/vtiles, clear_tiles) are kept across builds while the decoder (tiles.py, astc.dll) and the
+# game folder stay the same: bump this when the decoder changes what it makes (a stamp without it was at 1).
+TILES_VERSION = 1
+
+
+def step_versions():
+    """{step: version} for the steps of this app, as the stamp keeps them."""
+    return {fn.__name__: STEP_VERSIONS.get(fn.__name__, 1) for _, fn in STEPS}
+
+
+def plan(old):
+    """The steps a build runs, by function name, from the stamp of the last one: all of them unless that build was
+    whole, of this VERSION and for this game folder; else the steps whose version changed and those that read what
+    they write (a stamp with no step versions, written before they were kept, was built with every step at 1), and the
+    files those need that a build removes or that are missing."""
+    names = [fn.__name__ for _, fn in STEPS]
+    if old.get('version') != VERSION or old.get('recomp') != t.RECOMP:
+        return set(names)
+    have = old.get('steps') if isinstance(old.get('steps'), dict) else {}
+    run = {k for k in names if have.get(k, 1) != STEP_VERSIONS.get(k, 1)}
+    # (until nothing more is added: what reads a step that runs, and what a step that runs must have run again first)
+    while True:
+        more = {k for k in names if k not in run and (any(n in run for n in STEP_NEEDS.get(k, ()))
+                                                      or any(k in STEP_REDOES.get(n, ()) for n in run))}
+        if not more:
+            break
+        run |= more
+    # (made again without counting as changed: the same game's files, so nothing that reads them is built again)
+    if any('actors' in STEP_NEEDS.get(k, ()) for k in run) and 'actors' in names:
+        run.add('actors')
+    if run and not os.path.isfile(os.path.join(t.WORK, 'gdl.pkl')) and 'gdl' in names:
+        run.add('gdl')
+    return run
+
 
 def ready():
     """Whether everything is built, for this version and this recomp folder."""
     s = stamp()
-    return s.get('version') == VERSION and s.get('recomp') == t.RECOMP
+    return (s.get('version') == VERSION and s.get('recomp') == t.RECOMP and not plan(s)
+            and s.get('tiles', 1) == TILES_VERSION)
 
 
 class Progress:
@@ -179,7 +231,7 @@ def clear_tiles():
     """Removes the decoded map tiles (cache/vtiles: tilestore.py decodes them again as they are shown). A build runs for a
     new version of the app or another game folder, and the tiles are named by the game's file names only: kept, the old
     game's or the old decoder's tiles would be served (audit 2026-11-17, M-6). A change to the tile decoder (tiles.py)
-    therefore bumps VERSION."""
+    therefore bumps TILES_VERSION; a build for the same game and decoder keeps them (run)."""
     import shutil
     shutil.rmtree(os.path.join(t.DATA, 'vtiles'), ignore_errors=True)
 
@@ -188,19 +240,31 @@ def run(progress=None):
     progress = progress or Progress()
     prev = last_built()
     try:
+        old = stamp()
+        # (a build asked for while the stamp says nothing changed is one asked for on purpose: all of it; but for the
+        # tile decoder alone, which only clears the tiles)
+        todo = plan(old)
+        if not todo and old.get('tiles', 1) == TILES_VERSION:
+            todo = {fn.__name__ for _, fn in STEPS}
+        whole = todo == {fn.__name__ for _, fn in STEPS}
         # Before the first step replaces anything: closing the app mid-build must not leave the old stamp, which would
-        # pass ready() with half the files of the new build (audit 2026-11-17).
+        # pass ready() with half the files of the new build (audit 2026-11-17); the next start then builds it all.
         invalidate(prev)
-        clear_tiles()
-        notes = {}
+        if whole or old.get('tiles', 1) != TILES_VERSION:
+            clear_tiles()
+        # (the notes of the steps not run again stay: what an optional step could not do is still so)
+        notes = {} if whole else {k: v for k, v in (old.get('notes') or {}).items() if k not in todo}
         for i, (name, fn) in enumerate(STEPS):
             progress.step, progress.name = i + 1, name
+            if fn.__name__ not in todo:
+                continue
             t0 = time.time()
             note = fn()
             if note:
                 notes[fn.__name__] = note
             print(f'{name}: {time.time() - t0:.0f}s', flush=True)
-        t.write_json(STAMP, {'version': VERSION, 'recomp': t.RECOMP, 'time': time.time(), 'notes': notes})
+        t.write_json(STAMP, {'version': VERSION, 'recomp': t.RECOMP, 'time': time.time(), 'notes': notes,
+                             'steps': step_versions(), 'tiles': TILES_VERSION})
         progress.notes = notes
         progress.done = True
         for rel in LEFTOVERS:
