@@ -33,7 +33,7 @@ const ICON_LAYERS = ['PaMapIconDead_00', 'PaMapIconDragonTears_00', 'PaMapIconCa
   'PaMapIconFairyFountain_00', 'PaMapIconImportantShop_00', 'PaMapIconShop_00', 'PaMapIconKorok_00', 'PaMapIconZonauRelief_00',
   'PaMapIconRecycleBox_00', 'PaMapIconTargetArmor_00', 'PaMapIconTargetTreasure_00', 'PaMapIconStamp_00', 'PaMapIconDungeon_00',
   'PaMapIconLabo_00', 'PaMapIconStartPoint_00', 'PaMapIconTower_00', 'PaMapIconWarpMarker_00', 'PaMapIconDungeonLarge_00',
-  'PaMapIconHorse_00', 'PaMapIconGerudoNest_00', 'PaMapIconGerudoChara_00', 'PaMapIconSage_00', 'pin',
+  'PaMapIconHorse_00', 'PaMapIconGerudoNest_00', 'PaMapIconGerudoChara_00', 'PaMapIconSage_00', 'PaAppMapPinBtn_00',
   'PaMapIconDungeonCheckPoint_00', 'PaMapIconChallenge_00', 'PaMapIconFrontierPoint_00', 'PaMapIconMiniGameGoalPoint_00',
   'PaMapIconPlayer_00'];
 // The layer a marker is drawn in: below every game icon for the app's own collectibles (the game has none), above them
@@ -43,7 +43,6 @@ function layerRank(m, st) {
   const t = TYPES[m.type];
   let part = null;
   if (m.type === 'location') { const pi = placeIcon(m); part = pi && pi.part; }
-  else if (t.pin) part = 'pin';
   else if (t.part) part = partOf(m.type, st);
   const r = part ? ICON_LAYERS.indexOf(part) : -1;
   return r < 0 ? ICON_LAYERS.length : r;

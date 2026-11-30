@@ -293,19 +293,18 @@ function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
   }
   const ghost = t.ghost && t.ghost(st, done);
   const alpha = (ghost ? 0.42 : 1) * alphaMul;
-  if (t.pin) {
-    const sp = pinSprite(m.pin, t.size * t.scale * k * (selected ? HOVER_GROW : 1));
-    return sp ? { sprite: sp } : null;
-  }
   if (t.part) {
     const name = partOf(m.type, st), part = PARTS && PARTS[name];
     const own = part && part.states.Select;
-    const frames = Object.assign(t.frames ? t.frames(st, done) : {}, own ? { Select: selected ? 1 : 0 } : {});
+    // (a pin: its colour and placing frames, its loop from its own phase: pinFrames, pinPhase)
+    const frames = Object.assign(t.frames ? t.frames(st, done) : {}, own ? { Select: selected ? 1 : 0 } : {},
+                                 t.pinPart ? pinFrames(m) : {});
+    const phase = t.pinPart ? pinPhase(m) : 0;
     const px = t.scale * k * (selected && !own ? HOVER_GROW : 1);
-    const spec = { part: name, px, check: t.checkDone && done ? checkSpec(t.size * px, alphaMul) : null,
-                   opts: { frames, tex: t.tex, plain: t.plain, alpha, time,
+    const spec = { part: name, px, check: t.checkDone && done ? checkSpec(t.size * px, alphaMul) : null, phase,
+                   opts: { frames, tex: t.tex, plain: t.plain, alpha, time: time + phase,
                            hide: [...(t.hide || []), ...(t.checkUnlessDone && !done ? t.checkUnlessDone : [])] },
-                   key: `${m.type}|${st}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` };
+                   key: `${m.type}|${st}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` + (t.pinPart ? `|${JSON.stringify(frames)}` : '') };
     if (t.crisp) {
       // The canvas picture of the part (its normal run), as a sprite snapped to whole pixels. Not drawn yet: asked again.
       const q = [];
@@ -343,40 +342,55 @@ function drawMarker(m, done, st, x, y, k, time, alphaMul = 1, selected = false, 
   if (spec.check) drawPartCached(spec.check.part, x, y, spec.check.px, spec.check.opts, spec.check.key, queue);
 }
 
-// A pin as the game's map shows one: its colour's mark (Nt_MapPinNew<n>F_00, white, tinted) lit by its glow
-// (..._Glow) in the colour, over a soft shadow. The colours are the Stamp Box's, measured on the game's screen.
+// A pin as the game's map shows one: its own part, PaAppMapPinBtn_00 (iconparts.py), at its colour's Pattern frame (0
+// red to 5 light blue: each colour's textures and material colours are the game's). Resting, it plays the part's
+// LoopRandom (40 s: the glow's noise drifting, the darkening pulse of P_IconLoop_00), which the game starts at a frame
+// of its own for each pin; here a fixed frame from the pin's colour and place (pinPhase), so that pins do not pulse
+// together and a pin keeps its phase from one drawing to the next. A pin placed while the app watches plays In (the
+// fade-in, 4 frames) and then Sp (the beam rings: a ring every 30 frames, the group shown for frames 1 to 89 of the
+// game's 30 a second), from when the app first saw it (pinPlaced: stamps.js notes it; a pin there at the first reading,
+// or after a save load, plays nothing).
+// The colours below are the Stamp Box's buttons' (stamps.js), measured on the game's screen; the map's pins no longer
+// use them.
 const PIN_COLORS = [[232, 48, 48], [84, 72, 240], [246, 206, 52], [40, 206, 106], [206, 52, 226], [40, 176, 246]];
 const PIN_NAMES = ['Red pin', 'Blue pin', 'Yellow pin', 'Green pin', 'Purple pin', 'Light blue pin'];
-const pinSprites = new Map();
+const PIN_LOOP_FRAMES = 1200;           // LoopRandom: 40 s
+const PIN_IN_FRAMES = 4;
+const PIN_SP_FRAMES = 90;              // (iconparts.py STATE_ENDS)
+const pinPlaced = new Map();             // pinKey -> when the app saw it placed (performance.now() / 1000)
 function pinTex(colour, part) {
   const n = colour ? String(colour + 1) : '';
   return `Nt_MapPinNew${n}F_${part}${colour === 5 || part === 'Glow' ? '~s' : '~w'}`;
 }
-function pinSprite(colour, s) {
-  const key = `${colour}|${Math.round(s * 100)}`;
-  let sp = pinSprites.get(key);
-  if (sp) return sp;
-  const mark = tintMul(pinTex(colour, '00'), [...PIN_COLORS[colour].map((v) => Math.round(v + (255 - v) * 0.35)), 255]);
-  const glow = tintMul(pinTex(colour, 'Glow'), [...PIN_COLORS[colour], 255]);
-  if (!mark || !glow) return null;
-  const half = Math.ceil(s / 2 + 8), dpr = devicePixelRatio;
-  const c = document.createElement('canvas');
-  c.width = c.height = Math.ceil(half * 2 * dpr);
-  const g = c.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
-  g.shadowColor = 'rgba(0, 0, 0, .7)';
-  g.shadowBlur = 4 * dpr;
-  g.drawImage(mark, -s / 2, -s / 2, s, s);
-  g.shadowColor = 'transparent';
-  g.globalCompositeOperation = 'lighter';
-  g.globalAlpha = 0.8;
-  g.drawImage(glow, -s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
-  g.globalCompositeOperation = 'source-over';
-  g.globalAlpha = 1;
-  g.drawImage(mark, -s / 2, -s / 2, s, s);
-  sp = { c, half };
-  pinSprites.set(key, sp);
-  return sp;
+function pinKey(m) {
+  return `${m.pin}|${m.layer}|${Math.round(m.pos[0])}|${Math.round(m.pos[2])}`;
+}
+// The loop's starting point for a pin, in seconds: a fixed fraction of the loop from its colour and place.
+function pinPhase(m) {
+  if (!m.pos) return 0;                  // (the Legend's pin, which is at no place)
+  let h = 2166136261;
+  for (const c of pinKey(m)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return ((h >>> 0) % PIN_LOOP_FRAMES) / UI_FPS;
+}
+// The part's frames for a pin now: its colour, and In and Sp while it is being placed.
+function pinFrames(m, now = performance.now() / 1000) {
+  const out = { Pattern: m.pin != null ? m.pin : 0 };
+  const t0 = m.pos ? pinPlaced.get(pinKey(m)) : undefined;
+  if (t0 == null) return out;
+  const f = Math.floor((now - t0) * UI_FPS);
+  if (f > PIN_SP_FRAMES) { pinPlaced.delete(pinKey(m)); return out; }
+  out.In = Math.min(PIN_IN_FRAMES, f);
+  out.Sp = f;
+  return out;
+}
+// A live reading's pins (stamps.js applyMarks): the ones that were not there in the last reading are being placed.
+// None for the first reading or after the game loaded a save (loaded: mapmarks.py, the play time jump).
+let pinsBefore = null;
+function notePins(pins, loaded) {
+  const now = performance.now() / 1000;
+  const keys = new Set((pins || []).map((p) => pinKey({ pin: p.colour, layer: p.layer, pos: [p.pos[0], p.y, p.pos[1]] })));
+  if (pinsBefore && pinsBefore.loaded === loaded) for (const k of keys) if (!pinsBefore.keys.has(k)) pinPlaced.set(k, now);
+  pinsBefore = { keys, loaded };
 }
 
 // A badge as the game's x2 is drawn on the Korok friend: the text in the Korok's cream with a thin dark brown edge, in the heavy

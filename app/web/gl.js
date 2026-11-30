@@ -49,10 +49,13 @@ const GLR = (() => {
   // Blend modes: normal (source alpha over), add (source x alpha added), light (the view cone's material, Add /
   // DestColor / SrcAlpha: with its white texture the destination times (1 + alpha), as the game's map draws it into
   // its linear target; images.js coneLight).
+  // (each sets its equation too: 'sub', the game's ReverseSubtract / SrcAlpha / One of the map pin's darkening pulse,
+  // takes the picture times its alpha away from what is under it, iconparts.py blend_of; the alpha stays the map's)
   const BLENDS = {
-    normal: (g) => g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA),
-    add: (g) => g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE),
-    light: (g) => g.blendFuncSeparate(g.DST_COLOR, g.SRC_ALPHA, g.ZERO, g.ONE),
+    normal: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA); },
+    add: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE); },
+    light: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFuncSeparate(g.DST_COLOR, g.SRC_ALPHA, g.ZERO, g.ONE); },
+    sub: (g) => { g.blendEquationSeparate(g.FUNC_REVERSE_SUBTRACT, g.FUNC_ADD); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE); },
   };
 
   const VS = `#version 300 es

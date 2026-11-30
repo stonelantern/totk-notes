@@ -107,7 +107,7 @@ def test_firstrun(tmp):
     real_steps = firstrun.STEPS
     try:
         # A finished build for this game, its tiles decoded, and the build's leftovers.
-        t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': t.RECOMP, 'time': 1})
+        t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': t.RECOMP, 'time': 1, 'steps': firstrun.step_versions(), 'tiles': firstrun.TILES_VERSION})
         check('(before: the data is built)', firstrun.ready())
         os.makedirs(os.path.join(tmp, 'vtiles'))
         open(os.path.join(tmp, 'vtiles', 'G_00-00_00_F.png'), 'wb').write(b'old')
@@ -189,7 +189,7 @@ def test_load_failure(tmp):
     t.DATA = tmp
     firstrun.STAMP = os.path.join(tmp, 'built.json')
     t.RECOMP = os.path.join(tmp, 'game')
-    t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': t.RECOMP, 'time': 1})
+    t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': t.RECOMP, 'time': 1, 'steps': firstrun.step_versions(), 'tiles': firstrun.TILES_VERSION})
     real = server.init_data, appstate.SETUP, appstate.STATE
 
     def broken():

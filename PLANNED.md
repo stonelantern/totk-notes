@@ -104,8 +104,9 @@ Still to do, in this order:
 - The dragon off its line (7) DONE 2026-11-30: the body's line drawn at the head's height (the slant had moved it by
   its height difference), the line taken from the rail the reading names; measured in dragon3d.js. (The body already
   followed the rail's curve.)
-- Investigate, then build: the pin animations (3: the game's
-  PaAppMapPinBtn_00 In, LoopRandom and Sp animations and its colour curves, a frame dump of a pin being placed).
+- The pin animations (3) DONE 2026-11-30: pins drawn with the game's PaAppMapPinBtn_00 (Pattern = colour, Select
+  = hover, its LoopRandom at a phase of each pin's own, In then Sp when a pin appears; the darkening blend 'sub';
+  docs/RESEARCH.md "The map's pins"). Not seen in the game: whether Sp plays as a pin is placed (row pin16).
 - Later: left-click cards for icons (8: a design first); live first, save fallback (11: the Link card's values skip
   the agreement check, pins have no save fallback, medallions and R.I.P. fall back during loading screens, quest count,
   weapon level and chest contents only from the save, stamina not tracked, up to 20 s of the old save's live values).

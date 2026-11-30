@@ -67,13 +67,23 @@ PARTS = {
     # The Travel Medallion where it is placed (the game's warp marker), and Link's horse where he left it.
     'PaMapIconWarpMarker_00': ['In', 'Select'],
     'PaMapIconHorse_00': ['In', 'HorseState', 'Select'],
+    # The player's pins (the game's map's Pin icon group): Pattern is the colour (0 red to 5 light blue: each colour's
+    # own textures and colours), Select the large pin under the cursor, In its fade-in, Sp the beam rings it shows for
+    # 3 s once placed (web/markers.js pinFrames).
+    'PaAppMapPinBtn_00': ['In', 'Pattern', 'Select', 'IsCurrentLayer', 'Sp'],
 }
+# States kept only up to a frame: after it nothing of what they show is drawn. The pin's Sp runs 300 frames, but its
+# group N_Sp_00 is at alpha 0 from frame 90 on (its curve), so the frames after are the same nothing (346 kB of the
+# part's 400 kB); the page stays on the last frame kept.
+STATE_ENDS = {('PaAppMapPinBtn_00', 'Sp'): 90}
 LOOPS = {'PaMapIconDungeon_00': 'Loop', 'PaMapIconTower_00': 'Loop', 'PaMapIconDungeonCheckPoint_00': 'Loop',
          'PaMapIconDungeonCheckPointLight_00': 'Loop', 'PaMapIconPlayer_00': 'Loop',
          'PaMapIconImportantShop_00': 'Loop', 'PaMapIconFairyFountain_00': 'Loop', 'PaMapIconDragonTears_00': 'Loop',
          'PaMapIconDungeonLarge_00': 'Loop', 'PaMapIconLabo_00': 'Loop', 'PaMapIconRecycleBox_00': 'Loop',
          'PaMapIconStartPoint_00': 'Loop', 'PaMapIconTargetTreasure_00': 'Loop', 'PaMapIconChallenge_00': 'Loop', 'PaMapIconTargetArmor_00': 'Loop',
-         'PaMapIconPlayerDLC_00': 'Loop', 'PaMapIconWarpMarker_00': 'Loop', 'PaMapIconHorse_00': 'HorseLoop'}
+         'PaMapIconPlayerDLC_00': 'Loop', 'PaMapIconWarpMarker_00': 'Loop', 'PaMapIconHorse_00': 'HorseLoop',
+         # (40 s, started at a frame of its own for each pin so that they do not pulse together: markers.js pinPhase)
+         'PaAppMapPinBtn_00': 'LoopRandom'}
 
 
 def value_at(keys, frame):
@@ -104,6 +114,10 @@ def blend_of(m):
         return 'light'
     if b == ('Add', 'SrcAlpha', 'SrcInvAlpha'):
         return 'normal'
+    # The map pin's darkening pulse (PaAppMapPinBtn_00 P_IconLoop_00): the picture times its alpha taken away from
+    # what is under it (web/gl.js 'sub').
+    if b == ('ReverseSubtract', 'SrcAlpha', 'One'):
+        return 'sub'
     raise ValueError(f'blend {b} of {m["name"]} has no drawing yet')
 
 
@@ -187,7 +201,7 @@ def export_part(files, part, anims):
     for an in anims:
         a = L.Animation(files[f'anim/{part}_{an}.bflan'])
         frames = []
-        for f in range(a.frames + 1):
+        for f in range(min(a.frames, STATE_ENDS.get((part, an), a.frames)) + 1):
             # Per pane what this frame sets, then per picture what that changes.
             ov, vis, amul, color, tex, black, tsrt = {}, {}, {}, {}, {}, {}, {}
             for e in a.entries:
@@ -224,7 +238,10 @@ def export_part(files, part, anims):
                     if q['name'] in amul:
                         m_ *= amul[q['name']] / (q['alpha'] / 255) if q['alpha'] else amul[q['name']]
                 if any(q['name'] in amul for q in reach):
-                    if l['alpha']:
+                    # A factor where the state leaves the panes that make the picture transparent alone (they keep it
+                    # 0 or another state lights them): the pin's In, which fades its whole part, must not set its Sp
+                    # beam back to 0 after Sp has lit it (2026-11-30: the beam never showed).
+                    if l['alpha'] or not any(q['name'] in amul for q in reach if not q['alpha']):
                         ch['alpha_mul'] = round(m_, 4)
                     else:
                         # The layout starts the picture transparent (a pane at alpha 0 that the In animation fades

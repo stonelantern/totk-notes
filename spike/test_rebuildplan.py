@@ -32,7 +32,12 @@ def main():
         check('the real steps are the ones this check knows', {fn.__name__ for _, fn in firstrun.STEPS} == ALL)
         built = {'version': firstrun.VERSION, 'recomp': t.RECOMP, 'steps': firstrun.step_versions(), 'tiles': firstrun.TILES_VERSION}
         check('all built and current: nothing to do, ready', firstrun.plan(built) == set())
-        check('a stamp without step versions (before they were kept): taken as current', firstrun.plan({**built, 'steps': None}) == set())
+        # (a stamp without step versions, written before they were kept, was built with every step at 1)
+        with patched(firstrun, STEP_VERSIONS={k: 1 for k in ALL}):
+            check('a stamp without step versions, every step still at 1: current', firstrun.plan({**built, 'steps': None}) == set())
+        with patched(firstrun, STEP_VERSIONS={**{k: 1 for k in ALL}, 'dragons': 2}):
+            got = firstrun.plan({**built, 'steps': None})
+            check('...a step raised since: that step alone', got == {'dragons'}, got)
         check('another VERSION: everything', firstrun.plan({**built, 'version': firstrun.VERSION - 1}) == ALL)
         check('another game folder: everything', firstrun.plan({**built, 'recomp': 'elsewhere'}) == ALL)
 

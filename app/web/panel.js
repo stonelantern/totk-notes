@@ -34,9 +34,6 @@ function legendIconDrawn(type) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('Aa', 22, 23);
-  } else if (t.pin) {
-    const sp = pinSprite(0, 30);
-    if (sp) g.drawImage(sp.c, 22 - sp.half, 22 - sp.half, sp.half * 2, sp.half * 2);
   } else if (t.path) {
     // A stretch of trail, as drawHeroPathGL draws it.
     g.strokeStyle = 'rgb(101, 224, 154)';

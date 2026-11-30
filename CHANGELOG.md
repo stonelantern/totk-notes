@@ -17,6 +17,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   minute, by what changed) and keeps the map's decoded tiles.
 - **Dragons stay on their flight path:** where a dragon climbs or dives, its 3D body no longer slides off its line
   (it drifted up to 46 pixels from it), and the line drawn is always the path the dragon is really on.
+- **Your pins are the game's own:** each colour's glyph, glow and beam from the game's pin icon, slowly shimmering as
+  in the game, each pin at its own moment; a newly placed pin fades in with its ring of light.
 - **Chasms you have found show at every zoom.**
 - **Temple and Castle maps show only what is inside** the place, not the icons round it.
 - **Removed: the Skyview Tower region outline on hover.**

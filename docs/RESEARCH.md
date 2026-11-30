@@ -15,6 +15,7 @@ game readers until 2026-11-23; `server.py` was split into modules the same day: 
   - [Sharing it: `dist/TotK-Notes.zip`](#sharing-it-disttotk-noteszip)
 - [Spike (`spike/`)](#spike-spike)
   - [Map icons as the game draws them (`app/iconparts.py`, `app/layout.py`)](#map-icons-as-the-game-draws-them-appiconpartspy-applayoutpy)
+  - [The map's pins](#the-maps-pins)
 - [Dragon models (`app/dragonmodel.py`, `app/bfres.py`, `tools/mc_decode`)](#dragon-models-appdragonmodelpy-appbfrespy-toolsmc_decode)
 - [Cache (`cache/`)](#cache-cache)
   - [`markers.json`](#markersjson)
@@ -1806,3 +1807,26 @@ the save's image in memory, the same (hash, value) table as the file; that copy 
 The dragons: a table of four records 0x68 bytes apart at `[[main + 0x3a75a40] + 0x10] + 0x5cc` (also from
 `0x3a757f0`), position first; found by `app/dragonscan.py` (float triples moving along a dragon's rail). Which
 record is which dragon is told by the rail it is nearest; one more than 120 units from every rail is not shown.
+
+## The map's pins
+
+(2026-11-30, `app/iconparts.py` PARTS / STATE_ENDS, `web/markers.js` pinFrames / pinPhase / notePins, `spike/test_pinlook.js`.)
+The player's pins are drawn with the game's own part for them, `PaAppMapPinBtn_00` in the Common layout archive (the
+map's Pin icon group); until then the app tinted the pin textures with colours measured on screenshots. The part has
+two sets of layers, the pin on the map's current layer (`N_IsCurrent_00`) and a smaller one for another layer
+(`N_IsNotCurrent_00`, unused: the app shows pins on their own layer), each as a resting pin (`N_Btn_00`: shadow, the
+glyph, the darkening pulse `P_IconLoop_00`, the glow) and a large one under the cursor (`N_BtnL_00`, with a flash),
+switched by Select; above them a vertical beam (`GradationFire_00`, scaled 1.75 under the cursor). Its animations:
+Pattern (6 frames: the colour, 0 red, 1 blue, 2 yellow, 3 green, 4 purple, 5 light blue, each with its own textures and
+material colours, the layout itself being the light blue one); In (4 frames, the whole part fading up); LoopRandom
+(1200 frames, 40 s at 30 a second: the glow's noise drifting, the flash and the darkening pulse); Sp (300 frames: a
+ring growing every 30 frames and two light streaks; its group `N_Sp_00` is at alpha 0 from frame 90 on, so only frames
+0 to 90 are exported); AlphaOut (16 frames, a fade out) and Decide (4, a press) are not used. The darkening pulse is
+the one material of the map icons with the blend ReverseSubtract / SrcAlpha / One: what is under it, less the picture
+times its alpha (`gl.js` 'sub'; the 2D canvas has no such operation and leaves it out). The loop's "Random" is taken to
+mean each pin starts it at a frame of its own (the app: a fixed frame from the pin's colour and place). That In and Sp
+play as a pin is placed is taken from their names and from the other icons' In; it is not seen in the game yet.
+An exporter rule changed with it: a picture whose layout alpha is 0 got an absolute alpha from every animation touching
+any pane above it, so the pin's In (which fades the whole part) put the Sp beam back to 0 after Sp had lit it; such a
+state now gives a factor unless it animates the transparent panes themselves. Every combination of every state's frames
+of the 29 other parts gives the same final alpha and visibility as before (checked by running both exporters).

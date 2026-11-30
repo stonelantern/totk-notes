@@ -23,6 +23,8 @@ function applyMarks(r, mine = false) {
   // (Link in the world, out of any loading screen the game's frames show: travel.js loadClock)
   const inWorld = !!state.live && !(typeof loadClock !== 'undefined' && loadClock.on);
   if (!mine && typeof pruneMarkNotes === 'function') pruneMarkNotes(r.stamps, r.pins, r.loaded == null ? null : r.loaded, inWorld);
+  // (a pin that appeared plays its placing: markers.js notePins; the app's own change carries no load time)
+  notePins(r.pins, mine && pinsBefore ? pinsBefore.loaded : (r.loaded == null ? null : r.loaded));
   const sig = JSON.stringify([r.stamps, r.pins]);
   if (sig === marksLive.sig) return;
   state.stamps = r.stamps;

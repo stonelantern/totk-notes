@@ -301,7 +301,8 @@ const partCache = new Map();
 // the normal pictures they sit between in the layout, which on these icons are the emblem and frame they surround.
 function partRuns(part) {
   if (!part.runs) {
-    const normal = part.layers.filter((l) => l.blend !== 'add'), add = part.layers.filter((l) => l.blend === 'add');
+    // (a 'sub' layer, the map pin's darkening pulse, has no 2D canvas operation: left out here, drawn by gl.js only)
+    const normal = part.layers.filter((l) => l.blend !== 'add' && l.blend !== 'sub'), add = part.layers.filter((l) => l.blend === 'add');
     part.runs = [{ blend: 'normal', layers: normal }, { blend: 'add', layers: add }].filter((r) => r.layers.length);
     // Big enough for every state: the Korok's x2 picture (Type frame 1) is larger and off centre.
     // States combine (see layerLook), so the reach is each animation's largest offset and growth taken together.

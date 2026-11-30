@@ -98,8 +98,10 @@ const TYPES = {
   // The stamps placed on the game's map (from the save), as the game draws them.
   stamp:       { label: 'Your stamps', part: 'PaMapIconStamp_00', size: 38, scale: 1, on: true, zoom: 0,
                  frames: (st) => ({ In: 4, Pattern: st }) },
-  // The six coloured pins of the game's Stamp Box, live from the game (stamps.js, pollMarks), drawn by pinSprite.
-  pin:         { label: 'Your pins', pin: true, size: 40, scale: 1, on: true, zoom: 0 },
+  // The six coloured pins of the game's Stamp Box, live from the game (stamps.js, pollMarks), drawn with the game's pin
+  // part at their colour's frame, its loop and its placing (markers.js pinFrames).
+  pin:         { label: 'Your pins', part: 'PaAppMapPinBtn_00', pinPart: true, size: 40, scale: 1, on: true, zoom: 0,
+                 frames: () => ({ In: 4, IsCurrentLayer: 1 }) },
   // Compendium entries' places pinned from their cards (focus.js focus.entries, compendium.js updateEntryPins): the game's
   // map has no icon for them, so drawn as this app shows an entry's places (compendium.js drawHighlights' gold dot) with the
   // pins' beam ring. Not in the legend; there only while pinned.

@@ -47,7 +47,7 @@ def checks(tmp):
     open(os.path.join(elsewhere, 'Pack', 'ZsDic.pack.zs'), 'wb').write(b'x')
     t.add_custom({'root': other, 'name': 'Custom game (other)', 'exes': [], 'romfs': elsewhere})
     t.save_config(dict(t.load_config(), recomp=other, last_game=other))
-    json.dump({'version': firstrun.VERSION, 'recomp': good, 'time': 1}, open(firstrun.STAMP, 'w'))
+    json.dump({'version': firstrun.VERSION, 'recomp': good, 'time': 1, 'steps': firstrun.step_versions(), 'tiles': firstrun.TILES_VERSION}, open(firstrun.STAMP, 'w'))
 
     check('before: the earlier game is the one built', firstrun.last_built() == good, firstrun.last_built())
     t.RECOMP = other
@@ -75,14 +75,14 @@ def run_checks(tmp):
     romfs(second)
     t.save_config({'recomp': first, 'last_game': first})
     t.RECOMP = first
-    t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': first, 'time': 1})
+    t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': first, 'time': 1, 'steps': firstrun.step_versions(), 'tiles': firstrun.TILES_VERSION})
     check('ready: this version, built for this game', firstrun.ready())
     t.RECOMP = second
     check('not ready for another game folder', not firstrun.ready())
     t.RECOMP = first
     t.write_json(firstrun.STAMP, {'version': firstrun.VERSION - 1, 'recomp': first, 'time': 1})
     check('not ready for data an earlier version built', not firstrun.ready())
-    t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': first, 'time': 1})
+    t.write_json(firstrun.STAMP, {'version': firstrun.VERSION, 'recomp': first, 'time': 1, 'steps': firstrun.step_versions(), 'tiles': firstrun.TILES_VERSION})
 
     def fine():
         pass

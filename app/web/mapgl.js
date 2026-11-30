@@ -30,7 +30,7 @@ function partLayers(name, px, opts, key) {
       out.push({ cone: L.tex, dx, dy, w, h, fade: L.alpha * L.fade, panes: layer.panes });
       continue;
     }
-    const q = GLR.prepare(L, layer, w, h, px, layer.blend === 'add' ? 'add' : 'normal');
+    const q = GLR.prepare(L, layer, w, h, px, layer.blend === 'add' || layer.blend === 'sub' ? layer.blend : 'normal');
     if (!q) { complete = false; continue; }
     out.push({ q, dx, dy, panes: layer.panes });
   }
@@ -738,14 +738,15 @@ function drawLabelsGL(w, h) {
 // time is set again each frame, for the animations.
 let specGen = 0;
 function markerLook(m, done, st, k, time) {
-  const sig = `${specGen}|${done ? 1 : 0}|${st}|${k}`;
+  // (a pin being placed changes look each frame: its In and Sp frames, markers.js pinFrames)
+  const sig = `${specGen}|${done ? 1 : 0}|${st}|${k}` + (TYPES[m.type].pinPart ? `|${m.pin}` + (pinPlaced.size ? JSON.stringify(pinFrames(m)) : '') : '');
   let c = m._look;
   if (!c || c.sig !== sig) {
     const spec = markerSpec(m, done, st, k, time);
     if (!spec) return null;                    // not drawable yet (its pictures are still loading): asked again
     c = m._look = { sig, spec, key: spec.part ? `${spec.part}|${spec.key}|${spec.px}` : spec.sprite.c };
   }
-  if (c.spec.opts) c.spec.opts.time = time;
+  if (c.spec.opts) c.spec.opts.time = time + (c.spec.phase || 0);     // (a pin's loop from its own frame: pinPhase)
   return c;
 }
 
