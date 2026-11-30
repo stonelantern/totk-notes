@@ -86,6 +86,29 @@ Every feature first, then the player's checklist pass, then the release steps:
 3. The player's bulk test with the checklist, and the fixes it brings.
 4. VirusTotal (the player's go), then the GitHub build (Actions minutes: not before), signing and the release.
 
+## The player's list of 2026-11-30 (15 items, triaged the same day)
+
+Decided with the player: dungeon maps show only what is inside (no chasm); every way of showing a Compendium entry
+shows its picture; the Legend gets None (everything off, pins too) and Pinned only; four files leave the repository.
+DONE 2026-11-30: the tower hover removed (10); chasms at every zoom once found (1); dungeon maps only inside (1);
+refineries and Forge Constructs at full strength once the game shows them (14); Great Fairy Fountains open or closed
+from their Great Fairy's own flag, AppearGmaeData of her placement, two of them crossed (6); "Show where it is
+placed" pictures and a retry (9); None and Pinned only (5); the repository cleanup (4); the experimental checks
+(13, 15): each counted step numbered and naming the status row it confirms, that row tagged "check N", the line under
+the live row gone once all are done (Riding and the horse step are the same thing: the step is what to do, the row
+what the app saw; it stays optional, not every save has a horse).
+Still to do, in this order:
+- Notes on the player's in-game stamps and pins (2): keyed by kind, symbol or colour and position; adding a note must
+  not pin anything (also for other icons); a stamp's or pin's note goes when the mark goes, judged only on a live
+  reading (pins have no save fallback).
+- Investigate, then build: the dragon off its line (7: the line is flat, the body drawn with height; the line and the
+  body may come from different rails; the body runs straight, not along the curve); the pin animations (3: the game's
+  PaAppMapPinBtn_00 In, LoopRandom and Sp animations and its colour curves, a frame dump of a pin being placed).
+- Later: left-click cards for icons (8: a design first); live first, save fallback (11: the Link card's values skip
+  the agreement check, pins have no save fallback, medallions and R.I.P. fall back during loading screens, quest count,
+  weapon level and chest contents only from the save, stamina not tracked, up to 20 s of the old save's live values).
+- Answered, no change: the Blood Moon resets no chest (12: all 1,566 chests' flags are saved permanently).
+
 ## To look into (the player, 2026-11-24)
 
 - **The Link card's play time**: once the number grows (hours in the hundreds), where it sits in the card does not
@@ -209,7 +232,7 @@ and screenshots are their own), and no screenshots are taken by hand (the player
    through Quick search (`core.js` findOnly: off, no legend switch, shown once pinned, and listed in Nearest). The
    ores and Zonaite were already there through their Compendium entries; they are pinned at every 2nd and 10th place
    (the Compendium's 600 places an entry). `spike/test_findonly.js`; checked in the page. To check: row pin14.
-8. Skyview Tower regions: while Show undiscovered is off, hovering a part of the map the game has not revealed yet
+8. REMOVED 2026-11-30 (the player): Skyview Tower regions: while Show undiscovered is off, hovering a part of the map the game has not revealed yet
    outlines that tower's region (the game's own masks, UI/Map/MainFieldOpenMask, already read for the reveal) and names
    its tower, with the distance from Link. No permanent lines on the map.
    DONE 2026-11-24 (`web/towerarea.js`): the region traced through the game's ground mask (marching squares), the
@@ -332,7 +355,7 @@ key item. Some sources say a day's bonus lasts 24 hours and the roulette changes
 **Parked** (2026-11-03; user, 2026-11-16: perhaps later as the app's own, more useful take on it, not the official one): in this 1.4.3 build the Daily Bonus is the Switch 2 Edition's ("Ounce"). The program
 imports no network functions; the pouch's "no Daily Bonus effect" / "cannot be activated" messages (Pouch_00 2007 and
 2036, built as `20%02d` by main+0x211390C) are never asked for; the load fix-up's check (main+0xD62B58) never adds
-the item. Added to a save by `spike/addkeyitem.py` (slot 0, still there, hidden), the game
+the item. Added to a save by a research script (not published; slot 0, still there, hidden), the game
 keeps it through loading and saving, but the Key Items screen does not list it. Going on needs a code patch
 (recomp/patches-v143.txt style) to show it, and the activation code may not be in this build at all; else the app
 applies effects itself.

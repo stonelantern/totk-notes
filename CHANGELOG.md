@@ -1,9 +1,23 @@
 # Changelog
 
-What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); the audit
-these releases follow is `AUDIT 2026-11-17.md` (its section 0.3 is the order of work).
+What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
+releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
 ## Unreleased: after the audit (2026-11-24 on)
+
+- **Great Fairy Fountains open and closed:** each fountain shows the game's closed bud until its Great Fairy is back,
+  then the open flower, read from that fountain's own flag. Before, all four used one picture, solid once Link had
+  been near.
+- **Crystal Refineries and Forge Constructs look found once the game shows them** (after the Steward Construct is
+  talked to), not faint until visited, which the game never records for them; the Legend counts them.
+- **Legend: None and Pinned only.** None empties the map, your pins included; Pinned only keeps just what you pinned.
+- **"Show where it is placed"** shows the entry's picture at each place, as pinning does; a picture that failed to
+  load is asked for again.
+- **Chasms you have found show at every zoom.**
+- **Temple and Castle maps show only what is inside** the place, not the icons round it.
+- **Removed: the Skyview Tower region outline on hover.**
+- **Experimental versions: each check names the status row it confirms**, and that row is tagged with the check's
+  number; the line under the live row goes once every check is done (the Status tab still says experimental).
 
 - **A hotkey for the Compact window:** choose one in the gear's Compact window card; pressed in the game, it shows or
   hides the Compact window over it, and the game keeps the keyboard.

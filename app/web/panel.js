@@ -10,7 +10,7 @@ function counts() {
     const pi = m.type === 'location' && PARTS ? placeIcon(m) : null;
     const key = pi ? pi.group : m.type;
     const c = out[key] || (out[key] = { total: 0, done: 0, here: 0, hereDone: 0 });
-    const d = state.done[i] === '1';
+    const d = pi ? placeFound(m, i) : state.done[i] === '1';
     c.total++; c.done += d;
     if (m.layer === state.layer) { c.here++; c.hereDone += d; }
   }
@@ -106,7 +106,10 @@ function fitIcon(g, draw, core = null) {
 
 // The legend's presets: what each shows. Places are the icons of places and of the game's map; collectibles the things
 // collected in numbers. The player's own marks (R.I.P., Last Location, horse, stamps, quests, Hero's Path, dragons) stay as
-// they are under Places, Collectibles and None, and Everything turns them on.
+// they are under Places and Collectibles, and Everything turns them on. None turns every kind off and hides what is
+// pinned too (an empty map, the player, 2026-11-30: "None" left icons showing); Pinned only turns every kind off but
+// what is pinned (icons, kinds and Compendium places, focus.js) still shows. Any other preset or a kind switched on
+// shows the pins again (state.enabled.pinned).
 const LEGEND_PLACES = new Set(['shrine', 'lightroot', 'tower', 'cave', 'well', 'chasm', 'dispenser', 'location']);
 const LEGEND_COLLECT = new Set(['korok', 'korok_carry', 'bubbul', 'chest', 'addison', 'oldmap']);
 function legendKinds() {
@@ -114,20 +117,31 @@ function legendKinds() {
 }
 function presetOf(k) {
   const place = (kind) => LEGEND_PLACES.has(kind) || !!TYPES[kind].place, collect = (kind) => LEGEND_COLLECT.has(kind);
-  return { all: () => true, none: (kind) => !(place(kind) || collect(kind)) && state.enabled[kind], places: (kind) => place(kind) ? true : collect(kind) ? false : state.enabled[kind],
+  return { all: () => true, none: () => false, pinned: () => false, places: (kind) => place(kind) ? true : collect(kind) ? false : state.enabled[kind],
            collect: (kind) => collect(kind) ? true : place(kind) ? false : state.enabled[kind] }[k];
 }
 function presetNow() {
-  const kinds = legendKinds();
-  return ['all', 'places', 'collect', 'none'].find((k) => { const f = presetOf(k); return kinds.every((kind) => !!f(kind) === !!state.enabled[kind]); }) || null;
+  const kinds = legendKinds(), pins = state.enabled.pinned !== false;
+  return ['all', 'places', 'collect', 'pinned', 'none'].find((k) => {
+    const f = presetOf(k);
+    return (k === 'none' ? !pins : pins) && kinds.every((kind) => !!f(kind) === !!state.enabled[kind]);
+  }) || null;
 }
 for (const b of document.querySelectorAll('#presets button')) {
   b.onclick = () => {
     const f = presetOf(b.dataset.k), before = {};
     for (const kind of legendKinds()) before[kind] = f(kind);
     for (const kind of legendKinds()) state.enabled[kind] = !!before[kind];
-    savePrefs(); renderFilters(); dragonLookUI(); draw();
+    state.enabled.pinned = b.dataset.k !== 'none';
+    pinsChanged();
   };
+}
+// After the pins were shown or hidden: the map, the legend and what follows the pins (the chip, the Compendium places).
+function pinsChanged() {
+  savePrefs(); renderFilters(); dragonLookUI();
+  if (typeof renderFocusChip === 'function') renderFocusChip();
+  if (typeof labelLayout !== 'undefined') labelLayout.key = '';      // (place names hide while something is pinned)
+  draw();
 }
 
 function renderFilters() {
@@ -149,7 +163,12 @@ function renderFilters() {
       `<span class="count">${n.text || (n.here ? `${n.hereDone}` : '—')}</span>`);
     li.dataset.full = `${t.label} · ${full}`;
     li.title = k === 'dragon' ? Object.values(DRAGONS).map((d) => d.name).join(', ') : `${t.label}\nAll layers: ${n.done} of ${n.total}`;
-    li.onclick = () => { state.enabled[k] = !state.enabled[k]; savePrefs(); renderFilters(); dragonLookUI(); draw(); };
+    li.onclick = () => {
+      state.enabled[k] = !state.enabled[k];
+      // (a kind switched on after None: the pins show again)
+      if (state.enabled[k] && state.enabled.pinned === false) { state.enabled.pinned = true; pinsChanged(); return; }
+      savePrefs(); renderFilters(); dragonLookUI(); draw();
+    };
     // Hovering an entry shows that kind alone on the map, and its name and count below the grid.
     li.onmouseenter = () => { state.solo = k; $('legname').textContent = li.dataset.full; draw(); };
     li.onmouseleave = () => { if (state.solo === k) { state.solo = null; draw(); } $('legname').textContent = 'Tap to show or hide; hover for the name.'; };

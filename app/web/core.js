@@ -65,8 +65,10 @@ const TYPES = {
                  frames: () => ({ Pattern: 1 }), checkUnlessDone: CAVE_CHECK },
   well:        { label: 'Wells', part: 'PaMapIconCave_00', size: 38, scale: 1, on: true, zoom: FAR_SCALE,
                  frames: () => ({ Pattern: 0 }), checkUnlessDone: CAVE_CHECK },
-  // Chasms: the game's cave icon in its third pattern (MapIconCaveL: a burst-shaped hole), importer.py.
-  chasm:       { label: 'Chasms', part: 'PaMapIconCave_00', size: 38, scale: 1, on: true, zoom: FAR_SCALE,
+  // Chasms: the game's cave icon in its third pattern (MapIconCaveL: a burst-shaped hole), importer.py. Once found
+  // (`zoomFound`: done, Link has been in it) at every zoom, as landmarks (the player, 2026-11-30); until then only
+  // from the Far level, as the caves.
+  chasm:       { label: 'Chasms', part: 'PaMapIconCave_00', size: 38, scale: 1, on: true, zoom: FAR_SCALE, zoomFound: 0,
                  frames: () => ({ Pattern: 2 }), checkUnlessDone: CAVE_CHECK },
   // No map icon of their own in the game: drawn as the game draws cave stamps, with the portrait of Hudson painted on
   // the sign boards Addison holds up (the boards' own texture, importer: HudsonSign_00).
@@ -274,6 +276,8 @@ function loadPrefs() {
   try { Object.assign(out, JSON.parse(localStorage.getItem('totknotes.types2') || '{}')); } catch (e) { /* defaults */ }
   // No switch for these: on, but for the kinds shown only while pinned (findOnly).
   for (const [k, t] of Object.entries(TYPES)) if (t.legend === false) out[k] = !t.findOnly;
+  // Not a kind: whether what is pinned shows (focus.js focusActive). Only the Legend's None hides it (panel.js presets).
+  out.pinned = out.pinned !== false;
   return out;
 }
 function savePrefs() {

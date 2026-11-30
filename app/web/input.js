@@ -69,22 +69,15 @@ function hoverAt(sx, sy) {
   for (const [m, done, , i] of visibleMarkers()) {
     const [x, y] = toScreen(m.pos[0], m.pos[2]);
     const r = iconSize(m.type) * 0.4;
-    if (Math.abs(x - sx) <= r && Math.abs(y - sy) <= r) hits.push([m, done, Math.hypot(x - sx, y - sy), i]);
+    // (a place's tick as the Legend counts it: shown by the game's own flag counts, markers.js placeFound)
+    if (Math.abs(x - sx) <= r && Math.abs(y - sy) <= r) {
+      hits.push([m, m.type === 'location' ? placeFound(m, i) : done, Math.hypot(x - sx, y - sy), i]);
+    }
   }
   const tip = $('tip');
   // The nearest icon under the mouse is the selected one.
   state.selected = hits.length ? hits.reduce((a, b) => (b[2] < a[2] ? b : a))[3] : -1;
-  // No icon: a Skyview Tower's region not revealed yet, with Show undiscovered off (towerarea.js), outlined and named.
-  const area = hits.length || state.dungeon || typeof towerAreaAt !== 'function' ? null : towerAreaAt(...toWorld(sx, sy));
-  if ((area && area.tower) !== (areaHover && areaHover.tower)) areaHover = area;
-  if (!hits.length && !area) { tip.hidden = true; return; }
-  if (area) {
-    tip.innerHTML = towerAreaRows(area);
-    tip.hidden = false;
-    tip.style.left = `${Math.min(sx + 16, innerWidth - tip.offsetWidth - 10)}px`;
-    tip.style.top = `${Math.min(sy + 16, innerHeight - tip.offsetHeight - 10)}px`;
-    return;
-  }
+  if (!hits.length) { tip.hidden = true; return; }
   hits.sort((a, b) => a[1] - b[1]);
   const rows = hits.slice(0, 8).map(([m, done, , i], k) =>
     `<div><span class="${done ? 'done' : 'todo'}">${done ? '✓' : '◇'}</span> ${escapeHtml(placeName(m))}</div>` +
@@ -136,8 +129,10 @@ function togglesChanged() {
 // undiscovered, the dragons' look, the pins) the other takes up the moment it changes (the browser tells every other
 // page of the app when one changes its stored settings), as well as when it opens.
 addEventListener('storage', (e) => {
-  if (e.key === 'totknotes.types2') state.enabled = loadPrefs();
-  else if (e.key === 'totknotes.undiscovered') $('undiscovered').checked = state.showUndiscovered = loadFlag(e.key, false);
+  if (e.key === 'totknotes.types2') {
+    state.enabled = loadPrefs();
+    if (typeof renderFocusChip === 'function') renderFocusChip();     // (the pins shown or hidden: panel.js presets)
+  } else if (e.key === 'totknotes.undiscovered') $('undiscovered').checked = state.showUndiscovered = loadFlag(e.key, false);
   else if (e.key === 'totknotes.hidedone') $('hidedone').checked = state.hideDone = loadFlag(e.key, false);
   else if (e.key === FPS_KEY) { fpsPref = e.newValue === 'max' ? 'max' : '30'; fpsUI(); return; }
   else if (e.key === 'totknotes.dragonlook') {

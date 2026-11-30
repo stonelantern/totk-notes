@@ -80,7 +80,9 @@ function markerDungeon(m) {
 // - a marker the importer put in this dungeon: on its floor, but for FLOORLESS kinds (the world's icons), on every one;
 //   in another dungeon: not here (it is on that one's map);
 // - the markers the page adds, inside this dungeon seen from above: on every floor (their height is not true);
-// - anything else on the dungeon's layer (a world icon outside every dungeon): on every floor, but for the APP_KINDS.
+// - anything else on the dungeon's layer (a world icon in no dungeon): only inside this one seen from above, on every
+//   floor, but for the APP_KINDS. The game's map also shows the world's icons round the dungeon; the player wants
+//   only what is inside (2026-11-30: the shrines and places round the Castle were noise on its map).
 // What the game's map has no icon for (chests, Koroks: the app's own kinds) keeps its floor, and outside the dungeon
 // is not on its map at all (the player, 2026-11-24: the chests and Koroks round the Castle were not wanted there).
 const FLOORLESS = new Set(['shrine']);
@@ -94,7 +96,9 @@ function dungeonShows(m) {
   if (m.dungeon) return m.dungeon === key && (FLOORLESS.has(m.type) || m.floor === state.dungeon.floor);
   const w = markerDungeon(m);
   if (w) return w.key === key;
-  return !!d && m.layer === d.layer && !APP_KINDS.has(m.type);
+  // (inside this dungeon seen from above: its own areas only, as dungeonAtXZ tests them, so that each frame does not
+  // go through every dungeon's)
+  return !!d && m.layer === d.layer && !APP_KINDS.has(m.type) && d.areas.some((s) => inShape(s, [m.pos[0], s.c[1], m.pos[2]]));
 }
 
 // Before the view goes to a place (Find, the book, the Compendium, Hero's Path): on a dungeon's map, the floor it is

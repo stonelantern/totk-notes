@@ -81,8 +81,10 @@ const NEAR_SKIP_TYPES = new Set(['horse', 'medallion', 'rip', 'lastloc', 'stamp'
 
 // A marker's tier, from its kind, the save's state digit (st) and whether it is done.
 function tierOf(m, kind, st, done, i) {
-  if (m.type === 'pin' || m.type === 'entrypin' || (focus.icons.size && focus.icons.has(keyOf(m)))) return TIER.pin;
-  if (!done && focus.kinds[kind]) return TIER.pin;
+  // (what is pinned, unless the Legend's None hides the pins: focus.js focusActive; the game's own pins always)
+  const pins = state.enabled.pinned !== false;
+  if (m.type === 'pin' || pins && (m.type === 'entrypin' || (focus.icons.size && focus.icons.has(keyOf(m))))) return TIER.pin;
+  if (pins && !done && focus.kinds[kind]) return TIER.pin;
   if (done) return TIER.done;
   switch (m.type) {
     case 'quest': return TIER.quest;
@@ -246,8 +248,9 @@ function nearest(n, compact) {
     // A kind off in the Legend (or one found only through search, core.js findOnly) still lists what is pinned of it,
     // as the map shows it (markers.js markerShown, focus.js isFocused: a kind pinned "all" keeps its done ones too; by
     // the cached key here, as isFocused's markerKey for every chest four times a second is what keyOf saves).
-    const km = focus.kinds[kind];
-    if (!state.enabled[kind] && !(focus.icons.size && focus.icons.has(keyOf(m))) && !(km === 'all' || (km === 'todo' && !done))) continue;
+    const pins = state.enabled.pinned !== false, km = pins && focus.kinds[kind];
+    if (m.type === 'entrypin' && !pins) continue;          // (the Legend's None hides the pinned Compendium places)
+    if (!state.enabled[kind] && !(pins && focus.icons.size && focus.icons.has(keyOf(m))) && !(km === 'all' || (km === 'todo' && !done))) continue;
     if (done && state.hideDone && HIDE_DONE_KINDS.has(kind)) continue;
     if (!state.showUndiscovered && m.type !== 'location' && !discovered(m, done, st, i)) continue;
     const ex = m.pos[0] - lx, ez = m.pos[2] - lz, d = Math.hypot(ex, ez), dy = m.pos[1] - ly;

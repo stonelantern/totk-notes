@@ -475,7 +475,7 @@ class Import:
                 no = dyn.get('TowerNo', '')
                 # show: its place's IsVisitLocation (TowerNN, set as Link comes near), as for the shrines.
                 # Its name is its place's (LocationMsg: Tower15 "Rospro Pass Skyview Tower"); key: TowerNN, the name its
-                # region's mask goes by (tilestore.py open_masks, web/towerarea.js).
+                # region's mask goes by (tilestore.py open_masks, the reveal in web/mapgl.js).
                 self.add('tower', self.loc.get(no, f'Skyview Tower ({no})'), lay, pos, {'bool': h(f'IsActivateCannon.{no}')},
                          {'count': [h(f'IsOpenCannon.{no}'), h(f'IsActivateCannon.{no}')]}, {'key': no, **self.visit_show(no)})
             elif gy.startswith('Enemy_CaveMaster'):
@@ -863,7 +863,31 @@ class Import:
                 extra['zpos'] = zpos
             # The map's own name for an icon it draws ("Wind Temple Entrance"), where it has one.
             label = self.msg['LayoutMsg/AppMap_00.msbt'].get(f'Name_{name}') or self.loc.get(name, name)
-            self.add(kind, label, lay, pos, fld and {'bool': fld}, extra=extra)
+            done = fld and {'bool': fld}
+            # A Great Fairy Fountain is done once open: once its Great Fairy has appeared, the flag her own placement
+            # names (Npc_DressFairy_NN's AppearGmaeData, the game's spelling). Not by number: the fountain named
+            # _DressFairy_01 holds Npc_DressFairy_01, whose flag is IsAppear_DressFairy_02, and _02 the reverse. The
+            # map shows the four together (their show flags, set by one event) and each closed until open (markers.js).
+            if info.get('OverrideIconType') == 'FairyFountain':
+                flag = self.great_fairy(pos)
+                if flag:
+                    done = {'bool': h(flag)}
+                else:
+                    # (another build's fountains or fairies placed elsewhere: shown open once visited, as before)
+                    print(f'  {name}: no Great Fairy within 50 units; open once visited', flush=True)
+            self.add(kind, label, lay, pos, done, extra=extra)
+
+    def great_fairy(self, pos):
+        """The flag that says the Great Fairy of the fountain at pos has appeared (her AppearGmaeData), or None: the
+        Npc_DressFairy placed nearest to the fountain's place, within 50 units (she stands 0 to 6 from it)."""
+        best = None
+        for m, f, gy, ah, apos, dyn in self.actors:
+            if m != 'MainField' or not gy.startswith('Npc_DressFairy_') or not (dyn or {}).get('AppearGmaeData'):
+                continue
+            d = math.hypot(apos[0] - pos[0], apos[2] - pos[2])
+            if d <= 50 and (best is None or d < best[0]):
+                best = (d, dyn['AppearGmaeData'])
+        return best and best[1]
 
     def write(self):
         # Each marker's region: the game's map area it lies in (app/areas.py), without the layer's " Sky" or

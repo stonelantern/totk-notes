@@ -197,6 +197,7 @@ section { margin-top: 18px; }
 #health span.why { display: block; color: var(--muted); overflow-wrap: anywhere; }
 #health .head { display: block; padding-top: 6px; }
 #health .head span.why { font-weight: normal; }
+#health .gstep { margin-left: 4px; padding: 0 5px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 10px; font-weight: normal; white-space: nowrap; }
 #health .ok .dot { background: var(--glow); }
 #health .read .dot { background: none; box-shadow: inset 0 0 0 1.5px var(--glow); }
 #health .off .dot { background: #e8a86a; }

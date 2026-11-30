@@ -106,6 +106,11 @@ def main():
               'loading screen' in [s for s in g if s['key'] == 'travel'][0]['note'], g)
         g = health.guide_of(rows(pos='ok', build='ok', camera='ok', map='ok', riding='ok', warp='ok', load='off'))
         check('travel done without it: says timed from the jump', 'approximate' in [s for s in g if s['key'] == 'travel'][0]['note'])
+        # each step names the status row it confirms (the page shows it beside the step and tags the row), 2026-11-30
+        want = {'pos': 'pos', 'walk': 'build', 'camera': 'camera', 'shrine': 'map', 'ride': 'riding', 'travel': 'warp'}
+        check('each step names its status row and that row\'s label',
+              all(s['row'] == want[s['key']] and s['rowLabel'] == want[s['key']] for s in g), g)
+        check('only the horse step is not counted', [s['key'] for s in g if s['optional']] == ['ride'], g)
         # walking confirms only a worked-out layout
         live.found, live.auto, live.build = 'profile', None, 'TotK 1.0.0'
         g = health.guide_of(rows(pos='ok', build='ok', camera='read', map='read', riding='read', warp='read'))

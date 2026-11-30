@@ -73,10 +73,13 @@ check('... on every floor', D.dungeonShows({ type: 'stamp', pos: [10, -300, 10] 
 check('a stamp outside it seen from above is not', !D.dungeonShows({ type: 'stamp', pos: [500, -300, 10] }));
 check('a tracked quest inside is shown', D.dungeonShows({ type: 'quest', pos: [5, 900, 5] }));
 check('an importer marker with no tag is not placed by its place', !D.dungeonShows({ type: 'korok', pos: [0, 5, 0] }));
-// As the game's dungeon map (frame dumps of 2026-11-24): the world's icons round the dungeon and a shrine inside it
-// on every floor, the dungeon's own icon on its floor only, the app's chests on theirs.
-check('a world icon on the dungeon\'s layer, outside it: shown', D.dungeonShows({ type: 'shrine', layer: 'surface', pos: [500, 0, 0] }));
-check('...a place icon too', D.dungeonShows({ type: 'location', layer: 'surface', pos: [500, 0, 0] }));
+// As the game's dungeon map (frame dumps of 2026-11-24), a shrine inside it on every floor, the dungeon's own icon on
+// its floor only, the app's chests on theirs; the world's icons round it, which the game shows, are left out (the
+// player, 2026-11-30).
+check('a world icon on the dungeon\'s layer, outside it: not', !D.dungeonShows({ type: 'shrine', layer: 'surface', pos: [500, 0, 0] }));
+check('...nor a place icon', !D.dungeonShows({ type: 'location', layer: 'surface', pos: [500, 0, 0] }));
+check('a world icon with no tag, inside it seen from above: shown at any height',
+      D.dungeonShows({ type: 'shrine', layer: 'surface', pos: [10, 400, 10] }) && D.dungeonShows({ type: 'location', layer: 'surface', pos: [10, -50, 10] }));
 check('a world icon on another layer: not', !D.dungeonShows({ type: 'shrine', layer: 'sky', pos: [500, 900, 0] }));
 check('a chest or a Korok outside the dungeon (the app\'s own kinds): not',
       !D.dungeonShows({ type: 'chest', layer: 'surface', pos: [500, 0, 0] }) && !D.dungeonShows({ type: 'korok', layer: 'surface', pos: [500, 0, 0] }));

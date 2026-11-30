@@ -35,7 +35,9 @@ function kindOf(m) {
   return pi ? pi.group : 'location';
 }
 
+// Nothing counts as pinned while the Legend's None hides the pins (state.enabled.pinned, panel.js presets).
 function focusActive() {
+  if (state.enabled.pinned === false) return false;
   return focus.icons.size > 0 || Object.keys(focus.kinds).length > 0 || Object.keys(focus.entries).length > 0;
 }
 
@@ -361,7 +363,22 @@ function pinKind(kind, mode) {
   focusChanged();
 }
 
+// How much is pinned, to tell a pin added from one taken away (focusChanged): icons, kinds, and each entry's places
+// (all of an entry counting as more than any list of them).
+function pinCount() {
+  return focus.icons.size + Object.keys(focus.kinds).length
+    + Object.values(focus.entries).reduce((n, w) => n + (w === 'all' ? 1e6 : w.length), 0);
+}
+let pinsSeen = pinCount();
 function focusChanged() {
+  // Pinning asks to see it: the pins the Legend's None hid show again (panel.js presets); unpinning does not.
+  const n = pinCount(), added = n > pinsSeen;
+  pinsSeen = n;
+  if (state.enabled.pinned === false && added) {
+    state.enabled.pinned = true;
+    savePrefs();
+    if (typeof renderFilters === 'function') renderFilters();
+  }
   if (typeof pinZoom !== 'undefined') pinZoom.off = false;
   if (typeof updateEntryPins === 'function') updateEntryPins();
   saveFocus();
@@ -429,6 +446,7 @@ addEventListener('storage', (e) => {
   focus.ping = !!saved.ping;
   focus.route = !!saved.route;
   focus.foot = !!saved.foot;
+  pinsSeen = pinCount();           // (that window showed the pins again itself if it pinned something: types2)
   if (typeof updateEntryPins === 'function') updateEntryPins();
   renderFocusChip();
   if (typeof labelLayout !== 'undefined') labelLayout.key = '';

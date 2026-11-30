@@ -299,17 +299,28 @@ function guideItems(ul, guide) {
   };
   const need = guide.filter((s) => !s.optional), done = need.filter((s) => s.state === 'ok' || s.state === 'earlier').length;
   head('Experimental game version', 'The app is made and checked on valentderah\'s totk-pc-recomp with game 1.4.3. In this game it finds what it needs in the game\'s own '
-    + `code and data, and a few quick things you do in the game confirm each part (${done} of ${need.length} done):`);
+    + (done === need.length
+      ? `code and data, and all ${need.length} checks are done: what it found is confirmed. It stays experimental, as every version but that one does.`
+      : `code and data, and a few quick things you do in the game confirm each part (${done} of ${need.length} checks done):`));
+  // Each step says which row below it confirms, and that row carries the step's number (the player could not tell which
+  // rows the checks were about, 2026-11-30); a step that is not counted says it may be skipped.
+  need.forEach((s, n) => { s.n = n + 1; });
   for (const s of guide) {
     const li = document.createElement('li'), dot = document.createElement('span'), box = document.createElement('div');
     const name = document.createElement('b'), why = document.createElement('span');
     li.className = GUIDE_DOTS[s.state] || 'read'; li.title = s.state === 'earlier' ? 'Confirmed in an earlier session' : '';
     dot.className = 'dot'; why.className = 'why';
-    name.textContent = s.label; why.textContent = s.note || '';
-    box.append(name); if (s.note) box.append(why);
+    name.textContent = s.optional ? s.label : `${s.n}. ${s.label}`;
+    const what = s.rowLabel ? `Confirms "${s.rowLabel}" below` : '';
+    why.textContent = [s.optional ? `Not counted (skip it if you have no horse). ${what}` : what, s.note].filter(Boolean).join('. ');
+    box.append(name); if (why.textContent) box.append(why);
     li.append(dot, box); ul.append(li);
   }
   head('Details', '');
+}
+// The guide's step that a status row confirms (guideItems numbers them), for the row's own tag.
+function guideStepOf(guide, key) {
+  return (guide || []).find((s) => s.row === key) || null;
 }
 function renderHealth(h) {
   const ul = $('health');
@@ -322,6 +333,13 @@ function renderHealth(h) {
     li.className = r.state; li.title = HEALTH_WORDS[r.state] || '';
     dot.className = 'dot'; why.className = 'why';
     name.textContent = r.label; why.textContent = r.note;
+    const step = h.guide && guideStepOf(h.guide, r.key);
+    if (step) {
+      const tag = document.createElement('small');
+      tag.className = 'gstep';
+      tag.textContent = step.optional ? 'optional check' : `check ${step.n}`;
+      name.append(' ', tag);
+    }
     box.append(name, why); li.append(dot, box); ul.append(li);
   }
   ul.hidden = !ul.children.length;
@@ -353,8 +371,10 @@ function noteHealth(res) {
   const text = res.denied ? "Live tracking is blocked: start the game and the app the same way (both as the same user, or both as administrator)"
     : res.blocked ? "Live tracking doesn't work with this recomp (its memory can't be read); the map shows your save"
     : res.running && res.noLink ? "Live tracking doesn't work with this game version or recomp; the map shows your save"
-    : res.running && res.experimental ? `Experimental game version: ${res.experimental.done} of ${res.experimental.total} checks done`
-      + (n ? `; ${n} live feature${n > 1 ? 's' : ''} not working` : '')
+    // (once every check is done the line goes: the Status tab still says experimental, guideItems)
+    : res.running && res.experimental && res.experimental.done < res.experimental.total
+      ? `Experimental game version: ${res.experimental.done} of ${res.experimental.total} checks done`
+        + (n ? `; ${n} live feature${n > 1 ? 's' : ''} not working` : '')
     : n ? `${n} live feature${n > 1 ? 's' : ''} not working with this game` : '';
   if (line.textContent !== text) { line.textContent = text; line.hidden = !text; }
   $('livestate').parentNode.classList.toggle('can', !!res.running);

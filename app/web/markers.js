@@ -78,9 +78,9 @@ const PLACE_BY_ICON = {
   ForgeShop: [IMPORTANT, 2, 'forge'], SmeltShop: [IMPORTANT, 2, 'forge'], BatteryExchangeShop: [IMPORTANT, 3, 'refinery'],
   Castle: [BUILDING, 2, 'towns'], PlayerHouse: [BUILDING, 4, 'towns'], NewspaperPublisher: [BUILDING, 5, 'towns'],
   Building: [BUILDING, 3, 'towns'], JobField: [BUILDING, 3, 'towns'],
-  // The fairy part's frames: 0 MapIconFairyB (a flower), 1 MapIconMarlon (Malanya), 2 MapIconFairy. The Great Fairies
-  // take the frame named for them, as the other types here do (FairyFountain is the only type in the game's own list
-  // of them, main+0x36D3058, that had none); when the game shows the flower instead is not known yet.
+  // The fairy part's frames: 0 MapIconFairyB (an open flower), 1 MapIconMarlon (Malanya), 2 MapIconFairy (a closed
+  // bud). A Great Fairy Fountain shows closed until open, then the open flower (PLACE_OPEN), as the player saw on the
+  // game's map (2026-11-30); its done is its Great Fairy's appearance (importer.py great_fairy).
   FairyFountain: ['PaMapIconFairyFountain_00', 2, 'fairy'],
   HorseFairyFountain: ['PaMapIconFairyFountain_00', 1, 'fairy'],
   ZonauRelief: ['PaMapIconZonauRelief_00', null, 'relief'], MiniGameGoal: ['PaMapIconMiniGameGoalPoint_00', null, 'minigame'],
@@ -131,6 +131,17 @@ function placeIcon(m) {
   return pi;
 }
 
+// The Pattern frame of a place's icon once it is done, where it differs (OverrideIconType: the fountain's open flower).
+const PLACE_OPEN = { FairyFountain: 0 };
+// A place's state in visibleMarkers: shown on the game's map by a flag of its own (state.mapShown).
+const PLACE_SHOWN = 1;
+// Whether the Legend counts a place (state.markers[i]) as found: visited, or shown on the game's map by a flag of its
+// own (a Crystal Refinery after its Steward Construct is talked to: the game never marks it visited). A fountain
+// counts once open (its done), not once its icon is on the map.
+function placeFound(m, i) {
+  return state.done[i] === '1' || (!!m.gate && state.mapShown[i] === '1' && PLACE_OPEN[m.icon] == null);
+}
+
 // A name for places the game knows only by an internal one.
 function placeName(m) {
   if (/^ZonauRelief_/.test(m.name)) return 'Zonai Relief';
@@ -160,7 +171,8 @@ function visibleMarkers() {
       if (!solo && state.scale < pi.zoom && !pinnedHere(m, done)) continue;
       if (!togglesShow(m, pi.group, done, 0, i)) continue;
       if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) continue;
-      out.push([m, done, 0, i]);
+      // (a place's state: 1 once the game's map shows it by a flag of its own, PLACE_SHOWN; markerSpec)
+      out.push([m, done, m.gate && state.mapShown[i] === '1' ? PLACE_SHOWN : 0, i]);
       continue;
     }
     const shown = markerShown(i);
@@ -216,8 +228,10 @@ function markerShown(i) {
   // (a dungeon's map: what is on its floor on view, whatever layer the importer gave it; the world's: its layer's)
   if (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer) return null;
   const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
+  if (m.type === 'entrypin' && !focusActive()) return null;            // (pins hidden by the Legend's None)
   if (solo ? solo !== m.type : !state.enabled[m.type] && !pinnedHere(m, done)) return null;
-  if (!solo && state.scale < t.zoom && !pinnedHere(m, done)) return null;
+  const zoom = t.zoomFound != null && done ? t.zoomFound : t.zoom;
+  if (!solo && state.scale < zoom && !pinnedHere(m, done)) return null;
   if (!togglesShow(m, m.type, done, st, i)) return null;
   if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) return null;
   return [m, done, st, i];
@@ -265,11 +279,17 @@ function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
       return sp ? { sprite: sp, check: done ? checkSpec(size, alphaMul) : null } : null;
     }
     const own = PARTS && PARTS[pi.part] && PARTS[pi.part].states.Select;
-    const frames = { ...pi.frames, ...(pi.color ? { Color: done ? 2 : 0 } : {}), ...(own ? { Select: selected ? 1 : 0 } : {}) };
+    const open = PLACE_OPEN[m.icon];
+    const frames = { ...pi.frames, ...(pi.color ? { Color: done ? 2 : 0 } : {}), ...(own ? { Select: selected ? 1 : 0 } : {}),
+                     ...(open != null && done ? { Pattern: open } : {}) };
     const px = k * (selected && !own ? HOVER_GROW : 1), gt = TYPES[pi.group];
+    // Faint until visited, but at full strength once the game's map shows it by a flag of its own (st PLACE_SHOWN: a
+    // Crystal Refinery after its Steward Construct is talked to, which the game never marks visited, 2026-11-30) and
+    // for the kinds whose look says done in another way (Color frames, the check mark).
+    const full = done || st === PLACE_SHOWN || pi.color || (gt && gt.checkDone);
     return { part: pi.part, px, check: gt && gt.checkDone && done ? checkSpec((gt.checkSize || gt.size) * px, alphaMul) : null,
-             opts: { frames, alpha: (done || pi.color || (gt && gt.checkDone) ? 1 : 0.42) * alphaMul, time, hide: pi.hide || null },
-             key: `place|${pi.part}|${JSON.stringify(pi.frames)}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` };
+             opts: { frames, alpha: (full ? 1 : 0.42) * alphaMul, time, hide: pi.hide || null },
+             key: `place|${pi.part}|${JSON.stringify(frames)}|${full ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` };
   }
   const ghost = t.ghost && t.ghost(st, done);
   const alpha = (ghost ? 0.42 : 1) * alphaMul;

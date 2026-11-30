@@ -283,7 +283,18 @@ each attack.
   whenever the table gives it an `OverrideIconType`. The game's own list of those types (the enum names at main+0x36D3058:
   None, Building, Castle, FairyFountain, HorseFairyFountain, ArmorOfLambda, ... JobField, 28 of them) was checked against
   `PLACE_BY_ICON` in web/markers.js: FairyFountain was the only one without a frame. It takes the fairy part's frame named
-  for it (2, `MapIconFairy`); frame 0 (`MapIconFairyB`, a flower) is not known to be used, unverified in the game.
+  for it (2, `MapIconFairy`, a closed bud); frame 0 (`MapIconFairyB`, an open flower) is the open fountain
+  (2026-11-30, the player on the game's map: an opened fountain is the open flower, the others closed). A fountain is
+  open once its Great Fairy has appeared: the flag her own placement names, `Npc_DressFairy_NN`'s Dynamic
+  `AppearGmaeData` (the game's spelling). It is not by number: the fountain `WeaponCureSpring_DressFairy_01` (Tabantha)
+  holds `Npc_DressFairy_01`, whose flag is `IsAppear_DressFairy_02`, and `_02` (Hyrule Field, south) the reverse;
+  `WeaponCureSpring` holds `Npc_DressFairy_03` (`IsAppear_DressFairy_03`), `_00` holds `_00`. The importer takes the
+  placed Great Fairy nearest each fountain (0 to 6 units off) as its `done` (`great_fairy`). The four fountains'
+  `Fairy_MapOpen*` show flags were all false on every save on this PC (12 slots, both games), so their reveal
+  together is the location table's, not yet seen live.
+  A place shown by its flag is drawn at full strength, not faint until visited: the game never sets
+  `IsVisitLocation` for the Crystal Refineries (every save here: the Lookout Landing refinery shown by its flag, its
+  IsVisitLocation false), so faint-until-visited kept a refinery the player had unlocked looking undiscovered.
   The table's `HyruleCastle` row (Castle icon) has no area or marker in the map files and stays out (the castle's icon
   is `LargeDungeonHyruleCastle`'s). Icons the game adds from events at run time (`OneShotRegisterWithMapIcon` and the
   like: the Gerudo nest, the golf ball, the sages, Gerudo characters) are not drawn.
@@ -596,7 +607,7 @@ pywebview and files, the licence and the notices, zipped as `dist/TotK-Notes.zip
 | `xref.py` | Reads the game's code offline (`cache/work/main.bin`): strings, the code that loads them, functions. |
 | `report.py [slot]` | Prints a save slot's basics (hearts, rupees, position, shrines ...). |
 | `progress.py [slot]` | Counts done markers of each type in a save. |
-| `memprobe.py` | Reads the running game: `track` follows Link's position through `chains.txt`. |
+| `memprobe.py` | Reads the running game: `track` follows Link's position through the `chains.txt` its `chains` command writes. |
 | `overview.py LAYER ZOOM [types]` | Stitches one zoom level and plots markers, to check alignment. |
 | `astc.c` -> `astc.dll` | ASTC decoder + Switch block-linear unswizzle (`llvm\bin\clang.exe -O2 -shared -o astc.dll astc.c`). |
 
@@ -1278,7 +1289,7 @@ Guest addresses are host addresses in the recomp; the main module is at `0x70000
 region of 16 MB or more holding a MOD0 header). UltraTears keeps guest = host too, with the main module at
 `0x800000000` in read-write memory (its `src/runtime/rt.h`), the game's code intact: every signature is found there at
 the same offsets. Link's position: `[main + 0x3ad9308] + 0x58` (three floats x, y, z), and 12
-other chains in `spike/chains.txt`. All 13 survived a game restart. These offsets are into the game's own program
+other chains (`spike/memprobe_cli.py chains` writes them to `chains.txt`). All 13 survived a game restart. These offsets are into the game's own program
 (TotK 1.4.x, build id `277178b7`), not the recomp's, so they move only with a game update.
 
 ### Game versions: a measured table, else worked out from the running game (`builds.py`, `autolayout.py`, 2026-11-12)

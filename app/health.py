@@ -226,7 +226,7 @@ GUIDE_STEPS = [
     ('walk', 'Walk a few steps', 'build', False),
     ('camera', 'Turn the camera around Link', 'camera', False),
     ('shrine', 'Go into a shrine and come out again', 'map', False),
-    ('ride', 'Get on your horse and ride a little (skip it if you have none)', 'riding', True),
+    ('ride', 'Get on your horse and ride a little', 'riding', True),
     ('travel', 'Fast travel somewhere far away', 'warp', False),
 ]
 
@@ -249,7 +249,8 @@ def _guide_file():
 
 
 def guide_of(rows):
-    """The experimental version's steps from the status rows: [{'key', 'label', 'state', 'note', 'optional'}], state 'ok'
+    """The experimental version's steps from the status rows: [{'key', 'label', 'state', 'note', 'optional', 'row',
+    'rowLabel'}] (row: the key and label of the status row the step confirms, which the page names beside it), state 'ok'
     (confirmed now), 'earlier' (confirmed in an earlier session on this build: counts as done, though the row itself is
     still its own), 'todo', or 'off' (cannot be confirmed here: the row says why). None for the official version."""
     if is_official():
@@ -285,7 +286,8 @@ def _guide_steps(by, build):
             ld = by.get('load')
             note = (note + '; ' if note else '') + ("the loading screen's own timing is read" if ld and ld['state'] == 'ok'
                                                      else "timed from Link's jump (approximate)")
-        out.append({'key': key, 'label': label, 'state': state, 'note': note, 'optional': optional})
+        out.append({'key': key, 'label': label, 'state': state, 'note': note, 'optional': optional,
+                    'row': row_key, 'rowLabel': r['label']})
     if changed:
         try:
             saved.setdefault('builds', {})[build] = sorted(mine)

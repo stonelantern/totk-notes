@@ -70,18 +70,25 @@ function pinEntry(e, how) {
 // A pinned entry's picture on the map: its own Compendium picture in a round frame with a soft glow, drawn as the dragons'
 // pictures are (dragons.js dragonSprite), the glow in the gold of the pins' rings. The picture is the page's
 // /assets/compendium/<actor>.png (the game's own, from the first run); until it has come, the place is the gold dot.
+// A picture that could not be read is asked for again after ENTRY_RETRY ms, three times in all (it stayed a dot until
+// the page was reloaded when its first request failed, for example while the data was being built, 2026-11-30).
 const ENTRY_PIN_SIZE = 36;                     // CSS pixels across at a 1080-pixel-high window (iconScale): a little over half a dragon's 64
 const ENTRY_GLOW = [255, 228, 138];
-const entryPictures = new Map();               // actor -> Image (loading, loaded, or .failed)
+const ENTRY_RETRY = 10000;
+const entryPictures = new Map();               // actor -> Image (loading, loaded, or .failed: when it failed)
 const entrySprites = new Map();                // actor|size -> {c, half}
 function entrySprite(actor, s) {
   const key = `${actor}|${Math.round(s * 10)}`;
   if (entrySprites.has(key)) return entrySprites.get(key);
   let img = entryPictures.get(actor);
+  if (img && img.failed && img.tries < 3 && performance.now() - img.failed > ENTRY_RETRY) img = null;
   if (!img) {
-    img = new Image();
-    img.onload = () => draw();
-    img.onerror = () => { img.failed = true; };
+    const tries = ((entryPictures.get(actor) || {}).tries || 0) + 1;
+    const im = img = new Image();
+    im.tries = tries;
+    im.onload = () => draw();
+    // (a redraw once it may be asked again, so that a still map does not keep the dot; three tries, then the dot)
+    im.onerror = () => { im.failed = performance.now(); if (tries < 3) setTimeout(draw, ENTRY_RETRY + 50); };
     img.src = `/assets/compendium/${encodeURIComponent(actor)}.png`;
     entryPictures.set(actor, img);
   }
@@ -109,9 +116,10 @@ function entrySprite(actor, s) {
 }
 
 // The pinned places (drawHighlights), under the pins' ring: each its entry's picture (entrySprite), or the gold dot
-// this map showed them with while the picture has not come (or there is none).
+// this map showed them with while the picture has not come (or there is none). "Show where it is placed" draws its
+// places the same way (drawHighlights; the player, 2026-11-30: every way of showing an entry shows its picture).
 function drawEntryPins() {
-  if (state.hideIcons || !Object.keys(focus.entries).length) return;
+  if (state.hideIcons || !focusActive() || !Object.keys(focus.entries).length) return;
   const s = ENTRY_PIN_SIZE * iconScale(), dot = 7 * iconScale();
   ctx.save();
   ctx.lineWidth = 2;
@@ -140,7 +148,7 @@ function drawEntryPins() {
 let highlight = null;     // {name, places}
 
 function showPlaces(e) {
-  highlight = { name: e.name, places: e.places };
+  highlight = { name: e.name, places: e.places, actor: e.actor };
   closeBook();
   // The layer with most of them, and the one nearest Link (or the map's centre) in the middle.
   const by = {};
@@ -164,12 +172,18 @@ function drawHighlights() {
   if (!state.solo) drawEntryPins();
   if (typeof drawRoute === 'function') drawRoute();
   if (!highlight || state.solo) return;
-  const s = 7 * iconScale();
+  const s = 7 * iconScale(), ps = ENTRY_PIN_SIZE * iconScale(), w = canvas.clientWidth, h = canvas.clientHeight;
   ctx.save();
   ctx.lineWidth = 2;
   for (const p of highlight.places) {
     if (p[3] !== state.layer) continue;
     const [x, y] = toScreen(p[0], p[2]);
+    if (x < -ps || y < -ps || x > w + ps || y > h + ps) continue;
+    const sp = highlight.actor && entrySprite(highlight.actor, ps);
+    if (sp) {
+      ctx.drawImage(sp.c, x - sp.half, y - sp.half, sp.half * 2, sp.half * 2);
+      continue;
+    }
     ctx.beginPath();
     ctx.arc(x, y, s, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 228, 138, .35)';
