@@ -56,9 +56,8 @@ the third-party notices generated from what actually ships (`tools/notices.py`).
    `.github/workflows/build.yml` builds the program on GitHub's Windows machines (`build.py`: the number goes into
    `version.txt` and the exe's version details, and `TotK-Notes.zip.sha256` is written beside the zip), stops if the
    tag is not `v` + `RELEASE`, and makes a **draft** release with both files.
-3. On GitHub, write the draft's text (the app shows it as what is new) and publish it: not as a prerelease, and with
-   the files' names unchanged. The text is shown as-is in every 1.0.0 install (plain text, Markdown characters
-   visible); keep the opening paragraph short and plain so it reads well there.
+3. On GitHub, write the draft's text (the app shows it as a Markdown-rendered popup when users first see the
+   new version) and publish it: not as a prerelease, and with the files' names unchanged.
 
 A build to try without releasing: Actions, "Build", Run workflow (its zip is kept with the run). Locally,
 `build/venv/Scripts/python build.py` makes the same files in `dist/`.
@@ -115,23 +114,3 @@ What changed when: [CHANGELOG.md](CHANGELOG.md). What is planned: [PLANNED.md](P
 
 MIT (`LICENSE`). The third-party parts that ship with the program, each with its licence, are listed in the build's
 `THIRD_PARTY_NOTICES.txt`. The Legend of Zelda: Tears of the Kingdom is Nintendo's.
-
-## Code signing policy
-
-TotK Notes is an independent project applying for code signing through
-[SignPath Foundation](https://signpath.org/). Until signing is in place, verify the download by
-comparing the `.sha256` file from the release assets against the zip
-(`certutil -hashfile TotK-Notes.zip SHA256`).
-
-**What the program sends over the network:** nothing, unless you turn on a feature that asks for it.
-The update checker — when on (it is on by default) — sends one HTTPS request to
-`api.github.com/repos/stonelantern/totk-notes/releases/latest` with the application name and version
-as the User-Agent; it sends nothing about you, your game or your system, and can be turned off in the
-gear's TotK Notes card. The report feature copies a diagnostic text to your clipboard only; nothing is
-sent automatically. No other data leaves your machine.
-
-**Roles** (solo project): all code is written and reviewed by the author
-([stonelantern](https://github.com/stonelantern)).
-
-*When signing is approved this section will be updated to include the SignPath Foundation attribution
-and the full policy.*
