@@ -248,9 +248,10 @@ function nearest(n, compact) {
     // A kind off in the Legend (or one found only through search, core.js findOnly) still lists what is pinned of it,
     // as the map shows it (markers.js markerShown, focus.js isFocused: a kind pinned "all" keeps its done ones too; by
     // the cached key here, as isFocused's markerKey for every chest four times a second is what keyOf saves).
-    const pins = state.enabled.pinned !== false, km = pins && focus.kinds[kind];
-    if (m.type === 'entrypin' && !pins) continue;          // (the Legend's None hides the pinned Compendium places)
-    if (!state.enabled[kind] && !(pins && focus.icons.size && focus.icons.has(keyOf(m))) && !(km === 'all' || (km === 'todo' && !done))) continue;
+    // (pinsOn: not `pins`, the list of pinned rows above, which a flag of that name hid: every reading threw, 2026-11-30)
+    const pinsOn = state.enabled.pinned !== false, km = pinsOn && focus.kinds[kind];
+    if (m.type === 'entrypin' && !pinsOn) continue;          // (the Legend's None hides the pinned Compendium places)
+    if (!state.enabled[kind] && !(pinsOn && focus.icons.size && focus.icons.has(keyOf(m))) && !(km === 'all' || (km === 'todo' && !done))) continue;
     if (done && state.hideDone && HIDE_DONE_KINDS.has(kind)) continue;
     if (!state.showUndiscovered && m.type !== 'location' && !discovered(m, done, st, i)) continue;
     const ex = m.pos[0] - lx, ez = m.pos[2] - lz, d = Math.hypot(ex, ez), dy = m.pos[1] - ly;
