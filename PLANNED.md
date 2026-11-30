@@ -97,6 +97,15 @@ Every feature first, then the player's checklist pass, then the release steps:
   listens on the local network only while pairing is on, and the player can end it.
 - **A hotkey to show and hide the Compact window** over the game without leaving fullscreen (chosen by the player;
   the window takes no focus, as the test windows must not).
+  DONE 2026-11-30: `app/hotkey.py` (Windows' RegisterHotKey in a thread of its own; a key alone only for F13-F24,
+  Pause, Scroll Lock), `totknotes.py compact_toggle` (shown with SW_SHOWNOACTIVATE and topmost, hidden, a minimised one
+  restored; the page's Keep on top button told), the gear's Compact window card (`web/main.js`), kept in config.json
+  "compact_hotkey"; only in the app's own window (WebView2). Checked: `spike/test_hotkey.py` (a real registration, a
+  taken key, a press, the window on and off without the focus moving) and the launcher's window code against a test
+  server (the window opened, hidden and shown by three presses, the focus never moved, three runs). pywebview's own
+  `focus=False` did take the focus (WinForms' Show, then its browser focused once shown): a window the hotkey opens is
+  made hidden and shown by the app once its page has loaded. Closing the main window closes a hidden Compact window
+  (else the app would run on with nothing on the screen). To check: row start11.
 - Then the features below, from other interactive maps.
 
 ## Next features, from other interactive maps (agreed 2026-11-23)

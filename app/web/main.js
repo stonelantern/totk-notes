@@ -409,9 +409,11 @@ function setSetup(on) {
   $('gamesetup').hidden = !on;
   $('gearbtn').title = on ? 'Back to the panel' : 'Game setup: which game and saves the app uses';
   clearInterval(gameTimer);
+  if (!on) hotkeyListening = false;
   if (on) {
     loadGame();
     loadUpdate();
+    loadHotkey();
     // (the running state follows the game; not while a field is being typed in)
     gameTimer = setInterval(() => { if (!$('gamecards').contains(document.activeElement)) loadGame(); }, 3000);
   }
@@ -501,6 +503,66 @@ $('appcard').addEventListener('change', (e) => {
   if (e.target.checked) postJSON('/api/update/check').then(loadUpdate, loadUpdate);
   else loadUpdate();
 });
+
+// ---- the Compact window's hotkey (the gear's card; app/hotkey.py, totknotes.py): a key the player chooses, pressed
+// in the game, shows or hides the Compact window over it without taking the keyboard from the game. Kept by the
+// launcher (config.json), so this card asks the server what it is (/api/hotkey).
+// The keys a hotkey can end with, by the browser's code for them: the names hotkey.py KEYS knows.
+const HOTKEY_CODES = {
+  Space: 'Space', PageUp: 'PageUp', PageDown: 'PageDown', End: 'End', Home: 'Home', Insert: 'Insert', Delete: 'Delete',
+  Pause: 'Pause', ScrollLock: 'ScrollLock', NumpadMultiply: 'Num*', NumpadAdd: 'Num+', NumpadSubtract: 'Num-',
+  NumpadDecimal: 'Num.', NumpadDivide: 'Num/', Semicolon: ';', Equal: '=', Comma: ',', Minus: '-', Period: '.',
+  Slash: '/', Backquote: '`', BracketLeft: '[', Backslash: '\\', BracketRight: ']', Quote: "'",
+};
+function hotkeyName(e) {
+  const c = e.code || '';
+  // A letter by the letter the key makes (Windows registers letters by the keyboard's layout: on an AZERTY one the
+  // key in QWERTY's Q place is A), the rest by the key's place (the number row's keys are 0-9 on every layout).
+  const letter = typeof e.key === 'string' && /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : null;
+  const key = /^Key[A-Z]$/.test(c) ? letter || c.slice(3) : /^Digit\d$/.test(c) ? c.slice(5) : /^F\d{1,2}$/.test(c) ? c
+    : /^Numpad\d$/.test(c) ? `Num${c.slice(6)}` : HOTKEY_CODES[c];
+  if (!key) return null;
+  return [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', key].filter(Boolean).join('+');
+}
+let hotkeyListening = false;
+function loadHotkey() {
+  getJSON('/api/hotkey').then(renderHotkey, () => {});
+}
+function renderHotkey(h) {
+  const tag = !h.available ? 'not here' : h.on ? escapeHtml(h.keys) : h.keys ? 'not set' : 'off';
+  const name = hotkeyListening ? 'Press the keys now (Esc: cancel)' : h.keys ? `Hotkey: ${h.keys}` : 'No hotkey';
+  const buttons = !h.available ? ''
+    : `<button class="btn" id="hotkeyset" title="Then press the keys: Ctrl, Alt, Shift or Win with a letter, a number or an F key">${h.keys ? 'Change…' : 'Set a hotkey…'}</button>` +
+      (h.keys ? '<button class="btn" id="hotkeyoff" title="No hotkey: the key goes back to the game">Turn off</button>' : '');
+  $('hotkeycard').innerHTML = gameCard(!!h.on, 'Compact window', tag, false, name, '', h.error ? escapeHtml(h.error) : '', buttons,
+    `<div class="gs">${h.available
+      ? 'Press it in the game to show or hide the Compact window over it: the game keeps the keyboard and stays fullscreen ' +
+        '(a borderless or windowed one). While set, the game does not get that key.'
+      : 'Only in the app\'s own window: not when TotK Notes runs in a browser.'}</div>`);
+}
+function setHotkey(keys) {
+  hotkeyListening = false;
+  postJSON(`/api/window/hotkey?keys=${encodeURIComponent(keys)}`).then(loadHotkey, loadHotkey);
+}
+$('hotkeycard').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'hotkeyoff') setHotkey('');
+  if (b.id === 'hotkeyset') {
+    hotkeyListening = true;
+    b.blur();
+    loadHotkey();
+  }
+});
+// (in the capture phase, before any other key handler of the page: the keys pressed are the hotkey, nothing else)
+addEventListener('keydown', (e) => {
+  if (!hotkeyListening) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Escape') { hotkeyListening = false; loadHotkey(); return; }
+  const keys = hotkeyName(e);
+  if (keys) setHotkey(keys);        // (a modifier alone: waited past, for the key that goes with it)
+}, true);
 
 // The programs the player named as the game (server.py game_program).
 function renderPrograms(g) {

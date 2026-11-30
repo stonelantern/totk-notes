@@ -47,7 +47,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
     report.
   - Modules import each other as `import mod` and use `mod.NAME` at call time (import loops are fine that way).
     Patch a name where it lives: `testkit.patched` refuses a name its object does not have.
-- `app/totknotes.py`: the launcher (pywebview windows: main + compact `?compact=1`).
+- `app/totknotes.py`: the launcher (pywebview windows: main + compact `?compact=1`). `app/hotkey.py`: the Compact
+  window's hotkey (RegisterHotKey in a thread of its own; `totknotes.compact_toggle` shows the window without taking the
+  focus; config.json "compact_hotkey"; `spike/test_hotkey.py`).
 - `app/updates.py`: the update in one click (2026-11-24) from the GitHub releases of `stonelantern/totk-notes`, and
   `RELEASE`, the version's only number (build.py writes it into version.txt; README.md "Making a release"). Its
   docstring's contract between versions (the asset `TotK-Notes.zip` with its `.sha256`, `--finish-update <pid>

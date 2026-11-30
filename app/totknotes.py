@@ -20,6 +20,7 @@ import ctypes.wintypes as wt
 import os
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 import winreg
@@ -27,6 +28,7 @@ import winreg
 # Imported before anything below changes the environment: an update starts the new program with the environment this
 # one started with (updates.START_ENV).
 import updates  # noqa: E402
+import hotkey  # noqa: E402
 
 # numpy's linear algebra (OpenBLAS) with one thread, set before numpy (server.py sets it too) is first imported: with one thread for each of
 # this PC's 24 cores it committed 792 MB at import, which nothing here needs (17 MB with one), and its threads made the
@@ -82,14 +84,18 @@ def app_browser():
 COMPACT_TITLE = 'TotK Notes · Compact'      # the compact page's <title> (web/notes.js), to find its window by
 
 
-def find_windows(title, prefix=False, any_class=False):
+def find_windows(title, prefix=False, any_class=False, hidden=False, own=False):
     """Visible top-level browser windows (Chromium's window class, or any with any_class) with this title, or
-    starting with it."""
+    starting with it; with hidden, hidden ones too; with own, only this program's."""
     user32, out = ctypes.windll.user32, []
     proc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    me = os.getpid()
 
     def each(hwnd, _):
-        if user32.IsWindowVisible(hwnd):
+        pid = wt.DWORD()
+        if own:
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if (hidden or user32.IsWindowVisible(hwnd)) and (not own or pid.value == me):
             buf, cls = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(64)
             user32.GetWindowTextW(hwnd, buf, 256)
             user32.GetClassNameW(hwnd, cls, 64)
@@ -124,6 +130,25 @@ def set_topmost(on):
         # HWND_TOPMOST / HWND_NOTOPMOST; SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
         ctypes.windll.user32.SetWindowPos(hwnd, wt.HWND(-1 if on else -2), 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010)
     return bool(hwnds)
+
+
+def compact_toggle(hwnds):
+    """The Compact window's hotkey (hotkey.py), for its open window(s): hidden when it shows, shown when hidden or
+    minimised. Never made the active window, so the game keeps the keyboard and stays fullscreen, and shown on top of
+    every window (the game's included, unless it runs exclusive fullscreen), as it would be no use under it. Returns
+    what it did: 'shown', 'hidden', or None with no window."""
+    u = ctypes.windll.user32
+    if not hwnds:
+        return None
+    showing = any(u.IsWindowVisible(h) and not u.IsIconic(h) for h in hwnds)
+    for h in hwnds:
+        if showing:
+            u.ShowWindow(h, 0)                                      # SW_HIDE
+        else:
+            u.ShowWindow(h, 4)                                      # SW_SHOWNOACTIVATE (a minimised one restored)
+            # HWND_TOPMOST; SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
+            u.SetWindowPos(h, wt.HWND(-1), 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010 | 0x0040)
+    return 'hidden' if showing else 'shown'
 
 
 def window_hooks(server):
@@ -163,6 +188,35 @@ def webview_app(server):
         return False
     shown = {}
 
+    def on_top_said(w):
+        """The compact page's Keep on top button set to on (web/notes.js compactOnTop): the hotkey put it on top."""
+        try:
+            w.evaluate_js("typeof compactOnTop === 'function' && compactOnTop(true)")
+        except Exception:       # (a window closing meanwhile: nothing to tell)
+            pass
+
+    def open_compact(focus=True):
+        # By the hotkey (focus False): not made the active window, so that the game keeps the keyboard, and on top.
+        # pywebview's own focus=False is not enough: its window is shown by WinForms' Show and its browser given the
+        # focus once shown (winforms.py on_shown), which made it the active window (seen 2026-11-30). So it is made
+        # hidden and shown here, without activation, once its page has loaded (once: not again on a reload).
+        w = webview.create_window(COMPACT_TITLE, server.entry_url(compact=1), width=420, height=560, background_color='#0a0d0c',
+                                  focus=focus, on_top=not focus, hidden=not focus)
+        w.events.closed += lambda: shown.pop('compact', None)
+        w.events.shown += lambda: set_window_icon(COMPACT_TITLE, icon_path)
+        if not focus:
+            first = []
+
+            def loaded():
+                if first:
+                    return
+                first.append(1)
+                compact_toggle(compact_hwnds())
+                set_window_icon(COMPACT_TITLE, icon_path)
+                on_top_said(w)
+            w.events.loaded += loaded
+        shown['compact'] = w
+
     def compact(q):
         """The compact window (the page's "Compact window" button): opened, or brought back if already open."""
         w = shown.get('compact')
@@ -170,11 +224,54 @@ def webview_app(server):
             w.restore()
             w.show()
             return True
-        w = webview.create_window(COMPACT_TITLE, server.entry_url(compact=1), width=420, height=560, background_color='#0a0d0c')
-        w.events.closed += lambda: shown.pop('compact', None)
-        w.events.shown += lambda: set_window_icon(COMPACT_TITLE, icon_path)
-        shown['compact'] = w
+        open_compact()
         return True
+
+    pressing = threading.Lock()
+
+    def hotkey_pressed():
+        """The Compact window opened where there is none (without taking the keyboard), else shown or hidden. One
+        press at a time: two quick ones would otherwise both open a window."""
+        with pressing:
+            w = shown.get('compact')
+            if w is None:
+                open_compact(focus=False)
+                return
+            if compact_toggle(compact_hwnds()) == 'shown':
+                on_top_said(w)
+
+    def compact_hwnds():
+        return find_windows(COMPACT_TITLE, prefix=True, any_class=True, hidden=True, own=True)
+
+    def main_closed():
+        """The main window closed: a Compact window hidden by the hotkey goes with it (else the app would keep running
+        with nothing on the screen); a shown one stays, as before, and the app ends when it is closed."""
+        w = shown.get('compact')
+        if w is not None and not any(ctypes.windll.user32.IsWindowVisible(h) for h in compact_hwnds()):
+            w.destroy()
+
+    keys = hotkey.Hotkey(hotkey_pressed)
+
+    def set_hotkey(q):
+        """The gear's "Compact window hotkey" (POST /api/window/hotkey?keys=Ctrl+Shift+M, keys= for none): registered
+        and kept in config.json; what came of it in server.HOTKEY, which the card shows."""
+        want = q.get('keys', [''])[0]
+        ok, error = keys.set(want)
+        if ok:
+            with t.editing_config() as cfg:
+                if want:
+                    cfg['compact_hotkey'] = want
+                else:
+                    cfg.pop('compact_hotkey', None)
+        server.HOTKEY.update(keys=keys.keys if ok else t.load_config().get('compact_hotkey', ''), on=bool(keys.keys), error=error)
+        return ok
+
+    saved = t.load_config().get('compact_hotkey') or ''
+    server.HOTKEY.update(available=True, keys=saved, on=False, error='')
+    if saved:
+        # (taken by another program since: kept, and the card says so; set again from the card)
+        ok, error = keys.set(saved)
+        server.HOTKEY.update(on=ok, error=error)
 
     def topmost(q):
         w = shown.get('compact')
@@ -193,7 +290,7 @@ def webview_app(server):
             cfg['software_drawing'] = True
         return True
 
-    server.WINDOWS.update(compact=compact, topmost=topmost, software=software)
+    server.WINDOWS.update(compact=compact, topmost=topmost, software=software, hotkey=set_hotkey)
     # (for an update: webview.start returns once every window is gone, and main with it)
     server.CLOSE_WINDOWS = lambda: [w.destroy() for w in list(shown.values())]
     if t.load_config().get('software_drawing'):
@@ -211,6 +308,7 @@ def webview_app(server):
                                           hidden=os.environ.get('TOTKNOTES_TEST_HIDDEN') == '1')
 
     shown['main'].events.shown += lambda: set_window_icon(TITLE, icon_path)
+    shown['main'].events.closed += main_closed
     try:
         # Not private, so the window's own cache and storage outlive a page reload. The settings themselves are kept
         # by the server (prefs.json, web/prefs.js), as the port and with it the page's storage may change between starts
@@ -219,7 +317,10 @@ def webview_app(server):
     except Exception:
         server.WINDOWS.clear()
         server.CLOSE_WINDOWS = None
+        keys.stop()
+        server.HOTKEY.update(available=False, on=False)
         return False
+    keys.stop()
     return True
 
 

@@ -14,6 +14,12 @@ if (COMPACT) {
   setFollow(true);
   state.scale = 0.9;
   let pinned = false;
+  // The Compact window's hotkey shows the window on top (totknotes.py hotkey_pressed): the button says so.
+  window.compactOnTop = (on) => {
+    pinned = !!on;
+    $('pin').classList.toggle('on', pinned);
+    $('pin').textContent = pinned ? 'On top' : 'Keep on top';
+  };
   $('pin').onclick = async () => {
     pinned = !pinned;
     const res = await postJSON(`/api/window/topmost?on=${pinned ? 1 : 0}`).catch(() => ({ ok: false }));

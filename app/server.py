@@ -21,6 +21,8 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               progress is in /api/progress (quests, profiles)
   POST /api/window/topmost?on=1  keep the compact window on top (when run by totknotes.py); every POST takes a JSON
                               object, and every request needs this run's key (Handler.guard, entry_url)
+  POST /api/window/hotkey?keys=Ctrl+Shift+M  the Compact window's hotkey (keys= for none); GET /api/hotkey what it is
+                              now (HOTKEY)
   GET /tiles/<layer>/<zoom>/<col>-<row>.png?v=<variant>, /tiles/<layer>/0s/<col>-<row>-<i>-<j>.png?v=<variant>
       (zoom-0 pieces): the variant a save calls for (progress's "tiles"), decoded from the game's files on first use
       (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, /assets/effects/<texture>.png (the Korok hints'),
@@ -80,6 +82,9 @@ def init_data():
 
 
 WINDOWS = {}         # name -> fn(query) -> bool: topmost (keep the compact window on top)
+# The Compact window's hotkey (totknotes.py, hotkey.py): available only in the app's own window; keys the one chosen
+# (config.json), on whether it is registered now, error why not.
+HOTKEY = {'available': False, 'keys': '', 'on': False, 'error': ''}
 CLOSE_WINDOWS = None  # fn() that closes the app's windows, so that it ends (totknotes.py; for an update: close_app)
 CLOSING = False       # set by close_app: the program ends once its windows are closed (totknotes.ended)
 
@@ -483,6 +488,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/game': 'get_game',
         '/api/game/report': 'get_game_report',
         '/api/update': 'get_update',
+        '/api/hotkey': 'get_hotkey',
         '/api/markers': 'get_markers',
         '/api/progress': 'get_progress',
         '/api/heights': 'get_heights',
@@ -558,6 +564,10 @@ class Handler(BaseHTTPRequestHandler):
         kept = prefs()
         return self.send_json(updates.status(auto=kept.get('totknotes.updatecheck') != '0',
                                              update_with=close_app if kept.get('totknotes.autoupdate') == '1' else None))
+
+    def get_hotkey(self, q, p):
+        """GET /api/hotkey: the Compact window's hotkey (HOTKEY), for the gear's TotK Notes card."""
+        return self.send_json(HOTKEY)
 
     def get_game_report(self, q, p):
         """GET /api/game/report"""

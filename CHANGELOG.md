@@ -5,6 +5,9 @@ these releases follow is `AUDIT 2026-11-17.md` (its section 0.3 is the order of 
 
 ## Unreleased: after the audit (2026-11-24 on)
 
+- **A hotkey for the Compact window:** choose one in the gear's Compact window card; pressed in the game, it shows or
+  hides the Compact window over it, and the game keeps the keyboard.
+
 - **Goddess Statues, cooking pots and cherry trees in Quick search:** search "goddess statue", "cooking pot" or
   "cherry" and pin them; they stay off the map and the Legend until pinned. Ore and Zonaite deposits are found through
   their Compendium entries, as before.
