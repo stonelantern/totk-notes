@@ -78,7 +78,14 @@ player asks.
 
 The player's rule (2026-11-30): Claude decides when to release and does the releases it is confident in without
 asking; a release that needs the player to test something first says so and waits. This roadmap is adjusted as the
-player adds fixes and features: a fix that matters goes out on its own as 1.x.y; features gather into 1.x.0.
+player adds fixes and features.
+
+**The numbers** (agreed with the player, 2026-11-30): MAJOR.MINOR.PATCH.
+- PATCH (1.1.1): fixes only, out as soon as one matters.
+- MINOR (1.2.0): new features that fit the app as it is (a desktop map beside the game).
+- MAJOR (2.0.0): a step change in what the app is or where it is used (the map on a phone or tablet: a second device,
+  a new way to play with it), or anything an update cannot carry over (a saved file the new version cannot read, a game
+  or recomp no longer supported). The update in one click works across majors too: its contract is frozen (CLAUDE.md).
 
 **Every release, before its tag:**
 - `spike/run_tests.py` green; `pyflakes` clean on `app/`; the reviewer or audit agent on its substantial changes.
@@ -105,9 +112,10 @@ player adds fixes and features: a fix that matters goes out on its own as 1.x.y;
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
 3. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
-4. **1.3.0:** fast travel from the map, once the player has chosen the route and a supervised run worked (gated).
-5. **1.4.0:** the map on a phone or tablet (QR pairing); the Autobuild share card; builds imported from another save.
-6. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+4. **1.3.0:** fast travel from the map (route A, chosen by the player 2026-11-30), once a supervised run worked (gated).
+5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
+6. **2.1.0:** the Autobuild share card; builds imported from another save.
+7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: VirusTotal, the SignPath Foundation application. Parked: the Korok effects as they move, the
