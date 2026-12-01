@@ -2244,3 +2244,53 @@ cannot do it by writing and unwriting the name, which is several bytes and would
 7. Put the vtable pointer back, then zero both globals.
 The armed window is at most one frame and the disarm is a single write, so exactly one request is queued. Arming and
 disarming are each one aligned word, which is what makes this exact rather than a race the app hopes to win.
+
+### The sequence, hardened before any write (2026-12-01)
+Three things were checked after the sequence above was first written down, and each changed it.
+
+**1. Every user of the two globals, and of the struct they sit in.** `xref` over main+0x3a27090..0x3a27110 gives 34
+sites. The struct is one allocator hook: +0xd8 and +0xe0 are function pointers for two operations and +0xe8 is the
+context they share, beside flags at +0xb8..+0xd0 that other code does set. **Nothing in the image writes +0xe0 or
++0xe8** -- every one of the ten sites that names them only reads -- so the game never installs this hook in this
+build, which is why both are zero, and zero is the exact value to restore rather than a guess. The ten readers of
++0xe8 all do the same thing: they load it as a context and pass it as x1 to a virtual call on another object they
+have already null-checked (`ldr x0,[x20+0x80]; cbz x0, skip; ... blr [x0+0x68]`). None of them tests the context
+itself, so a non-null +0xe8 does not by itself switch anything on. Even so the app sets +0xe8 only inside the armed
+window, not for the whole sequence, which keeps it non-null for about one frame instead of several seconds.
+
+**2. The disarm must not depend on the helper's positions changing.** They are Link's position and the
+destination's, so travelling to the point Link already stands on would write the same bytes and the app would never
+see its call: it would leave the travel armed and the game would queue one every frame. Instead the app writes a
+sentinel into helper+0x18 before arming (only `1fd147c` writes those bytes, and it overwrites them at the start of
+its own work, so the sentinel is safe and restorable) and watches for the sentinel to go. Bit 14's rising edge is a
+second witness, and a hard deadline disarms whatever happens. Arming, watching and disarming are one tight loop
+with nothing else in it.
+
+**3. The copy must carry the two words before the vtable.** `main+0x36d8f38 - 0x10` holds the offset-to-top and the
+typeinfo pointer, which any `dynamic_cast` or `typeid` on the screen reads. So the copy is 21 words: it goes at
+screen+0x90, the vtable pointer the app writes is screen+0xa0, and the 19 entries end at +0x137. Both bounds hold:
+the longest name the game itself puts in that buffer, `WarpPos_StartIsland_WakeupAltar`, ends at +0x6b, well before
++0x90; and sead's string code writes a NUL at buffer[capacity-1] = +0x14b, past the copy's end. The screen is
+re-read from the screen array before every attempt and the attempt refused unless its vtable pointer is still
+main+0x36d8f38, because a reload would leave the globals pointing into freed memory. Every pointer the app writes
+is one aligned 8-byte write of its own, never part of a block that spans it, since a worker thread reads the vtable
+pointer every frame.
+
+**Gate 5 is a canary, not just a swap.** The planned probe (copy the vtable pointer and put it back) tests only the
+swap. Instead the app runs the whole sequence with a harmless target and counts:
+- `main+0x11e26f4` -- `mov w8, #0x5f7ffff0; str w8, [x1]; mov w0, wzr; ret` -- writes a fixed constant through x1
+  and touches nothing else. The app points the argument global at a spare word A of the name-buffer tail, arms, and
+  the instant A holds the constant it points the argument global at a second word B and disarms. **B must never
+  change**: if it does, a second call came after the first, which is the one thing the design claims cannot happen.
+  About twenty runs, with one run where detection is skipped on purpose so the deadline is exercised.
+- A smaller first probe is `main+0x1fd1450`, screen 0x20's own vtable slot 2, which is `str <the real vtable>, [x0];
+  ret`: as a target it writes the screen's own correct vtable pointer back, so it proves the whole chain and puts
+  the game back as it was in the same instant.
+Either way this is the first time a code pointer is written, so it is the player's call. No memory is allocated in
+the game process: the copy lives in screen 0x20's own name buffer.
+
+**Still on gate 6's list, because the canary cannot answer it:** `1fd1700` would run with the game unpaused on a
+list-C worker thread, while the game's own Travel runs with the map open and the game paused, and `c8e32c` reads
+GameData from that thread; and the travel leaves three flag bytes set on a closed map screen. **Before shipping:**
+the map's own checks for offering Travel, `EnableWarpFlag` among them, or the app could warp Link to a shrine he has
+never activated.
