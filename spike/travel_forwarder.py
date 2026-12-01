@@ -53,24 +53,38 @@ VT_FREE = 19 * 8
 NAME_TAIL = (0x8c, 0x144)  # the part of the screen's name buffer a travel name never reaches
 MAX_INS = 24               # a forwarder is short; past this it is doing work of its own
 MAX_HOPS = 4               # direct branches followed (a thunk that adjusts its arguments and jumps on)
+DATA = (xref.META['data'][0], len(xref.IMG))   # .data, .data.rel.ro and .bss: the game's memory the app can write
+RODATA = tuple(xref.META['rodata'])            # constants: neither the app's to set nor to point anywhere
 
 UNKNOWN = ('?',)
 IN_X0 = ('x0',)            # the screen itself
 IN_X1 = ('x1',)            # the game's per-frame context: not the app's
 VT = ('vt',)               # [x0]: the copied vtable, whose address the app knows
 SP = ('sp',)
+# ('page', a) an ADRP page; ('global', a) the address of a global; ('gval', a) the value a global holds. A global in
+# the writable segments is one the app can write, exactly as it writes a stamp, so its value is the app's to set and
+# its address is a place the app can put a name holder. Borrowing one is not free -- every code user of it has to be
+# listed and its live value read -- so a hit says which global it needs.
+
+
+def writable(a):
+    return DATA[0] <= a < DATA[1]
 
 
 def settable(v):
     """Can the app make the register hold exactly the value it wants? A word of the copied vtable at 0x98 or above
     is one, and so is anything read through such a word, because the app chose where that points."""
-    return isinstance(v, tuple) and v[0] in ('free', 'deref')
+    if isinstance(v, tuple) and v[0] in ('free', 'deref'):
+        return True
+    return isinstance(v, tuple) and v[0] == 'gval' and writable(v[1])
 
 
 def ours(v):
     """Is the register an address whose memory the app wrote? That is all x1 has to be."""
     if settable(v):
         return True
+    if isinstance(v, tuple) and v[0] == 'global':
+        return writable(v[1])
     if isinstance(v, tuple) and v[0] == 'add':
         base, off = v[1], v[2]
         if base == VT:
@@ -118,6 +132,8 @@ def _through(base, off):
     a field of the game's -- an earlier version of this scan took it for the app's and reported six false hits."""
     if isinstance(base, tuple) and base[0] == 'add':
         return _through(base[1], off + base[2])
+    if isinstance(base, tuple) and base[0] == 'gval' and not settable(base):
+        return UNKNOWN                     # a constant pointer: what it points at is the game's
     if base == IN_X0:
         if off == 0:
             return VT
@@ -128,6 +144,10 @@ def _through(base, off):
         return ('field', off)
     if base == VT:
         return ('free', off) if off >= VT_FREE else ('slot', off)
+    if isinstance(base, tuple) and base[0] == 'page':
+        return ('gval', base[1] + off)     # the global's own value
+    if isinstance(base, tuple) and base[0] == 'global':
+        return ('gval', base[1] + off)
     if settable(base):
         return ('deref', base, off)        # the app chose what that pointer points at
     return UNKNOWN
@@ -191,11 +211,24 @@ def outcomes(start, md, img, cap=16):
                 if isinstance(d, int):
                     r[d] = UNKNOWN if mem.index else _load(
                         regs, _num(md, mem.base), mem.disp + k * (8 if wide else 4), wide)
+        elif m == 'adrp' and len(ops) == 2 and ops[1].type == ARM64_OP_IMM:
+            d = _num(md, ops[0].reg)
+            if isinstance(d, int):
+                r[d] = ('page', ops[1].imm)
+        elif m == 'adr' and len(ops) == 2 and ops[1].type == ARM64_OP_IMM:
+            d = _num(md, ops[0].reg)
+            if isinstance(d, int):
+                r[d] = ('global', ops[1].imm)
         elif m == 'add' and len(ops) == 3 and ops[2].type == ARM64_OP_IMM:
             base = regs.get(_num(md, ops[1].reg), UNKNOWN)
             d = _num(md, ops[0].reg)
             if isinstance(d, int):
-                r[d] = ('add', base, ops[2].imm) if base in (IN_X0, VT) or settable(base) else UNKNOWN
+                if isinstance(base, tuple) and base[0] in ('page', 'global'):
+                    r[d] = ('global', base[1] + ops[2].imm)
+                elif base in (IN_X0, VT) or settable(base):
+                    r[d] = ('add', base, ops[2].imm)
+                else:
+                    r[d] = UNKNOWN
         elif m == 'mov' and len(ops) == 2 and ops[1].type == ARM64_OP_REG:
             d = _num(md, ops[0].reg)
             if isinstance(d, int):
@@ -248,6 +281,42 @@ BR_X1 = 0xD61F0020                                                       # br x1
 B_PLUS_8 = 0x14000002                                                    # b .+8
 CBZ_X9_PLUS_8 = 0xB4000000 | (2 << 5) | 9                                # cbz x9, .+8
 RET = 0xD65F03C0
+G_DATA = 0x3a75ce0        # a global in .bss, for the self-test: the app could write it
+G_RODATA = 0x2c353f2      # a string constant, which it could not
+
+
+def _adrp(rd, target, pc):
+    d = ((target & ~0xFFF) - (pc & ~0xFFF)) >> 12
+    return 0x90000000 | ((d & 3) << 29) | (((d >> 2) & 0x7FFFF) << 5) | rd
+
+
+def _ldr(rt, rn, off):
+    return 0xF9400000 | ((off // 8) << 10) | (rn << 5) | rt
+
+
+def _addi(rd, rn, imm):
+    return 0x91000000 | (imm << 10) | (rn << 5) | rd
+
+
+def _ldp(rt, rt2, rn, off):
+    return 0xA9400000 | (((off // 8) & 0x7F) << 15) | (rt2 << 10) | (rn << 5) | rt
+
+
+def _global_pair(at):
+    """adrp/ldr the call target out of a writable global, and take x1 as the address of the next one."""
+    return [_adrp(8, G_DATA, at), _ldr(9, 8, G_DATA & 0xFFF), _adrp(1, G_DATA + 8, at + 8),
+            _addi(1, 1, (G_DATA + 8) & 0xFFF), BR_X9]
+
+
+def _global_ldp(at):
+    """The pair loaded at once from a global the app can write."""
+    return [_adrp(8, G_DATA, at), _addi(8, 8, G_DATA & 0xFFF), _ldp(9, 1, 8, 0x10), BR_X9]
+
+
+def _rodata_arg(at):
+    """x1 pointed at a constant of the game's: the app cannot write there, so this is no good."""
+    return [LDR_X8_X0, LDR_X9_X8_98, _adrp(1, G_RODATA, at + 8), _addi(1, 1, G_RODATA & 0xFFF), BR_X9]
+
 
 CASES = [
     ('the target and x1 from two free words', [LDR_X8_X0, LDR_X9_X8_98, LDR_X1_X8_A0, BR_X9], 'yes'),
@@ -260,6 +329,9 @@ CASES = [
     ('x1 = a screen field, not the tail', [LDR_X8_X0, LDR_X9_X8_98, ADD_X1_X0_20, BR_X9], 'field'),
     ('the target and x1 from two words of the name buffer tail',
      [LDR_X9_X0_C8, LDR_X1_X0_D0, BR_X9], 'yes'),
+    ('the target and x1 from a writable global', _global_pair, 'yes'),
+    ('a global pair loaded at once', _global_ldp, 'yes'),
+    ('x1 pointed at a constant of the game', _rodata_arg, None),
     ('a load through the tail lands in a field',
      [LDR_X8_X0, LDR_X9_X8_98, ADD_X1_X0_C8, LDR_X0_X1_80, BR_X9], None),
     ('x1 from a real slot: a method pointer of the game', [LDR_X8_X0, LDR_X9_X8_98, LDR_X1_X8_10, BR_X9], None),
@@ -275,6 +347,8 @@ def selftest():
     md.detail = True
     bad = 0
     for name, words, want in CASES:
+        if callable(words):
+            words = words(AT)
         code = b'\0' * AT + b''.join(struct.pack('<I', w) for w in words)
         fits = [judge(o)[0] for o in outcomes(AT, md, code)]
         fit = 'yes' if 'yes' in fits else ('field' if 'field' in fits else None)

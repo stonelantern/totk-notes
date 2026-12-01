@@ -2123,47 +2123,56 @@ and the call target from the object's vtable, keep x0" is therefore enough, and 
 gate 2 should look for both, and for one that takes its argument from a field of the screen the app can write
 (+0x18..+0x3f are zero with no travel made yet, but `1fd147c` writes them during the travel itself).
 
-### Gate 2 fails: nothing can give the travel call its second argument (2026-12-01)
+### Gate 2 passed, on the second try: a pair of null globals gives the travel call its name (2026-12-01)
 `spike/travel_forwarder.py --recomp FOLDER` is the committed scan (offline, reads only; it needs the recomp's
 `exefs/main` and `recomp/`, and the `lz4` module the recomp's own nso.py imports). It takes every function start of
 the recomp's lift -- 227,510 seeds from the recomp's own `recomp/module.py` plus the 69,568 BL targets of the image,
 the rule in `recomp/gen.py`, so a candidate is a start in every recomp build of this game -- and runs each one
 symbolically from the slot 7 call (x0 = screen 0x20, x1 = the game's per-frame context) to its branches, keeping
-those that end in a branch the app can aim with x0 still the helper. `1fd1700` is both a seed and a BL target, so
-the app may write it as a code pointer.
+those that end in a branch the app can aim with x0 still the helper and x1 an address whose first word the app wrote.
 
-The scan begins with a self-test on sequences assembled in the file: each shape it must accept and each it must
-refuse. That is not a formality. The first version of it missed `ldp` (the commonest way a pair is loaded), gave up
-at the first direct branch (so a thunk that adjusts an argument and jumps on was invisible) and at every null check,
-and then reported six hits that were not: it took a load *through* an address in the screen's spare buffer for
-another word of the app's, when the load lands wherever its own offset points. Every one of those was found by
-making the scan prove it finds what it should. The numbers below are from the version whose self-test passes.
+**The scan had to be made honest first, twice.** It began with a self-test on sequences assembled in the file: the
+shapes it must accept and the shapes it must refuse. That found four faults in it -- `ldp` unmodelled (the commonest
+way a pair is loaded), direct branches and null checks ending the walk (so a thunk that adjusts an argument and jumps
+on was invisible), a word of the screen's spare buffer not counted as the app's, and a load *through* such an address
+wrongly counted as the app's, which had produced six hits that were not hits. With those fixed it reported a clean
+zero, and that zero was still wrong: the model had no notion of a **global**. `adrp` fell through to the generic case
+and became unknown, so every body of the form `if (g_fn) g_fn(this, g_arg)` was invisible. Globals are the obvious
+place for a pair of values the app can write -- it writes the save's fields the same way -- and modelling them (a
+page, the address of a global, a global's value, each classed writable or constant by the segment map in main.json,
+with four more self-test cases) turned the zero into 1,234 entries and seven candidates. The lesson is the one the
+first write-up had already taught: a scan's zero is worth only as much as the cases it is made to find.
 
-What the app can set at that moment, and so what the scan counts as its own: every word of the copied vtable from
-0x98 (slot 19) up, since the game only ever calls the 19 real slots; the screen's name holder at +0x40; the tail of
-its 256-byte name buffer (+0x8c..+0x144, which a twenty-byte travel name never reaches), read either as an address
-or as a word of the screen; and anything reached through one of those.
+**The find: `main+0x609848`.** Four instructions, a function start in every build (both a seed and a BL target):
 
-**384 entries end in a branch the app can aim with x0 the helper, and not one of them puts an address of the app's
-own in x1:**
-- 295 pass x1 through untouched: the game's own per-frame context, which the job hands every screen (`[arg+8]`; the
-  map screen's slot 7 reads a table at `[x1+0x10]`, so it is a live game structure, not the app's).
-- 55 are the shape the first write-up quoted, `ldr x8,[x0]; ldr x1,[x8,#off]; br x1`: the target and x1 are the same
-  word, so the called function is handed its own address.
-- 33 leave x1 a small immediate (`mov w1, #8`) or a stack address, neither of which the app can point anywhere.
-- 1 takes x1 from the screen's field +0x320, past its name buffer, which is the game's.
+    adrp x8, #0x3a27000 ; add x8, x8, #0xe0 ; ldr x2, [x8]     ; x2 = *(main+0x3a270e0)
+    adrp x8, #0x3a27000 ; add x8, x8, #0xe8 ; ldr x1, [x8]     ; x1 = *(main+0x3a270e8)
+    br x2
 
-**And there is no way into the travel that needs x0 alone.** `1fd1700`'s only caller is the map's Travel handler;
-`1fd147c` is called only from inside `1fd1700` and reads a position from x1 and another from x2 (three arguments);
-`1fd1470`'s only caller is the handler's medallion case. Of the eleven callers of the scene-change queue
-`main+0xcac4cc`, the one in this family (`0x1fd1648`) is inside `1fd147c` itself. Screen 0x20's own vtable is 19
-slots of which most are stubs, and none of them queues anything.
+x0 is untouched. So with the app's copy of screen 0x20's vtable holding this at slot 7, every frame the game runs
+`(*(main+0x3a270e0))(screen 0x20, *(main+0x3a270e8))`, and both of those words are the app's to write. Setting the
+first to `main+0x1fd1700` and the second to `screen 0x20 + 0x40` -- the screen's own name holder -- is the whole
+mechanism: **no scratch memory is needed for the name, and none for the argument either**. Because `1fd1700`
+compares `[helper+0x40]` with `[x1]` and skips its copy when they are equal, passing the screen's own holder also
+skips that copy.
 
-**Where this leaves route A.** Through screen 0x20's slot 7 the app can make the game call any function it likes
-with x0 = screen 0x20, but it cannot give that call a second argument of its own, and every entry into the travel
-needs one. So route A as planned is blocked, and gate 3 and the rest of the plan do not arise. Two things could
-still be true and neither is cheap: that some other per-frame indirect call in the game passes both its arguments
-from one object the app can find and write (an open-ended search of the whole game, days of work, and it may end the
-same way), or that the player accepts one of the routes they turned down on 2026-11-30 (B, a temporary host hook,
-or C, driving the game's own map with keys). That is the player's call, not Claude's, because B writes executable
-code into the game process and C needs the game window in front with their hands off the keyboard.
+**Live, both globals are zero** (main recomp, 1.4.3, in play), and `main+0x3a270e0` has exactly one code reference,
+the stub itself. The stub is a deallocator thunk of the "call the installed free hook with its context" kind: over a
+hundred `bl 0x609848` sites, some of them unguarded (`main+0x608564`). With the globals null every one of those
+would branch to address 0, so none of them can be running in this build -- but that is the risk the design carries,
+and it is why the name matters: a stray call while the name buffer holds a real destination would run `1fd1700` with
+something else as the helper, writing into it and queueing a travel. With the buffer blank the same stray call is a
+no-op, because a name the tables do not hold returns before anything is touched. So the app keeps the name blank
+except for the one frame it means to travel.
+
+The other six candidates all read globals that point at live game structures (274, 67, 30 code references), which
+the app cannot borrow. Only this one is free.
+
+**What is still open before anything is written** (gate 3, and the two reads that decide the design):
+- The call fires every frame while the vtable is swapped, and an outside program cannot restore a pointer before the
+  next frame. So what `main+0xcac4cc` does with a second request while bit 14 of the manager's +0xa8 is set, and
+  whether `1fd147c` and `1fa8654` still run on a refused one, decides the whole sequence.
+- Screen 0x20's slot 7 runs in the parallel list-C job, at the same time as screen 0x26's slot 7, and `1fd147c`
+  writes screen 0x26 through `1fa8654`. Where the game's own Travel runs has to be read: if it sits inside 0x26's
+  own update, the app's path is a race the game never has.
+- Where the map decides to offer Travel, so the app checks the same before it offers it.
