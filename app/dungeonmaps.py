@@ -247,15 +247,22 @@ def export(romfs, dungeons, out_dir):
     """Each map's textures as PNG in out_dir (<texture>.png, 3000 x 3000 with alpha)."""
     import os
     import tiles
+    from concurrent.futures import ThreadPoolExecutor
     os.makedirs(out_dir, exist_ok=True)
-    n = 0
-    for d in dungeons:
-        for name in [f['tex'] for f in d['floors']] + ([d['outline']] if d['outline'] else []):
-            data = romfs.read(f'UI/Map/LargeDungeon/{name}.bntx.zs')
-            tex_name, fmt, w, h, mip0, bhl, cs = tiles.bntx_textures(data)[0]
-            rgba = tiles.decode_texture(data, fmt, w, h, mip0, bhl)
-            if rgba is None:
-                raise ValueError(f'{name}: texture format {fmt:#x} not read')
-            tiles.write_png(os.path.join(out_dir, f'{name}.png'), w, h, tiles.apply_compsel(rgba, cs), alpha=True)
-            n += 1
-    return n
+
+    def one(name):
+        data = romfs.read(f'UI/Map/LargeDungeon/{name}.bntx.zs')
+        tex_name, fmt, w, h, mip0, bhl, cs = tiles.bntx_textures(data)[0]
+        rgba = tiles.decode_texture(data, fmt, w, h, mip0, bhl)
+        if rgba is None:
+            raise ValueError(f'{name}: texture format {fmt:#x} not read')
+        tiles.write_png(os.path.join(out_dir, f'{name}.png'), w, h, tiles.apply_compsel(rgba, cs), alpha=True,
+                        level=tiles.FAST)
+
+    # Four at a time (the decoder and zlib let other threads run) and at zlib's fast level: 17.0 s with the game running
+    # beside it, one at a time at level 6 (29 MB); 10.4 s one at a time at level 1 (44 MB); 3.5 s four at a time
+    # (2026-11-30, the same 27 pictures, measured the same way).
+    names = [n for d in dungeons for n in [f['tex'] for f in d['floors']] + ([d['outline']] if d['outline'] else [])]
+    with ThreadPoolExecutor(4) as ex:
+        list(ex.map(one, names))            # (a picture's error is raised here, as before)
+    return len(names)

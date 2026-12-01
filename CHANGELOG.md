@@ -19,6 +19,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   (it drifted up to 46 pixels from it), and the line drawn is always the path the dragon is really on.
 - **Your pins are the game's own:** each colour's glyph, glow and beam from the game's pin icon, slowly shimmering as
   in the game, each pin at its own moment; a newly placed pin fades in with its ring of light.
+- **Faster first start and map:** the first-time setup takes about a quarter less (the temples' maps and the fonts),
+  the page loads 0.2 MB of fonts instead of 4.7 MB, and map tiles not seen before appear about twice as fast.
 - **Chasms you have found show at every zoom.**
 - **Temple and Castle maps show only what is inside** the place, not the icons round it.
 - **Removed: the Skyview Tower region outline on hover.**

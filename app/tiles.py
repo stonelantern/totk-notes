@@ -111,18 +111,21 @@ def decode_texture(data, fmt, w, h, mip0, bhl):
     return None
 
 
-def write_png(path, w, h, rgba, alpha=False):
-    """RGBA bytes -> PNG (RGB unless alpha)."""
-    if alpha:
-        rows, ct, bpp = rgba, 6, 4
-    else:
-        rgb = bytearray(w * h * 3)
-        rgb[0::3] = rgba[0::4]
-        rgb[1::3] = rgba[1::4]
-        rgb[2::3] = rgba[2::4]
-        rows, ct, bpp = bytes(rgb), 2, 3
-    stride = w * bpp
-    raw = b''.join(b'\0' + rows[y * stride:(y + 1) * stride] for y in range(h))
+# zlib's level for write_png: FAST for what is made in numbers or is large and read only on this computer (the map
+# tiles, the temples' maps). Measured 2026-11-30 on 1.4.3 tiles: level 6 took 52 ms for an 840 px tile (334 kB), level 1
+# 19 ms (449 kB); a 750 px piece 22 ms against 8 ms (116 against 183 kB). Bytes on the same computer cost nothing.
+FAST = 1
+
+
+def write_png(path, w, h, rgba, alpha=False, level=6):
+    """RGBA bytes -> PNG (RGB unless alpha), compressed at zlib's level. The rows are made with numpy (a filter byte 0
+    before each), 2 to 3 times faster than joining them in Python (3.5 against 8.6 ms for 840 px)."""
+    import numpy as np
+    bpp = 4 if alpha else 3
+    a = np.frombuffer(rgba, np.uint8).reshape(h, w, 4)
+    rows = np.zeros((h, w * bpp + 1), np.uint8)
+    rows[:, 1:] = (a if alpha else a[:, :, :3]).reshape(h, w * bpp)
+    raw, ct = rows.tobytes(), 6 if alpha else 2
 
     def chunk(tag, body):
         return struct.pack('>I', len(body)) + tag + body + struct.pack('>I', zlib.crc32(tag + body))
@@ -130,5 +133,5 @@ def write_png(path, w, h, rgba, alpha=False):
     with open(path, 'wb') as f:
         f.write(b'\x89PNG\r\n\x1a\n')
         f.write(chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, ct, 0, 0, 0)))
-        f.write(chunk(b'IDAT', zlib.compress(raw, 6)))
+        f.write(chunk(b'IDAT', zlib.compress(raw, level)))
         f.write(chunk(b'IEND', b''))

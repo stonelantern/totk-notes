@@ -1220,7 +1220,23 @@ a place on a low island was on the surface while Link, there, was on the sky; fo
 ### Map tiles (`app/tilestore.py`, `vtiles/`)
 
 The app decodes tiles from the game's files when they are first asked for (0.1 s for a 3000 px tile) and keeps the
-PNGs in `cache/vtiles/`: only the variants a save needs are ever decoded. A build (`firstrun`) clears the folder.
+PNGs in `cache/vtiles/`: only the variants a save needs are ever decoded. A build (`firstrun`) for another game folder
+or tile decoder clears the folder.
+
+Measured 2026-11-30 (the game running beside it): decoding is the small part of a cold tile, writing its PNG the large
+one (3000 px: decode 137 ms, PNG at zlib 6 448 ms; 840 px: 11 and 47 ms; 300 px: 2 and 9 ms), and every tile waited on
+one lock, so a view's tiles were made one after another. Now `tiles.write_png` builds its rows with numpy (3.5 against
+8.6 ms for 840 px, the same bytes) and the tiles and temples' maps use zlib level 1 (`tiles.FAST`: 19 against 52 ms
+for 840 px, 449 against 334 kB, bytes on the same computer); each game tile has its own lock, held only for its decode.
+Asked six at a time, as the browser does, cold: 12 tiles of 840 px 1.25 s before, about 0.55 s after; 32 pieces of
+750 px 1.53 and about 0.66 s; 30 tiles of 300 px 0.47 and about 0.20 s (medians of 4 runs; the game's load makes them
+vary by half). The first start's setup (`firstrun`): 64 s before, 48.7 s after; the temples' maps 10 to 2 s (also four
+at a time), the icons and fonts 19 to 6 s (the fonts kept to the characters the app shows, `importer.font_chars`: three
+fonts of 7,750 to 9,170 glyphs took 24 s to unhint and 4.7 MB for the page to load at every start; now 0.9 s and
+200 kB, every kept glyph's outline and width the same). Not changed: the actors (11 s) and markers (12 s) steps parse
+the game's map files in Python; a parser that unpacked whole containers at once gave the same results and was slower
+(10.3 against 9.4 s for the 1,266 files), so it was not kept. In the browser pane, which holds image decoding back while
+hidden, a view's tiles took about 0.5 s more than the server's time.
 
 Tiles decode bit-exact with ARM's reference decoder, astcenc 5.7 (`-ds` for the sRGB tiles), checked tile by tile;
 the recomp's own GPU decoder (runtime/astc_decode_spv.h, read with SPIRV-Cross) states the same. Two decoder bugs

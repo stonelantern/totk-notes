@@ -24,6 +24,7 @@ OUT = os.path.join(CACHE, 'vtiles')
 LAYERS = {'surface': 'G', 'sky': 'S', 'depths': 'U'}
 NAME_RE = re.compile(r'UI/Map/MainField/([GSU])_(\d\d)-(\d\d)_(\d\d)((?:_[FT]+)?(?:_[AB])?(?:_[AB])?)\.bntx\.zs$')
 PIECES = 4         # zoom-0 tiles (3000 px) are also served as 4 x 4 pieces of 750 px
+DECODES = 3        # game tiles decoded at once (path): a bound on memory, not a timing
 
 
 class TileStore:
@@ -44,8 +45,10 @@ class TileStore:
         path = os.path.join(CACHE, 'tile_rules.json')
         import json
         self.rules = json.load(open(path))['tiles'] if os.path.exists(path) else {}
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()          # (guards the two below and the open masks' making)
         self.decoded = {}                     # romfs path -> RGBA array, for cutting pieces (a few at a time)
+        self.locks = {}                       # romfs path -> its own lock (path)
+        self.decodes = threading.BoundedSemaphore(DECODES)
 
     def choose(self, flag):
         """{layer: {'cc-rr': suffix}} for a save; flag(name) -> bool. None: every tower open, every part A."""
@@ -103,6 +106,8 @@ class TileStore:
         out = os.path.join(OUT, f'openmask_{pre}_{n:02d}{ab if pre == "S" else ""}.png')
         if not os.path.exists(out):
             with self.lock:
+                if os.path.exists(out):          # (made while this one waited)
+                    return out
                 os.makedirs(OUT, exist_ok=True)
                 w, h, px = tiles.decode_bntx(self.r.read(name))
                 tiles.write_png(out + '.tmp', w, h, px, alpha=True)
@@ -124,21 +129,42 @@ class TileStore:
         out = os.path.join(OUT, name + (f'-{piece[0]}-{piece[1]}' if piece else '') + '.png')
         if os.path.exists(out):
             return out
+        # One lock per tile of the game's, not one for all: the browser asks for six tiles at once, and decoding (astc.dll)
+        # and compressing (zlib) let other threads run, so different tiles are made side by side; a tile's pieces wait for
+        # its one decode. With the PNG level (tiles.FAST) it took 12 cold tiles of 840 px, asked six at a time as the
+        # browser does, from 1.25 to about 0.55 s, 32 pieces of 750 px from 1.53 to about 0.66 s and 30 tiles of 300 px
+        # from 0.47 to about 0.20 s (medians of 4 runs, 2026-11-30, the game running: docs/RESEARCH.md "Map tiles").
         with self.lock:
+            lock = self.locks.setdefault(src, threading.Lock())
+        # (the lock only for the decode: a tile's 16 pieces are then compressed side by side, each into a file of its
+        # own thread's before it takes its place, so that two asking for the same piece do not write one file)
+        with lock:
             if os.path.exists(out):
                 return out
             os.makedirs(OUT, exist_ok=True)
-            img = self.decoded.get(src)
+            with self.lock:
+                img = self.decoded.get(src)
             if img is None:
-                w, h, px = tiles.decode_bntx(self.r.read(src))
+                # (at most DECODES at once: each zoom-0 tile is 36 MB decoded, and the 5 kept besides; audit 2026-11-30)
+                with self.decodes:
+                    w, h, px = tiles.decode_bntx(self.r.read(src))
                 img = np.frombuffer(px, np.uint8).reshape(h, w, 4)
-                if len(self.decoded) > 4:
-                    self.decoded.clear()
-                self.decoded[src] = img
-            if piece:
-                step = img.shape[1] // PIECES
-                i, j = piece
-                img = np.ascontiguousarray(img[j * step:(j + 1) * step, i * step:(i + 1) * step])
-            tiles.write_png(out + '.tmp', img.shape[1], img.shape[0], img.tobytes())
-            os.replace(out + '.tmp', out)
+                with self.lock:
+                    if len(self.decoded) > 4:
+                        self.decoded.clear()
+                    self.decoded[src] = img
+        if piece:
+            step = img.shape[1] // PIECES
+            i, j = piece
+            img = np.ascontiguousarray(img[j * step:(j + 1) * step, i * step:(i + 1) * step])
+        tmp = f'{out}.{threading.get_ident()}.tmp'
+        tiles.write_png(tmp, img.shape[1], img.shape[0], img.tobytes(), level=tiles.FAST)
+        try:
+            os.replace(tmp, out)
+        except OSError:
+            # Another request made the same file meanwhile and is sending it: Windows refuses to replace a file open
+            # for reading (audit 2026-11-30). That one is the same picture.
+            os.remove(tmp)
+            if not os.path.exists(out):
+                raise
         return out

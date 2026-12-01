@@ -79,7 +79,7 @@ def test_path(ts, out):
         px = np.arange(8 * 8 * 4, dtype=np.uint8).reshape(8, 8, 4)
         return 8, 8, px.tobytes()
 
-    def write_png(path, w, h, px, alpha=True):
+    def write_png(path, w, h, px, alpha=True, level=6):
         with open(path, 'wb') as f:
             f.write(bytes([w, h]) + bytes(px))
 
@@ -99,6 +99,89 @@ def test_path(ts, out):
         check('no temporary files left', not any(n.endswith('.tmp') for n in os.listdir(out)), os.listdir(out))
 
 
+def test_threads(ts, out):
+    """The browser asks for six tiles at once (2026-11-30: a lock per game tile, not one for all): many threads asking
+    for the 16 pieces of a tile, one piece twice, and another tile, decode each game tile once, leave every file whole
+    and no temporary one, and compress side by side."""
+    import threading
+    import time
+    made, lock, now, most = [], threading.Lock(), [0], [0]
+
+    def decode(raw):
+        time.sleep(0.05)
+        with lock:
+            made.append(raw)
+        return 8, 8, np.arange(8 * 8 * 4, dtype=np.uint8).tobytes()
+
+    def write_png(path, w, h, px, alpha=False, level=6):
+        with lock:
+            now[0] += 1
+            most[0] = max(most[0], now[0])
+        time.sleep(0.02)
+        with open(path, 'wb') as f:
+            f.write(bytes([w, h]) + bytes(px))
+        with lock:
+            now[0] -= 1
+
+    asks = [('surface', 0, 5, 3, 'TT_A', (i, j)) for i in range(4) for j in range(4)]
+    asks += [('surface', 0, 5, 3, 'TT_A', (2, 2)), ('surface', 0, 5, 3, 'FF_B', None)]
+    got = {}
+    with patched(tilestore.tiles, decode_bntx=decode, write_png=write_png), patched(tilestore, OUT=out):
+        threads = [threading.Thread(target=lambda a=a: got.setdefault(a, ts.path(*a[:5], piece=a[5]))) for a in asks]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+    check('many at once: each game tile decoded once', len(made) == 2, len(made))
+    check('...every one answered with its file, whole', all(got.get(a) and os.path.getsize(got[a]) == 2 + (2 * 2 if a[5] else 8 * 8) * 4
+                                                             for a in asks), got)
+    check('...no temporary files left', not any(n.endswith('.tmp') for n in os.listdir(out)), os.listdir(out))
+    check('...a tile\'s pieces compressed side by side, not one at a time', most[0] >= 3, most[0])
+
+
+def test_png(out):
+    """tiles.write_png (numpy rows, a zlib level, 2026-11-30): what it writes reads back as the same pixels, RGB and RGBA,
+    at the fast level and the default (read by appicon.read_png, which knows nothing of how it was written)."""
+    import appicon
+    os.makedirs(out, exist_ok=True)
+    rgba = np.random.default_rng(5).integers(0, 256, (7, 5, 4), dtype=np.uint8)
+    for alpha in (False, True):
+        for level in (tilestore.tiles.FAST, 6):
+            p = os.path.join(out, f'png_{alpha}_{level}.png')
+            tilestore.tiles.write_png(p, 5, 7, rgba.tobytes(), alpha=alpha, level=level)
+            back = np.round(appicon.read_png(p) * 255).astype(np.uint8)
+            want = rgba if alpha else rgba[:, :, :3]
+            check(f'a PNG written {"with" if alpha else "without"} alpha at level {level} reads back the same',
+                  back.shape[:2] == (7, 5) and np.array_equal(back[:, :, :want.shape[2]], want), back.shape)
+
+
+def test_race(ts, out):
+    """Two requests for the same piece: while one is sending the file (open for reading), the other finishing its own
+    copy gets the file there, not an error (Windows refuses to replace a file open for reading; audit 2026-11-30)."""
+    def decode(raw):
+        return 8, 8, np.arange(8 * 8 * 4, dtype=np.uint8).tobytes()
+
+    def write_png(path, w, h, px, alpha=False, level=6):
+        with open(path, 'wb') as f:
+            f.write(bytes([w, h]) + bytes(px))
+
+    with patched(tilestore.tiles, decode_bntx=decode, write_png=write_png), patched(tilestore, OUT=out):
+        first = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
+        real_exists, calls = os.path.exists, []
+
+        def exists(p):
+            # (the second request saw no file at its checks, as one that started before the first finished)
+            calls.append(p)
+            return False if p == first and len(calls) <= 2 else real_exists(p)
+        with open(first, 'rb'), patched(tilestore.os.path, exists=exists):
+            try:
+                again = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
+            except OSError as ex:
+                again = ex
+        check('the same piece made twice while the first is being sent: its file, no error', again == first, again)
+        check('...no temporary file left', not any(n.endswith('.tmp') for n in os.listdir(out)), os.listdir(out))
+
+
 def main():
     with scratch() as tmp:
         with open(os.path.join(tmp, 'tile_rules.json'), 'w') as f:
@@ -109,6 +192,9 @@ def main():
         test_choose(ts)
         test_masks(ts)
         test_path(ts, os.path.join(tmp, 'vtiles'))
+        test_threads(ts, os.path.join(tmp, 'vtiles2'))
+        test_png(os.path.join(tmp, 'png'))
+        test_race(ts, os.path.join(tmp, 'vtiles3'))
         with patched(tilestore, CACHE=os.path.join(tmp, 'none')):
             bare = tilestore.TileStore(FakeRomFS(NAMES))
         check('no table: every tile by its own letters, nothing fails', bare.rules == {} and bare.choose(lambda n: False)['surface']['05-03'] != '')

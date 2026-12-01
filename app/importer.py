@@ -998,8 +998,28 @@ def unpack_bfotf(data):
     raise ValueError('not a bfotf font')
 
 
-def unhinted(data):
-    """The font without its hints (fontTools' subsetter keeping every glyph, hinting off). The Rodin fonts' CFF hints
+# The characters the app's fonts keep (font_chars): the Latin scripts, punctuation, and the symbol blocks the page's own
+# text uses (· … → ▲ ▼ ◇ ✓ ✎ ➤ and the like), with every character of the game's English text added. The game's fonts
+# also hold Japanese (7,750 to 9,170 glyphs each): unhinted whole, they took 24 s of the first start (Rodin B 7.7 s,
+# Rodin M 7.0 s, NTLG 9.6 s, measured 2026-11-30) and 4.7 MB the page loads at every start; kept to these, a few seconds
+# and about a tenth of the size. Any other character (a note typed in Japanese) is drawn by the next font of its
+# stack in style.css (Segoe UI or Rodin, then the system's sans-serif).
+FONT_RANGES = ((0x20, 0x24F), (0x2000, 0x206F), (0x20A0, 0x20CF), (0x2100, 0x23FF), (0x2460, 0x27BF))
+
+
+def font_chars(r):
+    """The code points the fonts keep: FONT_RANGES and every character of the game's English messages."""
+    keep = {c for a, b in FONT_RANGES for c in range(a, b + 1)}
+    for name, data in t.sarc_files(r.read('Mals/USen.Product.142.sarc.zs')).items():
+        if name.endswith('.msbt'):
+            for text in t.msbt(data).values():
+                keep.update(ord(ch) for ch in str(text))
+    return keep
+
+
+def unhinted(data, keep=None):
+    """The font without its hints (fontTools' subsetter, hinting off), keeping the glyphs of the code points in keep
+    (font_chars; every glyph when None). The Rodin fonts' CFF hints
     put some letters a pixel off the line on Windows at the panel's sizes: at 13 px (and 19.5 device pixels, 150%)
     i and T sat 1 pixel above the baseline every other letter shares and F and T were 1 pixel taller than H and L,
     though in the outlines every one of them sits on 0 and reaches 780 (measured 2026-11-10). Without the hints the
@@ -1017,7 +1037,10 @@ def unhinted(data):
     opts.notdef_outline = True
     opts.name_IDs, opts.name_languages, opts.layout_features = ['*'], ['*'], ['*']
     sub = subset.Subsetter(opts)
-    sub.populate(glyphs=font.getGlyphOrder())
+    if keep is None:
+        sub.populate(glyphs=font.getGlyphOrder())
+    else:
+        sub.populate(unicodes=keep)
     sub.subset(font)
     out = io.BytesIO()
     font.save(out)
@@ -1069,9 +1092,11 @@ def import_ui():
     n += import_hudson_sign(r)
     n += import_favorite_mark(r)
     fonts = t.sarc_files(r.read('Font/Font.Nin_NX_NVN.bfarc.zs'))
+    keep = font_chars(r)
     for out, src in FONTS.items():
         with open(os.path.join(CACHE, 'fonts', out), 'wb') as f:
-            f.write(unhinted(unpack_bfotf(fonts[src])))
+            # (the Hylian font: its own 102 glyphs, all kept)
+            f.write(unhinted(unpack_bfotf(fonts[src]), None if out == 'hylian.otf' else keep))
     print(f'{n} icons, {len(FONTS)} fonts')
 
 
