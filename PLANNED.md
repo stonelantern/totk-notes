@@ -192,6 +192,10 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   6. The supervised travel test above.
   The fake vtable (about 160 bytes) goes in the tail of screen 0x20's name buffer or a VirtualAllocEx data page (no
   code): the player's call at gate 5. No game code is changed; one vtable pointer is changed for one call.
+  Also carried (docs/RESEARCH.md "Audit"): each offered point's exact name, checked against the game's tables; medallions
+  take three arguments (named points only at first, unless gate 2 finds a three-argument forwarder); every address by
+  signature, other builds experimental with no Travel until measured, each attempt in the report; the refusal cases and
+  a timeout that restores and tells the player.
 
 ## The order of the work from here (the player, 2026-11-24)
 

@@ -2010,7 +2010,7 @@ corrected facts it needs less than the write-up thought (no scratch memory for t
   call is 0x215b69c: x20 = `getScreen(0x20)` passed through its vtable slot 0 with a type id (`main+0x1fd1ad0`,
   which returns the screen itself when the type matches). So the helper is UI screen 0x20 (vtable main+0x36d8f38, 19
   entries; its methods sit beside `1fd1700` at main+0x1fd1xxx: `1fd1700` is its own non-virtual method).
-- Live, map closed, no travel yet this boot: screen 0x20 is resident; +0x40 = a `char*` to S+0x4c with capacity 256
+- Live, map closed (+0x18..+0x3f all zero suggests no travel yet this boot, not proven): screen 0x20 is resident; +0x40 = a `char*` to S+0x4c with capacity 256
   at +0x48 (the name buffer `1fd1700` expects); +0x168 = `DmF_SY_WarpIn` and +0x208 = `DmF_SY_PadEndAndWarp`
   (capacity 64 each: the warp-out events, chosen by `Sequence_IsNeedTrigPadEndEvent`; the request carries the event,
   which supports "the dissolve comes from the queued request"); +0x18..+0x3f all zero (the slots `1fd147c` fills).
@@ -2042,8 +2042,8 @@ the app's path not setting it should only skip the map's close step. The request
   S the app writes), and reach `1fd1700` through S's vtable (the fake vtable: the 19 real entries, plus the slot the
   forwarder calls set to `1fd1700`). A fake vtable needs about 160 bytes: S's name buffer has about 200 spare bytes
   after the name (unverified that nothing else writes its tail), or a VirtualAllocEx data page.
-- After queueing, `1fd147c` calls `getScreen(0x26)` and, since the map screen is resident, always runs `1fa8654`
-  on it (byte +0x1d = 1, then `main+0xc8e32c`, a larger function with GameData checks). On the app's path the map is
+- After queueing, `1fd147c` calls `getScreen(0x26)` and, since the map screen is resident, runs `1fa8654` on it
+  whenever the screen passes the type check at 0x1fd16f0 (likely, unverified) (byte +0x1d = 1, then `main+0xc8e32c`, a larger function with GameData checks). On the app's path the map is
   closed: what that does to a closed map is unknown.
 - The queue (`main+0xcac4cc`) refuses when bit 11 of the manager's +0xa8 is set and sets bit 14 after a request is
   queued (live, in play: +0xa8 = 0x28000, bits 15 and 17). Whether a second request while one is pending is refused
@@ -2069,4 +2069,21 @@ the app's path not setting it should only skip the map's close step. The request
    player's call.
 6. The supervised travel: saved first, Link in the open world, one travel to a nearby activated shrine; watch for the
    dissolve, the loading screen, the arrival, a closed map that still opens, and no second travel.
+Carried over from the first list (each belongs to the gate named):
+- Destination names (gate 3): for each point the app offers, its kind (6, 7, 15, 16) and the exact name it sends,
+  checked against the start-position tables (main+0x3961b10 -> +0xc8, +0xd8) or the game's files. A wrong name is a
+  no-op, so "nothing happened" is a failure the app must detect and report.
+- Medallions (gate 2): kind 16 calls `1fd1470(helper, &pos, &rot)` = clear the helper's name (`ldr x8, [x0, #0x40];
+  strb wzr, [x8]`), then `1fd147c(helper, &pos, &rot)`: three arguments, not two. Either the first version offers named
+  points only (shrines, caves, the two fixed points) and says so, or gate 2 also finds a three-argument forwarder.
+- Other builds and recomps (every gate): `1fd1700`, screen id 0x20, its +0x40/+0x48, its 19-entry vtable and the UI
+  manager's global must each be found by signature or matched on the build; a build not measured is experimental with
+  fast travel not offered. The report (`gamereport`) must carry each attempt: the addresses used, +0xa8 before and
+  after, the vtable pointer written and restored, and how it ended.
+- Refusal and detection (gate 6, after the first success): unpaused open world, during an event, in a shrine trial, in
+  a cutscene, mid-load. The app restores the vtable pointer, blanks the name and tells the player if bit 14 does not
+  appear within a short wait (its length measured at gate 6, not guessed).
+- `app/loadingfade.py` reads another table (by hash 0x012EA343, through the global of SeqExecuteOpenLoadingFade) and its
+  loading screen exists only while it shows, while screen 0x20 is there with nothing showing: not the same object
+  (read from the code, not compared live), so the swap does not touch what the travel timing reads.
 No game code is changed at any step; one game object's vtable pointer is changed for the length of one call.
