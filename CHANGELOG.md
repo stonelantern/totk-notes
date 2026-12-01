@@ -3,7 +3,7 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased (after 1.0.0)
+## 1.1.0 (2026-11-30)
 
 - **Click an icon for its card:** a left click on a map icon opens a small card beside it: its name, kind and region,
   its state from your save (completed, opened, visited, open or closed), what the app knows of it (a chest's contents,
@@ -14,6 +14,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   the app or the game's map, left the map in its pinned view with nothing to show.
 - **Chest contents:** an item icon that could not be shown is left out again (the page's script policy had blocked
   that, so a broken picture could show).
+- **Notes on your stamps and pins:** a note on one of your stamps or pins stays with that mark and goes when the mark
+  is removed. Adding a note to an icon no longer pins it.
 - **Great Fairy Fountains open and closed:** each fountain shows the game's closed bud until its Great Fairy is back,
   then the open flower, read from that fountain's own flag. Before, all four used one picture, solid once Link had
   been near.

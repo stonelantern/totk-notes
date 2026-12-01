@@ -93,6 +93,9 @@ def main():
     site['/dl/TotK-Notes.zip'] = body
     sys.path.insert(0, os.path.join(HERE, '..', 'app'))
     import updates
+    # The running version's half is done as the old program's version, not this checkout's (which may be the new one:
+    # 1.0.0 to 1.1.0 was checked from the 1.1.0 checkout, 2026-11-30).
+    updates.RELEASE = open(os.path.join(prog, 'version.txt')).read().split()[0]
     marker = os.path.join(data, 'update', 'started')
     old = None
     try:

@@ -74,28 +74,47 @@ Already in place: README.txt for the zip (start, the Windows warning, what the a
 THIRD_PARTY_NOTICES.txt, the build's version in the Status report and the log, writes into the game only when the
 player asks.
 
-## Releases after 1.0.0 (proposed 2026-11-30)
+## Release roadmap (kept by Claude; the player, 2026-11-30)
 
-1.0.0 went out on 2026-11-30 from commit 6d21d64 (the Compact window hotkey): everything after it is unreleased
-(CHANGELOG.md "Unreleased"). Every release: `spike/run_tests.py` green, the player's checklist rows of its new
-features ticked, the build from the tag on GitHub Actions (tag `v` + `updates.RELEASE`), and the update itself checked:
-an installed earlier version updated by its own Update button: for 1.1.0, `spike/update_e2e.py` with a build of the
-`v1.0.0` tag as the old folder, then once for real (updates.py and totknotes.py are unchanged since the tag, checked
-2026-11-30). 1.0.0's data is `firstrun.VERSION` 50 against 51 now, so 1.0.0 to 1.1.0 rebuilds everything (about 49 s
-since the first-start work); the first partial rebuild a player sees is 1.1.0 to the next. Features: 1.x.0; fixes
-alone: 1.x.y, as soon as one matters.
-1. **1.1.0, next:** what is unreleased now (fountains, Legend None / Pinned only, notes on stamps and pins, the game's
-   pin animations, dragons on their line, faster updates, first start and tiles, the icon cards), once the player has
-   ticked their rows (fairy1, pin12, pin13, pin15, pin16, pn3, chasm1, dmap3, map9, map20, live44, start12, start13,
-   card1).
-2. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11), the Stamp Box's button colours from the game's
-   files, and fast travel from the map if the player chooses a route for it (below).
-3. **1.3.0:** the map on a phone or tablet (QR pairing), the Autobuild share card and builds imported from another save.
-4. **When the player can walk in the game:** the collectibles still without their found flags (Sage's Wills, Yiga
-   schematics, schematic stones, paraglider fabrics), the Old Map spots, the icon rules to confirm (towers, lightroots),
-   then the icons the game adds at run time (sages, Gibdo hives). Each ships in the next release after it is recorded.
-Alongside, the player's: VirusTotal, the SignPath Foundation application, the 0.9.9 to 1.0.0 update gate (Before
-release, 1.). Parked: the Korok effects as they move, the Daily Bonus.
+The player's rule (2026-11-30): Claude decides when to release and does the releases it is confident in without
+asking; a release that needs the player to test something first says so and waits. This roadmap is adjusted as the
+player adds fixes and features: a fix that matters goes out on its own as 1.x.y; features gather into 1.x.0.
+
+**Every release, before its tag:**
+- `spike/run_tests.py` green; `pyflakes` clean on `app/`; the reviewer or audit agent on its substantial changes.
+- The update into it checked on real builds: `spike/update_e2e.py` with the previous release's build (made from its
+  tag in a `git worktree`, with `build/mc` and `build/third_party` copied in) as the old folder. updates.py and
+  totknotes.py's update half are frozen since 1.0.0 (CLAUDE.md): a change there needs this test both ways.
+- `updates.RELEASE` raised, CHANGELOG.md's "Unreleased" turned into the version's section, the tag `v` + RELEASE pushed;
+  GitHub Actions builds it and makes a draft; the draft's text written (the app shows it as the update's popup: what
+  changed, in the player's words, and anything the player must do) and published, not as a prerelease.
+- After: the release's zip downloaded once and its checksum compared with the `.sha256`; the installed copy here
+  (`dist` or the player's) offered the update.
+
+**Gated on the player** (Claude asks; it does not release these alone):
+- Anything that writes into the game in a new way (fast travel, new kinds of writes): one supervised run in the game.
+- A change to the update itself (updates.py, `--finish-update`).
+- Features whose only proof is in the game and that could mislead if wrong (a new found flag recorded on a walk).
+
+**The plan (2026-11-30):**
+1. **1.1.0, released 2026-11-30:** everything since 1.0.0 (fountains, Legend None / Pinned only, notes on stamps and pins and their
+   unpinning, the game's pin animations, dragons on their line, faster updates, first start and tiles, the icon
+   cards). Checked by tests and in the page; what only the game can show is cosmetic (a pin's placing, row pin16) and
+   stays on the checklist. 1.0.0's data is `firstrun.VERSION` 50 against 51: this update rebuilds everything once
+   (about 49 s); partial rebuilds start with the next one.
+2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
+   chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
+3. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
+4. **1.3.0:** fast travel from the map, once the player has chosen the route and a supervised run worked (gated).
+5. **1.4.0:** the map on a phone or tablet (QR pairing); the Autobuild share card; builds imported from another save.
+6. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+   without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
+   spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
+Alongside, the player's: VirusTotal, the SignPath Foundation application. Parked: the Korok effects as they move, the
+Daily Bonus.
+
+**Released:**
+- 1.0.0 (2026-11-30), from commit 6d21d64 (the Compact window hotkey), not from main's newest: the tag was made there.
 
 ## Fast travel from the app's map (asked 2026-11-30)
 
@@ -117,7 +136,30 @@ the running game (reads only), 2026-11-30:
     needs the player's approval (CLAUDE.md), and is specific to each recomp. Several days.
   - Not taken: forging the queued request (crash and softlock risk), writing Link's position (no loading screen,
     terrain not loaded, quest triggers skipped).
-Waiting for the player's choice.
+The player's answer (2026-11-30): what they want is Link's own warp-out and the loading screen, as when Travel is
+chosen on the game's map; a hook is fine if it is temporary code in the running game, nothing to download or install,
+plug and play, and it keeps working as the recomp is updated. Read further the same day (code and the recomp's
+runtime headers only; nothing written, no key pressed):
+- **Where the animation comes from:** the map's Travel (the virtual method main+0x215b0c8, vtable entry main+0x372b2e0)
+  calls main+0x1fd1700(helper, &name), the helper most likely the map screen + 0x3e0; `Sequence/*.ainb` has no warp
+  action, so the dissolve and the loading screen come from the sequence manager working through the queued request:
+  calling main+0x1fd1700 with a valid helper should give both. Not checked: with the game not paused by the map, and
+  whether the queue's state checks refuse it in an event or a shrine.
+- **A. A game function pointer written as data (the recommended route):** in the recomp every indirect call of the
+  game's code (a vtable, a callback) finds its target by guest address in one table (runtime/dispatch.h), and guest
+  memory is at the same addresses in the process. So a function pointer the app writes into the game's data, as it
+  writes stamps, is called as that game function on the game's own thread: no host code. Tied only to the game
+  version's addresses (found by signature as the live readings are), so a new recomp build of the same game keeps
+  working. Still to find: a call made every frame through a pointer the app can change, whose arguments it can set
+  (the helper and the name), some free guest memory, and the pointer put back after one call. Days of reading code.
+- **B. A temporary hook in the running program:** the app reroutes one per-frame function of the recomp to code it
+  writes into the process, which calls the travel function on the game thread when asked. Works, but depends on the
+  recomp runtime's own layout (a runtime update can break it), and writing code into another process is what antivirus
+  programs flag. 3 to 5 days. The fallback if A finds no usable call.
+- **C. The game's own map driven by keys:** no writes at all; the game window in front, default keys, the player's
+  hands off the keyboard meanwhile. 2 to 3 days.
+The first in-game test of A or B: Link in the open world, the app asks for one travel to a shrine nearby, the player
+watches for the dissolve and the loading screen, having saved first (a crash is possible on a first try).
 
 ## The order of the work from here (the player, 2026-11-24)
 

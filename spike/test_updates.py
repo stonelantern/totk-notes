@@ -357,7 +357,9 @@ def main():
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{httpd.server_address[1]}'
     try:
-        with scratch() as tmp, patched(t, DATA=os.path.join(tmp, 'data')), patched(updates, TEST_URL=f'{base}/latest'):
+        # (the running version is taken as 1.0.0 whatever the app's own number, so that the made-up v1.0.1 is newer)
+        with scratch() as tmp, patched(t, DATA=os.path.join(tmp, 'data')), patched(updates, TEST_URL=f'{base}/latest'), \
+                patched(updates, RELEASE='1.0.0'):
             os.makedirs(t.DATA)
             checks_local()
             checks_release(base, tmp)

@@ -329,4 +329,7 @@ For simple tasks, skip unnecessary delegation and reviews.
   agrees. Never commit `cache/`, `build/`, `dist/` or `CLAUDE.local.md` (.gitignore). Several chats may work at
   once: commit only the files of your own change (`git add <files>`), never `git add -A` over another chat's work.
 - Do not make changes to the game's code without user approval.
+- Releases (the user, 2026-11-30): Claude decides when to release and makes the releases it is confident in on its
+  own; one that needs the user to test something first says so and waits. The roadmap, the checks before every tag
+  and what is gated on the user: `PLANNED.md` "Release roadmap", kept current as the user adds work.
 - Report failures honestly; never call something verified if it was not run.
