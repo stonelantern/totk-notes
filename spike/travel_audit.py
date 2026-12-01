@@ -160,7 +160,10 @@ def gate1_live():
         time.sleep(0.2)
 
 
-SEQ_MGR = 0x395dff0               # the sequence manager, through its global (the queue main+0xcac4cc works on)
+# The sequence manager, through its global: the object main+0x1fd1648 passes to the queue main+0xcac4cc. It is
+# main+0x395dff8, not the main+0x395dff0 that c8e32c reads (a different object, whose +0xa8 stays zero through a
+# travel: the first run of this watcher pointed at that one and saw nothing).
+SEQ_MGR = 0x395dff8
 G_TARGET = 0x3a270e0              # the stub main+0x609848 reads its call target here (zero in play)
 G_ARG = 0x3a270e8                 # and its second argument here (zero in play)
 
@@ -182,7 +185,7 @@ def gate4(seconds=90.0):
     print('vtable of screen 0x20 now: main+%#x' % (u(s) - base))
     print()
     print('Open the map in the game and fast travel. Every change is printed; it stops after %g s.' % seconds)
-    print('%8s  %-10s %-26s %s' % ('t', '+0xa8', 'screen 0x20 +0x18..+0x3f', 'name'))
+    print('%8s  %-12s %-26s %s' % ('t', '+0xa8', 'screen 0x20 +0x18..+0x3f', 'name   (then the bits set)'))
     t0 = time.time()
     last = None
     while time.time() - t0 < seconds:
@@ -195,7 +198,7 @@ def gate4(seconds=90.0):
         now = (word, head, name)
         if now != last:
             bits = ' '.join(str(i) for i in range(32) if word >> i & 1)
-            print('%8.3f  %#010x %-26s %r   bits %s'
+            print('%8.3f  %#012x %-26s %-24r %s'
                   % (time.time() - t0, word, head[:13].hex(), name, bits))
             last = now
         time.sleep(0.005)

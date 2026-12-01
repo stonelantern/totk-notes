@@ -2200,3 +2200,47 @@ race with.
 
 Still to read for gate 3: where the map decides to offer Travel (the checks the app must copy before it offers a
 point), and the `EnableWarpFlag` of each point.
+
+### Gate 4: three fast travels watched in the game (2026-12-01, reads only)
+The player made three ordinary fast travels on the game's own map while `spike/travel_audit.py gate4` sampled the
+running game at about 200 Hz and printed every change. (The first run of the watcher pointed at
+`*(*(main+0x395dff0))`, which `c8e32c` reads and whose +0xa8 stays zero throughout: the sequence manager is
+`*(*(main+0x395dff8))`, the object `main+0x1fd1648` hands to the queue. Corrected, and the constant now says so.)
+
+**Everything route A assumes about the helper was confirmed.** On each travel, UI screen 0x20's name buffer held the
+name the Travel handler built -- `StartPos_CDungeon133`, `StartPos_CDungeon127`, `StartPos_CheckPoint126` -- and its
++0x18..+0x3f changed at the same moment, which is `1fd147c` writing the start and end positions into the helper. So
+screen 0x20 is the helper, its +0x40 holder is where the name goes, and those bytes are a reliable sign that the call
+has gone through. The two globals route A borrows read zero throughout.
+
+**It also showed what a name looks like for each kind of point:** a shrine is `StartPos_C` + `Dungeon133` (the
+cave-like case, kind 6) and a Depths lightroot is `StartPos_` + `CheckPoint126` (kind 7). The app can build these
+from the point's own id.
+
+**And it answered the question the code could not: nothing blocks a repeat.** The state word +0xa8 held bits 15 and
+17 the whole time (0x28000). Per travel it did this:
+
+      +0 ms      bit 14 up            the request is queued
+      +11 ms     bit 14 down          the manager has already taken it -- within one frame at 30 fps
+      +6.4 s     bit 0 up, 5 ms       the scene change itself
+      +13 s      bit 14 up, 5 ms      a second request (the arrival's own)
+      +14 s      the name is blanked by the game
+
+Bit 14 lasts about 11 milliseconds and bit 0 about 5, so neither is a lasting "busy" flag: a second request on the
+next frame would be accepted, exactly as `cac4cc` and `cac698` read. The app must therefore fire exactly once, and
+cannot do it by writing and unwriting the name, which is several bytes and would still stand for a whole frame.
+
+**The sequence this settles.** The one-shot is the target global, not the name:
+1. Build the copy of screen 0x20's vtable in the tail of its own name buffer (8-byte aligned, at +0x90): the 19 real
+   entries, with slot 7 set to `main+0x609848`.
+2. Write `*(main+0x3a270e8)` = screen+0x40 (its own name holder) and `*(main+0x3a270e0)` = `main+0x1fd146c`, the bare
+   `ret` that is screen 0x20's own slot 7 today. The stub is now harmless.
+3. Swap the screen's vtable pointer to the copy. Every frame now calls `ret`: nothing happens, and nothing in the
+   game depends on that slot's result.
+4. Write the destination name into the buffer at +0x4c. Still harmless, because the target is still `ret`.
+5. Arm: one aligned 8-byte write, `*(main+0x3a270e0)` = `main+0x1fd1700`.
+6. Watch screen 0x20's +0x18..+0x3f from a thread of its own. The instant they change the call has gone through;
+   disarm with one aligned 8-byte write back to the `ret` stub, and blank the name.
+7. Put the vtable pointer back, then zero both globals.
+The armed window is at most one frame and the disarm is a single write, so exactly one request is queued. Arming and
+disarming are each one aligned word, which is what makes this exact rather than a race the app hopes to win.
