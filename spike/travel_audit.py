@@ -6,10 +6,15 @@
   travel_audit.py live       the running game: UI screen 0x20 (the real helper: its name buffer and event names),
                              map screen 0x26 + 0x3e0 (the helper the first write-up took, which is not one), and the
                              sequence manager's state word
+  travel_audit.py gate1      gate 1 of the plan: the per-frame call that reaches UI screen 0x20. Offline, the screen
+                             manager's pass over every screen (vtable slot 6, main+0x1fd32ec) and the job that calls
+                             each listed screen's own vtable slot 7 (main+0xea5ed0); live, the manager's "resident"
+                             mask and the per-frame id lists, which must hold screen 0x20.
 """
 import os
 import struct
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -17,6 +22,9 @@ sys.path.insert(0, os.path.join(HERE, '..', 'app'))
 
 HANDLER = (0x215b0c8, 0x215bf40)  # the map's Travel handler (slot 49 of the vtable at main+0x372b158)
 CALL = 0x215be44                  # `mov x0, x20` right before `bl 0x1fd1700`
+SCREEN_MGR_VT = 0x36d95e8         # the screen manager's vtable (the object at uimgr+0x1e8)
+SCREEN20_VT = 0x36d8f38           # UI screen 0x20's vtable, 19 entries
+JOB = 0xea5ed0                    # the per-frame job that calls each listed screen's slot 7
 
 
 def offline():
@@ -88,5 +96,65 @@ def live():
           % (seq, w))
 
 
+def gate1():
+    """Gate 1: is screen 0x20 reached every frame while it is hidden? Offline half -- the two functions that make
+    the per-frame call, read from the code, with the loads that matter printed from the disassembly so that a build
+    with another layout shows up as a mismatch instead of passing quietly."""
+    import xref
+    from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
+    img = xref.IMG
+    u64 = lambda a: struct.unpack_from('<Q', img, a)[0]
+    md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+    def body(start, end):
+        return ['%#x  %s %s' % (i.address, i.mnemonic, i.op_str) for i in md.disasm(img[start:end], start)]
+    print('screen manager vtable main+%#x (the object at uimgr+0x1e8), slot 6 = main+%#x' % (
+        SCREEN_MGR_VT, u64(SCREEN_MGR_VT + 6 * 8)))
+    print('  its pass over the screens (the loop head, index == the screen id):')
+    for line in body(0x1fd3398, 0x1fd33c4):
+        print('   ', line)
+    print('  a screen whose bit is clear in the mask at manager+0x70 is skipped (the test):')
+    for line in body(0x1fd3514, 0x1fd3528):
+        print('   ', line)
+    print('  an id over 0x16 that is in neither special mask is pushed on the list at list+0x2e (count at +0x67):')
+    for line in body(0x1fd3618, 0x1fd3644):
+        print('   ', line)
+    print('the job that works through that list, main+%#x: each id calls that screen own vtable slot 7' % JOB)
+    for line in body(0xea5f74, 0xea5fa0):
+        print('   ', line)
+    print('screen 0x20 vtable main+%#x, slot 7 = main+%#x:' % (SCREEN20_VT, u64(SCREEN20_VT + 7 * 8)))
+    for line in body(u64(SCREEN20_VT + 7 * 8), u64(SCREEN20_VT + 7 * 8) + 4):
+        print('   ', line)
+    print('  (map screen 0x26 slot 7 = main+%#x, a real one: only screen 0x20 has the stub there)'
+          % u64(0x36d70f8 + 7 * 8))
+
+
+def gate1_live():
+    """Gate 1, live half: the manager's resident mask and the id lists it rebuilds every frame, read twice so that a
+    list that only holds the screen in one frame cannot pass."""
+    import gamecode
+    import memprobe as mp
+    p = mp.Proc(mp.pid_of('totk.exe'))
+    base = gamecode.main_base(p)
+    u = lambda a: struct.unpack('<Q', p.read(a, 8))[0]
+    i32 = lambda a: struct.unpack('<i', p.read(a, 4))[0]
+    mgr = u(u(u(base + 0x395dc70)) + 0x1e8)
+    print('screen manager %#x, vtable main+%#x, %d screens' % (mgr, u(mgr) - base, i32(mgr + 0x50)))
+    for name, off in (('resident (manager+0x70)', 0x70), ('closing (manager+0x90)', 0x90)):
+        v = int.from_bytes(p.read(mgr + off, 32), 'little')
+        print('  %s: %s' % (name, ' '.join('%#x' % i for i in range(256) if v >> i & 1)))
+        if off == 0x70:
+            print('   screen 0x20 resident:', bool(v >> 0x20 & 1))
+    lists = u(u(base + 0x396a928))
+    for n in range(2):
+        d = p.read(lists, 0x68)
+        got = {}
+        for name, at, cnt in (('A', 0x1c, 0x24), ('B', 0x25, 0x2d), ('C', 0x2e, 0x67)):
+            got[name] = list(d[at:at + d[cnt]])
+        print('  frame %d lists: %s' % (n, {k: [hex(i) for i in v] for k, v in got.items()}))
+        print('   screen 0x20 on a list:', any(0x20 in v for v in got.values()))
+        time.sleep(0.2)
+
+
 if __name__ == '__main__':
-    {'offline': offline, 'live': live}[sys.argv[1] if len(sys.argv) > 1 else 'offline']()
+    {'offline': offline, 'live': live, 'gate1': gate1, 'gate1-live': gate1_live}[
+        sys.argv[1] if len(sys.argv) > 1 else 'offline']()

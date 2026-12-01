@@ -2087,3 +2087,38 @@ Carried over from the first list (each belongs to the gate named):
   loading screen exists only while it shows, while screen 0x20 is there with nothing showing: not the same object
   (read from the code, not compared live), so the swap does not touch what the travel timing reads.
 No game code is changed at any step; one game object's vtable pointer is changed for the length of one call.
+
+### Gate 1 passed (2026-12-01, reads only; `spike/travel_audit.py gate1` / `gate1-live` re-run it)
+The question was whether UI screen 0x20, the travel helper, is reached every frame while it is hidden, so that the
+app can have the game call one of its vtable slots. It is, and the slot it is reached through does nothing today.
+
+**The screen manager.** The object at `uimgr+0x1e8` (vtable main+0x36d95e8) is the UI screen manager: `+0x50` the
+number of screens (55 live), `+0x58` the array `getScreen` indexes, `+0x60`/`+0x68` a byte per screen holding its own
+index (0xff marks a dead slot: index 0x0c), `+0x70` a 256-bit mask of the screens that exist, `+0x90` the same of the
+screens being closed. Its vtable slot 6, `main+0x1fd32ec`, is the per-frame pass: it walks index 0..54 (the index is
+the screen id), skips a null slot and a slot whose byte is not its own index, and then
+- with the screen's bit set in the closing mask at +0x90, calls the screen's vtable slot 6 and, if that returns true,
+  its slot 3, clears the entry and both bits;
+- else, with the screen's bit set in the mask at +0x70, sorts the id onto one of three lists held by the object
+  `*(*(main+0x396a928))`: ids 0x00..0x16 are handled in the pass itself (one case calls the screen's slot 7 there),
+  ids 0x17..0x2f that are in one of two fixed masks (0x8800_40000000 and 0x420_00000000) go on the list at +0x1c
+  (count +0x24), and every other id -- screen 0x20 among them -- on the list at +0x2e (count +0x67). The lists are
+  cleared at the top of the pass and rebuilt each frame.
+- **The per-frame call.** `main+0xea5ed0` is the job that works through the list at +0x2e (an atomic index at
+  list+0x68 hands each worker an entry, so several threads share it). For each id it does `screen = (*(uimgr+0x1e8)
+  ->array)[id]`, loads the screen's vtable and calls **slot 7** with x0 = the screen and x1 = a per-frame context
+  (`[arg+8]`). Ids 0x37 and 0x38 are terminators, not screens.
+- **Screen 0x20's slot 7 is `main+0x1fd146c`, a bare `ret`.** The map screen's own slot 7 is `main+0xc8e084`, a real
+  one, so the stub is this screen's: the game does no work there and nothing depends on its result (the return value
+  is not read). It is called with x0 = screen 0x20 every frame, which is exactly the call route A needs, and
+  replacing it in a copied vtable costs the game nothing.
+- Live (main recomp, 1.4.3, in play with the map closed): the mask at manager+0x70 has bit 0x20 set (every resident
+  screen: 0x00 and 0x02..0x36), the closing mask is empty, and the list at +0x2e held 0x20 in both frames sampled.
+
+**What this changes for the rest of route A.** The forwarder (gate 2) is reached with x0 already the helper, so it
+does not have to produce one; and because the vtable it is reached through is the app's own copy, anything the
+forwarder loads from `[x0]` -- the vtable -- is memory the app controls. A forwarder of the shape "load the argument
+and the call target from the object's vtable, keep x0" is therefore enough, and the audit's objection to the pattern
+`ldr x8,[x0]; ldr x1,[x8,#off]; br x1` (that it puts the target in x1) applies only to that one shape. The scan at
+gate 2 should look for both, and for one that takes its argument from a field of the screen the app can write
+(+0x18..+0x3f are zero with no travel made yet, but `1fd147c` writes them during the travel itself).
