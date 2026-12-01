@@ -1856,15 +1856,16 @@ only (the game's code through `spike/xref.py`, the running main recomp read with
 written and no key was pressed. The route is gated on a supervised in-game test before it ships (PLANNED.md).
 
 ### What the game's Travel does (main.bin, game 1.4.3)
-- The map screen's Travel handler (virtual method main+0x215b0c8, vtable slot main+0x372b2e0; x19 = the map screen)
-  builds the name `StartPos_%s` (shrines) or `StartPos_C%s` (cave-like points) and calls `main+0x1fd1700(helper,
-  &name)`, helper = map screen + 0x3e0 (`add x20, x19, #0x3e0` at 0x215b520); a medallion-like point calls
-  `main+0x1fd1470(helper, &pos, &rot)` instead. Only after that does it set `MapData.IsWarpRequested` (0x215be7c),
-  which `Sequence/Map.module.ainb` reads only to close the menu, and clear [map+0xcae].
+- The map's Travel handler (virtual method main+0x215b0c8, slot 49 of the vtable at main+0x372b158) builds the name
+  `StartPos_%s` (shrines) or `StartPos_C%s` (cave-like points) and calls `main+0x1fd1700(helper, &name)`; a
+  medallion-like point calls `main+0x1fd1470(helper, &pos, &rot)` instead. Only after that does it set
+  `MapData.IsWarpRequested` (0x215be7c), which `Sequence/Map.module.ainb` reads only to close the menu, and clear
+  [x19+0xcae]. CORRECTED by the audit (end of this section): the helper is UI screen 0x20, not "map screen + 0x3e0",
+  and x19 is not the map screen (id 0x26) but an object of another class (vtable main+0x372b158).
 - `main+0x1fd1700(helper, &name)`: looks the name up in the start-position tables (global main+0x3961b10 -> +0xc8
   then +0xd8), and on a hit calls `main+0x1fd147c(helper, &startpos, &endpos)` which fills the helper (pos/rot at
-  helper+0x18..+0x38 from global main+0x395ea40, the name copied into the helper's buffer at +0x40, two SafeString
-  banc names at helper+0x168 and +0x208), builds the ~6.9 KB scene-change request (keys StartPos, StartRot,
+  helper+0x18..+0x38 from global main+0x395ea40, the name copied into the helper's buffer at +0x40, and one of the
+  two event names the helper holds at +0x168 / +0x208, chosen by `Sequence_IsNeedTrigPadEndEvent`), builds the ~6.9 KB scene-change request (keys StartPos, StartRot,
   StartPosName, NextBanc) and queues it with the sequence manager (`main+0xcac4cc`, under its mutex, into a pooled
   intrusive list the game thread drains later). The dissolve and the loading screen come from the sequence manager
   processing that queued request in native code, not from any Sequence AINB: so getting the game thread to run
@@ -1883,14 +1884,17 @@ written and no key was pressed. The route is gated on a supervised in-game test 
   the recomp build, so a recomp update of the same game keeps working. The app writes NO executable code of its own:
   the only code that runs is the game's own `main+0x1fd1700` and an existing game forwarder, reached through dispatch.
 
-### The map screen and its helper are resident with the map CLOSED (key finding, live read 2026-12-01)
+### The UI screens are resident with the map CLOSED (live read 2026-12-01; the helper part CORRECTED by the audit)
 - `uimgr = *(*(main+0x395dc70))`; `screens = *(uimgr+0x1e8)`; `count = screens[+0x50]` (55 live); `arr =
   *(screens+0x58)`; `screen(id) = arr[id*8]` (from getScreen `main+0x89f9b0`). With the map closed, screens 0x00 and
-  0x02..0x36 are resident (only 0x01 and 0x0c null); the map is id 0x26 (the Travel handler calls
-  `getScreen(0x26)` right after queueing and sets its byte +0x1d = 1). Map screen 0x26 and its helper (screen+0x3e0)
-  were live the whole time -- so route A can REUSE the game's own helper as the x0 of `main+0x1fd1700` instead of
-  crafting a full helper object from scratch. The one argument still to supply is x1 = a pointer to a C-string holding
-  an existing start-position name (`StartPos_<Dungeon...>` etc.).
+  0x02..0x36 are resident (only 0x01 and 0x0c null); the map is id 0x26 (`1fd147c` calls `getScreen(0x26)` right
+  after queueing and, through `1fa8654`, sets its byte +0x1d = 1).
+- WRONG as first written: "the helper is map screen + 0x3e0, so route A can reuse it". Map screen + 0x3e0 is an
+  array of empty string slots (its +0x40 points at the shared empty string in main's read-only data, capacity 0):
+  `1fd1700` on it would copy the name with a length of -1 into read-only memory and `1fd147c` would overwrite the
+  slots with a position: a crash. The `add x20, x19, #0x3e0` at 0x215b520 belongs to another case of the handler's
+  switch. The real helper is UI screen 0x20, also resident with the map closed (audit below). x1 is not a pointer to
+  a C string either: `1fd1700` reads `ldr x2, [x1]`, so x1 points at an object whose first word is the `char*`.
 
 ### Handing the game the call (the remaining build work)
 - The app cannot set CPU registers from outside; the this/args of an injected call must come from guest memory the
@@ -1898,7 +1902,9 @@ written and no key was pressed. The route is gated on a supervised in-game test 
   app controls, calls `main+0x1fd1700(real_helper, &name)`. A scan of main.bin for "forwarder" functions whose first
   instructions load the call target and x1 (and, optionally, a new x0) only from the object they are passed found 27
   that set x1 and 210k candidates overall (`argcall.py`); the fitting one plus a small fake object laid out to match
-  is the plumbing.
+  is the plumbing. (Audit: `argcall.py` was never committed, so the 27 cannot be reproduced, and the pattern quoted
+  below, `ldr x8,[x0]; ldr x1,[x8,#off]; br x1`, puts the target itself in x1 and leaves x0 = the fake object: it
+  does not give `1fd1700(helper, &name)`. The constraints the forwarder must meet are in the audit.)
 - The app has no remote allocation today (it only reads/writes guest memory; `livestamps.open_writer` is
   PROCESS_VM_WRITE only). Scratch guest memory to hold the name string and the fake object is the open piece. A DATA
   page from VirtualAllocEx + WriteProcessMemory (no executable code, no CreateRemoteThread) stays within route A's "no
@@ -1906,9 +1912,10 @@ written and no key was pressed. The route is gated on a supervised in-game test 
   choice but is the player's call (it allocates memory in their game process).
 - The per-frame call site the app repoints (so the forwarder fires once and is then restored) is the other open
   piece: the resident UI screen array (`arr`) is one candidate -- replace a ticked screen's slot with the fake object,
-  let it be called once, restore -- but whether closed/inactive screens are ticked each frame is unverified.
+  let it be called once, restore -- but whether closed/inactive screens are ticked each frame is unverified. (Audit:
+  dropped. Every `getScreen(id)` caller, the game's own code and `app/loadingfade.py`, would get the fake object.)
 
-### Status
+### Status (as first written; the audit at the end of this section supersedes it)
 - Settled: the dispatch mechanism; the travel function and request path; the map screen + helper resident when
   closed (reusable); a forwarder scan. Open: the forwarder + fake-object layout, scratch guest memory
   (VirtualAllocEx data page vs. reusing safe existing memory -- player decision), the per-frame repoint-and-restore
@@ -1952,13 +1959,14 @@ rejected the "other two" (B and C).
 - UI screens: `uimgr = *(*(main+0x395dc70))` = 0x1362246f0; `screens = *(uimgr+0x1e8)`; `count = screens[+0x50]` = 55;
   `arr = *(screens+0x58)`; `screen(id) = arr[id*8]`. With the map CLOSED, ids 0x00 and 0x02..0x36 were resident (only
   0x01 and 0x0c null). Map = id 0x26; its helper at screen+0x3e0 was a live object (the region read back as an array
-  of empty-SafeString entries {sentinel cstr ptr main+0x361dbf8, 0, 0x1ffffffff, 0} on a 0x20 stride).
+  of empty-SafeString entries {sentinel cstr ptr main+0x361dbf8, 0, 0x1ffffffff, 0} on a 0x20 stride). (Audit: that
+  pattern is exactly why it is not the helper: see the audit.)
 - Forwarders: `argcall.py` walked ~210k function starts symbolically (registers as expressions of the incoming x0,
   stack prologue allowed, stop at the first br/blr/bl) and found 27 whose call target and x1 come only from the passed
   object -- pattern `ldr x8,[x0]; ldr x1,[x8,#off]; br x1` and the like. One of these plus a crafted fake object is how
   the game thread is made to call `1fd1700(real_helper, &name)` with no injected code.
 
-### What is NOT yet known (uncertainties, to settle before it ships)
+### What is NOT yet known (as first written; the audit's gates below replace this list)
 - **Does the queue accept the request with the game unpaused?** The open map pauses the game; on the app's path the
   game is running. The sequence manager's state checks (bits at manager+0xa8, the current banc string at +0xb0) may
   refuse the request during an event, a shrine, a cutscene or a load. Unverified; needs the supervised test.
@@ -1987,3 +1995,78 @@ rejected the "other two" (B and C).
 - **Other recomps / game versions.** The addresses are found by signature so the trick should carry across recomp
   builds of the same game, but this was read only on the main recomp (1.4.3); it is unverified on UltraTears or on the
   older game builds, and each would be experimental until its supervised test.
+
+### Audit (2026-12-01, same day; reads only, `spike/travel_audit.py offline` / `live` re-runs the checks)
+An audit of the write-up above against the game's code and the running game (main recomp, 1.4.3; nothing written).
+**The plan as written would have crashed the game on its first try**; the route itself still stands, and on the
+corrected facts it needs less than the write-up thought (no scratch memory for the name).
+
+**Corrected: the helper is UI screen 0x20, not map screen + 0x3e0.**
+- The Travel handler is a switch on the chosen action (`[[x19+0x258]+0x60]`, table at main+0x2d170f4): case 4 goes
+  to 0x215b520 (the `add x20, x19, #0x3e0` the first write-up took), case 5 (Travel) goes to 0x215b664. Travel then
+  switches on the point's kind (`[x19+0x308]`, table at main+0x2d17104): kind 6 -> `StartPos_C%s` or `StartPos_%s`,
+  kind 7 -> `StartPos_%s`, kind 15 -> a fixed name (`WarpPos_StartIsland_WakeupAltar`, `WarpPoint_BlueprintShrine`),
+  kind 16 -> `1fd1470(helper, &pos, &rot)` (medallions). On every one of these paths the last write of x20 before the
+  call is 0x215b69c: x20 = `getScreen(0x20)` passed through its vtable slot 0 with a type id (`main+0x1fd1ad0`,
+  which returns the screen itself when the type matches). So the helper is UI screen 0x20 (vtable main+0x36d8f38, 19
+  entries; its methods sit beside `1fd1700` at main+0x1fd1xxx: `1fd1700` is its own non-virtual method).
+- Live, map closed, no travel yet this boot: screen 0x20 is resident; +0x40 = a `char*` to S+0x4c with capacity 256
+  at +0x48 (the name buffer `1fd1700` expects); +0x168 = `DmF_SY_WarpIn` and +0x208 = `DmF_SY_PadEndAndWarp`
+  (capacity 64 each: the warp-out events, chosen by `Sequence_IsNeedTrigPadEndEvent`; the request carries the event,
+  which supports "the dissolve comes from the queued request"); +0x18..+0x3f all zero (the slots `1fd147c` fills).
+  Map screen 0x26 + 0x3e0 instead holds empty-string slots whose +0x40 points at main+0x361dbf8 with capacity 0:
+  `1fd1700` on it copies `min(len, cap - 1)` = -1 bytes into read-only memory.
+- x19 of the handler is not the map screen either: its vtable is main+0x372b158 (built by `main+0xd93534`, a
+  0xcb8-byte object made through a factory) while screen 0x26's is main+0x36d70f8. No object of that class was found
+  in the first 0x3000 bytes of any resident screen, or one pointer from them, with the map closed.
+
+**Corrected: x1.** `1fd1700` does `ldr x2, [x1]`: x1 points at an object whose first word is the `char*` (the
+game passes a stack FixedSafeString-like {char*, capacity}). It also compares `[helper+0x40]` with `[x1]` and skips
+its copy when they are equal. So the app can write the name into screen 0x20's own buffer (S+0x4c, up to 255 bytes,
+NUL-terminated) and pass x1 = S+0x40: **no scratch memory is needed for the name**. A name the lookup does not find
+returns before anything is touched (0x1fd1758 -> 0x1fd1778), so a wrong name is a no-op.
+
+**Confirmed.** Guest addresses are host addresses (`runtime/cpu.h` "memory: guest addresses are host addresses";
+`LD64(a)` is a plain load), so a data page anywhere in the process is readable by game code. Only
+`Sequence/Map.module.ainb` names `IsWarpRequested` (all 21,745 AINB/ASB/event-flow files scanned, packs opened), so
+the app's path not setting it should only skip the map's close step. The request size (0x1b20 bytes of stack) holds.
+
+**New constraints the first write-up missed.**
+- The dispatch table holds only the recomp's function starts (`recomp/gen.py`: seeds, every BL target, every
+  materialised code address); `rt_dispatch_lookup` returns NULL elsewhere. Every address the app writes as a code
+  pointer must be such a start, or the game dies. `1fd1700` is a BL target (its one caller is 0x215be48), so it is
+  one in every recomp build; the forwarder should also be a BL target so that this survives rebuilds.
+- Swapping a slot of the screen array (`arr`) is out: every `getScreen(id)` caller, the game's own code and
+  `app/loadingfade.py`, would get the fake object. Swap one object's vtable pointer instead (it keeps its fields).
+- The forwarder must leave x0 = screen 0x20, give x1 = S+0x40 (either `add x1, x0, #0x40` or a load from a field of
+  S the app writes), and reach `1fd1700` through S's vtable (the fake vtable: the 19 real entries, plus the slot the
+  forwarder calls set to `1fd1700`). A fake vtable needs about 160 bytes: S's name buffer has about 200 spare bytes
+  after the name (unverified that nothing else writes its tail), or a VirtualAllocEx data page.
+- After queueing, `1fd147c` calls `getScreen(0x26)` and, since the map screen is resident, always runs `1fa8654`
+  on it (byte +0x1d = 1, then `main+0xc8e32c`, a larger function with GameData checks). On the app's path the map is
+  closed: what that does to a closed map is unknown.
+- The queue (`main+0xcac4cc`) refuses when bit 11 of the manager's +0xa8 is set and sets bit 14 after a request is
+  queued (live, in play: +0xa8 = 0x28000, bits 15 and 17). Whether a second request while one is pending is refused
+  or harmless is not read yet; an outside program cannot promise to restore a pointer before the next frame, so this
+  must be known.
+- The map only offers Travel where the game allows it; calling `1fd1700` skips those checks. The point's own unlock
+  (`EnableWarpFlag`, a per-point GameData flag name the map's data parser reads, main+0x207fd3c) and any "no fast travel
+  now" state must be checked by the app from live GameData before it offers Travel. Where the map decides to offer
+  Travel is not found yet.
+
+**The plan, in gates (each stops route A if it fails):**
+1. Offline: the UI manager's per-frame loop over the screens (which vtable slot, and whether hidden screens are
+   skipped). If screen 0x20 is not called every frame while hidden, find another always-called object; if none, stop
+   and report (route B is the player's fallback only if they agree).
+2. Offline: a forwarder meeting the constraints above, among BL targets, found by a committed script; its signature
+   for `gamecode.locate`.
+3. Offline: a second request while one is pending (`cac4cc`/`cac698` and bit 14); `1fa8654`/`c8e32c` on a closed map;
+   where the map decides to offer Travel (the checks to copy).
+4. Live reads: the same layout on a fresh boot (screen 0x20's buffers before any map use) and after one normal travel
+   from the game's map (S+0x18..+0x3f and the name filled as predicted).
+5. A harmless write probe (player present): swap screen 0x20's vtable pointer to an exact copy and back, checking the
+   swap, the restore and that nothing changes in play. This is the first write of a code pointer, so it is the
+   player's call.
+6. The supervised travel: saved first, Link in the open world, one travel to a nearby activated shrine; watch for the
+   dissolve, the loading screen, the arrival, a closed map that still opens, and no second travel.
+No game code is changed at any step; one game object's vtable pointer is changed for the length of one call.

@@ -175,14 +175,23 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
 - Settled: the dispatch mechanism (a guest function pointer the app writes is called as that game function, no host
   code; the app writes no executable code of its own); the travel call `main+0x1fd1700(helper, &name)` and the queued
   scene-change request that gives the warp and loading screen.
-- Key find: the map UI screen (id 0x26) and its helper (screen+0x3e0) are RESIDENT with the map closed (live read of
-  the main recomp), so route A can reuse the game's own helper for x0 and need only supply x1 = a pointer to an
-  existing start-position name string. This removes the hardest part (crafting a helper).
-- Open, in order: (1) pick the forwarder (27 candidates scanned) + lay out a small fake object so the game thread
-  calls `1fd1700(real_helper, &name)`; (2) scratch guest memory for the name string and fake object -- a VirtualAllocEx
-  DATA page (no code, no remote thread; AV-mild) is the likely choice but is the player's call; (3) the per-frame call
-  site to repoint-and-restore; (4) confirm the queue accepts the request unpaused with the map closed. Then the gated
-  supervised in-game test above.
+- ~~Key find: the map screen (0x26) + 0x3e0 is the helper~~ WRONG (audit, same day, docs/RESEARCH.md "Audit"): that
+  is a different case of the handler and would have crashed the game. The real helper is UI screen 0x20, also
+  resident with the map closed; it holds its own name buffer, so the app writes the name there and passes x1 =
+  screen+0x40 (x1 points at a `char*`, not at the string): no scratch memory for the name. A wrong name is a no-op.
+- Not usable as written: the screen-array slot swap (every `getScreen` caller would get the fake object; swap one
+  object's vtable pointer instead) and the forwarder pattern quoted (wrong registers; `argcall.py` never committed).
+- The gates, in order; each stops route A if it fails (details in docs/RESEARCH.md "Audit"):
+  1. Offline: is screen 0x20 called every frame while hidden (the UI manager's loop)? Else another always-called object.
+  2. Offline: a forwarder (x0 kept, x1 = screen+0x40, target through the vtable; a BL target so every recomp build has
+     it in its dispatch table), found by a committed script, with its signature.
+  3. Offline: a second request while one is pending; what the travel does to the closed map (`1fa8654`); where the
+     map decides to offer Travel, so the app checks the same (point unlocked, no "no travel now" state) live.
+  4. Live reads: screen 0x20 on a fresh boot and after one normal travel from the game's map.
+  5. A harmless write probe with the player: swap screen 0x20's vtable pointer to an exact copy and back.
+  6. The supervised travel test above.
+  The fake vtable (about 160 bytes) goes in the tail of screen 0x20's name buffer or a VirtualAllocEx data page (no
+  code): the player's call at gate 5. No game code is changed; one vtable pointer is changed for one call.
 
 ## The order of the work from here (the player, 2026-11-24)
 
