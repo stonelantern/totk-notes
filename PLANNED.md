@@ -115,6 +115,8 @@ Daily Bonus.
 
 **Released:**
 - 1.0.0 (2026-11-30), from commit 6d21d64 (the Compact window hotkey), not from main's newest: the tag was made there.
+- 1.1.0 (2026-11-30), commit daa0204: checked by update_e2e.py from a 1.0.0 build, the draft's zip against its
+  .sha256 and its version.txt, and the real GitHub API answering an installed 1.0.0 with 1.1.0 as newer.
 
 ## Fast travel from the app's map (asked 2026-11-30)
 
