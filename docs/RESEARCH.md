@@ -2176,3 +2176,27 @@ the app cannot borrow. Only this one is free.
   writes screen 0x26 through `1fa8654`. Where the game's own Travel runs has to be read: if it sits inside 0x26's
   own update, the app's path is a race the game never has.
 - Where the map decides to offer Travel, so the app checks the same before it offers it.
+
+### Gate 3, the part that can be read offline (2026-12-01)
+**The queue does not refuse a second request, so the app must not rely on it.** `main+0xcac4cc(manager, request)`
+refuses only on bit 11 of manager+0xa8 and on `[request+0x1960] != -1`; it then calls `main+0xcac698` and, if that
+succeeds, *sets* bit 14 of +0xa8. So **bit 14 is the result of queueing, not a guard against queueing again** -- the
+audit's note that it "is set after a request is queued" is right, but it does not stop the next one. `cac698` itself
+refuses on bit 0 of +0xa8, and otherwise compares the request's banc string (`[request+0x1a90]`) with the manager's
+current one (`manager+0xb0`): it goes on only when the current one is empty or the two are equal and the request's
+is not empty, which is what a travel inside the same field is. Whether bit 0 or bit 11 comes up once the scene
+change is under way -- which is what would make a repeat harmless -- is not read yet and is the one thing left
+before the sequence can be designed. The call fires every frame while the vtable is swapped and an outside program
+cannot restore a pointer before the next frame, so repeats are certain, not hypothetical.
+
+**What the travel writes into the map screen is three flag bytes.** `1fd147c` ends by running `main+0x1fa8654` on
+screen 0x26: that sets its byte +0x1d and calls `main+0xc8e32c`, which writes only +0x18 and +0x1c of the screen and
+otherwise reads GameData (the hash 0x7c138e1f) and works on its own stack. Screen 0x26's own per-frame slot 7,
+`main+0xc8e084`, writes nothing to the screen and reads none of those bytes; it works through the context it is
+passed. So the overlap between the app's path and the map screen's own update is three bytes of flags, each written
+whole. That does not make the two safe to run at once -- `c8e32c` reads GameData from a worker thread, which the
+game's own Travel does with the map open and the game paused -- but the screen's own update is not what it would
+race with.
+
+Still to read for gate 3: where the map decides to offer Travel (the checks the app must copy before it offers a
+point), and the `EnableWarpFlag` of each point.
