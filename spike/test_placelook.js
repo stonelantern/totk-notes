@@ -26,7 +26,7 @@ const PARTS = { PaMapIconFairyFountain_00: { states: { In: [0, 1, 2] } }, PaMapI
 let pinned = false;
 const M = loadParts(['markers.js'],
                     ['SHOP', 'PLACE_BY_CATEGORY', 'PLACE_BY_ICON', 'placeIcons', 'placeIcon', 'PLACE_OPEN', 'PLACE_SHOWN', 'placeFound',
-                     'HIDE_DONE_KINDS', 'pinnedHere', 'discovered', 'togglesShow', 'visibleMarkers', 'HOVER_GROW', 'checkSpec', 'markerSpec'],
+                     'HIDE_DONE_KINDS', 'pinnedHere', 'discovered', 'togglesShow', 'visibleMarkers', 'placeShown', 'HOVER_GROW', 'checkSpec', 'markerSpec'],
                     { state, TYPES, PARTS, NEAR_SCALE: 2, SHRINE_FOUND: 2, dungeonShows: () => true,
                       isFocused: () => pinned, focusActive: () => pinned, focusKeeps: () => true });
 const look = (m, done, st) => M.markerSpec(m, done, st, 1, 0).opts;

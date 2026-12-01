@@ -41,6 +41,27 @@ const STAMP_ICONS = ['MapIconWeapon_72x72~w', 'MapIconCuisine_72x72~w', 'MapIcon
                      'MapIconHeart_72x72~w', 'MapIconStar_72x72~w', 'MapIconTreasureBox_72x72~w', 'MapIconSkull_72x72~w',
                      'MapIconLeaf_72x72~w', 'MapIconOre_72x72~w'];
 
+// A change to the game's stamps or pins (POST /api/marks: place, move or remove), taken up at once when it is made.
+// Returns '' or why it was not (the Stamp Box and an icon's card, card.js, say it).
+async function postMarks(body) {
+  try {
+    const r = await fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                          body: JSON.stringify(body) }).then((x) => x.json());
+    if (!r.ok) return r.error || (r.live === false ? 'The game is not running.' : 'Could not place it.');
+    marksLive.sig = '';
+    applyMarks(r, true);
+    return '';
+  } catch (e) { return 'Server not reachable.'; }
+}
+
+// What removes one of the player's stamps or pins (m: its marker), naming the mark as the map shows it: the server
+// removes nothing if the game has changed that slot since.
+function removeMarkBody(m) {
+  return m.type === 'stamp'
+    ? { action: 'remove', kind: 'stamp', slot: m.slot, pos: [m.pos[0], m.pos[2]], symbol: m.stamp }
+    : { action: 'remove', kind: 'pin', slot: m.slot, pos: [m.pos[0], m.pos[1], m.pos[2]], colour: m.pin };
+}
+
 function closeStampBox() {
   const box = $('stampbox');
   if (box) box.hidden = true;
@@ -81,12 +102,8 @@ function openStampBox(sx, sy) {
   box.style.left = `${Math.min(sx + 8, innerWidth - box.offsetWidth - 8)}px`;
   box.style.top = `${Math.min(sy + 8, innerHeight - box.offsetHeight - 8)}px`;
   const send = async (body) => {
-    try {
-      const r = await fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                            body: JSON.stringify(body) }).then((x) => x.json());
-      if (!r.ok) box.querySelector('.sbnote').textContent = r.error || (r.live === false ? 'The game is not running.' : 'Could not place it.');
-      else { marksLive.sig = ''; applyMarks(r, true); closeStampBox(); }
-    } catch (e) { box.querySelector('.sbnote').textContent = 'Server not reachable.'; }
+    const err = await postMarks(body);
+    if (err) box.querySelector('.sbnote').textContent = err; else closeStampBox();
   };
   for (const b of box.querySelectorAll('[data-stamp]')) {
     b.onclick = () => send({ action: 'stamp', pos: [wx, wz], layer, symbol: +b.dataset.stamp });
@@ -115,16 +132,12 @@ function openStampBox(sx, sy) {
     input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
   }
   const rm = box.querySelector('[data-remove]');
-  // A removal names the mark as the map shows it: the server removes nothing if the game has changed that slot since.
-  if (rm) {
-    rm.onclick = () => send(mine.type === 'stamp'
-      ? { action: 'remove', kind: 'stamp', slot: mine.slot, pos: [mine.pos[0], mine.pos[2]], symbol: mine.stamp }
-      : { action: 'remove', kind: 'pin', slot: mine.slot, pos: [mine.pos[0], mine.pos[1], mine.pos[2]], colour: mine.pin });
-  }
+  if (rm) rm.onclick = () => send(removeMarkBody(mine));
 }
 
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  if (typeof closeCard === 'function') closeCard();
   hoverAt(e.clientX, e.clientY);
   decideEffect();
   openStampBox(e.clientX, e.clientY);

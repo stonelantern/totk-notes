@@ -74,8 +74,9 @@ function legendIconDrawn(type) {
 // Legend icons are drawn large on a canvas of their own, cut to what their solid picture covers (glows and shadows,
 // fainter than SOLID, left out of the measure but kept) and fitted to the same size, so that every icon reads the
 // same size whatever its layout's margins, and none is cropped (the Korok friend's x2, the Dragon's Tear's top).
+// (`solid`: the alpha that counts as the picture; an icon drawn faint, as one not found yet, needs a lower one: card.js)
 const LEGEND_FIT = 30, SOLID = 140;
-function fitIcon(g, draw, core = null) {
+function fitIcon(g, draw, core = null, solid = SOLID) {
   const N = 240, big = document.createElement('canvas');
   big.width = big.height = N;
   const bg = big.getContext('2d', { willReadFrequently: true });
@@ -86,7 +87,7 @@ function fitIcon(g, draw, core = null) {
   const d = bg.getImageData(0, 0, N, N).data;
   let x0 = N, y0 = N, x1 = -1, y1 = -1;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    if (d[(y * N + x) * 4 + 3] >= SOLID) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (d[(y * N + x) * 4 + 3] >= solid) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   }
   if (x1 < 0) return;
   const f = Math.min(LEGEND_FIT / (Math.max(x1 - x0, y1 - y0) + 1), 1);

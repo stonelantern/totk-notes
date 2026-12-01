@@ -804,3 +804,42 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 #tourcard .tc-skip { border-color: transparent; color: var(--muted); padding-left: 0; padding-right: 0; background: none; }
 #gamereporttext { width: 100%; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .3);
                   color: var(--text); font: 11px/1.35 Consolas, monospace; }
+
+/* An icon's card, on a left click (card.js): the tooltip's glass, with its icon, state tag, facts, note and buttons. */
+#card {
+  position: fixed; z-index: 7; width: 290px; padding: 9px 11px 10px; border-radius: 8px;
+  background: var(--glass-hi); border: 1px solid var(--line); box-shadow: 0 6px 22px rgba(0, 0, 0, .55);
+  color: var(--text); font-size: 13px;
+}
+#card[hidden] { display: none; }
+#card .chead { display: flex; align-items: center; gap: 8px; }
+#card .chead > div { flex: 1; min-width: 0; }
+#card .cicon canvas { display: block; width: 44px; height: 44px; }
+#card .cname { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+#card .csub { color: var(--muted); font-size: 12px; }
+#card .cclose { align-self: flex-start; background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1;
+  cursor: pointer; padding: 0 2px; }
+#card .cclose:hover { color: var(--text); }
+#card .ctag { display: inline-block; margin: 7px 0 2px; padding: 1px 8px; border-radius: 10px; font-size: 12px;
+  border: 1px solid currentColor; }
+#card .ctag.ok { color: var(--ok); }
+#card .ctag.todo { color: var(--gold); }
+#card .cfact, #card .cwhere, #card .ccoord { color: var(--muted); margin-top: 3px; }
+#card .ccoord { font-size: 11px; }
+#card .cwhere:empty { display: none; }
+#card .devs { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; }
+#card .dev { display: inline-flex; align-items: center; gap: 4px; }
+#card .dev img { width: 26px; height: 26px; }
+#card .dev .q { display: inline-block; width: 26px; text-align: center; font-weight: 700; color: var(--muted); }
+#card .kpic { display: block; width: 176px; height: 99px; object-fit: contain; margin: 4px 0 1px; }
+#card .cnote { color: #ffe39a; font-style: italic; margin-top: 5px; overflow-wrap: anywhere; }
+#card .cnoteedit { display: flex; gap: 6px; margin-top: 6px; }
+#card .cnoteedit[hidden] { display: none; }
+#card .cnoteedit input { flex: 1; min-width: 0; padding: 4px 7px; border-radius: 4px; font: inherit; color: var(--text);
+  background: rgba(0, 0, 0, .35); border: 1px solid var(--line); }
+#card .cacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#card .cacts:empty { display: none; }
+#card button[data-act] { font: inherit; color: var(--text); background: rgba(233, 207, 122, .14); border: 1px solid var(--line);
+  border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+#card button[data-act]:hover { background: rgba(233, 207, 122, .3); }
+#card .cmsg { margin-top: 6px; color: #ffb0a0; font-size: 12px; }

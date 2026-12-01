@@ -3,8 +3,15 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased: after the audit (2026-11-24 on)
+## Unreleased (after 1.0.0)
 
+- **Click an icon for its card:** a left click on a map icon opens a small card beside it: its name, kind and region,
+  its state from your save (completed, opened, visited, open or closed), what the app knows of it (a chest's contents,
+  a Korok's puzzle, a dispenser's devices), where it is from Link, your note, and Pin, Note, Route and, for your own
+  stamps and pins, Remove. The card follows its icon as the map moves; Esc or a click elsewhere closes it. The right
+  click still opens the Stamp Box, and a temple's icon still opens its map.
+- **Chest contents:** an item icon that could not be shown is left out again (the page's script policy had blocked
+  that, so a broken picture could show).
 - **Great Fairy Fountains open and closed:** each fountain shows the game's closed bud until its Great Fairy is back,
   then the open flower, read from that fountain's own flag. Before, all four used one picture, solid once Link had
   been near.
@@ -26,6 +33,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Removed: the Skyview Tower region outline on hover.**
 - **Experimental versions: each check names the status row it confirms**, and that row is tagged with the check's
   number; the line under the live row goes once every check is done (the Status tab still says experimental).
+
+## 1.0.0 (2026-11-30, the first release): after the audit (2026-11-24 on)
 
 - **A hotkey for the Compact window:** choose one in the gear's Compact window card; pressed in the game, it shows or
   hides the Compact window over it, and the game keeps the keyboard.
@@ -51,7 +60,7 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   travel into or out of a temple now changes the map in the loading screen's black, as the game does; before, the map
   went dark with no picture and no Link until it caught up.
 
-## Unreleased: getting ready for the first release (2026-11-17 to 2026-11-23)
+## 1.0.0, continued: getting ready for the first release (2026-11-17 to 2026-11-23)
 
 The audit's plan, step by step:
 

@@ -143,7 +143,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   Then `mapgl.js` + `gl.js` (the WebGL renderer), `dungeon.js` (the temples' maps), `dragon3d.js`, `build3d.js`, and the panel's features (was
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
-  `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), and
+  `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), `card.js`
+  (an icon's card on a left click; `spike/test_card.js`), and
   `tour.js` last (the first-start tour; a renamed or moved element it points at fails `spike/test_tour.py`). The side
   panel is tabbed (Find / Notes / Legend / Status under the Link card).
 - `app/` also holds everything the app ships that reads the game (moved from `spike/` 2026-11-23, audit step 9): the

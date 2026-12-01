@@ -15,12 +15,14 @@ addEventListener('mouseup', (e) => {
   // A click (no drag) on an icon: the flash of light the game's map shows when an icon is chosen.
   if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) {
     decideEffect();
-    // A temple's or the Castle's icon opens its own map (dungeon.js).
+    // A temple's or the Castle's icon opens its own map (dungeon.js); any other icon its card (card.js), and a click
+    // on no icon closes the card.
     const m = state.selected >= 0 ? state.markers[state.selected] : null;
     if (m && m.type === 'location' && typeof DUNGEONS !== 'undefined' && DUNGEONS.has(m.key)) {
+      if (typeof closeCard === 'function') closeCard();
       const ld = state.linkDungeon;
       enterDungeon(m.key, ld && ld.key === m.key ? ld.floor : DUNGEONS.get(m.key).default);
-    }
+    } else if (typeof openCard === 'function') openCard();
   }
   drag = null;
   canvas.classList.remove('drag');
@@ -77,6 +79,10 @@ function hoverAt(sx, sy) {
   const tip = $('tip');
   // The nearest icon under the mouse is the selected one.
   state.selected = hits.length ? hits.reduce((a, b) => (b[2] < a[2] ? b : a))[3] : -1;
+  // (the icon whose card is open is left out: the card says it all, card.js; the others under the mouse stay)
+  if (typeof cardShows === 'function') {
+    for (let k = hits.length - 1; k >= 0; k--) if (cardShows(hits[k][0])) hits.splice(k, 1);
+  }
   if (!hits.length) { tip.hidden = true; return; }
   hits.sort((a, b) => a[1] - b[1]);
   const rows = hits.slice(0, 8).map(([m, done, , i], k) =>

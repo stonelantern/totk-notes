@@ -74,6 +74,49 @@ Already in place: README.txt for the zip (start, the Windows warning, what the a
 THIRD_PARTY_NOTICES.txt, the build's version in the Status report and the log, writes into the game only when the
 player asks.
 
+## Releases after 1.0.0 (proposed 2026-11-30)
+
+1.0.0 went out on 2026-11-30 from commit 6d21d64 (the Compact window hotkey): everything after it is unreleased
+(CHANGELOG.md "Unreleased"). Every release: `spike/run_tests.py` green, the player's checklist rows of its new
+features ticked, the build from the tag on GitHub Actions (tag `v` + `updates.RELEASE`), and the update itself checked:
+an installed earlier version updated by its own Update button (the first real one, 1.0.0 to the next, also runs the
+partial rebuild for the first time on a player's data folder: a 1.0.0 stamp has no `steps`, so every step counts as
+version 1). Features: 1.x.0; fixes alone: 1.x.y, as soon as one matters.
+1. **1.1.0, next:** what is unreleased now (fountains, Legend None / Pinned only, notes on stamps and pins, the game's
+   pin animations, dragons on their line, faster updates, first start and tiles, the icon cards), once the player has
+   ticked their rows (fairy1, pin12, pin13, pin15, pin16, pn3, chasm1, dmap3, map9, map20, live44, start12, start13,
+   card1).
+2. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11), the Stamp Box's button colours from the game's
+   files, and fast travel from the map if the player chooses a route for it (below).
+3. **1.3.0:** the map on a phone or tablet (QR pairing), the Autobuild share card and builds imported from another save.
+4. **When the player can walk in the game:** the collectibles still without their found flags (Sage's Wills, Yiga
+   schematics, schematic stones, paraglider fabrics), the Old Map spots, the icon rules to confirm (towers, lightroots),
+   then the icons the game adds at run time (sages, Gibdo hives). Each ships in the next release after it is recorded.
+Alongside, the player's: VirusTotal, the SignPath Foundation application, the 0.9.9 to 1.0.0 update gate (Before
+release, 1.). Parked: the Korok effects as they move, the Daily Bonus.
+
+## Fast travel from the app's map (asked 2026-11-30)
+
+The player asked for it if it needs no change to the recomp. Read from the game's code (`spike/xref.py`, 1.4.3) and
+the running game (reads only), 2026-11-30:
+- The map's Travel (code at main+0x215b2ec) builds `StartPos_<point>` and calls main+0x1fd1700, which looks the point
+  up, builds a scene-change request of about 6.9 KB (StartPos, StartRot, StartPosName, NextBanc: main+0x1fd147c) and
+  queues it with the sequence manager (main+0xcac4cc, under its lock; a pooled list the game thread works through).
+  `MapData.IsWarpRequested` is set only after that and only closes the map (Sequence/Map.module.ainb).
+  `TargetPos_ForPlayerWarp` and `SafePos_ForPlayerWarp` are inputs of events' own warp steps.
+- So no game data starts a travel: unlike the stamps and pins, it cannot be written. The routes:
+  - **The game's own map, driven by keys** (no writes at all): the app brings the game to the front, opens its map,
+    moves the cursor onto the point, picks it and confirms Travel. The game makes every check itself. Needs the map
+    cursor's place in memory (a snapshot diff while the player moves it on the open map), the map's open state (the
+    UI screen table loadingfade.py reads), the layer, default keys; must stop on anything unexpected (the player
+    pressing keys, another screen). About 2 to 3 days with tests; experimental at first.
+  - **Calling the game's own travel function** (main+0x1fd1700 on the game thread): exact and instant, but it runs
+    the game's code from outside through a hook in the recomp's code: a change to the game's code at run time, which
+    needs the player's approval (CLAUDE.md), and is specific to each recomp. Several days.
+  - Not taken: forging the queued request (crash and softlock risk), writing Link's position (no loading screen,
+    terrain not loaded, quest triggers skipped).
+Waiting for the player's choice.
+
 ## The order of the work from here (the player, 2026-11-24)
 
 Every feature first, then the player's checklist pass, then the release steps:
@@ -107,7 +150,12 @@ Still to do, in this order:
 - The pin animations (3) DONE 2026-11-30: pins drawn with the game's PaAppMapPinBtn_00 (Pattern = colour, Select
   = hover, its LoopRandom at a phase of each pin's own, In then Sp when a pin appears; the darkening blend 'sub';
   docs/RESEARCH.md "The map's pins"). Not seen in the game: whether Sp plays as a pin is placed (row pin16).
-- Later: left-click cards for icons (8: a design first); live first, save fallback (11: the Link card's values skip
+- Left-click cards for icons (8) DONE 2026-11-30 (`web/card.js`, the design shown to the player the same day): a
+  card beside the icon with its picture, name, kind and region, its state as a tag (each kind's done flag in the
+  game's words), what the app knows (contents, puzzle, devices), From Link, the coordinates, the note, and Pin, Note,
+  Route and Remove (own stamps and pins). None for R.I.P., Last Location, the horse, medallions, place names; a temple
+  still opens its map. `spike/test_card.js`; checked in the page. To check: row card1.
+- Later: live first, save fallback (11: the Link card's values skip
   the agreement check, pins have no save fallback, medallions and R.I.P. fall back during loading screens, quest count,
   weapon level and chest contents only from the save, stamina not tracked, up to 20 s of the old save's live values).
 - Answered, no change: the Blood Moon resets no chest (12: all 1,566 chests' flags are saved permanently).

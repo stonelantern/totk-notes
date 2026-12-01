@@ -6,6 +6,8 @@ function render() {
   measureView();
   renderGL();
   for (const c of toRelease.splice(0)) GLR.release(c);
+  // (an icon's card stays beside its icon, moved with the map's own frames: card.js)
+  if (typeof placeCard === 'function') placeCard();
 }
 
 // Whether the game would show a marker yet: shrines once found (DungeonState past Hidden), lightroots once lit,
@@ -159,26 +161,28 @@ function pinnedHere(m, done) {
   return typeof isFocused === 'function' && focusActive() && isFocused(m, done);
 }
 function visibleMarkers() {
-  const out = [], solo = state.solo;
+  const out = [];
   for (let i = 0; i < state.markers.length; i++) {
-    const m = state.markers[i];
-    if (m.type === 'location') {
-      // (a dungeon's map draws the world's place icons too, never their names: dungeon.js dungeonShows)
-      const pi = (state.dungeon ? dungeonShows(m) : m.layer === state.layer) && placeIcon(m);
-      if (!pi) continue;
-      const done = state.done[i] === '1';
-      if (solo ? solo !== pi.group : !state.enabled[pi.group] && !pinnedHere(m, done)) continue;
-      if (!solo && state.scale < pi.zoom && !pinnedHere(m, done)) continue;
-      if (!togglesShow(m, pi.group, done, 0, i)) continue;
-      if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) continue;
-      // (a place's state: 1 once the game's map shows it by a flag of its own, PLACE_SHOWN; markerSpec)
-      out.push([m, done, m.gate && state.mapShown[i] === '1' ? PLACE_SHOWN : 0, i]);
-      continue;
-    }
-    const shown = markerShown(i);
+    const shown = state.markers[i].type === 'location' ? placeShown(i) : markerShown(i);
     if (shown) out.push(shown);
   }
   return out;
+}
+
+// A place (state.markers[i], type location) as visibleMarkers takes it: [m, done, state, i] if the map shows its icon
+// now, else null (also asked by an icon's card, card.js, which closes once its icon is gone).
+function placeShown(i) {
+  const m = state.markers[i], solo = state.solo;
+  // (a dungeon's map draws the world's place icons too, never their names: dungeon.js dungeonShows)
+  const pi = (state.dungeon ? dungeonShows(m) : m.layer === state.layer) && placeIcon(m);
+  if (!pi) return null;
+  const done = state.done[i] === '1';
+  if (solo ? solo !== pi.group : !state.enabled[pi.group] && !pinnedHere(m, done)) return null;
+  if (!solo && state.scale < pi.zoom && !pinnedHere(m, done)) return null;
+  if (!togglesShow(m, pi.group, done, 0, i)) return null;
+  if (!solo && typeof focusKeeps === 'function' && !focusKeeps(m, done)) return null;
+  // (a place's state: 1 once the game's map shows it by a flag of its own, PLACE_SHOWN; markerSpec)
+  return [m, done, m.gate && state.mapShown[i] === '1' ? PLACE_SHOWN : 0, i];
 }
 
 // What a chest holds (m.loot, the game's words: importer.py chest_loot), where it may be told: the game's map never
@@ -201,10 +205,13 @@ function lootShown(m, done, i) {
 // as the first run exported it (icons/Item_<actor>.png).
 const lootIconUrl = (actor) => `/assets/icons/${encodeURIComponent(`Item_${actor}`)}.png`;
 function lootHtml(m, i) {
-  // (an icon the first run could not export is left out, not shown broken)
-  const pics = lootItems(m, i).map((a) => `<img src="${lootIconUrl(a)}" alt="" onerror="this.remove()">`).join('');
+  // (an icon the first run could not export is left out, not shown broken: the listener below; an inline onerror is
+  // refused by the page's script policy, server.py)
+  const pics = lootItems(m, i).map((a) => `<img class="lootpic" src="${lootIconUrl(a)}" alt="">`).join('');
   return `<div class="more devs"><span class="dev">${pics}Holds: ${escapeHtml(lootOf(m, i))}</span></div>`;
 }
+// (a picture's error does not bubble: caught on its way down)
+addEventListener('error', (e) => { if (e.target && e.target.classList && e.target.classList.contains('lootpic')) e.target.remove(); }, true);
 
 // Whether Hide completed and Show undiscovered leave a marker of this kind (its Legend kind: a place's icon group)
 // shown: the map and Quick search ask the same (the player, 2026-11-24: a search listed what the map hid).

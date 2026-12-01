@@ -103,6 +103,7 @@ function korokPicture(m) {
         korokPics.set(key, url || '');
         try {
           if (url && state.mouse && !$('tip').hidden) hoverAt(...state.mouse);
+          if (url && typeof refreshCard === 'function') refreshCard();
         } catch (e) { /* (the tooltip is filled again at the next mouse move) */ }
       }, () => korokPics.delete(key)));       // (the server not reached: asked again at the next hover)
   }
