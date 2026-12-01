@@ -2408,3 +2408,7 @@ polling it the moment the sentinel moves, and the pulse measured at gate 4 lasts
   proof -- the hook's callers, its two globals being null, the screen's layout -- has to be re-read per build, and
   SkyboundTOTK's 4 GiB window with 32-bit game addresses is a different world again. A build that has not been
   measured offers no Travel.
+
+The player, watching: it looked like an ordinary fast travel. So the warp-out dissolve and the loading screen play
+as they do from the game's own map, which is what they asked for on 2026-11-30 and the reason route A was chosen
+over writing Link's position.
