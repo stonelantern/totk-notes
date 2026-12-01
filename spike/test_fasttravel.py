@@ -1,0 +1,175 @@
+"""Checks app/fasttravel.py on a made-up game: the gate that must refuse before anything is written, the recovery of
+a setup left behind by an attempt that died, and one travel from arming to everything being put back. No game has to
+run, and nothing of the real one is touched.
+
+The made-up game is laid out as the measured build is (docs/RESEARCH.md "Fast travel from the app (route A)"), and
+its "frames" are played by the writer: when the app arms, the fake game writes over the sentinel on the next write,
+which is what `1fd147c` does first thing. That is how a travel is made to happen here without one.
+
+  test_fasttravel.py     runs every check; exit code 1 if one fails
+"""
+import os
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..', 'app'))
+sys.path.insert(0, HERE)
+
+import builds              # noqa: E402
+import fasttravel as ft    # noqa: E402
+import gamecode           # noqa: E402
+import livestamps as ls    # noqa: E402
+import memprobe as mp      # noqa: E402
+from testkit import Memory, check, done, patched   # noqa: E402
+
+BASE = 0x7000000000
+SCREEN_AT = 0x100000000
+MGR = 0x200000000
+LISTS_AT = 0x300000000
+SEQ = 0x400000000
+VT_ENTRIES = [0x1000 + 8 * i for i in range(ft.SLOTS)]
+
+
+class Frames(Memory):
+    """Memory that plays the game's frames. Once the app has armed, the next few reads go by and then the helper is
+    filled, which is what 1fd147c does first thing -- the app is spinning on reads at that point, not writing, so
+    this is where a frame has to happen."""
+
+    armed = 0
+    fire = True
+
+    def read(self, addr, size):
+        if self.armed:
+            self.armed -= 1
+            if not self.armed and self.fire:
+                self.put(SCREEN_AT + ft.HELPER_POS, struct.pack('<Q', 0x1122334455667788))
+        return Memory.read(self, addr, size)
+
+
+def build_game(**broken):
+    """A game laid out as the measured one, with one thing broken when asked (the gate's checks, one at a time)."""
+    m = Frames({BASE: 0x3B00000, SCREEN_AT: 0x400, MGR: 0x300, LISTS_AT: 0x100, SEQ: 0x200})
+    q = lambda a, v: m.put(a, struct.pack('<Q', v))
+    # the screen manager: *(*(UIMGR)) -> manager, +0x1e8 -> screens, +0x50 count, +0x58 the array
+    q(BASE + ft.UIMGR, MGR + 0x200)
+    q(MGR + 0x200, MGR)
+    q(MGR + 0x1E8, MGR + 0x100)
+    m.put(MGR + 0x100 + 0x50, struct.pack('<I', 0x37))
+    q(MGR + 0x100 + 0x58, MGR + 0x180)
+    q(MGR + 0x180 + ft.SCREEN * 8, SCREEN_AT)
+    # the screen: its vtable, its name holder and capacity
+    q(SCREEN_AT, BASE + (0x2000 if broken.get('vtable') else ft.REAL_VT))
+    for i, e in enumerate(VT_ENTRIES):
+        q(BASE + ft.REAL_VT + 8 * i, BASE + e)
+    q(BASE + ft.REAL_VT + 7 * 8, BASE + (0x1234 if broken.get('slot7') else ft.RET_SLOT7))
+    q(BASE + ft.REAL_VT + 19 * 8, 1 if broken.get('more_slots') else 0)
+    q(BASE + ft.REAL_VT + 20 * 8, 0)
+    q(SCREEN_AT + 0x40, SCREEN_AT + (0x50 if broken.get('holder') else ft.NAME_AT))
+    m.put(SCREEN_AT + 0x48, struct.pack('<I', 0x100))
+    # the stub's own instructions, the two globals it reads, and the start-position root
+    m.put(BASE + ft.STUB, bytes(28) if broken.get('stub') else ft.STUB_WORDS)
+    q(BASE + ft.G_TARGET, 0x1234 if broken.get('globals') else 0)
+    q(BASE + ft.G_ARG, 0)
+    q(BASE + ft.STARTPOS_ROOT, 0 if broken.get('no_save') else MGR)
+    # the per-frame lists: the long one at +0x2e with its count at +0x67
+    q(BASE + ft.LISTS, LISTS_AT + 0x80)
+    q(LISTS_AT + 0x80, LISTS_AT)
+    ids = bytes() if broken.get('off_list') else bytes([ft.SCREEN])
+    m.put(LISTS_AT + 0x2E, ids)
+    m.put(LISTS_AT + 0x67, bytes([len(ids)]))
+    q(BASE + ft.SEQ_MGR, SEQ + 0x100)
+    q(SEQ + 0x100, SEQ)
+    return m
+
+
+class Writer:
+    """Stands in for livestamps' handle. Each write goes into the memory; once the app has armed, the next write is
+    taken as a frame having passed and the game fills the helper, as 1fd147c does."""
+
+    def __init__(self, m, fire=True):
+        self.m, self.fire, self.armed, self.writes = m, fire, False, []
+
+    def write(self, handle, proc, addr, data):
+        self.m.put(addr, data)
+        self.writes.append((addr, bytes(data)))
+        if addr == BASE + ft.G_TARGET and data == struct.pack('<Q', BASE + ft.TRAVEL_FN):
+            self.m.armed, self.m.fire = 3, self.fire
+
+
+def with_game(m, fire=True):
+    w = Writer(m, fire)
+    return w, patched(mp, Proc=lambda pid: m, pid_of=lambda *a, **k: 4242), \
+        patched(gamecode, main_base=lambda p: BASE), \
+        patched(builds, is_base=lambda p, b: True), \
+        patched(ls, open_writer=lambda pid, reader: 1, write=w.write)
+
+
+def run():
+    # the gate must refuse every way it can, one at a time
+    for broken, word in (('vtable', 'as the app left it'), ('slot7', 'empty slot'), ('more_slots', 'more methods'),
+                         ('holder', 'somewhere else'), ('stub', 'not the measured one'),
+                         ('globals', 'words the app borrows'), ('no_save', 'no save'), ('off_list', 'not drawing')):
+        m = build_game(**{broken: True})
+        w, *ctx = with_game(m)
+        with ctx[0], ctx[1], ctx[2], ctx[3]:
+            why = ft.why_not()
+        check('the gate refuses: %s' % broken, why is not None and word in (why or ''), why)
+        check('nothing was written: %s' % broken, not w.writes, w.writes)
+
+    # a sound game: the gate passes and nothing has been written
+    m = build_game()
+    w, *ctx = with_game(m)
+    with ctx[0], ctx[1], ctx[2], ctx[3]:
+        check('the gate passes on a sound game', ft.why_not() is None, ft.why_not())
+        check('still nothing written', not w.writes, w.writes)
+
+        # one travel: it fires, and everything is put back
+        tail, head = m.read(SCREEN_AT + ft.COPY, 0xB8), m.read(SCREEN_AT + ft.HELPER_POS, 8)
+        with patched(ft, names=lambda romfs=None: {'StartPos_CDungeon133'}):
+            got = ft.go('StartPos_CDungeon133', deadline=1.0)
+        check('the travel is reported as done', got.get('ok') is True, got)
+        check('the screen keeps its own vtable', m.u64(SCREEN_AT) == BASE + ft.REAL_VT, hex(m.u64(SCREEN_AT)))
+        check('both borrowed words are zero again',
+              (m.u64(BASE + ft.G_TARGET), m.u64(BASE + ft.G_ARG)) == (0, 0), 'not zero')
+        check('the name buffer tail is as it was', m.read(SCREEN_AT + ft.COPY, 0xB8) == tail, 'changed')
+        check('the helper is left as the game wrote it', m.read(SCREEN_AT + ft.HELPER_POS, 8) != head, 'untouched')
+        # the one-shot: the target global is armed once and disarmed before anything else
+        armed = [i for i, (a, d) in enumerate(w.writes)
+                 if a == BASE + ft.G_TARGET and d == struct.pack('<Q', BASE + ft.TRAVEL_FN)]
+        check('the travel call is armed exactly once', len(armed) == 1, armed)
+        check('the next write after arming disarms it',
+              w.writes[armed[0] + 1][0] == BASE + ft.G_TARGET
+              and w.writes[armed[0] + 1][1] != struct.pack('<Q', BASE + ft.TRAVEL_FN), w.writes[armed[0] + 1])
+
+    # a game that never calls: the app gives up, puts the sentinel back and says so
+    m = build_game()
+    w, *ctx = with_game(m, fire=False)
+    with ctx[0], ctx[1], ctx[2], ctx[3]:
+        head = m.read(SCREEN_AT + ft.HELPER_POS, 8)
+        with patched(ft, names=lambda romfs=None: {'StartPos_CDungeon133'}):
+            got = ft.go('StartPos_CDungeon133', deadline=0.2)
+        check('a game that never calls is reported, not hung', got.get('ok') is False, got)
+        check('the sentinel is taken out again', m.read(SCREEN_AT + ft.HELPER_POS, 8) == head, 'left behind')
+        check('the screen keeps its own vtable after a failure', m.u64(SCREEN_AT) == BASE + ft.REAL_VT, 'swapped')
+
+    # recovery: a setup left behind by an attempt that died is repaired, not refused
+    m = build_game()
+    m.put(SCREEN_AT, struct.pack('<Q', SCREEN_AT + ft.VPTR))
+    m.put(BASE + ft.G_TARGET, struct.pack('<Q', BASE + ft.TRAVEL_FN))
+    m.put(BASE + ft.G_ARG, struct.pack('<Q', SCREEN_AT + 0x40))
+    w, *ctx = with_game(m)
+    with ctx[0], ctx[1], ctx[2], ctx[3]:
+        check('recovery reports it repaired something', ft.recover() is True)
+        check('the screen has its own vtable back', m.u64(SCREEN_AT) == BASE + ft.REAL_VT, hex(m.u64(SCREEN_AT)))
+        check('both words are zero again', (m.u64(BASE + ft.G_TARGET), m.u64(BASE + ft.G_ARG)) == (0, 0))
+        check('a sound game needs no recovery', ft.recover() is False)
+
+    # a name the game does not have is refused before anything is opened
+    with patched(ft, names=lambda romfs=None: {'StartPos_CDungeon133'}):
+        check('an unknown place is refused', ft.go('StartPos_Nowhere').get('why') == 'the game has no such place')
+
+
+if __name__ == '__main__':
+    run()
+    raise SystemExit(done())
