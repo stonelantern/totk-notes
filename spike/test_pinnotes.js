@@ -20,7 +20,7 @@ const TYPES = { shrine: {}, chest: {}, horse: {}, stamp: {}, pin: { pin: true },
                 dragon: { live: true }, heropath: { path: true } };
 const F = loadParts(['focus.js'], ['markerKey', 'PIN_NOTE_MAX', 'NOTE_NOT_KINDS', 'noteKey', 'pinNotes', 'noteAllowed', 'pinNote',
                                    'setPinNote', 'saveNotes', 'pinNotesShown', 'MARK_KINDS', 'marksBefore', 'markKeys',
-                                   'MARK_GONE_READS', 'markGone', 'pruneMarkNotes', 'marksLost'],
+                                   'MARK_GONE_READS', 'markGone', 'pruneMarkNotes', 'marksLost', 'markPinKey', 'forgetMark'],
                     { localStorage, focus, TYPES, focusChanged: () => changed++, draw: () => drawn++ });
 // (the Nearest rows are made again through onLive: not loaded here, so typeof finds none)
 const kept = () => JSON.parse(stored['totknotes.pinnotes']);
@@ -96,4 +96,26 @@ F.marksLost();
 read([], [red]);
 check('after the game was not read: the next reading starts afresh, nothing removed', kept()['stamp|5|surface|100|200'] === 'shop here', kept());
 check('the horse\'s left-over note is untouched', kept()['horse|surface|5|5'] === 'left over');
+
+// ---- a pinned mark goes with its mark (the player, 2026-11-30: Route on a stamp, then Remove, left the map pinned to
+// nothing): pinning goes by the icon's place (markerKey), which names no symbol
+const diamond = { symbol: 3, layer: 'surface', pos: [700, 800], slot: 2 };
+const dKey = F.markerKey(asMarker.stamp(diamond));
+F.marksLost();
+focus.icons.add(dKey);
+changed = 0;
+read([star, diamond], []);
+read([star], [], 100, true, 2);
+check('a pinned stamp just gone (no note): still pinned until confirmed', focus.icons.has(dKey));
+read([star], [], 100, true, 1);
+check('...gone three readings: unpinned, and the pins told', !focus.icons.has(dKey) && changed === 1, [...focus.icons]);
+const other = { ...diamond, symbol: 4 };
+focus.icons.add(dKey);
+F.forgetMark(F.noteKey(asMarker.stamp(diamond)), F.markKeys([other], []));
+check('removed with another of yours at that place: that one stays pinned', focus.icons.has(dKey));
+F.forgetMark(F.noteKey(asMarker.stamp(diamond)), F.markKeys([star], []));
+check('removed by the app (its Remove): unpinned at once', !focus.icons.has(dKey));
+F.setPinNote(asMarker.pin(red), 'bye');
+F.forgetMark(F.noteKey(asMarker.pin(red)), F.markKeys([], []));
+check('...and its note gone with it', F.pinNote(asMarker.pin(red)) === '');
 done();

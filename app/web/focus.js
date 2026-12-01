@@ -379,21 +379,37 @@ function pruneMarkNotes(stamps, pins, loaded, inWorld) {
     const key = markGone.key;
     markGone = null;
     marksBefore = { keys: now, loaded };
-    if (!(key in pinNotes)) return;
-    delete pinNotes[key];
-    saveNotes();
-    pinNotesShown();
+    forgetMark(key, now);
     return;
   }
   if (before) {
     const gone = [...before.keys].filter((k) => !now.has(k)), added = [...now].filter((k) => !before.keys.has(k));
-    if (gone.length === 1 && added.length <= 1 && gone[0] in pinNotes) {
+    if (gone.length === 1 && added.length <= 1 && (gone[0] in pinNotes || focus.icons.has(markPinKey(gone[0])))) {
       markGone = { key: gone[0], reads: 1 };
       marksBefore = { keys: now, loaded };
       return;
     }
   }
   marksBefore = { keys: now, loaded };
+}
+// A stamp or pin taken off the game's map (key: its noteKey; marks: the noteKeys of those still on it): its note goes,
+// and so does pinning it (the player, 2026-11-30: Route on a stamp, then Remove, left the map pinned to nothing),
+// unless another of the player's marks lies at that place (pinning goes by markerKey, which names no symbol).
+function markPinKey(key) {
+  const p = key.split('|');
+  return [p[0], ...p.slice(2)].join('|');
+}
+function forgetMark(key, marks) {
+  if (key in pinNotes) {
+    delete pinNotes[key];
+    saveNotes();
+    pinNotesShown();
+  }
+  const pk = markPinKey(key);
+  if (focus.icons.has(pk) && ![...marks].some((k) => markPinKey(k) === pk)) {
+    focus.icons.delete(pk);
+    focusChanged();
+  }
 }
 // (no live reading: the next one starts afresh, as the game may have changed meanwhile)
 function marksLost() { marksBefore = null; markGone = null; }

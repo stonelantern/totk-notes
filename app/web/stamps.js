@@ -62,6 +62,14 @@ function removeMarkBody(m) {
     : { action: 'remove', kind: 'pin', slot: m.slot, pos: [m.pos[0], m.pos[1], m.pos[2]], colour: m.pin };
 }
 
+// Takes one of the player's marks (m: its marker) off the game's map; once done, its note and pinning go with it
+// (focus.js forgetMark). Returns '' or why it was not.
+async function removeMark(m) {
+  const err = await postMarks(removeMarkBody(m));
+  if (!err && typeof forgetMark === 'function') forgetMark(noteKey(m), markKeys(state.stamps, state.pins));
+  return err;
+}
+
 function closeStampBox() {
   const box = $('stampbox');
   if (box) box.hidden = true;
@@ -132,7 +140,12 @@ function openStampBox(sx, sy) {
     input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
   }
   const rm = box.querySelector('[data-remove]');
-  if (rm) rm.onclick = () => send(removeMarkBody(mine));
+  if (rm) {
+    rm.onclick = async () => {
+      const err = await removeMark(mine);
+      if (err) box.querySelector('.sbnote').textContent = err; else closeStampBox();
+    };
+  }
 }
 
 canvas.addEventListener('contextmenu', (e) => {

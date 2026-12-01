@@ -10,6 +10,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   a Korok's puzzle, a dispenser's devices), where it is from Link, your note, and Pin, Note, Route and, for your own
   stamps and pins, Remove. The card follows its icon as the map moves; Esc or a click elsewhere closes it. The right
   click still opens the Stamp Box, and a temple's icon still opens its map.
+- **A removed stamp or pin is unpinned with it:** pinning one of your stamps (Route pins it) and then removing it, from
+  the app or the game's map, left the map in its pinned view with nothing to show.
 - **Chest contents:** an item icon that could not be shown is left out again (the page's script policy had blocked
   that, so a broken picture could show).
 - **Great Fairy Fountains open and closed:** each fountain shows the game's closed bud until its Great Fairy is back,

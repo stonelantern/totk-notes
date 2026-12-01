@@ -191,7 +191,7 @@ function wireCard(m) {
       else if (act === 'remove') {
         b.disabled = true;
         card.busy = true;
-        const err = await postMarks(removeMarkBody(m));
+        const err = await removeMark(m);
         card.busy = false;
         if (err) { msg.textContent = err; msg.hidden = false; b.disabled = false; } else closeCard();
       }
