@@ -112,7 +112,7 @@ player adds fixes and features.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
 3. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
-4. **1.3.0:** fast travel from the map (route A). Gates 1 to 4 passed 2026-12-01; gate 5 (the first write, a counting canary) and gate 6 (one supervised travel) are gated on the player.
+4. **1.3.0:** fast travel from the map (route A). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. What is left is the app's own side (the checks before offering a point, the UI, the report).
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -191,10 +191,16 @@ read only, full account in docs/RESEARCH.md "Fast travel from the app (route A)"
   guard on the pointer being freed, never on the hook, so with the globals null none of them can run; no store
   anywhere in the image reaches either global; the vtable is exactly 19 entries; the app recovers a left-behind swap
   at start). The sequence in RESEARCH.md is the hardened one.
-- **Next, and it needs the player:** gate 5, a canary that runs the whole sequence with a harmless target and counts
-  the calls, which is the first time a code pointer is written. Then gate 6, one supervised travel. Only the main
-  recomp (game 1.4.3) has been measured; every other build stays experimental with no Travel offered, and
-  SkyboundTOTK's memory layout makes the addressing premise its own question.
+- Gate 5 passed: 100 of 100 arms fired on the next frame, the disarm landed 0.02 to 0.07 ms later, none of them
+  twice, and a control proved the call does repeat when left armed.
+- **Gate 6 passed (2026-12-01, watched):** the app made the game fast travel from the Depths to a shrine. The call
+  went through 5.6 ms after arming and was disarmed 0.03 ms later; Link read back at the destination on all three
+  position chains; everything was put back. Route A works.
+- **What is left is the app's own side, not the mechanism:** the map's checks for offering Travel (`EnableWarpFlag`
+  above all, or the app could warp Link to a shrine he has never activated), the names per kind of point, the
+  status row and the report, and a refusal while the map is open or a load is under way. Only the main recomp
+  (game 1.4.3) is measured; every other build stays experimental with no Travel, and SkyboundTOTK's 4 GiB window
+  with 32-bit game addresses makes the addressing premise its own question there.
 - Before shipping: the map's own checks for offering Travel (`EnableWarpFlag`), so the app cannot warp Link to a
   shrine he has never activated.
 

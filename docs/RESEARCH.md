@@ -2377,3 +2377,34 @@ tail bytes. `travel_probe.py check` afterwards passes and `recover` finds nothin
 Left for gate 6, which only a real travel can answer: `1fd1700` runs unpaused on a list-C worker thread while the
 game's own Travel runs with the map open and the game paused, and `c8e32c` reads GameData from that thread; and the
 travel leaves three flag bytes set on a closed map screen.
+
+### Gate 6 passed: the app made the game fast travel (2026-12-01, the player's go, watching)
+`spike/travel_probe.py travel StartPos_CDungeon133`, with Link in the Depths and the game saved first.
+
+- The pre-arm gate's thirteen checks passed; the sequence manager's state word was 0x28000 before and after.
+- The call went through **5.6 ms after arming** -- the next frame -- and was disarmed **0.03 ms** later.
+- `1fd147c` filled the helper: +0x18 held Link's position at the moment of the call, (-2844.2, -516.6, -629.0),
+  which is the Depths; +0x24 the destination, (-593.9, 91.3, -1551.3); +0x30 its rotation.
+- **Link is now at (-593.9, 91.3, -1551.3)**, read back through all three of the app's position chains, which
+  agree. He travelled from the Depths to the shrine.
+- Everything was put back and checked afterwards: screen 0x20's vtable pointer is its own again, both globals are
+  zero, the name buffer is as it was, and the game went on running.
+
+So the whole of route A works: the app makes the running game perform its own fast travel, with the game's own
+code, no executable code written anywhere, no memory allocated in its process, and nothing left behind. The one
+thing the app wrote that the game did not already have is two words of an allocator hook that this build leaves
+null and never writes, plus one object's vtable pointer, for about five milliseconds.
+
+Bit 14 of the state word was not caught, which is a gap in the watcher rather than in the travel: the loop stops
+polling it the moment the sentinel moves, and the pulse measured at gate 4 lasts 11 ms. Nothing turns on it.
+
+**What is left before this ships** (none of it about whether the mechanism works):
+- The map's own checks for offering Travel, `EnableWarpFlag` above all: the start-position tables hold every point,
+  so without those checks the app could warp Link to a shrine he has never activated. The app's importer already
+  finds all 302 warp points (`DgnObj_WarpPoint_*`), so the names and flags can come from the game's own files.
+- The app's side of it: offering only points the player has, building the name per kind (gate 4), the status row,
+  the report carrying each attempt, and a refusal while the map is open or a load is under way.
+- Other builds: all of this is the main recomp's (game 1.4.3). Every address is found by signature, but the safety
+  proof -- the hook's callers, its two globals being null, the screen's layout -- has to be re-read per build, and
+  SkyboundTOTK's 4 GiB window with 32-bit game addresses is a different world again. A build that has not been
+  measured offers no Travel.
