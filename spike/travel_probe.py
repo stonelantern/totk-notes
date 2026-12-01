@@ -19,6 +19,9 @@ Everything is put back at the end, and `recover` undoes a setup left behind by a
   travel_probe.py check      the pre-arm gate only: reads, writes nothing
   travel_probe.py recover    puts back a vtable pointer and globals left behind, if any
   travel_probe.py run [N]    the canary, N arms (20 by default) and the control run
+  travel_probe.py travel NAME   gate 6: one real fast travel, the same sequence with the travel call as the target
+                             and the destination's start-position name (StartPos_CDungeon133 and the like). Link
+                             should be in the open world and the game saved first.
 """
 import os
 import struct
@@ -44,6 +47,10 @@ G_ARG = 0x3a270e8        # the stub's second argument
 CANARY = 0x11e26f4       # mov w8, #0x5f7ffff0; str w8, [x1]; mov w0, wzr; ret
 MARK = 0x5f7ffff0
 STARTPOS_ROOT = 0x3961b10   # 1fd1700 dereferences this; null at the title screen
+TRAVEL = 0x1fd1700       # the travel call itself: 1fd1700(helper, &name)
+SEQ_MGR = 0x395dff8      # the sequence manager the queue works on; +0xa8 its state word, bit 14 set after queueing
+SENTINEL = 0x5EE17E1A5EE17E1A   # written into helper+0x18, which 1fd147c overwrites first thing it does
+HELPER_POS = 0x18        # the bytes 1fd147c fills: watching these is how the app knows its call went through
 LISTS = 0x396a928        # the per-frame screen id lists, through *(*(LISTS))
 
 COPY = 0x90              # where the copy goes in the screen's name buffer (21 words, so it ends at +0x137)
@@ -238,6 +245,70 @@ def run(runs=20, deadline=2.0):
           ' zero, or the zeros above measure nothing' % control[5])
 
 
+def travel(name, deadline=3.0):
+    """Gate 6: one real fast travel, driven exactly as the app would drive it. The destination is given by its
+    start-position name, which is what the game's own Travel handler builds (gate 4 read three of them off the
+    running game). A name the tables do not hold is a no-op, so nothing happening is a result, not a hang."""
+    if len(name) >= NAME_LIMIT:
+        raise SystemExit('that name would reach the copy (%d bytes, the limit is %d)' % (len(name), NAME_LIMIT))
+    pr = Probe()
+    print('game at main %#x' % pr.base)
+    recover(pr, quiet=True)
+    s = pr.screen()
+    bad = gate(pr, s)
+    if bad:
+        raise SystemExit('the pre-arm gate refused: %s' % bad)
+    seq = pr.u64(pr.u64(pr.g(SEQ_MGR)))
+    print('the gate passed. sequence manager %#x, +0xa8 = %#x' % (seq, pr.u32(seq + 0xa8)))
+    print('travelling to %r' % name)
+    pr.open_writer()
+    saved_tail = pr.p.read(s + TAIL[0], TAIL[1] - TAIL[0])
+    saved_head = pr.p.read(s + HELPER_POS, 8)
+    saved_name = pr.p.read(s + 0x4c, NAME_LIMIT)
+    entries = bytearray(pr.p.read(pr.g(REAL_VT), SLOTS * 8))
+    entries[7 * 8:8 * 8] = struct.pack('<Q', pr.g(STUB))
+    fired, t_fire, seen = False, None, []
+    try:
+        pr.w(s + COPY, b'\x00' * 16 + bytes(entries))
+        pr.w64(pr.g(G_ARG), s + 0x40)              # the screen's own name holder: no scratch memory anywhere
+        pr.w64(pr.g(G_TARGET), pr.g(RET_SLOT7))
+        pr.w64(s, s + VPTR)                        # the copy is in; every frame calls the bare ret
+        pr.w(s + 0x4c, name.encode('ascii') + b'\x00')
+        pr.w64(s + HELPER_POS, SENTINEL)           # 1fd147c overwrites this the moment the call goes through
+        t0 = time.perf_counter()
+        pr.w64(pr.g(G_TARGET), pr.g(TRAVEL))       # arm
+        while time.perf_counter() - t0 < deadline:
+            if pr.u64(s + HELPER_POS) != SENTINEL:
+                fired, t_fire = True, time.perf_counter()
+                break
+            w = pr.u32(seq + 0xa8)
+            if w & (1 << 14):
+                seen.append(w)
+        pr.w64(pr.g(G_TARGET), pr.g(RET_SLOT7))    # disarm, whatever happened
+        t2 = time.perf_counter()
+    finally:
+        pr.w64(s, pr.g(REAL_VT))
+        pr.w64(pr.g(G_TARGET), 0)
+        pr.w64(pr.g(G_ARG), 0)
+        if not fired:
+            pr.w(s + HELPER_POS, saved_head)       # nothing wrote there, so put the sentinel back
+        pr.w(s + 0x4c, saved_name)
+        pr.w(s + TAIL[0], saved_tail)
+        back = (pr.u64(s) == pr.g(REAL_VT) and pr.u64(pr.g(G_TARGET)) == 0 and pr.u64(pr.g(G_ARG)) == 0
+                and pr.p.read(s + TAIL[0], TAIL[1] - TAIL[0]) == saved_tail)
+        print('put back: %s' % ('everything' if back else 'NOT EVERYTHING -- run `travel_probe.py recover`'))
+    if not fired:
+        print('nothing happened in %.1f s: the name is probably not one the tables hold.' % deadline)
+        return
+    print('the call went through %.1f ms after arming, disarmed %.2f ms after that'
+          % ((t_fire - t0) * 1e3, (t2 - t_fire) * 1e3))
+    print('the helper now holds: %s' % pr.p.read(s + HELPER_POS, 0x28)[:13].hex(' '))
+    print('bit 14 of the state word was seen %d times while watching' % len(seen))
+    for n in range(6):
+        time.sleep(0.5)
+        print('  +%.1fs  +0xa8 = %#x' % ((n + 1) * 0.5, pr.u32(seq + 0xa8)))
+
+
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else 'check'
     if cmd == 'check':
@@ -250,5 +321,9 @@ if __name__ == '__main__':
         recover()
     elif cmd == 'run':
         run(int(sys.argv[2]) if len(sys.argv) > 2 else 20)
+    elif cmd == 'travel':
+        if len(sys.argv) < 3:
+            raise SystemExit('give the destination: travel_probe.py travel StartPos_CDungeon133')
+        travel(sys.argv[2])
     else:
         raise SystemExit(__doc__)
