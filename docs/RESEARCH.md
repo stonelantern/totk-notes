@@ -2436,3 +2436,24 @@ build. Both come from the game's files, not from a guess.
   state at which the game starts offering Travel still has to be pinned down rather than assumed -- it is the one
   piece of the app's side that is not yet exact, and offering a point the player has not unlocked is the mistake
   that matters, so nothing is offered until it is.
+
+**The destination names are exact, with nothing to guess (2026-12-01).** The handler picks the prefix from the
+point's own sub-kind, read through `main+0x20f7098` at 0x215bdec: 6 takes `StartPos_C%s` (main+0x2c2d6c4) and 8
+takes `StartPos_%s` (main+0x2caaea8); anything else bails. The app does not have to work that rule out, because
+**no name exists in both forms**: of the tables' keys, 152 are `StartPos_CDungeonNNN` (the shrines, which is how
+many shrines the importer finds), 120 are `StartPos_CheckPointNNN` (the lightroots, likewise), and there is not one
+case where both `StartPos_CX` and `StartPos_X` are present. So the app looks the key up and sends what is there.
+The 152 `_Gate` variants are a second position per shrine and are not what Travel sends: gate 6 sent
+`StartPos_CDungeon133` and Link arrived at the shrine's entrance.
+
+**`EnableWarpFlag` is the temples' alone (2026-12-01).** It sits in
+`Game/LargeDungeonFloorDefaultSettingTable/...bgyml`, the file `app/dungeonmaps.py` already reads, which has six
+rows -- the five temples and Hyrule Castle -- beside `ClearFlag`, `DungeonType`, `MapImageScale` and the zoom
+levels, exactly the fields `main+0x207fb5c` parses. Its values are GameData flag names the app can read as it reads
+any other: `OpenWarpPoint_LargeDungeonWater`, `...Fire`, `...Wind`, `...Thunder`, `...Soul` (all Bool, all in
+names.tsv) and `IsVisitLocation.LargeDungeonHyruleCastle`. There is **no such file for shrines**, so the hunt for a
+per-shrine `EnableWarpFlag` was a hunt for something that does not exist. A shrine's and a lightroot's unlock has to
+come from their own state, which the app already reads (the shrine enum `DungeonNNN`: Hidden, Appear, Open, Enter,
+Clear; and `CheckPointNNN`). Which state the game starts offering Travel at is the last thing not yet exact, and it
+is settled the way CLAUDE.md settles such things: the player puts the map cursor on a shrine of each state and says
+whether Travel is offered. Until then the app offers no shrine.
