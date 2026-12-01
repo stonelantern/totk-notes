@@ -2343,3 +2343,37 @@ that a guest pointer is a host pointer was read from **one** recomp's runtime; C
 keeps the game in a 4 GiB window at host 0x100000000000 with 32-bit game addresses, which is a different world. So
 this is the main recomp's alone until another is measured, and the arm/watch/disarm loop never runs under
 `LIVE_LOCK`.
+
+### Gate 5 passed: the canary, measured (2026-12-01, the player's go; the first writes into the game)
+`spike/travel_probe.py` runs the whole route A sequence with `main+0x11e26f4` as the target -- four instructions
+that write the constant 0x5f7ffff0 through x1 and touch nothing else -- instead of the travel call. Nothing of the
+travel is involved; the point is to measure the claim the design rests on and cannot prove on paper.
+
+The pre-arm gate reads thirteen things from the running game and refuses unless every one holds (the screen's own
+vtable and its bare `ret` at slot 7, slots 19 and 20 zero, the name holder and its 0x100 capacity, the two warp-out
+event names, a name shorter than 0x44, the stub's and the canary's own instruction words against this build's
+image, both globals zero, the start-position root not null, and the screen on the per-frame list). It passed.
+
+**First run: nothing fired, and the game was untouched.** The copy had been built verbatim from the screen's own
+vtable and slot 7 never changed to the stub, so the game went on calling the bare `ret`. That accident was the
+smallest possible first write -- an exact copy swapped in and out -- and it showed the swap itself is safe and
+reversible.
+
+**With slot 7 set, 100 arms out of 100 fired.** Time from arming to the call landing: 0.5 to 23.6 ms, which is the
+next frame. Time from seeing it to the disarm write completing: **0.02 to 0.07 ms**. Not one of the hundred had a
+further call. Against a frame of 16 ms or more that is a margin of over two hundred, which is why the one-shot
+holds; it is measured, not assumed.
+
+**The control is what makes those hundred zeros mean anything.** On an ordinary run the argument is repointed at the
+second word and the target disarmed in the same breath, so a zero there would prove only that nothing landed in
+those few microseconds. The control repoints and then stays armed for a third of a second, ten frames and more: its
+second word came back 0x5f7ffff0. So the call does repeat every frame when left armed, and the zeros above are the
+disarm's doing. Written the first way -- repoint, wait, disarm -- the control came back zero and proved nothing;
+that is the shape of test that passes while measuring nothing.
+
+Everything was put back after every run and checked: the screen's vtable pointer, both globals and the buffer's
+tail bytes. `travel_probe.py check` afterwards passes and `recover` finds nothing to repair.
+
+Left for gate 6, which only a real travel can answer: `1fd1700` runs unpaused on a list-C worker thread while the
+game's own Travel runs with the map open and the game paused, and `c8e32c` reads GameData from that thread; and the
+travel leaves three flag bytes set on a closed map screen.
