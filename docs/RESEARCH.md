@@ -1915,3 +1915,75 @@ written and no key was pressed. The route is gated on a supervised in-game test 
   point, and whether the queued request is accepted unpaused with the map closed. The first in-game test (gated,
   supervised): Link in the open world, the app triggers one travel to a nearby shrine, the player has saved first and
   watches for the dissolve and loading screen.
+
+### Options considered (and why A)
+All five were weighed with the player (2026-11-30, PLANNED.md "Fast travel from the app's map"). The player wants
+Link's own warp-out and the loading screen, nothing to download or install, plug and play, and it must keep working as
+the recomp is updated; a hook is fine only if it is temporary and writes nothing to disk. The player chose A and
+rejected the "other two" (B and C).
+- **A. A game function pointer written as data (chosen).** The app writes `main+0x1fd1700`'s guest address (and a
+  forwarder's) into guest memory it controls; the game thread branches through it and the recomp's dispatch runs the
+  real game function (above). No host/executable code is written at all; tied only to the game version's addresses
+  (found by signature, so a recomp rebuild of the same game keeps working). Cost: days of reverse engineering to find
+  the forwarder, the per-frame call site and scratch memory. Risk: a bad pointer or a request the queue refuses can
+  crash or softlock (the player saves first).
+- **B. A temporary host hook.** The app reroutes one per-frame recomp function to host code it writes into the
+  process (VirtualAllocEx + WriteProcessMemory of EXECUTABLE code, run on a guest thread with its Cpu), which calls the
+  travel function when asked. Works, but depends on the recomp runtime's own layout (table format, Cpu layout), so a
+  runtime update can break it, and writing executable code into another process is the classic pattern antivirus
+  flags. The fallback only if A finds no usable per-frame call. (Note: A with a VirtualAllocEx DATA page is NOT this
+  -- B is defined by writing executable code.)
+- **C. Drive the game's own map with keys.** No writes at all: the app brings the game to the front, opens the map,
+  moves the cursor onto the point with held keys, picks and confirms Travel; the game does every check itself (no
+  softlocks, the save untouched). Needs the cursor's live position, the map's open state, the layer, default key
+  bindings; fragile against focus changes, the player's own key presses, rebinds and the map's zoom, and must abort on
+  anything unexpected. The player did not want this.
+- **Rejected -- forge the queued request directly.** Write the ~3.7 KB pooled scene-change node (with its
+  self-pointing strings) straight into the sequence manager's intrusive list, without its mutex and bypassing the
+  map's own checks. Crash and softlock risk; not pursued.
+- **Rejected -- raw teleport (write Link's position).** No loading screen and not the game's fast travel; risks
+  voiding out before terrain streams in, skipping quest triggers, and entering shrines/temples/the Great Sky Island
+  out of order. Not "fast travel".
+
+### Evidence behind the findings (live read, main recomp, game 1.4.3, 2026-12-01)
+- Dispatch: `runtime/dispatch.h` -- one flat table, slot `(pc - lo) >> 2`, built once, read without locks; the live
+  map screen's vtable read back as 0x70036d70f8 = main+0x36d70f8 (main at host 0x7000000000), confirming guest
+  pointers are `main_base + offset`.
+- UI screens: `uimgr = *(*(main+0x395dc70))` = 0x1362246f0; `screens = *(uimgr+0x1e8)`; `count = screens[+0x50]` = 55;
+  `arr = *(screens+0x58)`; `screen(id) = arr[id*8]`. With the map CLOSED, ids 0x00 and 0x02..0x36 were resident (only
+  0x01 and 0x0c null). Map = id 0x26; its helper at screen+0x3e0 was a live object (the region read back as an array
+  of empty-SafeString entries {sentinel cstr ptr main+0x361dbf8, 0, 0x1ffffffff, 0} on a 0x20 stride).
+- Forwarders: `argcall.py` walked ~210k function starts symbolically (registers as expressions of the incoming x0,
+  stack prologue allowed, stop at the first br/blr/bl) and found 27 whose call target and x1 come only from the passed
+  object -- pattern `ldr x8,[x0]; ldr x1,[x8,#off]; br x1` and the like. One of these plus a crafted fake object is how
+  the game thread is made to call `1fd1700(real_helper, &name)` with no injected code.
+
+### What is NOT yet known (uncertainties, to settle before it ships)
+- **Does the queue accept the request with the game unpaused?** The open map pauses the game; on the app's path the
+  game is running. The sequence manager's state checks (bits at manager+0xa8, the current banc string at +0xb0) may
+  refuse the request during an event, a shrine, a cutscene or a load. Unverified; needs the supervised test.
+- **Is there a per-frame call the app can repoint?** The resident screen array is one candidate (replace a ticked
+  screen's slot with the fake object, let it fire once, restore), but whether closed/inactive screens are ticked each
+  frame is unverified. If they are not, an always-ticked global call site has to be found instead (a worse-case extra
+  search). This is the biggest open risk to route A being feasible at all.
+- **The exact helper layout.** The disassembly says `1fd147c` reads/writes helper +0x18/+0x20 (pos base, from global
+  main+0x395ea40), +0x24/+0x2c/+0x30/+0x38 (pos/rot), +0x40 (the name buffer), and two banc SafeStrings at +0x168 and
+  +0x208. The live helper dump (empty-SafeString pattern) was not fully reconciled with those offsets. Reusing the
+  game's own helper sidesteps needing the full layout, but it must be confirmed that the game does not also touch that
+  helper between the app's write and the game's call (a race), and the precise bytes to pass as x1 (a pointer to the
+  name) still need pinning.
+- **The forwarder + fake-object layout.** Which of the 27 forwarders fits, and whether a clean fake-object layout
+  exists that routes x0 = fake object to `1fd1700(real_helper, &name)`, is designed on paper but not built or tested.
+- **Scratch guest memory.** A VirtualAllocEx DATA page (no code, no remote thread) is the likely home for the name
+  string and the fake object, but reusing existing safe guest memory instead is unproven, and whether the player wants
+  any allocation in their game process at all is their call.
+- **Restore-after-one-call timing.** The repointed pointer must be put back before the next frame, or the forwarder
+  made idempotent / self-disabling, so a late restore does not fire the travel twice.
+- **Destination names.** The start-position name strings differ by point type (`StartPos_%s` shrines, `StartPos_C%s`
+  cave-like, a position path for medallion-like points); how the app maps each map destination to the right name is
+  not yet enumerated.
+- **Crash risk on the first real trigger** stands until the supervised test; a wrong pointer or a refused request can
+  crash or softlock, so the player saves first.
+- **Other recomps / game versions.** The addresses are found by signature so the trick should carry across recomp
+  builds of the same game, but this was read only on the main recomp (1.4.3); it is unverified on UltraTears or on the
+  older game builds, and each would be experimental until its supervised test.
