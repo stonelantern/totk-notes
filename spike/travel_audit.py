@@ -10,6 +10,11 @@
                              manager's pass over every screen (vtable slot 6, main+0x1fd32ec) and the job that calls
                              each listed screen's own vtable slot 7 (main+0xea5ed0); live, the manager's "resident"
                              mask and the per-frame id lists, which must hold screen 0x20.
+  travel_audit.py gate4      watches the running game through one fast travel made on the game's own map, and
+                             prints the timeline: the sequence manager's state word +0xa8 (which bits come up, and
+                             when bit 14 is set and cleared), screen 0x20's name buffer and the positions
+                             1fd147c writes into it, and the two globals route A borrows. Reads only. Start it,
+                             then open the map in the game and travel; it stops on its own.
 """
 import os
 import struct
@@ -155,6 +160,48 @@ def gate1_live():
         time.sleep(0.2)
 
 
+SEQ_MGR = 0x395dff0               # the sequence manager, through its global (the queue main+0xcac4cc works on)
+G_TARGET = 0x3a270e0              # the stub main+0x609848 reads its call target here (zero in play)
+G_ARG = 0x3a270e8                 # and its second argument here (zero in play)
+
+
+def gate4(seconds=90.0):
+    """Gate 4: what one normal fast travel does to the state route A depends on. Reads only, at about 200 Hz, and
+    prints every change rather than a sample, so that a bit that comes up for a few frames is not missed."""
+    import gamecode
+    import memprobe as mp
+    p = mp.Proc(mp.pid_of('totk.exe'))
+    base = gamecode.main_base(p)
+    u = lambda a: struct.unpack('<Q', p.read(a, 8))[0]
+    mgr = u(u(base + SEQ_MGR))
+    screens = u(u(u(base + 0x395dc70)) + 0x1e8)
+    s = u(u(screens + 0x58) + 0x20 * 8)
+    print('sequence manager %#x, screen 0x20 %#x' % (mgr, s))
+    print('globals: main+%#x = %#x, main+%#x = %#x (route A writes these)'
+          % (G_TARGET, u(base + G_TARGET), G_ARG, u(base + G_ARG)))
+    print('vtable of screen 0x20 now: main+%#x' % (u(s) - base))
+    print()
+    print('Open the map in the game and fast travel. Every change is printed; it stops after %g s.' % seconds)
+    print('%8s  %-10s %-26s %s' % ('t', '+0xa8', 'screen 0x20 +0x18..+0x3f', 'name'))
+    t0 = time.time()
+    last = None
+    while time.time() - t0 < seconds:
+        try:
+            word = struct.unpack('<I', p.read(mgr + 0xa8, 4))[0]
+            head = p.read(s + 0x18, 0x28)
+            name = p.read(u(s + 0x40), 64).split(b'\0')[0].decode('ascii', 'replace')
+        except OSError:
+            break
+        now = (word, head, name)
+        if now != last:
+            bits = ' '.join(str(i) for i in range(32) if word >> i & 1)
+            print('%8.3f  %#010x %-26s %r   bits %s'
+                  % (time.time() - t0, word, head[:13].hex(), name, bits))
+            last = now
+        time.sleep(0.005)
+    print('done. bit 11 refuses a request in cac4cc, bit 0 refuses it in cac698, bit 14 is set after one is queued.')
+
+
 if __name__ == '__main__':
-    {'offline': offline, 'live': live, 'gate1': gate1, 'gate1-live': gate1_live}[
+    {'offline': offline, 'live': live, 'gate1': gate1, 'gate1-live': gate1_live, 'gate4': gate4}[
         sys.argv[1] if len(sys.argv) > 1 else 'offline']()
