@@ -2412,3 +2412,27 @@ polling it the moment the sentinel moves, and the pulse measured at gate 4 lasts
 The player, watching: it looked like an ordinary fast travel. So the warp-out dissolve and the loading screen play
 as they do from the game's own map, which is what they asked for on 2026-11-30 and the reason route A was chosen
 over writing Link's position.
+
+### Where the destinations come from (2026-12-01, the game's own files)
+The app must offer a point only if the game would, and send the exact name the game's own Travel handler would
+build. Both come from the game's files, not from a guess.
+
+- **The names and their places.** `main+0x2c3cde6` is the format `Banc/%s/StartPos/%s.startpos.byml`, and those
+  files are the table `1fd1700` looks up: `Banc/MainField/StartPos/MainField.startpos.byml.zs` holds 408 entries of
+  which 366 begin `StartPos_`, `MinusField` 124 (`StartPos_CheckPoint000` to `123`, the lightroots), `LargeDungeon`
+  10 (the temples). Each entry is keyed by the name and maps a map-grid cell to `{Rot, Trans}`. `StartPos_CDungeon133`
+  -- the destination gate 6 travelled to -- is there, with the position Link arrived at. So the app can enumerate
+  every destination the game knows, with its exact name, from the files; it does not have to build the name from a
+  rule and hope. The kinds gate 4 saw fit: a shrine is `StartPos_C` + `Dungeon133` and a lightroot `StartPos_` +
+  `CheckPoint126`, which is what `main+0x2c2d6c4` (`StartPos_C%s`) and its sibling format.
+- **Not from the placed actors.** `DgnObj_WarpPoint_*` (308 of them, which the importer already collects) carry no
+  name and no flag -- only `CheckPointNo` on the 120 lightroots -- so they give the place and nothing else.
+- **Whether a point is unlocked** is `EnableWarpFlag`, a GameData flag name the map's own data parser reads
+  (`main+0x207fb5c`, beside `ClearFlag`, `DungeonType`, `MapImageScale` and the zoom levels, which is the dungeon
+  map data `app/dungeonmaps.py` already reads). The per-shrine file holding it has not been found yet; the temples'
+  flags are plain in GameData (`EnableWarpLargeDungeonFire` and its five siblings). What the app already has is each
+  shrine's own state enum (`Dungeon000` and so on: Hidden, Appear, Open, Enter, Clear) and each lightroot's
+  `CheckPoint000`, read from the save and live, which is the same information the map draws its icons from. The
+  state at which the game starts offering Travel still has to be pinned down rather than assumed -- it is the one
+  piece of the app's side that is not yet exact, and offering a point the player has not unlocked is the mistake
+  that matters, so nothing is offered until it is.
