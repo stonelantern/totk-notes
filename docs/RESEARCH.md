@@ -1846,3 +1846,72 @@ An exporter rule changed with it: a picture whose layout alpha is 0 got an absol
 any pane above it, so the pin's In (which fades the whole part) put the Sp beam back to 0 after Sp had lit it; such a
 state now gives a factor unless it animates the transparent panes themselves. Every combination of every state's frames
 of the 29 other parts gives the same final alpha and visibility as before (checked by running both exporters).
+
+## Fast travel from the app (route A) (2026-12-01)
+
+The player asked for the map's own fast travel to be startable from the app, with Link's warp-out and the loading
+screen exactly as when Travel is chosen on the game's map, and only if it needs nothing downloaded or installed and
+keeps working as the recomp is updated (CLAUDE.md "Fast travel from the app's map"; PLANNED.md). All of this is read
+only (the game's code through `spike/xref.py`, the running main recomp read with `gamecode.attach`); nothing was
+written and no key was pressed. The route is gated on a supervised in-game test before it ships (PLANNED.md).
+
+### What the game's Travel does (main.bin, game 1.4.3)
+- The map screen's Travel handler (virtual method main+0x215b0c8, vtable slot main+0x372b2e0; x19 = the map screen)
+  builds the name `StartPos_%s` (shrines) or `StartPos_C%s` (cave-like points) and calls `main+0x1fd1700(helper,
+  &name)`, helper = map screen + 0x3e0 (`add x20, x19, #0x3e0` at 0x215b520); a medallion-like point calls
+  `main+0x1fd1470(helper, &pos, &rot)` instead. Only after that does it set `MapData.IsWarpRequested` (0x215be7c),
+  which `Sequence/Map.module.ainb` reads only to close the menu, and clear [map+0xcae].
+- `main+0x1fd1700(helper, &name)`: looks the name up in the start-position tables (global main+0x3961b10 -> +0xc8
+  then +0xd8), and on a hit calls `main+0x1fd147c(helper, &startpos, &endpos)` which fills the helper (pos/rot at
+  helper+0x18..+0x38 from global main+0x395ea40, the name copied into the helper's buffer at +0x40, two SafeString
+  banc names at helper+0x168 and +0x208), builds the ~6.9 KB scene-change request (keys StartPos, StartRot,
+  StartPosName, NextBanc) and queues it with the sequence manager (`main+0xcac4cc`, under its mutex, into a pooled
+  intrusive list the game thread drains later). The dissolve and the loading screen come from the sequence manager
+  processing that queued request in native code, not from any Sequence AINB: so getting the game thread to run
+  `main+0x1fd1700` with a valid helper and an existing start-position name should give the full warp and loading
+  screen. Still unverified: whether the queue accepts it with the game unpaused (the open map pauses it) and whether
+  its state checks (`+0xa8` bits) refuse it in an event or a shrine.
+
+### The dispatch mechanism route A rests on (`runtime/dispatch.h`)
+- Every indirect branch in the recomped game code (a vtable call, a callback) resolves its target by GUEST address
+  through one flat table (`rt_dispatch_lookup`, slot `(pc - lo) >> 2`), built once and read without locks. Guest
+  memory sits at the same host addresses in the recomp process (main at host 0x7000000000 in the main recomp), so a
+  function pointer in guest memory is `main_base + offset` (e.g. the map screen's vtable read live is 0x70036d70f8 =
+  main+0x36d70f8). Therefore a guest function pointer the app writes into guest data, exactly as it writes stamps, is
+  called as that game function on the game's own thread when the game branches through it -- no host code runs. This
+  depends only on the game version's addresses (found by signature as the live reads are, `app/gamecode.py`), not on
+  the recomp build, so a recomp update of the same game keeps working. The app writes NO executable code of its own:
+  the only code that runs is the game's own `main+0x1fd1700` and an existing game forwarder, reached through dispatch.
+
+### The map screen and its helper are resident with the map CLOSED (key finding, live read 2026-12-01)
+- `uimgr = *(*(main+0x395dc70))`; `screens = *(uimgr+0x1e8)`; `count = screens[+0x50]` (55 live); `arr =
+  *(screens+0x58)`; `screen(id) = arr[id*8]` (from getScreen `main+0x89f9b0`). With the map closed, screens 0x00 and
+  0x02..0x36 are resident (only 0x01 and 0x0c null); the map is id 0x26 (the Travel handler calls
+  `getScreen(0x26)` right after queueing and sets its byte +0x1d = 1). Map screen 0x26 and its helper (screen+0x3e0)
+  were live the whole time -- so route A can REUSE the game's own helper as the x0 of `main+0x1fd1700` instead of
+  crafting a full helper object from scratch. The one argument still to supply is x1 = a pointer to a C-string holding
+  an existing start-position name (`StartPos_<Dungeon...>` etc.).
+
+### Handing the game the call (the remaining build work)
+- The app cannot set CPU registers from outside; the this/args of an injected call must come from guest memory the
+  game reads. So route A needs a game function the app can get the game thread to call that, given x0 = a block the
+  app controls, calls `main+0x1fd1700(real_helper, &name)`. A scan of main.bin for "forwarder" functions whose first
+  instructions load the call target and x1 (and, optionally, a new x0) only from the object they are passed found 27
+  that set x1 and 210k candidates overall (`argcall.py`); the fitting one plus a small fake object laid out to match
+  is the plumbing.
+- The app has no remote allocation today (it only reads/writes guest memory; `livestamps.open_writer` is
+  PROCESS_VM_WRITE only). Scratch guest memory to hold the name string and the fake object is the open piece. A DATA
+  page from VirtualAllocEx + WriteProcessMemory (no executable code, no CreateRemoteThread) stays within route A's "no
+  injected code" spirit and is far less antivirus-sensitive than executable injection (route B); it is the likely
+  choice but is the player's call (it allocates memory in their game process).
+- The per-frame call site the app repoints (so the forwarder fires once and is then restored) is the other open
+  piece: the resident UI screen array (`arr`) is one candidate -- replace a ticked screen's slot with the fake object,
+  let it be called once, restore -- but whether closed/inactive screens are ticked each frame is unverified.
+
+### Status
+- Settled: the dispatch mechanism; the travel function and request path; the map screen + helper resident when
+  closed (reusable); a forwarder scan. Open: the forwarder + fake-object layout, scratch guest memory
+  (VirtualAllocEx data page vs. reusing safe existing memory -- player decision), the per-frame repoint-and-restore
+  point, and whether the queued request is accepted unpaused with the map closed. The first in-game test (gated,
+  supervised): Link in the open world, the app triggers one travel to a nearby shrine, the player has saved first and
+  watches for the dissolve and loading screen.

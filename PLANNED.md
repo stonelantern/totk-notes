@@ -171,6 +171,19 @@ runtime headers only; nothing written, no key pressed):
 The first in-game test of A or B: Link in the open world, the app asks for one travel to a shrine nearby, the player
 watches for the dissolve and the loading screen, having saved first (a crash is possible on a first try).
 
+**Route A progress (2026-12-01, reads only; full account in docs/RESEARCH.md "Fast travel from the app (route A)"):**
+- Settled: the dispatch mechanism (a guest function pointer the app writes is called as that game function, no host
+  code; the app writes no executable code of its own); the travel call `main+0x1fd1700(helper, &name)` and the queued
+  scene-change request that gives the warp and loading screen.
+- Key find: the map UI screen (id 0x26) and its helper (screen+0x3e0) are RESIDENT with the map closed (live read of
+  the main recomp), so route A can reuse the game's own helper for x0 and need only supply x1 = a pointer to an
+  existing start-position name string. This removes the hardest part (crafting a helper).
+- Open, in order: (1) pick the forwarder (27 candidates scanned) + lay out a small fake object so the game thread
+  calls `1fd1700(real_helper, &name)`; (2) scratch guest memory for the name string and fake object -- a VirtualAllocEx
+  DATA page (no code, no remote thread; AV-mild) is the likely choice but is the player's call; (3) the per-frame call
+  site to repoint-and-restore; (4) confirm the queue accepts the request unpaused with the map closed. Then the gated
+  supervised in-game test above.
+
 ## The order of the work from here (the player, 2026-11-24)
 
 Every feature first, then the player's checklist pass, then the release steps:
