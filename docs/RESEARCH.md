@@ -2086,7 +2086,7 @@ Carried over from the first list (each belongs to the gate named):
 - `app/loadingfade.py` reads another table (by hash 0x012EA343, through the global of SeqExecuteOpenLoadingFade) and its
   loading screen exists only while it shows, while screen 0x20 is there with nothing showing: not the same object
   (read from the code, not compared live), so the swap does not touch what the travel timing reads.
-No game code is changed at any step; one game object's vtable pointer is changed for the length of one call.
+No game code is changed at any step. (SUPERSEDED by the hardened sequence at the end of this section: the vtable pointer stands for as long as the app is set up, not for one call, and two words of an allocator hook are written as well.)
 
 ### Gate 1 passed (2026-12-01, reads only; `spike/travel_audit.py gate1` / `gate1-live` re-run it)
 The question was whether UI screen 0x20, the travel helper, is reached every frame while it is hidden, so that the
@@ -2294,3 +2294,52 @@ list-C worker thread, while the game's own Travel runs with the map open and the
 GameData from that thread; and the travel leaves three flag bytes set on a closed map screen. **Before shipping:**
 the map's own checks for offering Travel, `EnableWarpFlag` among them, or the app could warp Link to a shrine he has
 never activated.
+
+### The review's four blocking holes, and what closed them (2026-12-01)
+An independent review of the plan before any write found four things that would have been written down as settled
+without being. Each was read, and each changed the record.
+
+**1. "With the globals null none of those call sites can be running" covered only the unguarded ones.** The worry
+was that the guarded ones test the hook itself, so arming would switch them on and `1fd1700` would run with a freed
+object as the helper. All 110 callers of `main+0x609848` were classified: 66 call it with no guard at all, and the
+44 guarded ones all test **the pointer being freed** (`ldr x0,[x19,#0x30]; cbz x0, skip; bl 0x609848`), the ordinary
+`if (p) free(p)` shape. **None of them names the hook page within ten instructions of the call.** So the hook is not
+what gates them, and the argument becomes stronger than it was: any one of those 110 sites, reached in this build,
+would branch to address 0 and kill the game at once. The game runs for hours, so none of them is reached -- and the
+app re-proves it on every build and every run by refusing to arm unless both globals read zero. What remains is that
+a site could be reached for the very first time during the one armed frame; that is the risk the player is told
+about, and it is not reducible further from outside.
+
+**2. "Nothing in the image writes +0xe0 or +0xe8" was proved by the wrong method.** `xref.refs` only matches an
+ADRP with an add or load on the same register within eight instructions, and the struct's base is the ADRP page
+itself, so an installer of the form `adrp x0,#0x3a27000; bl set_hook` would have been invisible. Redone over the
+whole page: 981 ADRP sites reach it, 25 of them store, and not one store lands on +0xe0 or +0xe8 (they go to +0x88,
++0xb8, +0xc8, +0x120, +0x160, +0x1f8, +0x228, +0x238, +0x268, +0xb70, +0xc68, +0xc98, +0xca8, +0xcb8, +0xd98,
++0xde8, +0xdf0). All 26 calls that take the page as x0 are `main+0x2bb73a0` / `main+0x2bb73b0`, the C++ static-guard
+acquire and release, which store no function pointer. The live check before arming is what actually carries this,
+since it holds on any build.
+
+**3. The vtable's 19 entries had no stated method.** Read from the image: slots 0..18 are code, slots 19 and 20 are
+both zero, and slot 21 begins another class's vtable (`main+0x1fd1c20`). So 19 is right, the copy is 21 words, and
+the two words before `main+0x36d8f38` are both zero -- this build has no typeinfo pointers, so nothing can
+`dynamic_cast` the screen and the copy cannot break one. `refs 0x36d8f38` gives only the constructor
+(`main+0xd15e54`) and slot 2 (`main+0x1fd1450`), so nothing type-checks the screen by its vtable pointer either.
+
+**4. Nothing recovered a swap left behind if the app died while armed.** Killed in Task Manager or crashed, it would
+leave the copy installed and the target global at `1fd1700`, and the game would queue a travel every frame for ever.
+The app therefore recovers at start, before anything else: if screen 0x20's vtable pointer is not
+`main+0x36d8f38`, put the real one back, and then zero both globals -- repair, never refuse.
+
+**Also folded in.** The armed window is not "at most one frame" by assertion: gate 5 measures the time from the
+call landing to the disarm, at the highest frame rate the app offers, and counts how often a second call slips in;
+the claim stands or falls on that number, not on the design. The canary's two words go at screen+0x138 and +0x140,
+clear of the copy (which ends at +0x137) and of the NUL sead writes at +0x14b. The app refuses any name of 0x44
+bytes or more, which no game name reaches (`WarpPos_StartIsland_WakeupAltar` is 31). Before arming it checks, live
+and in one go: the screen's +0x48 capacity is 0x100, its +0x168 and +0x208 hold `DmF_SY_WarpIn` and
+`DmF_SY_PadEndAndWarp`, its slot 7 is the bare `ret`, the four instruction words at `main+0x609848` are what this
+build's image says, both globals are zero, and the start-position root `*(main+0x3961b10)` is not null -- `1fd1700`
+dereferences it, so arming at the title screen or during a boot would be a null dereference. And the whole premise
+that a guest pointer is a host pointer was read from **one** recomp's runtime; CLAUDE.md records that SkyboundTOTK
+keeps the game in a 4 GiB window at host 0x100000000000 with 32-bit game addresses, which is a different world. So
+this is the main recomp's alone until another is measured, and the arm/watch/disarm loop never runs under
+`LIVE_LOCK`.

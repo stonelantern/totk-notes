@@ -112,7 +112,7 @@ player adds fixes and features.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
 3. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
-4. **1.3.0:** fast travel from the map: PARKED 2026-12-01, route A is blocked at its gate 2 (below). It needs the player to choose how to go on, and until then 1.3.0 holds nothing.
+4. **1.3.0:** fast travel from the map (route A). Gates 1 to 4 passed 2026-12-01; gate 5 (the first write, a counting canary) and gate 6 (one supervised travel) are gated on the player.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -151,7 +151,8 @@ chosen on the game's map; a hook is fine if it is temporary code in the running 
 plug and play, and it keeps working as the recomp is updated. Read further the same day (code and the recomp's
 runtime headers only; nothing written, no key pressed):
 - **Where the animation comes from:** the map's Travel (the virtual method main+0x215b0c8, vtable entry main+0x372b2e0)
-  calls main+0x1fd1700(helper, &name), the helper most likely the map screen + 0x3e0; `Sequence/*.ainb` has no warp
+  calls main+0x1fd1700(helper, &name) (the helper was first taken for the map screen + 0x3e0, which the audit
+  disproved: it is UI screen 0x20); `Sequence/*.ainb` has no warp
   action, so the dissolve and the loading screen come from the sequence manager working through the queued request:
   calling main+0x1fd1700 with a valid helper should give both. Not checked: with the game not paused by the map, and
   whether the queue's state checks refuse it in an event or a shrine.
@@ -171,26 +172,31 @@ runtime headers only; nothing written, no key pressed):
 The first in-game test of A or B: Link in the open world, the app asks for one travel to a shrine nearby, the player
 watches for the dissolve and the loading screen, having saved first (a crash is possible on a first try).
 
-**Route A is blocked (2026-12-01, all of it read only; full account in docs/RESEARCH.md "Fast travel from the app
-(route A)", gates 1 and 2):**
-- Gate 1 passed. The screen manager's per-frame pass (its vtable slot 6, main+0x1fd32ec) sorts every resident screen
-  onto lists each frame, and the job main+0xea5ed0 calls each listed screen's own vtable slot 7 with x0 = the screen.
-  Screen 0x20, the travel helper, is on that list (read live, two frames) and its slot 7 is a bare `ret`, so a copied
-  vtable with that one slot changed costs the game nothing. `spike/travel_audit.py gate1` / `gate1-live`.
-- Gate 2 failed, and with it route A. `spike/travel_forwarder.py` runs every function start of the recomp's lift
-  (227,510 seeds from the recomp's own code plus 69,568 BL targets) symbolically from that call. 384 of them end in
-  a branch the app can aim with x0 the helper; none gives the call a second argument of the app's own, and every way
-  into the travel needs one (`1fd1700` reads the name through `ldr x2, [x1]`; `1fd147c` and `1fd1470` take three
-  arguments and have one caller each). The scan proves itself first on sequences it must accept and refuse: writing
-  that self-test found four faults in it, one of which had produced six hits that were not hits.
-- So gates 3 to 6 do not arise, and nothing was ever written to the game.
-- **Waiting on the player.** Three ways on, none of them Claude's to choose: a wider search for another per-frame
-  call in the game that passes both its arguments from one object the app can write (open-ended, days, and it may
-  end the same way); route B, a temporary hook in the running program (it writes executable code into the game
-  process, which is what antivirus flags, and it depends on the recomp runtime's own layout); route C, driving the
-  game's own map with keys (no writes at all, but the game window in front and their hands off the keyboard). The
-  player turned B and C down on 2026-11-30 when route A looked open. Until they choose, 1.3.0 has no fast travel and
-  the release plan's step 4 is parked.
+**Route A works on paper, and the first write into the game is the next step (2026-12-01; everything so far is
+read only, full account in docs/RESEARCH.md "Fast travel from the app (route A)"):**
+- Gate 1 passed. The screen manager's per-frame pass sorts every resident screen onto lists each frame, and the job
+  main+0xea5ed0 calls each listed screen's own vtable slot 7 with x0 = the screen. Screen 0x20, the travel helper, is
+  on that list and its slot 7 is a bare `ret`. `spike/travel_audit.py gate1` / `gate1-live`.
+- Gate 2 passed on the second try. `spike/travel_forwarder.py` found `main+0x609848`, four instructions that read a
+  call target and a second argument from two globals and branch, leaving x0 alone. Both globals are zero in the
+  running game and nothing in the game writes either. With that at slot 7 of a copy of screen 0x20's vtable, the game
+  calls `1fd1700(screen 0x20, its own name holder)` -- so no memory is allocated in the game process and no scratch
+  is needed. The first answer here was "nothing can do this", and it was wrong because the scan could not see a
+  global; `spike/test_travelscan.py` now keeps its self-test honest.
+- Gate 3 read offline: the queue does not refuse a repeat.
+- Gate 4 passed, watched live through three travels the player made: the helper, the names per kind of point, and
+  the timing. Nothing blocks a repeat, so the one-shot is the target global: arm with one aligned write, disarm with
+  one more.
+- An independent review then found four blocking holes, all since closed by reading more (the stub's 110 callers all
+  guard on the pointer being freed, never on the hook, so with the globals null none of them can run; no store
+  anywhere in the image reaches either global; the vtable is exactly 19 entries; the app recovers a left-behind swap
+  at start). The sequence in RESEARCH.md is the hardened one.
+- **Next, and it needs the player:** gate 5, a canary that runs the whole sequence with a harmless target and counts
+  the calls, which is the first time a code pointer is written. Then gate 6, one supervised travel. Only the main
+  recomp (game 1.4.3) has been measured; every other build stays experimental with no Travel offered, and
+  SkyboundTOTK's memory layout makes the addressing premise its own question.
+- Before shipping: the map's own checks for offering Travel (`EnableWarpFlag`), so the app cannot warp Link to a
+  shrine he has never activated.
 
 ## The order of the work from here (the player, 2026-11-24)
 
