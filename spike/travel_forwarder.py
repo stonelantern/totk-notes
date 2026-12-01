@@ -1,27 +1,39 @@
-"""Gate 2 of fast travel route A (docs/RESEARCH.md "Fast travel from the app (route A)"): find the game's own
-forwarder that turns the per-frame call on UI screen 0x20's vtable slot 7 into `main+0x1fd1700(helper, &name)`.
+"""Gate 2 of fast travel route A (docs/RESEARCH.md "Fast travel from the app (route A)"): is there a function of the
+game's own that turns the per-frame call on UI screen 0x20's vtable slot 7 into `main+0x1fd1700(helper, &name)`?
 Offline, reads only: nothing is written and the game need not be running.
 
 Gate 1 settled the call: the screen manager's job main+0xea5ed0 calls `screen->vtable[7](screen, context)` every
 frame for screen 0x20, and that slot is a bare `ret`. The app's copy of the vtable puts a forwarder there, so a
-candidate is called with x0 = screen 0x20 and x1 = the game's own per-frame context, and must end in a branch to
-`1fd1700` with x0 = the screen and x1 = a pointer to its name holder (screen+0x40, a {char*, capacity} pair, which
-`1fd1700` reads with `ldr x2, [x1]`).
+candidate is entered with x0 = screen 0x20 and x1 = the game's own per-frame context, and must end in a branch to a
+target the app chose, with x0 still the screen and x1 an address whose first word the app wrote (`1fd1700` reads the
+name with `ldr x2, [x1]`, so any holder of the app's own will do).
 
-What the app can control at that moment, and so what the forwarder may read its values from:
-  - `[x0]` is the copied vtable: the app writes every word of it. The 19 real slots must stay as they are (the game
-    calls them), so only offset 0x98 and up is free. A word loaded from there is any value the app likes.
-  - `x0 + imm` is a known address (the screen's own), so `add x1, x0, #0x40` is the name holder exactly.
-  - a field of the screen itself is NOT used: the game owns those, and `1fd147c` writes +0x18..+0x3f during the
-    travel. A candidate that needs one is reported apart, not chosen.
+What the app can set at that moment:
+  - every word of the copied vtable from offset 0x98 (slot 19) up. The 19 real slots stay as they are, because the
+    game calls them. A word read from the free part is any value the app likes, and the free part's own address is
+    memory the app wrote, so a name holder can sit there too.
+  - the tail of the screen's name buffer. The buffer runs from +0x4c for 256 bytes (the constructor main+0xd15e54
+    sets +0x40 to +0x4c and +0x48 to 0x100) and a travel name is about twenty bytes, so its tail is spare.
+  - anything reached through one of those.
+The screen's own fields are NOT the app's: the game owns them, and `1fd147c` writes +0x18..+0x3f during the travel.
+A candidate needing one is listed apart, never chosen.
+
 Every address the app writes as a code pointer must be a function start of the recomp's lift, or `rt_dispatch_lookup`
-returns NULL and the game dies. The starts are computed by the recomp's own code (recomp/module.py seeds, the rule
-in recomp/gen.py), so a candidate that passes here is a start in every recomp build of this game.
+returns NULL and the game dies. The starts come from the recomp's own code (recomp/module.py `seeds`, the rule in
+recomp/gen.py) plus the image's BL targets, so a candidate that passes here is a start in every recomp build of this
+game.
 
-  travel_forwarder.py [--recomp FOLDER] [--limit N]    the candidates, best first
+The scan is only worth its zero if it finds what it should, so it begins with a self-test on sequences assembled
+here: each shape it must accept, including the ones an earlier version missed (`ldp`, a thunk that adjusts and jumps
+on, a null check on a word the app sets), and shapes it must refuse.
+
+Needs the recomp folder (its `exefs/main` and `recomp/`) and the `lz4` module the recomp's own nso.py imports. The
+app needs neither, so neither is in requirements.txt.
+
+  travel_forwarder.py --recomp FOLDER [--limit N]   the self-test, then the candidates
+  travel_forwarder.py --selftest                    the self-test alone
 """
 import os
-import pickle
 import struct
 import sys
 
@@ -29,135 +41,263 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
 sys.path.insert(0, HERE)
 
-import numpy as np                                      # noqa: E402
-from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs     # noqa: E402
+import numpy as np                                                   # noqa: E402
+from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs                  # noqa: E402
+from capstone.arm64 import ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_REG  # noqa: E402
 
-import totkfmt as t                                     # noqa: E402
-import xref                                             # noqa: E402
+import xref                                                          # noqa: E402
 
-TRAVEL = 0x1fd1700      # the travel call, 1fd1700(helper, &name)
-SCREEN20_VT = 0x36d8f38  # UI screen 0x20's vtable: 19 real slots, so 0x98 and up is the app's own space
-VT_FREE = 19 * 8        # the first offset in the copied vtable the game never calls
-NAME_HOLDER = 0x40      # screen+0x40: the {char*, capacity} pair 1fd1700 takes as x1
-# The screen's own name buffer runs from +0x4c for 256 bytes (its constructor, main+0xd15e54, sets +0x40 to +0x4c and
-# +0x48 to 0x100). The travel name is about twenty bytes, so the tail of that buffer is the app's to use: a holder of
-# its own ({char*} pointing at the name) can sit there, which lets a forwarder take x1 from `add x1, x0, #imm` or
-# from a word of the screen at such an offset. Below the start of the tail nothing may be written.
-SPARE = (0x8c, 0x144)
-MAX_INS = 24            # a forwarder is short; anything longer is doing work of its own
+TRAVEL = 0x1fd1700         # the travel call, 1fd1700(helper, &name)
+SCREEN20_VT = 0x36d8f38    # UI screen 0x20's vtable: 19 real slots, so 0x98 and up is the app's own space
+VT_FREE = 19 * 8
+NAME_TAIL = (0x8c, 0x144)  # the part of the screen's name buffer a travel name never reaches
+MAX_INS = 24               # a forwarder is short; past this it is doing work of its own
+MAX_HOPS = 4               # direct branches followed (a thunk that adjusts its arguments and jumps on)
 
-# What a register holds, as far as the app is concerned.
 UNKNOWN = ('?',)
-IN_X0 = ('x0',)         # the screen itself
-IN_X1 = ('x1',)         # the game's per-frame context: not ours
-VT = ('vt',)            # [x0], the copied vtable: its address, known to the app
-# a word the app wrote into the copied vtable at 0x98 or above is ('free', offset): any value it likes,
-# and two different offsets are two values, which is what lets one hold the call target and another x1.
+IN_X0 = ('x0',)            # the screen itself
+IN_X1 = ('x1',)            # the game's per-frame context: not the app's
+VT = ('vt',)               # [x0]: the copied vtable, whose address the app knows
+SP = ('sp',)
 
 
-def controlled(v):
-    """Can the app make this register hold exactly what it wants? A word of the copied vtable at 0x98 or above is
-    one; so is anything read through such a word, because the app chooses where it points (its own holder in the
-    screen's name-buffer tail), and so on down the chain."""
+def settable(v):
+    """Can the app make the register hold exactly the value it wants? A word of the copied vtable at 0x98 or above
+    is one, and so is anything read through such a word, because the app chose where that points."""
     return isinstance(v, tuple) and v[0] in ('free', 'deref')
 
 
-def known(v):
-    """Is this a value the app knows without controlling it (so it can plan around it)?"""
-    return v in (IN_X0, VT) or (isinstance(v, tuple) and v[0] == 'add')
+def ours(v):
+    """Is the register an address whose memory the app wrote? That is all x1 has to be."""
+    if settable(v):
+        return True
+    if isinstance(v, tuple) and v[0] == 'add':
+        base, off = v[1], v[2]
+        if base == VT:
+            return off >= VT_FREE
+        if base == IN_X0:
+            # +0x40 is the screen's own name holder, the pair `1fd1700` is meant to be given; past that, only the
+            # tail of the name buffer, which a travel name never reaches, and a holder there needs eight bytes.
+            return off == 0x40 or NAME_TAIL[0] <= off <= NAME_TAIL[1] - 8
+        return settable(base)
+    return False
 
 
-def _regs():
-    r = {'x%d' % i: UNKNOWN for i in range(31)}
-    r.update({'w%d' % i: UNKNOWN for i in range(31)})
-    r['x0'], r['w0'] = IN_X0, UNKNOWN
-    r['x1'], r['w1'] = IN_X1, UNKNOWN
-    r['xzr'] = r['wzr'] = ('imm', 0)
-    r['sp'] = ('sp',)
+def _start_regs():
+    r = {i: UNKNOWN for i in range(32)}
+    r[0], r[1], r[31] = IN_X0, IN_X1, SP
     return r
 
 
-def _x(name):
-    return 'x' + name[1:] if name[0] == 'w' else name
-
-
-def walk(start, md, img):
-    """Run the function at `start` as far as its first branch, tracking what the app controls. Returns
-    (kind, target, x0, x1) at that branch, or None if it does something the scan does not model."""
-    r = _regs()
-    code = img[start:start + 4 * MAX_INS]
-    for i in md.disasm(code, start):
-        m, ops = i.mnemonic, [o.strip() for o in i.op_str.split(',')]
-        if m in ('b', 'br'):
-            tgt = ('imm', int(ops[0].lstrip('#'), 16)) if m == 'b' else r.get(_x(ops[0]), UNKNOWN)
-            return m, tgt, r['x0'], r['x1']
-        if m in ('bl', 'blr'):
-            tgt = ('imm', int(ops[0].lstrip('#'), 16)) if m == 'bl' else r.get(_x(ops[0]), UNKNOWN)
-            return m, tgt, r['x0'], r['x1']
-        if m == 'ret' or m.startswith('b.') or m in ('cbz', 'cbnz', 'tbz', 'tbnz'):
-            return None           # a branch of its own: not a plain forwarder
-        if m.startswith('st'):
-            inside = i.op_str[i.op_str.index('[') + 1:i.op_str.rindex(']')] if '[' in i.op_str else ''
-            if r.get(inside.split(',')[0].strip(), UNKNOWN) != ('sp',):
-                return None       # it writes somewhere of the game's: the app will not have it do that
-            continue              # a stack prologue is fine
-        if m in ('msr', 'svc', 'brk'):
-            return None
-        if m == 'nop':
-            continue
-        if m == 'ldr' and '[' in i.op_str and ']' in i.op_str and not i.op_str.rstrip().endswith('!'):
-            inside = i.op_str[i.op_str.index('[') + 1:i.op_str.rindex(']')]
-            parts = [q.strip() for q in inside.split(',')]
-            if len(parts) > 2 or (len(parts) == 2 and not parts[1].startswith('#')):
-                r[_x(ops[0])] = UNKNOWN          # an indexed load: not modelled
-                continue
-            base = r.get(parts[0], UNKNOWN)
-            off = int(parts[1].lstrip('#'), 16) if len(parts) == 2 else 0
-            if ops[0][0] == 'w':
-                r[_x(ops[0])] = UNKNOWN          # 32 bits: it cannot carry an address
-            elif base == IN_X0 and off == 0:
-                r[_x(ops[0])] = VT               # the copied vtable's address
-            elif base == VT and off >= VT_FREE:
-                r[_x(ops[0])] = ('free', off)    # a word the app wrote there
-            elif base == VT:
-                r[_x(ops[0])] = ('slot', off)    # a real slot: the game's own method, not the app's to set
-            elif base == IN_X0:
-                r[_x(ops[0])] = ('field', off)   # a field of the screen: the game owns it
-            elif controlled(base):
-                r[_x(ops[0])] = ('deref', base, off)   # the app chose what that pointer points at
-            else:
-                r[_x(ops[0])] = UNKNOWN
-            continue
-        if m == 'add' and len(ops) == 3 and ops[2].startswith('#'):
-            base = r.get(ops[1], UNKNOWN)
-            off = int(ops[2].lstrip('#'), 16)
-            r[_x(ops[0])] = ('add', base, off) if base in (IN_X0, VT) or controlled(base) else UNKNOWN
-            continue
-        if m == 'mov' and len(ops) == 2:
-            r[_x(ops[0])] = r.get(ops[1], UNKNOWN) if ops[1] in r else UNKNOWN
-            continue
-        if ops:
-            r[_x(ops[0])] = UNKNOWN              # anything else: the register is no longer known
+def _num(md, rid):
+    """Capstone register id -> the number the scan tracks, or None for a register it does not follow."""
+    n = md.reg_name(rid) or ''
+    if n in ('xzr', 'wzr'):
+        return 'zr'
+    if n in ('sp', 'wsp'):
+        return 31
+    if n[:1] in ('x', 'w') and n[1:].isdigit():
+        return int(n[1:])
     return None
 
 
+def _wide(md, rid):
+    return (md.reg_name(rid) or 'w')[:1] == 'x'
+
+
+def _load(regs, base_num, off, wide):
+    """What a load of 8 (wide) or 4 bytes from base+off leaves in a register."""
+    if not wide:
+        return UNKNOWN                     # 32 bits cannot carry an address
+    return _through(regs.get(base_num, UNKNOWN), off)
+
+
+def _through(base, off):
+    """A load from `base` + `off`. An `add` is folded into the offset: an address in the screen's name-buffer tail
+    is the app's own, but a load from it at some further offset lands wherever that offset points, which may well be
+    a field of the game's -- an earlier version of this scan took it for the app's and reported six false hits."""
+    if isinstance(base, tuple) and base[0] == 'add':
+        return _through(base[1], off + base[2])
+    if base == IN_X0:
+        if off == 0:
+            return VT
+        # A word of the screen inside the spare tail of its name buffer is one the app wrote, so it is settable;
+        # anywhere else is a field the game owns.
+        if NAME_TAIL[0] <= off <= NAME_TAIL[1] - 8:
+            return ('free', ('tail', off))
+        return ('field', off)
+    if base == VT:
+        return ('free', off) if off >= VT_FREE else ('slot', off)
+    if settable(base):
+        return ('deref', base, off)        # the app chose what that pointer points at
+    return UNKNOWN
+
+
+def _forget(md, regs, ops, how_many):
+    for o in ops[:how_many]:
+        if o.type == ARM64_OP_REG:
+            d = _num(md, o.reg)
+            if isinstance(d, int):
+                regs[d] = UNKNOWN
+
+
+def outcomes(start, md, img, cap=16):
+    """Every (kind, target, x0, x1) the app can bring about by entering the function at `start` with x0 = the screen
+    and x1 = the game's context. A branch on a word the app sets is taken both ways, because the app picks the value;
+    a branch on anything else ends that path, as does a store anywhere but the stack."""
+    out, seen = [], set()
+    stack = [(start, _start_regs(), 0, 0)]
+    while stack and len(out) < cap:
+        pc, regs, n, hops = stack.pop()
+        key = (pc, n)
+        if key in seen or n >= MAX_INS or hops > MAX_HOPS or pc + 4 > xref.TEXT_END:
+            continue
+        seen.add(key)
+        ins = list(md.disasm(img[pc:pc + 4], pc))
+        if not ins:
+            continue
+        i = ins[0]
+        m, ops = i.mnemonic, i.operands
+        if m in ('b', 'br', 'bl', 'blr'):
+            tgt = ('imm', ops[0].imm) if m in ('b', 'bl') else regs.get(_num(md, ops[0].reg), UNKNOWN)
+            out.append((m, tgt, regs[0], regs[1]))
+            if m == 'b':                   # a thunk that adjusts its arguments and jumps on: follow it
+                stack.append((ops[0].imm, regs, n + 1, hops + 1))
+            continue
+        if m == 'ret' or m.startswith('b.'):
+            continue                       # a return, or a test on the flags the scan does not model
+        if m in ('cbz', 'cbnz', 'tbz', 'tbnz'):
+            tested = regs.get(_num(md, ops[0].reg), UNKNOWN)
+            if not settable(tested):
+                continue                   # the app cannot choose which way this goes
+            stack.append((ops[-1].imm, regs, n + 1, hops + 1))
+            stack.append((pc + 4, regs, n + 1, hops))
+            continue
+        r = dict(regs)
+        if m.startswith('st'):
+            mem = next((o.mem for o in ops if o.type == ARM64_OP_MEM), None)
+            if mem is None or regs.get(_num(md, mem.base), UNKNOWN) != SP:
+                continue                   # it writes somewhere of the game's
+        elif m in ('ldr', 'ldur') and len(ops) == 2 and ops[1].type == ARM64_OP_MEM:
+            mem = ops[1].mem
+            d = _num(md, ops[0].reg)
+            if isinstance(d, int):
+                r[d] = UNKNOWN if mem.index else _load(regs, _num(md, mem.base), mem.disp, _wide(md, ops[0].reg))
+        elif m in ('ldp', 'ldnp') and len(ops) == 3 and ops[2].type == ARM64_OP_MEM:
+            mem = ops[2].mem
+            wide = _wide(md, ops[0].reg)
+            for k in (0, 1):
+                d = _num(md, ops[k].reg)
+                if isinstance(d, int):
+                    r[d] = UNKNOWN if mem.index else _load(
+                        regs, _num(md, mem.base), mem.disp + k * (8 if wide else 4), wide)
+        elif m == 'add' and len(ops) == 3 and ops[2].type == ARM64_OP_IMM:
+            base = regs.get(_num(md, ops[1].reg), UNKNOWN)
+            d = _num(md, ops[0].reg)
+            if isinstance(d, int):
+                r[d] = ('add', base, ops[2].imm) if base in (IN_X0, VT) or settable(base) else UNKNOWN
+        elif m == 'mov' and len(ops) == 2 and ops[1].type == ARM64_OP_REG:
+            d = _num(md, ops[0].reg)
+            if isinstance(d, int):
+                r[d] = regs.get(_num(md, ops[1].reg), UNKNOWN)
+        elif m == 'nop':
+            pass
+        else:
+            _forget(md, r, ops, 2 if m.startswith(('ldp', 'ldn')) else 1)
+        r.pop('zr', None)
+        stack.append((pc + 4, r, n + 1, hops))
+    return out
+
+
+def judge(got):
+    """(fit, why) for one outcome. fit is 'yes' when the copied vtable alone drives it, 'field' when it would need a
+    field of the screen written, None when x1 is no good; why is the reason, which the tally counts."""
+    kind, tgt, x0, x1 = got
+    if not settable(tgt):
+        return None, None                  # the app cannot aim this call at all
+    if not (x0 == IN_X0 or settable(x0)):
+        return None, None
+    if x1 == IN_X1:
+        return None, 'x1 untouched (the game per-frame context)'
+    if settable(x1) and x1 == tgt:
+        return None, 'x1 is the call target itself'
+    if ours(x1):
+        return 'yes', 'x1 an address of the app own'
+    if isinstance(x1, tuple) and x1[0] == 'field':
+        return 'field', 'x1 from a screen field the game owns'
+    if isinstance(x1, tuple) and x1[0] == 'add' and x1[1] == IN_X0:
+        return 'field', 'x1 = screen + an offset outside the name buffer tail'
+    return None, 'x1 something else'
+
+
+# --- the self-test -----------------------------------------------------------------------------------------------
+LDR_X8_X0 = 0xF9400008                                                   # ldr x8, [x0]
+LDR_X9_X8_98 = 0xF9400000 | (0x13 << 10) | (8 << 5) | 9                  # ldr x9, [x8, #0x98]
+LDR_X1_X8_A0 = 0xF9400000 | (0x14 << 10) | (8 << 5) | 1                  # ldr x1, [x8, #0xa0]
+LDR_X1_X8_10 = 0xF9400000 | (0x02 << 10) | (8 << 5) | 1                  # ldr x1, [x8, #0x10]  (a real slot)
+LDP_X9_X1_X8_98 = 0xA9400000 | (0x13 << 15) | (1 << 10) | (8 << 5) | 9   # ldp x9, x1, [x8, #0x98]
+ADD_X1_X0_40 = 0x91000000 | (0x40 << 10) | 1                             # add x1, x0, #0x40
+ADD_X1_X0_90 = 0x91000000 | (0x90 << 10) | 1                             # add x1, x0, #0x90
+ADD_X1_X0_20 = 0x91000000 | (0x20 << 10) | 1                             # add x1, x0, #0x20 (a field, not the tail)
+ADD_X1_X0_C8 = 0x91000000 | (0xc8 << 10) | 1                             # add x1, x0, #0xc8 (in the tail)
+LDR_X0_X1_80 = 0xF9400000 | (0x10 << 10) | (1 << 5) | 0                  # ldr x0, [x1, #0x80]
+LDR_X9_X0_C8 = 0xF9400000 | (0x19 << 10) | (0 << 5) | 9                  # ldr x9, [x0, #0xc8] (the tail)
+LDR_X1_X0_D0 = 0xF9400000 | (0x1a << 10) | (0 << 5) | 1                  # ldr x1, [x0, #0xd0] (the tail)
+BR_X9 = 0xD61F0120                                                       # br x9
+BR_X1 = 0xD61F0020                                                       # br x1
+B_PLUS_8 = 0x14000002                                                    # b .+8
+CBZ_X9_PLUS_8 = 0xB4000000 | (2 << 5) | 9                                # cbz x9, .+8
+RET = 0xD65F03C0
+
+CASES = [
+    ('the target and x1 from two free words', [LDR_X8_X0, LDR_X9_X8_98, LDR_X1_X8_A0, BR_X9], 'yes'),
+    ('ldp gives the pair at once', [LDR_X8_X0, LDP_X9_X1_X8_98, BR_X9], 'yes'),
+    ('x1 = the screen name holder', [LDR_X8_X0, LDR_X9_X8_98, ADD_X1_X0_40, BR_X9], 'yes'),
+    ('x1 in the name buffer tail', [LDR_X8_X0, LDR_X9_X8_98, ADD_X1_X0_90, BR_X9], 'yes'),
+    ('a thunk that adjusts then jumps on', [ADD_X1_X0_40, B_PLUS_8, RET, LDR_X8_X0, LDR_X9_X8_98, BR_X9], 'yes'),
+    ('a null check on a word the app sets', [LDR_X8_X0, LDR_X9_X8_98, CBZ_X9_PLUS_8, RET, LDR_X1_X8_A0, BR_X9],
+     'yes'),
+    ('x1 = a screen field, not the tail', [LDR_X8_X0, LDR_X9_X8_98, ADD_X1_X0_20, BR_X9], 'field'),
+    ('the target and x1 from two words of the name buffer tail',
+     [LDR_X9_X0_C8, LDR_X1_X0_D0, BR_X9], 'yes'),
+    ('a load through the tail lands in a field',
+     [LDR_X8_X0, LDR_X9_X8_98, ADD_X1_X0_C8, LDR_X0_X1_80, BR_X9], None),
+    ('x1 from a real slot: a method pointer of the game', [LDR_X8_X0, LDR_X9_X8_98, LDR_X1_X8_10, BR_X9], None),
+    ('x1 left as the game context', [LDR_X8_X0, LDR_X9_X8_98, BR_X9], None),
+    ('the target is a real slot', [LDR_X8_X0, LDR_X1_X8_10, BR_X1], None),
+    ('the target and x1 are the same word', [LDR_X8_X0, LDR_X1_X8_A0, BR_X1], None),
+]
+AT = 0x1000
+
+
+def selftest():
+    md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+    md.detail = True
+    bad = 0
+    for name, words, want in CASES:
+        code = b'\0' * AT + b''.join(struct.pack('<I', w) for w in words)
+        fits = [judge(o)[0] for o in outcomes(AT, md, code)]
+        fit = 'yes' if 'yes' in fits else ('field' if 'field' in fits else None)
+        bad += fit != want
+        print('  %-5s %-52s -> %s (wanted %s)' % ('ok' if fit == want else 'WRONG', name, fit, want))
+    print('self-test: %s' % ('no problems' if not bad else '%d WRONG' % bad))
+    return bad
+
+
 def starts(recomp):
-    """Every function start of the recomp's lift, from the recomp's own code (recomp/module.py seeds), so that a
-    candidate is a start in every build. BL targets are starts too (recomp/gen.py) and are added from the image."""
+    """Every function start of the recomp's lift: its own seeds plus the image's BL targets."""
     sys.path.insert(0, os.path.join(recomp, 'recomp'))
     import module as M                                   # noqa: E402  (the recomp's own)
     mod = M.Module('main', os.path.join(recomp, 'exefs', 'main'), base=0)
-    seeds = set(mod.seeds())
     w = xref.INS
     bl = np.nonzero((w & 0xFC000000) == 0x94000000)[0]
     imm = (w[bl] & 0x03FFFFFF).astype(np.int64)
     imm = np.where(imm >= 1 << 25, imm - (1 << 26), imm)
-    bl_tgt = set(((bl.astype(np.int64) + imm) * 4).tolist())
-    return seeds, bl_tgt
+    return set(mod.seeds()), set(((bl.astype(np.int64) + imm) * 4).tolist())
 
 
 def main():
-    recomp, limit = None, 40
+    recomp, limit, only = None, 40, False
     args = sys.argv[1:]
     while args:
         a = args.pop(0)
@@ -165,69 +305,51 @@ def main():
             recomp = args.pop(0)
         elif a == '--limit':
             limit = int(args.pop(0))
-    if recomp is None:
-        for e in t.game_exes() if hasattr(t, 'game_exes') else []:
-            pass
-        recomp = (t.load_config() or {}).get('game_root')
+        elif a == '--selftest':
+            only = True
+        else:
+            raise SystemExit('unknown argument %r' % a)
+    print('self-test (shapes the scan must find, and shapes it must refuse):')
+    if selftest() or only:
+        return
     if not recomp or not os.path.isfile(os.path.join(recomp, 'exefs', 'main')):
         raise SystemExit('give the recomp folder with --recomp FOLDER (it needs its exefs/main and recomp/)')
     seeds, bl_tgt = starts(recomp)
+    print()
     print('function starts: %d seeds (recomp/module.py), %d BL targets' % (len(seeds), len(bl_tgt)))
     print('the travel call %#x: a seed %s, a BL target %s' % (TRAVEL, TRAVEL in seeds, TRAVEL in bl_tgt))
-    img, md = xref.IMG, Cs(CS_ARCH_ARM64, CS_MODE_ARM)
-    cands = sorted(seeds | bl_tgt)
+    img = xref.IMG
+    md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+    md.detail = True
     best, field, tally = [], [], {}
-    for f in cands:
+    for f in sorted(seeds | bl_tgt):
         if f + 4 * MAX_INS > xref.TEXT_END:
             continue
-        got = walk(f, md, img)
-        if not got:
-            continue
-        kind, tgt, x0, x1 = got
-        if not controlled(tgt):
-            continue                                   # the app must put 1fd1700 there itself
-        if not (x0 == IN_X0 or controlled(x0)):
-            continue                                   # x0 must be the helper
-        # What such a forwarder leaves in x1 is the whole question, so count every answer it gives.
-        if x1 == IN_X1:
-            k = 'x1 untouched (the game per-frame context)'
-        elif controlled(x1) and x1 == tgt:
-            k = 'x1 is the call target itself'
-        elif controlled(x1):
-            k = 'x1 a word of the app own, apart from the target'
-        elif isinstance(x1, tuple) and x1[0] == 'add' and x1[1] == IN_X0:
-            k = 'x1 = screen + %#x' % x1[2]
-        elif isinstance(x1, tuple) and x1[0] == 'field':
-            k = 'x1 from the screen field +%#x' % x1[1]
-        else:
-            k = 'x1 something else'
-        tally[k] = tally.get(k, 0) + 1
-        if controlled(x0) and x0 == tgt:
-            continue                                   # the same word cannot be both the target and the helper
-        row = (f, kind, x0, x1, f in seeds, f in bl_tgt)
-        spare = SPARE[0] <= (x1[-1] if isinstance(x1, tuple) and len(x1) > 1 else -1) < SPARE[1]
-        if (controlled(x1) and x1 != tgt) or x1 == ('add', IN_X0, NAME_HOLDER):
-            best.append(row)
-        elif isinstance(x1, tuple) and x1[0] in ('add', 'field') and spare:
-            field.append(row)     # x1 lands in the screen's own name-buffer tail, which the app may use
-        elif isinstance(x1, tuple) and x1[0] == 'field':
-            field.append(row)     # x1 comes from a field the game owns: listed only to be weighed
+        for got in outcomes(f, md, img):
+            fit, why = judge(got)
+            if why is None:
+                continue
+            tally[why] = tally.get(why, 0) + 1
+            if fit == 'yes':
+                best.append((f, got, why))
+            elif fit == 'field':
+                field.append((f, got, why))
     print()
-    print('%d function starts reach a branch the app can aim, with x0 the helper. What each leaves in x1:' % sum(tally.values()))
+    print('%d entries end in a branch the app can aim with x0 the helper. What each leaves in x1:' % sum(tally.values()))
     for k, n in sorted(tally.items(), key=lambda kv: -kv[1]):
         print('  %6d  %s' % (n, k))
     print()
-    print('%d forwarders the app can drive with the copied vtable alone:' % len(best))
-    for f, kind, x0, x1, sd, bt in best[:limit]:
-        print('  main+%#x  %s  x0=%s x1=%s  seed=%s bl=%s' % (f, kind, x0, x1, sd, bt))
+    print('%d forwarders the copied vtable alone can drive:' % len(best))
+    for f, got, why in best[:limit]:
+        print('  main+%#x  %s  (%s)  seed=%s bl=%s' % (f, got[0], why, f in seeds, f in bl_tgt))
         for i in md.disasm(img[f:f + 4 * MAX_INS], f):
             print('      %#x  %s %s' % (i.address, i.mnemonic, i.op_str))
-            if i.mnemonic in ('b', 'br', 'bl', 'blr'):
+            if i.mnemonic in ('b', 'br', 'bl', 'blr', 'ret'):
                 break
     print()
-    print('%d more that would need a field of the screen written (not chosen; listed to be weighed)' % len(field))
-    for f, kind, x0, x1, sd, bt in field[:10]:
-        print('  main+%#x  %s  x0=%s x1=%s  seed=%s bl=%s' % (f, kind, x0, x1, sd, bt))
+    print('%d that would need a field of the screen written (listed only to be weighed):' % len(field))
+    for f, got, why in field[:limit]:
+        print('  main+%#x  %s  (%s)  seed=%s bl=%s' % (f, got[0], why, f in seeds, f in bl_tgt))
 
 
 if __name__ == '__main__':

@@ -2123,30 +2123,47 @@ and the call target from the object's vtable, keep x0" is therefore enough, and 
 gate 2 should look for both, and for one that takes its argument from a field of the screen the app can write
 (+0x18..+0x3f are zero with no travel made yet, but `1fd147c` writes them during the travel itself).
 
-### Gate 2 as the audit framed it fails: no forwarder gives the travel call its second argument (2026-12-01)
-`spike/travel_forwarder.py --recomp FOLDER` is the committed scan (offline, reads only). It takes every function
-start of the recomp's lift -- 227,510 seeds from the recomp's own `recomp/module.py` plus the 69,568 BL targets,
-the rule in `recomp/gen.py`, so a candidate is a start in every recomp build of this game -- runs each one
-symbolically to its first branch, and keeps those that end in a branch the app can aim (its target read from the
-copied vtable at 0x98 or above, or from something that word points at) with x0 still the helper. `1fd1700` is both a
-seed and a BL target, so the app may write it as a code pointer.
+### Gate 2 fails: nothing can give the travel call its second argument (2026-12-01)
+`spike/travel_forwarder.py --recomp FOLDER` is the committed scan (offline, reads only; it needs the recomp's
+`exefs/main` and `recomp/`, and the `lz4` module the recomp's own nso.py imports). It takes every function start of
+the recomp's lift -- 227,510 seeds from the recomp's own `recomp/module.py` plus the 69,568 BL targets of the image,
+the rule in `recomp/gen.py`, so a candidate is a start in every recomp build of this game -- and runs each one
+symbolically from the slot 7 call (x0 = screen 0x20, x1 = the game's per-frame context) to its branches, keeping
+those that end in a branch the app can aim with x0 still the helper. `1fd1700` is both a seed and a BL target, so
+the app may write it as a code pointer.
 
-289 function starts qualify. What they leave in x1 is the whole question, and none of them leaves an address of the
-app's choosing:
-- 225 pass x1 through untouched: the game's own per-frame context, which the job hands every screen (`[arg+8]`; the
-  map screen's slot 7 reads a table at `[x1+0x10]`, so it is a live game structure, not ours).
-- 38 are the shape the first write-up quoted, `ldr x8,[x0]; ldr x1,[x8,#off]; br x1`: the target and x1 are the same
+The scan begins with a self-test on sequences assembled in the file: each shape it must accept and each it must
+refuse. That is not a formality. The first version of it missed `ldp` (the commonest way a pair is loaded), gave up
+at the first direct branch (so a thunk that adjusts an argument and jumps on was invisible) and at every null check,
+and then reported six hits that were not: it took a load *through* an address in the screen's spare buffer for
+another word of the app's, when the load lands wherever its own offset points. Every one of those was found by
+making the scan prove it finds what it should. The numbers below are from the version whose self-test passes.
+
+What the app can set at that moment, and so what the scan counts as its own: every word of the copied vtable from
+0x98 (slot 19) up, since the game only ever calls the 19 real slots; the screen's name holder at +0x40; the tail of
+its 256-byte name buffer (+0x8c..+0x144, which a twenty-byte travel name never reaches), read either as an address
+or as a word of the screen; and anything reached through one of those.
+
+**384 entries end in a branch the app can aim with x0 the helper, and not one of them puts an address of the app's
+own in x1:**
+- 295 pass x1 through untouched: the game's own per-frame context, which the job hands every screen (`[arg+8]`; the
+  map screen's slot 7 reads a table at `[x1+0x10]`, so it is a live game structure, not the app's).
+- 55 are the shape the first write-up quoted, `ldr x8,[x0]; ldr x1,[x8,#off]; br x1`: the target and x1 are the same
   word, so the called function is handed its own address.
-- 25 leave something the scan cannot name; 1 takes x1 from the screen's field +0x320, past its name buffer, which is
-  the game's.
-None has `add x1, x0, #0x40` (the screen's own name holder) or a second word of the app's, with a target the app can
-aim; and only one has x0 free rather than the screen.
+- 33 leave x1 a small immediate (`mov w1, #8`) or a stack address, neither of which the app can point anywhere.
+- 1 takes x1 from the screen's field +0x320, past its name buffer, which is the game's.
 
-**What this means.** With screen 0x20's vtable slot 7 as the call site, the app can make the game call any function
-it likes with x0 = screen 0x20, but not with a second argument of its own. `1fd1700` needs that second argument (it
-reads the name through `ldr x2, [x1]`), its only caller is the map's Travel handler, and `1fd147c` and `1fd1470`
-take three arguments, so no entry point into the travel needs x0 alone. Route A through this call site therefore
-does not work as the audit's gate 2 imagined it, and the plan's gate 2 ends here rather than naming a forwarder.
-The open question is now wider than a forwarder: whether some other per-frame indirect call in the game passes both
-its arguments from one object the app can write. That is the next thing to settle, and until it is, route A has no
-way to hand the travel its name.
+**And there is no way into the travel that needs x0 alone.** `1fd1700`'s only caller is the map's Travel handler;
+`1fd147c` is called only from inside `1fd1700` and reads a position from x1 and another from x2 (three arguments);
+`1fd1470`'s only caller is the handler's medallion case. Of the eleven callers of the scene-change queue
+`main+0xcac4cc`, the one in this family (`0x1fd1648`) is inside `1fd147c` itself. Screen 0x20's own vtable is 19
+slots of which most are stubs, and none of them queues anything.
+
+**Where this leaves route A.** Through screen 0x20's slot 7 the app can make the game call any function it likes
+with x0 = screen 0x20, but it cannot give that call a second argument of its own, and every entry into the travel
+needs one. So route A as planned is blocked, and gate 3 and the rest of the plan do not arise. Two things could
+still be true and neither is cheap: that some other per-frame indirect call in the game passes both its arguments
+from one object the app can find and write (an open-ended search of the whole game, days of work, and it may end the
+same way), or that the player accepts one of the routes they turned down on 2026-11-30 (B, a temporary host hook,
+or C, driving the game's own map with keys). That is the player's call, not Claude's, because B writes executable
+code into the game process and C needs the game window in front with their hands off the keyboard.
