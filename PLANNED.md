@@ -79,9 +79,11 @@ player asks.
 1.0.0 went out on 2026-11-30 from commit 6d21d64 (the Compact window hotkey): everything after it is unreleased
 (CHANGELOG.md "Unreleased"). Every release: `spike/run_tests.py` green, the player's checklist rows of its new
 features ticked, the build from the tag on GitHub Actions (tag `v` + `updates.RELEASE`), and the update itself checked:
-an installed earlier version updated by its own Update button (the first real one, 1.0.0 to the next, also runs the
-partial rebuild for the first time on a player's data folder: a 1.0.0 stamp has no `steps`, so every step counts as
-version 1). Features: 1.x.0; fixes alone: 1.x.y, as soon as one matters.
+an installed earlier version updated by its own Update button: for 1.1.0, `spike/update_e2e.py` with a build of the
+`v1.0.0` tag as the old folder, then once for real (updates.py and totknotes.py are unchanged since the tag, checked
+2026-11-30). 1.0.0's data is `firstrun.VERSION` 50 against 51 now, so 1.0.0 to 1.1.0 rebuilds everything (about 49 s
+since the first-start work); the first partial rebuild a player sees is 1.1.0 to the next. Features: 1.x.0; fixes
+alone: 1.x.y, as soon as one matters.
 1. **1.1.0, next:** what is unreleased now (fountains, Legend None / Pinned only, notes on stamps and pins, the game's
    pin animations, dragons on their line, faster updates, first start and tiles, the icon cards), once the player has
    ticked their rows (fairy1, pin12, pin13, pin15, pin16, pn3, chasm1, dmap3, map9, map20, live44, start12, start13,
