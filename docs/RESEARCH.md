@@ -2122,3 +2122,31 @@ and the call target from the object's vtable, keep x0" is therefore enough, and 
 `ldr x8,[x0]; ldr x1,[x8,#off]; br x1` (that it puts the target in x1) applies only to that one shape. The scan at
 gate 2 should look for both, and for one that takes its argument from a field of the screen the app can write
 (+0x18..+0x3f are zero with no travel made yet, but `1fd147c` writes them during the travel itself).
+
+### Gate 2 as the audit framed it fails: no forwarder gives the travel call its second argument (2026-12-01)
+`spike/travel_forwarder.py --recomp FOLDER` is the committed scan (offline, reads only). It takes every function
+start of the recomp's lift -- 227,510 seeds from the recomp's own `recomp/module.py` plus the 69,568 BL targets,
+the rule in `recomp/gen.py`, so a candidate is a start in every recomp build of this game -- runs each one
+symbolically to its first branch, and keeps those that end in a branch the app can aim (its target read from the
+copied vtable at 0x98 or above, or from something that word points at) with x0 still the helper. `1fd1700` is both a
+seed and a BL target, so the app may write it as a code pointer.
+
+289 function starts qualify. What they leave in x1 is the whole question, and none of them leaves an address of the
+app's choosing:
+- 225 pass x1 through untouched: the game's own per-frame context, which the job hands every screen (`[arg+8]`; the
+  map screen's slot 7 reads a table at `[x1+0x10]`, so it is a live game structure, not ours).
+- 38 are the shape the first write-up quoted, `ldr x8,[x0]; ldr x1,[x8,#off]; br x1`: the target and x1 are the same
+  word, so the called function is handed its own address.
+- 25 leave something the scan cannot name; 1 takes x1 from the screen's field +0x320, past its name buffer, which is
+  the game's.
+None has `add x1, x0, #0x40` (the screen's own name holder) or a second word of the app's, with a target the app can
+aim; and only one has x0 free rather than the screen.
+
+**What this means.** With screen 0x20's vtable slot 7 as the call site, the app can make the game call any function
+it likes with x0 = screen 0x20, but not with a second argument of its own. `1fd1700` needs that second argument (it
+reads the name through `ldr x2, [x1]`), its only caller is the map's Travel handler, and `1fd147c` and `1fd1470`
+take three arguments, so no entry point into the travel needs x0 alone. Route A through this call site therefore
+does not work as the audit's gate 2 imagined it, and the plan's gate 2 ends here rather than naming a forwarder.
+The open question is now wider than a forwarder: whether some other per-frame indirect call in the game passes both
+its arguments from one object the app can write. That is the next thing to settle, and until it is, route A has no
+way to hand the travel its name.
