@@ -206,10 +206,15 @@ function placeCard() {
   const [x, y] = toScreen(m.pos[0], m.pos[2]), r = canvas.getBoundingClientRect();
   const sx = r.left + x, sy = r.top + y, gap = iconSize(m.type === 'location' ? 'location' : m.type) * 0.5 + 10;
   const w = el.offsetWidth, h = el.offsetHeight;
-  let left = sx + gap;
+  let left = sx + gap, top = sy - 24;
   if (left + w > innerWidth - 8) left = sx - gap - w;
+  if (left < 8) {
+    // (no room on either side, as in the Compact window: under the icon, or over it, so as not to cover it)
+    left = sx - w / 2;
+    top = sy + gap + h <= innerHeight - 8 || sy - gap - h < 8 ? sy + gap : sy - gap - h;
+  }
   el.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
-  el.style.top = `${Math.max(8, Math.min(sy - 24, innerHeight - h - 8))}px`;
+  el.style.top = `${Math.max(8, Math.min(top, innerHeight - h - 8))}px`;
 }
 
 // A left click on the map (input.js): the card of the icon under the mouse (state.selected), or none.
