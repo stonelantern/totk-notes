@@ -297,7 +297,51 @@ PLAIN = {
     'a travel is already under way': 'A travel is already under way.',
     'another copy of the app is travelling': 'Another copy of the app is travelling.',
     'the game did not take it': 'The game did not take it. Link has not moved.',
+    'a menu is open: the map': "Close the game's map first, then press Travel.",
+    'a menu is open: the inventory': 'Close the inventory first, then press Travel.',
+    'a menu is open: a menu': "Close the game's menu first, then press Travel.",
 }
+
+
+# The game's menus, by the ids of the UI screens each one brings up (docs/RESEARCH.md "Telling an open menu
+# apart"). Read from the UI manager's own table, the one loadingfade uses, where a screen has a state byte: 0
+# closed, 1 opening, 2 open, 3 closing. M does not open a map of its own -- it opens the pause menu on its Map tab
+# -- so the frame 0x6735fef9 comes up for both and the others say which tab it is on. These are the measured
+# build's; another build is not offered fast travel at all, so there is nothing to find there.
+MENU_SCREENS = {0x6735FEF9: 'a menu', 0xB35060D5: 'the map', 0x257932C8: 'the map',
+                0xEF4DD7AE: 'the inventory', 0xF97AB744: 'the inventory', 0x2D814BFA: 'the inventory'}
+
+
+def menu_open():
+    """Which of the game's menus is up ('the map', 'the inventory', 'a menu'), or None. Needs livegame's lock held,
+    since it reads the game through the loading screen's own view of the UI manager."""
+    import loadingfade as lf
+    scr = livegame.LIVE.loading
+    if scr is None or scr.var is None:
+        return None             # (the UI manager has not been found: nothing can be said, so nothing is refused)
+    r = livegame.LIVE.proc
+    try:
+        mgr = r.u64(scr.var)
+        table = r.u64(mgr + lf.MGR_TABLE) if mgr else 0
+        look = r.u64(mgr + lf.MGR_LOOKUP) if mgr else 0
+        entries = r.u64(look + lf.LOOK_ENTRIES) if look else 0
+        cap = struct.unpack('<I', r.read(look + lf.LOOK_CAPACITY, 4))[0] if look else 0
+        if not table or not entries or not 0 < cap < 1 << 16:
+            return None
+        seen = set()
+        for ident, what in MENU_SCREENS.items():
+            i = lf.lookup(r.read, entries, cap, ident)
+            if i is None:
+                continue
+            s = r.u64(table + 8 * i)
+            if s and r.read(s + lf.SCREEN_STATE, 1)[0] in (1, 2):
+                seen.add(what)
+    except (OSError, struct.error, TypeError, ValueError):
+        return None
+    for what in ('the map', 'the inventory', 'a menu'):
+        if what in seen:
+            return what
+    return None
 
 
 def travel_to(req):
@@ -322,6 +366,7 @@ def travel_to(req):
         load = health._try('load', livegame.LIVE.loading_screen) if running else None
         warp = health._try('warp', livegame.LIVE.warping) if running else None
         where = health._try('map', livegame.LIVE.map_name) if running else None
+        menu = health._try('menu', menu_open) if running else None
     if not running:
         return {'ok': False, 'why': 'the game is not running'}
     if load and load.get('on'):
@@ -333,6 +378,11 @@ def travel_to(req):
     # would refuse a travel the game itself would allow.
     if where and where not in ('MainField', 'MinusField'):
         return {'ok': False, 'why': 'Link is somewhere the app will not travel from'}
+    if menu:
+        # A travel asked for with a menu up would be taken by the game and the menu would stay over it: the step
+        # that closes the game's own map reads MapData.IsWarpRequested, which only the game's own Travel sets, and
+        # no other menu has a close step at all (docs/RESEARCH.md).
+        return {'ok': False, 'why': 'a menu is open: ' + menu}
     out = fasttravel.go(name)
     out['name'] = name
     out['why'] = PLAIN.get(out.get('why'), out.get('why') or '')
