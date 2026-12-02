@@ -70,6 +70,8 @@ NAME_LIMIT = 0x44          # a name this long would reach the copy; the game's l
 DEADLINE = 0.5
 DRAWING = 0.08             # seconds to watch the per-frame counter for a sign of life: two frames at 30 fps, and
                            # on a game that is drawing it costs about a millisecond, since the first change ends it
+LISTED = 0.05              # seconds to keep looking for the screen on the per-frame list: the list is rebuilt every
+                           # frame, so a single read can catch it half-built
 WAKE = 1.5                 # seconds to wait for the game to start drawing after it is brought to the front
                            # (measured: it was drawing again within 0.4 s, 2026-12-01)
 SETTLE = 0.1               # seconds between putting the vtable pointer back and zeroing the two words: three frames
@@ -173,10 +175,23 @@ class Game:
             raise Refused('the game has no travel screen yet')
         return s
 
-    def on_list(self):
-        """Is the screen on the per-frame list? Nothing calls it otherwise, and the app would wait for nothing."""
-        d = self.p.read(self.u64(self.u64(self.g(LISTS))), 0x68)
-        return SCREEN in d[0x2E:0x2E + d[0x67]]
+    def on_list(self, within=LISTED):
+        """Is the screen on the per-frame list? Nothing calls it otherwise, and the app would wait for nothing.
+
+        Read more than once, because the list is not read atomically: the game's own pass clears the counts at the
+        top of every frame and fills them again, so a read that lands in that window sees a half-built list. Watched
+        at 30 ms for 75 s it happened about once in seventy reads, while four hundred reads back to back a few
+        minutes later caught none, so it is a narrow window the app can land in rather than a steady rate. One such
+        read would have had the status row say the game was not drawing its screens and the Travel button flicker,
+        and the retry costs nothing when the screen is listed: it returns on the first read.
+        """
+        end = time.perf_counter() + within
+        while True:
+            d = self.p.read(self.u64(self.u64(self.g(LISTS))), 0x68)
+            if SCREEN in d[0x2E:0x2E + d[0x67]]:
+                return True
+            if time.perf_counter() >= end:
+                return False
 
     def drawing(self, within=DRAWING):
         """Is the game drawing frames at all? The list at LISTS is rebuilt every frame and the job hands its
