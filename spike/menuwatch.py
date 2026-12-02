@@ -38,22 +38,33 @@ def main(seconds=60.0):
         mapscr = g.u64(m + MAP_SCREEN * 8)
         print('watching for %g s. In the game: open the inventory, close it, open the map, close it.' % seconds)
         print('%8s  %-5s %-6s %-10s %s' % ('t', 'pause', 'frames', 'map +0x18', 'the per-frame lists'))
-        t0, last = time.time(), None
+        t0, last, states = time.time(), None, []
         while time.time() - t0 < seconds:
             d = g.p.read(lists, 0x68)
+            # The lists are rebuilt every frame and a read can land mid-rebuild (app/fasttravel.py on_list), which
+            # would fill this with noise: a sample is only looked at once it looks whole.
+            if not d[0x24] or not d[0x67]:
+                continue
             now = (live.field('Bool', PAUSE),
                    g.p.read(mapscr + 0x1C, 4).hex(),   # the flags 1fa8654 and c8e32c set, not the animation float
                    bytes(sorted(d[0x1C:0x1C + d[0x24]])).hex(),
                    bytes(sorted(d[0x25:0x25 + d[0x2D]])).hex(),
                    len(d[0x2E:0x2E + d[0x67]]))
             if now != last:
+                drawing = 'yes' if g.drawing() else 'no'
                 print('%8.2f  %-5s %-6s %-10s A=%s B=%s C=%d'
-                      % (time.time() - t0, now[0], 'yes' if g.drawing() else 'no', now[1], now[2], now[3], now[4]))
+                      % (time.time() - t0, now[0], drawing, now[1], now[2], now[3], now[4]))
+                states.append('pause=%s frames=%s map=%s A=%s B=%s C=%d'
+                              % (now[0], drawing, now[1], now[2], now[3], now[4]))
                 last = now
             time.sleep(0.03)
     finally:
         g.close()
     print('done. What tells a menu apart is what fast travel will refuse on.')
+    print()
+    print('the states it saw, each once:')
+    for line in sorted(set(states)):
+        print(' ', line)
 
 
 if __name__ == '__main__':

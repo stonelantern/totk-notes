@@ -2549,3 +2549,33 @@ afterwards. The status list never calls it -- it must not take the front once a 
 (1759.4, 1029.7, 1208.7). Two of the app's three position chains showed the new place at once and the third still
 the old one, which is the game writing where he is going as the loading screen begins, 3.4 to 4.0 s before it moves
 him (livegame.Live, measured 2026-11-13).
+
+### What the app can and cannot see of an open menu (2026-12-01, the player asked)
+The question was what a travel asked for from the app would do while the inventory or the map is open, since the
+game's own map closes itself before a teleport. Driven with `spike/gamectl.py` (the game brought to the front, keys
+tapped, a screenshot to prove the menu really opened) and watched with `spike/menuwatch.py`:
+
+- **The game keeps drawing with a menu open.** A menu pauses the world, not the frame loop, so the liveness check
+  `fasttravel.drawing` says yes throughout and would not hold a travel back.
+- **The queue would accept the request.** The sequence manager's state word reads 0x28000 -- bits 15 and 17, bit 11
+  clear -- with nothing open, with the map open and with the pause menu open alike. Bit 11 is the one that makes
+  `main+0xcac4cc` refuse, so the game would take a travel in any of the three.
+- **Nothing cheap tells a menu apart.** `Sequence_IsPause` reads 0 (and now and then None, a reading that failed,
+  with and without a menu, so None says nothing); the three per-frame screen id lists are byte for byte the same;
+  and no byte of the first 0x600 of either the map screen's or the helper's object changes when the map opens and
+  comes back when it closes.
+- **So the menu would stay up.** `Sequence/Map.module.ainb` is the only file in the game that reads
+  `MapData.IsWarpRequested`, and it reads it only to close the menu; the app's path does not set it. The inventory
+  has no such step at all, so it would certainly not close itself.
+
+**The lead for the signal.** `app/loadingfade.py` already solves "is this UI screen showing?" for the loading
+screen, and not through the screen-manager array the rest of this work uses: it looks the screen up by its id hash
+in the UI manager's own table (`MGR_LOOKUP`, `MGR_TABLE`), where an entry exists only while the screen is there, and
+reads its state byte at +0x16E (1 opening, 2 open, 3 closing, 0 closed). Those are different objects from the
+array's -- which is why nothing in the array's first 0x600 bytes moved. Doing the same for the map and pause-menu
+screens is what a refusal should key on.
+
+**The other way round** is worth weighing when that is built: the app could set `MapData.IsWarpRequested` as well,
+which is exactly what makes the game's own map close itself, and its travel would then behave as the map's does
+rather than being refused. That is one more field write into the game, so it is measured before it is trusted, not
+assumed.
