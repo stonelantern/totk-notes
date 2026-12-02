@@ -5,7 +5,7 @@ How it works, in one paragraph. UI screen 0x20 is the helper the game's own Trav
 `main+0x1fd1700(helper, &name)`, and the screen manager's per-frame job calls every resident screen's vtable slot 7
 with x0 = that screen. Screen 0x20's slot 7 is a bare `ret`: the game does no work there and never reads its result.
 So the app puts a copy of that screen's vtable in the spare tail of the screen's own name buffer with slot 7 changed
-to `main+0x609848` -- four instructions of the game's own that read a call target and a second argument from two
+to `main+0x609848` -- seven instructions of the game's own that read a call target and a second argument from two
 globals and branch, leaving x0 alone -- writes the travel call into the first global and the screen's own name
 holder into the second, and the game calls `1fd1700(screen 0x20, its own name holder)` on its next frame. Nothing is
 allocated in the game's process, no executable code is written anywhere, and every address written as a code pointer
@@ -15,15 +15,15 @@ hook's hundred-odd call sites are unreachable here (any of them, reached, would 
 
 The one-shot is the target global, not the name: the call fires every frame while the vtable is swapped, so the app
 arms with one aligned 8-byte write, watches a sentinel in helper+0x18 that `1fd147c` overwrites first thing, and
-disarms with one more. Measured inside a real server, which is where this runs and the only measurement that counts
-(an earlier one made in a process of its own flattered it badly): over 200 arms the call landed 0.1 to 38.0 ms after
-arming and the disarm 0.03 to 3.58 ms after the call was seen, against a frame of 16 ms or more, and not one arm
-fired twice, while a control left armed fired every frame. `spike/travel_load.py`, and RESEARCH.
+disarms with one more. How tight that has to be was measured inside a real server, which is where this runs and the
+only place the measurement counts (one made in a process of its own flattered it badly): see `_armed`, which the
+shipped travel and the research canary (`spike/travel_load.py`) both go through, so the numbers are this code's.
 
-Only the build the whole of this was measured on offers it. Every address below is that build's, and unlike the rest
-of the app's live reading they cannot be found by signature alone: what makes this safe is not where the stub is but
-that its globals are null and its call sites dead, which has to be re-read per build. `builds.is_base` names that
-build, and anywhere else `why_not` says so and nothing is offered.
+Only the program the whole of this was measured on offers it: the main recomp's own totk.exe running game 1.4.3
+(`_official` and `builds.is_base`). Every address below is that build's, and unlike the rest of the app's live
+reading they cannot be found by signature alone: what makes this safe is not where the stub is but that its globals
+are null and its call sites dead, which has to be re-read per build -- and per recomp, since each has a lift of its
+own. Anywhere else `why_not` says so and nothing is offered.
 """
 import contextlib
 import ctypes
@@ -55,22 +55,23 @@ STARTPOS_ROOT = 0x3961B10  # 1fd1700 dereferences this; null at the title screen
 LISTS = 0x396A928          # the per-frame screen id lists: *(*(LISTS)), the long one at + 0x2E, its count at + 0x67
 SEQ_MGR = 0x395DFF8        # the sequence manager the queue works on; + 0xA8 its state word
 
-COPY = 0x90                # where the copy goes in the screen's 256-byte name buffer (21 words, ending at + 0x137)
+COPY = 0x90                # where the copy goes in the screen's 256-byte name buffer: 23 words, ending at + 0x147,
+                           # before the NUL sead writes at + 0x14B
 VPTR = COPY + 0x10         # the vtable pointer the app writes points past the two leading words
 HELPER_POS = 0x18          # the bytes 1fd147c fills: a sentinel here is how the app knows its call went through
 SENTINEL = 0x5EE17E1A5EE17E1A
 NAME_AT = 0x4C             # the name buffer itself (the screen's + 0x40 holder points here)
 NAME_LIMIT = 0x44          # a name this long would reach the copy; the game's longest is 31 bytes
-# Seconds to wait for the call. Measured inside a real server (spike/travel_load.py): over 200 arms it landed 0.1 to
-# 38.0 ms after arming, and in one run where the game was barely drawing most arms never fired at all and the slowest
-# that did took 163 ms. So this is about three times that worst case. Waiting longer would only lengthen the armed
-# window; a call that comes after it simply does not happen, because the target is back to the harmless stub by then,
-# and the player is told the game did not take it and that Link has not moved.
+# Seconds to wait for the call. It lands on the game's next frame: 0.1 to 38.0 ms after arming over 200 arms inside a
+# real server, and in one run where the game was barely drawing, 163 ms for the slowest that fired at all
+# (spike/travel_load.py, docs/RESEARCH.md "The quiet measurement was the wrong one"). This is about three times that
+# worst case. Waiting longer would only lengthen the armed window; a call that comes after it does not happen, because
+# the target is back to the harmless stub by then, and the player is told the game did not take it.
 DEADLINE = 0.5
 DRAWING = 0.08             # seconds to watch the per-frame counter for a sign of life: two frames at 30 fps, and
                            # on a game that is drawing it costs about a millisecond, since the first change ends it
-LISTED = 0.05              # seconds to keep looking for the screen on the per-frame list: the list is rebuilt every
-                           # frame, so a single read can catch it half-built
+LISTED = 0.003             # seconds to keep looking for the screen on the per-frame list (Game.on_list): the list is
+                           # rebuilt every frame and a read can catch it half-built, in a window of about 0.5 ms
 SETTLE = 0.1               # seconds between putting the vtable pointer back and zeroing the two words: three frames
                            # at 30 fps, so a worker that had already loaded the pointer is long done with it
 MUTEX = r'Local\TotKNotesFastTravel'   # the name the app's copies take it in turns by (one session, this machine)
@@ -118,39 +119,39 @@ def tight():
 
     Measured, and this is why it exists: run on its own, the disarm landed 0.02 to 0.07 ms after the call was seen,
     and no arm ever fired twice. Run inside a real server, with the live sampler and a page's stream going, it
-    landed 0.06 to 31.66 ms after it and 6 of 40 arms travelled twice -- Python switches between threads about
-    every 5 ms and the collector can stop them all for tens of milliseconds, and the disarm has to land inside one
-    frame. So for the length of the window the collector is off, the switch interval is cut to a fifth of a
-    millisecond, and the thread is lifted above the rest of the process; everything goes back afterwards whatever
-    happens. `spike/travel_load.py` is the measurement, and it is the one that counts, not the quiet one.
+    landed 0.06 to 31.66 ms after it and 6 of 40 arms fired twice -- Python switches between threads about every
+    5 ms and the collector can stop them all for tens of milliseconds, and the disarm has to land inside one frame.
+    So for the length of the window the collector is off and the switch interval is cut to a fifth of a millisecond,
+    and both go back afterwards whatever happens. With that, 200 arms inside the server fired none of them twice.
+
+    An earlier version also lifted the thread to THREAD_PRIORITY_HIGHEST. It never did: ctypes passed the thread's
+    64-bit pseudo-handle as a 32-bit int, SetThreadPriority failed with error 6 and nothing checked (audit,
+    2026-12-02). So the 200 clean arms were made without it, and it is not done now -- a thread spinning at the
+    highest priority beside the game is a change nobody measured, and the measured window did not need it.
     """
     was, switch = gc.isenabled(), sys.getswitchinterval()
-    thread = ctypes.windll.kernel32.GetCurrentThread() if sys.platform == 'win32' else None
-    before = ctypes.windll.kernel32.GetThreadPriority(thread) if thread else None
     try:
         gc.disable()
         sys.setswitchinterval(0.0002)
-        if thread is not None:
-            ctypes.windll.kernel32.SetThreadPriority(thread, 2)    # THREAD_PRIORITY_HIGHEST
         yield
     finally:
-        if thread is not None and before is not None:
-            ctypes.windll.kernel32.SetThreadPriority(thread, before)
         sys.setswitchinterval(switch)
         if was:
             gc.enable()
 
 
 class Refused(Exception):
-    """The app will not touch the game: the reason is the message, and it is what the player is shown."""
+    """The app will not touch the game: the message is a reason code, which livedata.PLAIN turns into the player's
+    words and the report keeps as it is."""
 
 
 class Game:
     """One look at the running game, for one attempt. Nothing is cached between attempts: a reload makes a new
-    screen object, and writing at the old address would be writing into freed memory."""
+    screen object, and writing at the old address would be writing into freed memory. `owned` says whether this
+    look opened the process itself and so closes it; the status list lends it livegame's, which it must not close."""
 
-    def __init__(self, proc, base):
-        self.p, self.base = proc, base
+    def __init__(self, proc, base, pid=None, owned=True):
+        self.p, self.base, self.pid, self.owned = proc, base, pid, owned
         self.h = None
 
     def g(self, off):
@@ -177,10 +178,10 @@ class Game:
 
         Read more than once, because the list is not read atomically: the game's own pass clears the counts at the
         top of every frame and fills them again, so a read that lands in that window sees a half-built list. Watched
-        at 30 ms for 75 s it happened about once in seventy reads, while four hundred reads back to back a few
-        minutes later caught none, so it is a narrow window the app can land in rather than a steady rate. One such
-        read would have had the status row say the game was not drawing its screens and the Travel button flicker,
-        and the retry costs nothing when the screen is listed: it returns on the first read.
+        at 30 ms for 75 s it happened about once in seventy reads, which puts the window near half a millisecond of
+        a 33 ms frame. A few milliseconds of looking is therefore well past it; it returns on the first read that
+        finds the screen, so it costs nothing when the game is running, and at most `within` when it is not (the
+        title screen, a load) -- which matters, because the status list asks this with livegame's lock held.
         """
         end = time.perf_counter() + within
         while True:
@@ -194,9 +195,8 @@ class Game:
         """Is the game drawing frames at all? The list at LISTS is rebuilt every frame and the job hands its
         entries out through the counter at + 0x68, so that word moves several times a frame while the game runs and
         not at all while it does not. The list itself stays as it was when the game stopped, so being on it says
-        nothing: with the game paused or its window not drawing, the app would arm, wait out its deadline and
-        report that the game did not take it, which tells the player nothing (seen in the first travel made through
-        the app itself, 2026-12-01, with the game at zero frames a second)."""
+        nothing: this recomp pauses whenever its window is not in front (its `assume_focus = 0`), and the app would
+        otherwise arm, wait out its deadline and report that the game did not take it."""
         at = self.u64(self.u64(self.g(LISTS))) + 0x68
         first = self.u32(at)
         end = time.perf_counter() + within
@@ -209,7 +209,8 @@ class Game:
         if self.h is not None:
             mp.k32.CloseHandle(self.h)
             self.h = None
-        self.p.close()
+        if self.owned:
+            self.p.close()
 
     def write(self, addr, data):
         ls.write(self.h, self.p, addr, data)
@@ -218,18 +219,42 @@ class Game:
         self.write(addr, struct.pack('<Q', value))
 
 
-def _open(pid=None):
-    """One look at the running game, or Refused. The caller closes it: `why_not` runs once a second from the status
-    list, and a handle left behind each time would pile up."""
+_OFFICIAL = {}             # pid -> whether it is the main recomp's own totk.exe (a running program does not change)
+
+
+def _official(pid):
+    """Whether the process is the main recomp's own program: totk.exe, in a folder with the recomp's installer.
+
+    The build id is not enough. UltraTears runs the same game, 1.4.3, with its globals at the same addresses
+    (PLANNED.md, 2026-11-11), so `builds.is_base` says yes there too -- but it is another recomp, with a lift of its
+    own, and nobody has checked that the stub and the travel call are function starts of it. Writing one that is not
+    as a code pointer makes the game branch nowhere (audit, 2026-12-02). This is the same rule health.is_official
+    uses for the app's "official" label, read from the process itself so that it does not need livegame."""
+    if pid not in _OFFICIAL:
+        import os
+        exe = mp.exe_path(pid) or ''
+        folder = os.path.dirname(exe)
+        _OFFICIAL[pid] = (os.path.basename(exe).lower() == 'totk.exe'
+                          and (os.path.isfile(os.path.join(folder, 'TotK-Setup.exe'))
+                               or os.path.isdir(os.path.join(folder, 'installer'))))
+    return _OFFICIAL[pid]
+
+
+def _open(pid=None, proc=None, base=None):
+    """One look at the running game, or Refused. With `proc` and `base` it borrows a process livegame already holds
+    (the status list, once a second, under livegame's lock: finding the game afresh cost 8.8 ms a time, 8.3 of them a
+    process snapshot, against 0.05 ms for the checks themselves -- measured 2026-12-02). Otherwise it opens the game
+    `pid` names, or the main recomp's totk.exe, and the caller closes it."""
+    if proc is not None and base and pid:
+        if not _official(pid) or not builds.is_base(proc, base):
+            raise Refused('this game version has not been measured for fast travel')
+        return Game(proc, base, pid, owned=False)
     if pid is None:
         pid = mp.pid_of('totk.exe')
     if not pid:
-        # (pid_of_any answers (pid, name), so taking it for a number gives a tuple that is always truthy: the app
-        # then opened nothing and raised something no caller expected, which the status row read as "ready" and
-        # offered Travel on a build nobody had measured. Found in review, 2026-12-01.)
-        pid = mp.pid_of_any(set(t.game_exes()))[0]
-    if not pid:
         raise Refused('the game is not running')
+    if not _official(pid):
+        raise Refused('this game version has not been measured for fast travel')
     p = mp.Proc(pid)
     try:
         base = gamecode.main_base(p)
@@ -240,9 +265,7 @@ def _open(pid=None):
     except BaseException:
         p.close()
         raise
-    g = Game(p, base)
-    g.pid = pid
-    return g
+    return Game(p, base, pid)
 
 
 def check(g, s):
@@ -268,32 +291,19 @@ def check(g, s):
         raise Refused('the game is not drawing its screens')
 
 
-def ready(g):
-    """Is the game drawing, so that a call put into it would be made?
-
-    It is NOT brought to the front to make it so. An earlier version did, with a bare `SetForegroundWindow`, and it
-    wedged the player's game: Windows raised the window without activating it, the game saw itself in front and
-    started drawing again at 144 fps, and then took no input at all -- not a key, not a button -- and had to be
-    closed and started again (2026-12-01). `spike/gamectl.py front` does it properly, with an Alt tap so that
-    Windows allows the change and a ShowWindow before it, but that injects a key press into the player's session
-    and the cost of getting it wrong once is their game. An app that can wedge the game to save a click is a bad
-    bargain, so the app asks for the click instead.
-    """
-    return g.drawing()
-
-
 def _ours(g, s):
-    """Whether what is in the game is a setup of the app's own, left behind by an attempt that died: the screen's
-    vtable pointer aimed at the copy in its own name buffer, and the two words holding only what this app writes.
-    Anything else is the game's own business and is never written over."""
+    """Whether what is in the game is a setup of the app's own, left behind by an attempt that died.
+
+    The vtable pointer is the app's when it aims at the copy in the screen's own name buffer. The two words are the
+    app's whenever the target holds one of the two values only this app puts there: nothing in the game writes
+    either word (all 34 of its code sites that touch them only read, and the 981 that reach their page store
+    elsewhere; docs/RESEARCH.md), so they count even when the argument points at an older screen than this one --
+    which is what a save loaded after a crash leaves (audit, 2026-12-02). A vtable pointer that is neither the
+    screen's own nor the copy is not the app's to touch, and then nothing is."""
     vt, gt, ga = g.u64(s), g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))
     if vt not in (g.g(REAL_VT), s + VPTR):
         return False
-    if gt and gt not in (g.g(RET_SLOT7), g.g(TRAVEL_FN)):
-        return False
-    if ga and ga != s + 0x40:
-        return False
-    return vt != g.g(REAL_VT) or bool(gt) or bool(ga)
+    return vt == s + VPTR or gt in (g.g(RET_SLOT7), g.g(TRAVEL_FN)) or (gt == 0 and ga != 0)
 
 
 def _unwind(g, s):
@@ -303,38 +313,59 @@ def _unwind(g, s):
     the two words zeroed. Zeroing first would leave a worker caught between the slot's load and the stub's own
     `ldr x2` branching to address 0 (review, 2026-12-01)."""
     g.w64(g.g(G_TARGET), g.g(RET_SLOT7))
-    g.w64(s, g.g(REAL_VT))
+    if g.u64(s) == s + VPTR:
+        g.w64(s, g.g(REAL_VT))
     time.sleep(SETTLE)
     g.w64(g.g(G_ARG), 0)
     g.w64(g.g(G_TARGET), 0)
 
 
+@contextlib.contextmanager
+def _turn():
+    """This process's lock and the machine-wide mutex together: what every writer into the game holds. Yields whether
+    both were got; if not, someone else is in the middle of a travel and nothing is to be touched."""
+    if not LOCK.acquire(blocking=False):
+        yield False
+        return
+    try:
+        with _only_one() as got:
+            yield got
+    finally:
+        LOCK.release()
+
+
 def recover(g=None, pid=None):
     """Put back a setup left behind by an attempt that died (the app killed, a crash). Left as it was the game would
     queue a travel every frame for ever, so this repairs rather than refuses -- but only what it can see is the
-    app's own. Returns whether it repaired anything. Called as the app attaches to a game, before anything else."""
-    own = g is None
-    g = g or _open(pid)
-    try:
-        s = g.screen()
-        if not _ours(g, s):
+    app's own, and only while it holds the same lock and mutex a travel does: an earlier version did neither, and a
+    second copy of the app starting up could have taken a live travel's setup out from under it (audit,
+    2026-12-02). Returns whether it repaired anything. Called as the app attaches to a game, before anything else."""
+    with _turn() as got:
+        if not got:
             return False
-        if g.h is None:
-            g.h = ls.open_writer(g.pid, g.p)
-        _unwind(g, s)
-        return True
-    finally:
-        if own:
-            g.close()
+        own = g is None
+        g = g or _open(pid)
+        try:
+            s = g.screen()
+            if not _ours(g, s):
+                return False
+            if g.h is None:
+                g.h = ls.open_writer(g.pid, g.p)
+            _unwind(g, s)
+            return True
+        finally:
+            if own:
+                g.close()
 
 
-def why_not():
-    """Why fast travel is not on offer, or None when it is. The status list asks this once a second and the page
-    shows its action only when it is None, so anything unexpected must come back as a reason and never as None:
-    getting that wrong once offered Travel on an unmeasured build (review, 2026-12-01)."""
+def why_not(pid=None, proc=None, base=None):
+    """Why fast travel is not on offer, or None when it is. The status list asks this once a second, lending the
+    process livegame holds, and the page shows its action only when it is None -- so anything unexpected must come
+    back as a reason and never as None: getting that wrong once offered Travel on an unmeasured build (review,
+    2026-12-01)."""
     g = None
     try:
-        g = _open()
+        g = _open(pid, proc, base)
         check(g, g.screen())
         return None
     except Refused as e:
@@ -346,99 +377,155 @@ def why_not():
             g.close()
 
 
+def _win32():
+    """The Win32 calls used here, with their real argument and result types: without them ctypes passes a handle
+    as a 32-bit int, which is what silently broke the thread priority call (audit, 2026-12-02)."""
+    k = ctypes.windll.kernel32
+    H = ctypes.c_void_p
+    k.CreateMutexW.argtypes, k.CreateMutexW.restype = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p], H
+    k.WaitForSingleObject.argtypes, k.WaitForSingleObject.restype = [H, ctypes.c_uint32], ctypes.c_uint32
+    k.ReleaseMutex.argtypes, k.ReleaseMutex.restype = [H], ctypes.c_int
+    k.CloseHandle.argtypes, k.CloseHandle.restype = [H], ctypes.c_int
+    return k
+
+
 @contextlib.contextmanager
 def _only_one():
     """A Windows mutex by name, so that the player's own app and a test server cannot set the game's two words up at
     once: the second one's recovery would take the first one's setup out from under it and both would then arm
-    (review, 2026-12-01). Yields whether it was got."""
+    (review, 2026-12-01). Yields whether it was got. A mutex that cannot be made is not taken as got: the app then
+    cannot know it is alone, so it does nothing."""
     if sys.platform != 'win32':
-        yield True
+        yield False
         return
-    h = ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)
+    k = _win32()
+    h = k.CreateMutexW(None, 0, MUTEX)
     if not h:
-        yield True
+        yield False
         return
     # 0 signalled, 0x80 abandoned by an owner that died: in both the app may go on, and an abandoned one is exactly
     # the case recover() is there for.
-    got = ctypes.windll.kernel32.WaitForSingleObject(h, 0) in (0, 0x80)
+    got = k.WaitForSingleObject(h, 0) in (0, 0x80)
     try:
         yield got
     finally:
         if got:
-            ctypes.windll.kernel32.ReleaseMutex(h)
-        ctypes.windll.kernel32.CloseHandle(h)
+            k.ReleaseMutex(h)
+        k.CloseHandle(h)
 
 
-def go(name, deadline=DEADLINE):
-    """Make the game travel to `name`. Returns {'ok': bool, 'why': str, 'ms': float} and never raises for a reason
-    the player should see. One at a time within this process and across them, and never under livegame's lock: this
-    writes, and holds one of the game's own vtable pointers while it does."""
+def go(name, deadline=DEADLINE, pid=None):
+    """Make the game travel to `name`. Returns {'ok': bool, 'why': reason code, 'ms': float} and never raises for a
+    reason the player should see. One at a time within this process and across them, and never under livegame's
+    lock: this writes, and holds one of the game's own vtable pointers while it does. `pid` is the game livegame is
+    reading, so that the checks made there and the writes made here are on the same game."""
     if name not in names():
         return {'ok': False, 'why': 'the game has no such place'}
     if len(name) >= NAME_LIMIT:
         return {'ok': False, 'why': 'that name is too long for the game to be given'}
-    if not LOCK.acquire(blocking=False):
-        return {'ok': False, 'why': 'a travel is already under way'}
     try:
-        with _only_one() as got:
+        with _turn() as got:
             if not got:
-                return {'ok': False, 'why': 'another copy of the app is travelling'}
-            return _go(name, deadline)
+                return {'ok': False, 'why': 'a travel is already under way'}
+            return _go(name, deadline, pid)
     except Refused as e:
         return {'ok': False, 'why': str(e)}
     except Exception as e:                   # noqa: BLE001 (the player is told; the game is put back either way)
-        return {'ok': False, 'why': 'the game could not be written (%s)' % e}
+        return {'ok': False, 'why': 'the game could not be written', 'detail': str(e)}
+
+
+def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None):
+    """The arm, the watch and the disarm: the shipped travel and the research canary (spike/travel_probe.py, measured
+    under a server's load by spike/travel_load.py) both go through this, so what was measured is what ships. An audit
+    found the two had drifted apart -- the numbers quoted for the travel had come from the probe's own loop, with a
+    different unwind (2026-12-02).
+
+    target   the code pointer the stub calls: main+0x1fd1700 for a travel, the canary's store for a measurement.
+    arg      its second argument.
+    prepare  writes the caller's own inputs, once the copy is in and the stub lands harmlessly on the bare `ret`
+             (the travel: its name and the sentinel; the canary: its two words cleared).
+    fired    a read: has the call gone through?
+    on_hit   run between seeing the call and disarming. Only the canary uses it, to point its argument at a second
+             word; that makes its window strictly longer than the travel's, so a canary that never fires twice is
+             the conservative case for the travel.
+    after    the caller's own put-back, given whether it fired, run once the unwind is done.
+    Returns (fired, t_arm, t_hit, t_disarm) from time.perf_counter().
+    """
+    span = 0x10 + (SLOTS + 2) * 8                 # the two words before the vtable, its 19 slots and the 2 after
+    tail = g.p.read(s + COPY, span)
+    # The copy is the screen's own vtable with slot 7 alone changed, read from the game with the two words before it
+    # (offset-to-top and typeinfo, both zero in this build) and the two zero words after its last slot, so that
+    # everything the gate reads of the real one reads the same in the copy.
+    copy = bytearray(g.p.read(g.g(REAL_VT) - 0x10, span))
+    copy[0x10 + 7 * 8:0x10 + 8 * 8] = struct.pack('<Q', g.g(STUB))
+    done, t0, t1, t2 = False, 0.0, 0.0, 0.0
+    try:
+        g.write(s + COPY, bytes(copy))
+        g.w64(g.g(G_ARG), arg)
+        g.w64(g.g(G_TARGET), g.g(RET_SLOT7))      # the stub lands on the bare ret: harmless
+        g.w64(s, s + VPTR)                         # the copy is in; every frame calls that ret and nothing happens
+        prepare()
+        with tight():
+            t0 = time.perf_counter()
+            g.w64(g.g(G_TARGET), target)           # arm
+            try:
+                while time.perf_counter() - t0 < deadline:
+                    if fired():
+                        done, t1 = True, time.perf_counter()
+                        if on_hit is not None:
+                            on_hit()
+                        break
+            finally:
+                g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # disarm, whatever happened in there
+                t2 = time.perf_counter()
     finally:
-        LOCK.release()
+        # One more look before anything is put back: the call can land while the disarm is on its way. A read that
+        # fails here must not stop the unwind, which is what keeps the game from being left swapped.
+        try:
+            if not done and fired():
+                done, t1 = True, time.perf_counter()
+        except Exception:                          # noqa: BLE001
+            pass
+        try:
+            _unwind(g, s)
+        finally:
+            try:
+                if after is not None:
+                    after(done)
+            finally:
+                g.write(s + COPY, tail)
+    return done, t0, t1, t2
 
 
-def _go(name, deadline):
-    g = _open()
+def _go(name, deadline, pid=None):
+    g = _open(pid)
     try:
         s = g.screen()
         if _ours(g, s):                      # a setup left behind by an attempt that died, before the gate reads it
             g.h = ls.open_writer(g.pid, g.p)
             _unwind(g, s)
         # Nothing can be called into a game that is not drawing, and this recomp pauses when its window is not in
-        # front (its assume_focus setting).
-        if not ready(g):
+        # front (its assume_focus setting). The app does not bring it forward: a bare SetForegroundWindow did, once,
+        # and the game went on drawing but took no input until it was restarted (docs/RESEARCH.md).
+        if not g.drawing():
             raise Refused('the game is paused because its window is not in front')
         check(g, s)
         g.h = g.h or ls.open_writer(g.pid, g.p)
         seq = g.u64(g.u64(g.g(SEQ_MGR)))
-        tail = g.p.read(s + COPY, 0xB8)
         head = g.p.read(s + HELPER_POS, 8)
         old_name = g.p.read(s + NAME_AT, NAME_LIMIT)
-        entries = bytearray(g.p.read(g.g(REAL_VT), SLOTS * 8))
-        entries[7 * 8:8 * 8] = struct.pack('<Q', g.g(STUB))
-        fired, t0, t1 = False, 0.0, 0.0
-        try:
-            g.write(s + COPY, bytes(16) + bytes(entries))
-            g.w64(g.g(G_ARG), s + 0x40)            # the screen's own name holder: no scratch memory anywhere
-            g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # the stub lands on the bare ret: harmless
-            g.w64(s, s + VPTR)                     # the copy is in; every frame calls that ret and nothing happens
+
+        def prepare():
             g.write(s + NAME_AT, name.encode('ascii') + bytes(1))
-            g.w64(s + HELPER_POS, SENTINEL)
-            with tight():
-                t0 = time.perf_counter()
-                g.w64(g.g(G_TARGET), g.g(TRAVEL_FN))   # arm
-                try:
-                    while time.perf_counter() - t0 < deadline:
-                        if g.u64(s + HELPER_POS) != SENTINEL:
-                            fired, t1 = True, time.perf_counter()
-                            break
-                finally:
-                    g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # disarm, whatever happened in there
-        finally:
-            # One more look before anything is put back: the call can land while the disarm is on its way, and
-            # taking that for a failure would also write the sentinel back over what 1fd147c had just filled in.
-            if not fired and g.u64(s + HELPER_POS) != SENTINEL:
-                fired, t1 = True, time.perf_counter()
-            _unwind(g, s)
+            g.w64(s + HELPER_POS, SENTINEL)        # 1fd147c overwrites it the moment the call goes through
+
+        def after(fired):
             if not fired:
                 g.write(s + HELPER_POS, head)      # nothing wrote there, so the sentinel comes out again
             g.write(s + NAME_AT, old_name)
-            g.write(s + COPY, tail)
+
+        fired, t0, t1, _ = _armed(g, s, g.g(TRAVEL_FN), s + 0x40, prepare,
+                                  lambda: g.u64(s + HELPER_POS) != SENTINEL, deadline, after=after)
         if not fired:
             return {'ok': False, 'why': 'the game did not take it', 'state': g.u32(seq + 0xA8)}
         return {'ok': True, 'why': '', 'ms': (t1 - t0) * 1e3, 'state': g.u32(seq + 0xA8)}

@@ -4,6 +4,7 @@ map's spots, the Autobuild pictures, and live_sample, which puts one reading tog
 import glob
 import json
 import os
+import re
 import struct
 import threading
 import time
@@ -269,12 +270,28 @@ def play_jump(now):
     _DONE['play'] = (now, play)
 
 
-# What the player is told when a travel does not happen. fasttravel answers in the app's own words, which name
-# vtables and borrowed words; these are the same things said to someone looking at a map.
+# What the player is told when a travel does not happen, by the reason code fasttravel and travel_to answer in.
+# Those codes name vtables and borrowed words; these are the same things said to someone looking at a map. Every
+# exit of travel_to goes through _answer, which uses this, so a code missing here is shown through UNSAID rather than
+# raw (an audit found half the refusals reaching the card in the app's own words, 2026-12-02).
 PLAIN = {
+    'that is not a place': 'The app cannot travel there.',
+    'the app only travels to shrines and lightroots': 'The app only travels to shrines and lightroots.',
+    'the game cannot travel there': 'The game does not know that place.',
+    'that place is not unlocked yet': 'You have not unlocked that place yet.',
+    'the app cannot tell whether that place is unlocked':
+        'The app cannot tell yet whether you have unlocked that place; try again in a moment.',
     'the game is not running': 'The game is not running.',
+    'the app cannot see the game yet': 'The app is still finding its way into the game; try again in a moment.',
+    'the game is loading': 'The game is loading.',
+    'Link is already travelling': 'Link is already travelling.',
+    'Link is somewhere the app will not travel from': 'Link is somewhere the app will not travel from.',
+    'a menu is open: the map': "Close the game's map first, then press Travel.",
+    'a menu is open: the inventory': 'Close the inventory first, then press Travel.',
+    'a menu is open: a menu': "Close the game's menu first, then press Travel.",
     'this game version has not been measured for fast travel':
         'This game version has not been measured for fast travel, so the app will not try it.',
+    'the game has no travel screen yet': 'The game is not ready yet.',
     'the travel screen is not as the app left it': 'The game is busy with something else; try again in a moment.',
     'the travel screen does not have the empty slot the app uses':
         'This game version is not the one fast travel was measured on.',
@@ -290,17 +307,15 @@ PLAIN = {
     # The app does not bring the game forward itself: doing that with a bare SetForegroundWindow once left the
     # game drawing but deaf to every key, and it had to be closed and started again (docs/RESEARCH.md).
     'the game is paused because its window is not in front':
-        'The game is paused because its window is not in front. Click the game and press Travel again, or set '
-        'assume_focus = 1 in its totk.ini so it keeps running behind other windows.',
+        'The game is paused because its window is not in front. With the game set to pause whenever it is behind '
+        'another window, Travel cannot work from the app; set assume_focus = 1 in its totk.ini to let it run.',
     'the game has no such place': 'The game does not know that place.',
     'that name is too long for the game to be given': 'The game does not know that place.',
     'a travel is already under way': 'A travel is already under way.',
-    'another copy of the app is travelling': 'Another copy of the app is travelling.',
     'the game did not take it': 'The game did not take it. Link has not moved.',
-    'a menu is open: the map': "Close the game's map first, then press Travel.",
-    'a menu is open: the inventory': 'Close the inventory first, then press Travel.',
-    'a menu is open: a menu': "Close the game's menu first, then press Travel.",
+    'the game could not be written': 'The app could not reach the game. Link has not moved.',
 }
+UNSAID = 'It did not go through. Link has not moved.'
 
 
 # The game's menus, by the ids of the UI screens each one brings up (docs/RESEARCH.md "Telling an open menu
@@ -310,16 +325,22 @@ PLAIN = {
 # build's; another build is not offered fast travel at all, so there is nothing to find there.
 MENU_SCREENS = {0x6735FEF9: 'a menu', 0xB35060D5: 'the map', 0x257932C8: 'the map',
                 0xEF4DD7AE: 'the inventory', 0xF97AB744: 'the inventory', 0x2D814BFA: 'the inventory'}
+UNREAD = 'unread'      # what menu_open answers when it cannot tell, which is not the same as "nothing is open"
 
 
 def menu_open():
-    """Which of the game's menus is up ('the map', 'the inventory', 'a menu'), or None. Needs livegame's lock held,
-    since it reads the game through the loading screen's own view of the UI manager."""
+    """Which of the game's menus is up ('the map', 'the inventory', 'a menu'), None when it can see that none is, or
+    UNREAD when it cannot see at all -- the UI manager not found yet (the first 0.6 s after the app attaches,
+    measured 2026-12-02) or a read that failed. Needs livegame's lock held. An earlier version answered None in
+    both cases, so the first travel after a start skipped the menu check altogether (audit, 2026-12-02).
+
+    A screen counts as up while it is opening, open or closing (states 1, 2 and 3): a travel asked for while the
+    menu is still on its way out would meet it as surely as one asked for while it is open."""
     import loadingfade as lf
     scr = livegame.LIVE.loading
-    if scr is None or scr.var is None:
-        return None             # (the UI manager has not been found: nothing can be said, so nothing is refused)
     r = livegame.LIVE.proc
+    if scr is None or scr.var is None or r is None:
+        return UNREAD
     try:
         mgr = r.u64(scr.var)
         table = r.u64(mgr + lf.MGR_TABLE) if mgr else 0
@@ -327,67 +348,119 @@ def menu_open():
         entries = r.u64(look + lf.LOOK_ENTRIES) if look else 0
         cap = struct.unpack('<I', r.read(look + lf.LOOK_CAPACITY, 4))[0] if look else 0
         if not table or not entries or not 0 < cap < 1 << 16:
-            return None
+            return UNREAD
         seen = set()
         for ident, what in MENU_SCREENS.items():
             i = lf.lookup(r.read, entries, cap, ident)
             if i is None:
                 continue
             s = r.u64(table + 8 * i)
-            if s and r.read(s + lf.SCREEN_STATE, 1)[0] in (1, 2):
+            if s and r.read(s + lf.SCREEN_STATE, 1)[0] in (1, 2, 3):
                 seen.add(what)
     except (OSError, struct.error, TypeError, ValueError):
-        return None
+        return UNREAD
     for what in ('the map', 'the inventory', 'a menu'):
         if what in seen:
             return what
     return None
 
 
+# The keys the app may ask the game to travel to: a shrine's or a lightroot's, by the name the game gives its map
+# (Dungeon000 to Dungeon151) or its number (CheckPoint000 to ...). The game's start-position tables hold hundreds of
+# other names -- minigames, story events, the places a cutscene puts Link -- and the server, not the page, is what
+# keeps them out: anything holding the server's key could otherwise send one (audit, 2026-12-02).
+TRAVEL_KEY = re.compile(r'(Dungeon|CheckPoint)\d{3}')
+
+
+def _unlocked(key):
+    """Whether the save, as the game holds it now, has that shrine or lightroot done: the marker's own done test
+    (importer.py; a shrine's DungeonState Clear, a lightroot's ArrivalPointState), read through the live game data.
+    True, False, or None when the app cannot tell -- no markers yet, or no live data. The card offers only what this
+    says is done, and the server checks it again rather than trust the page."""
+    st = appstate.STATE
+    if st is None:
+        return None
+    m = next((m for m in st.markers if m.get('key') == key and m.get('type') in ('shrine', 'lightroot')), None)
+    if m is None:
+        return None
+    seen = {}
+
+    def read(typ):
+        def get(h):
+            v = livegame.LIVE.field(typ, h)
+            if v is None:
+                seen['missing'] = True
+            return v
+        return get
+
+    done = st.test_done(m['done'], read('Bool'), read('Enum'), set())
+    if seen.get('missing'):
+        return None                            # (a field that could not be read: not knowing is not "not done")
+    return done
+
+
+def _answer(key, name, out):
+    """Every exit of travel_to: the reason code kept for the report and the log as it is, the player's words beside
+    it, and the attempt recorded either way."""
+    why = out.get('why') or ''
+    out['code'] = why
+    out['why'] = '' if out.get('ok') else PLAIN.get(why, UNSAID)
+    out['name'] = name
+    health.note_travel(key, name, out)
+    return out
+
+
 def travel_to(req):
-    """POST /api/travel: make the running game fast travel to the point the page names by the game's own key (a
-    shrine's `Dungeon133`, a lightroot's `CheckPoint126`). The app's own refusals come first, because fasttravel
-    skips every check the game's map makes for itself: calling it in a loading screen or inside a shrine would ask
-    the game for something its own map would never offer.
+    """POST /api/travel: make the running game fast travel to the shrine or lightroot the page names by the game's
+    own key (`Dungeon133`, `CheckPoint126`). The app's own refusals come first, because fasttravel skips every check
+    the game's map makes for itself. Every one of them refuses when its reading cannot be made, rather than letting
+    the travel through: an unreadable state is not a safe one (audit, 2026-12-02).
 
     The reading is taken under the live lock and nothing else is: the travel itself writes into the game and holds
     one of its vtable pointers for a few milliseconds, which must not happen with the lock held."""
     import fasttravel
     key = (req or {}).get('key')
-    if not isinstance(key, str) or not (0 < len(key) <= 64) or not key.replace('_', '').isalnum():
-        return {'ok': False, 'why': 'that is not a place'}
+    if not isinstance(key, str) or not TRAVEL_KEY.fullmatch(key):
+        return _answer(key if isinstance(key, str) else '', '', {'ok': False, 'why': 'that is not a place'})
     name = fasttravel.name_of(key)
     if not name:
-        return {'ok': False, 'why': 'the game cannot travel there'}
-    with livegame.LIVE_LOCK:
-        if livegame.LIVE.proc is None:
-            livegame.LIVE.position()
-        running = livegame.LIVE.proc is not None
-        load = health._try('load', livegame.LIVE.loading_screen) if running else None
-        warp = health._try('warp', livegame.LIVE.warping) if running else None
-        where = health._try('map', livegame.LIVE.map_name) if running else None
-        menu = health._try('menu', menu_open) if running else None
+        return _answer(key, '', {'ok': False, 'why': 'the game cannot travel there'})
+    try:
+        with livegame.LIVE_LOCK:
+            if livegame.LIVE.proc is None:
+                livegame.LIVE.position()
+            running = livegame.LIVE.proc is not None
+            pid = livegame.LIVE.pid
+            load = health._try('load', livegame.LIVE.loading_screen) if running else None
+            warp = health._try('warp', livegame.LIVE.warping) if running else None
+            where = health._try('map', livegame.LIVE.map_name) if running else None
+            menu = health._try('menu', menu_open, UNREAD) if running else UNREAD
+            unlocked = health._try('unlocked', lambda: _unlocked(key)) if running else None
+    except Exception as e:                     # noqa: BLE001 (a reading gone wrong refuses; it never lets it through)
+        return _answer(key, name, {'ok': False, 'why': 'the app cannot see the game yet', 'detail': str(e)})
     if not running:
-        return {'ok': False, 'why': 'the game is not running'}
-    if load and load.get('on'):
-        return {'ok': False, 'why': 'the game is loading'}
+        return _answer(key, name, {'ok': False, 'why': 'the game is not running'})
+    if load is None or warp is None or where is None or menu == UNREAD:
+        return _answer(key, name, {'ok': False, 'why': 'the app cannot see the game yet'})
+    if load.get('on'):
+        return _answer(key, name, {'ok': False, 'why': 'the game is loading'})
     if warp:
-        return {'ok': False, 'why': 'Link is already travelling'}
+        return _answer(key, name, {'ok': False, 'why': 'Link is already travelling'})
     # Inside a shrine the game plays a map of its own (Dungeon133); outside, MainField or MinusField. The places
     # list is not used for this: it holds a shrine's name while Link only stands at its door (CLAUDE.md), so it
     # would refuse a travel the game itself would allow.
-    if where and where not in ('MainField', 'MinusField'):
-        return {'ok': False, 'why': 'Link is somewhere the app will not travel from'}
+    if where not in ('MainField', 'MinusField'):
+        return _answer(key, name, {'ok': False, 'why': 'Link is somewhere the app will not travel from'})
     if menu:
         # A travel asked for with a menu up would be taken by the game and the menu would stay over it: the step
         # that closes the game's own map reads MapData.IsWarpRequested, which only the game's own Travel sets, and
         # no other menu has a close step at all (docs/RESEARCH.md).
-        return {'ok': False, 'why': 'a menu is open: ' + menu}
-    out = fasttravel.go(name)
-    out['name'] = name
-    out['why'] = PLAIN.get(out.get('why'), out.get('why') or '')
-    health.note_travel(key, name, out)
-    return out
+        return _answer(key, name, {'ok': False, 'why': 'a menu is open: ' + menu})
+    if unlocked is None:
+        return _answer(key, name, {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
+    if not unlocked:
+        return _answer(key, name, {'ok': False, 'why': 'that place is not unlocked yet'})
+    return _answer(key, name, fasttravel.go(name, pid=pid))
 
 
 def live_done():

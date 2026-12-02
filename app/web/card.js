@@ -160,6 +160,10 @@ function renderCard(force = false) {
     card.html = html;
     el.innerHTML = html;
     wireCard(m);
+    // What the last Travel answered stays on the card until it shows another icon: rewriting the card's rows
+    // dropped it, sometimes before it could be read.
+    const msg = el.querySelector('.cmsg');
+    if (msg && card.said && card.said.key === card.key) { msg.textContent = card.said.text; msg.hidden = false; }
   }
   const where = el.querySelector('.cwhere'), w = cardWhere(m);
   if (where && where.textContent !== w) where.textContent = w;
@@ -210,7 +214,12 @@ function wireCard(m) {
         } catch (e) { r = { ok: false, why: 'the app could not reach the server' }; }
         card.busy = false;
         if (r && r.ok) closeCard();
-        else { msg.textContent = (r && r.why ? r.why[0].toUpperCase() + r.why.slice(1) : 'It did not go through') + '.'; b.disabled = false; }
+        else {
+          // (the server's words are whole sentences already; kept on the card so that a re-render does not wipe them)
+          card.said = { key: card.key, text: (r && r.why) || 'It did not go through. Link has not moved.' };
+          msg.textContent = card.said.text;
+          b.disabled = false;
+        }
       }
       else if (act === 'remove') {
         b.disabled = true;
@@ -254,6 +263,7 @@ function openCard() {
     addEventListener('keydown', cardKey);
   }
   card.m = m;
+  if (card.key !== noteKey(m)) card.said = null;
   card.key = noteKey(m);
   card.html = '';
   card.el.hidden = false;

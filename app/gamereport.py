@@ -135,9 +135,11 @@ def game_report():
         lines.append(f"  places the game knows: {ft['names']}; the two words it borrows: "
                      + (', '.join(hex(v) for v in two) if two else ft.get('globals_why', '-')))
         for a in ft['attempts']:
-            lines.append('  %s %-22s %s%s' % (time.strftime('%H:%M:%S', time.localtime(a['at'])), a['name'],
-                                              'done' if a['ok'] else 'not done: ' + a['why'],
-                                              '' if a['ms'] is None else ' (%.1f ms)' % a['ms']))
+            # (the reason code as the app gave it, not the player's sentence: several codes share one sentence)
+            what = ('went through' + ('' if a.get('ms') is None else ' in %.1f ms' % a['ms'])) if a['ok']                 else 'refused: ' + (a.get('code') or a.get('why') or '?')
+            lines.append('  %s pid %s %-12s %-22s %s%s' % (
+                time.strftime('%H:%M:%S', time.localtime(a['at'])), a.get('pid'), a.get('key') or '-',
+                a.get('name') or '-', what, ' (%s)' % a['detail'] if a.get('detail') else ''))
     except Exception as e:      # noqa: BLE001 (a report must never be the thing that fails)
         lines.append(f'fast travel from the map: could not be read ({e})')
     if health._FAILED:
