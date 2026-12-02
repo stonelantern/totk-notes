@@ -36,7 +36,10 @@ MESHCODEC = 'b3600954872dbc2893a1bcc9e851c1e364f303ab'
 # setuptools. Left out, so they neither ship nor need a notice (tools/notices.py stops a build that ships something
 # undescribed).
 EXCLUDE = ['tkinter', 'PyInstaller', 'altgraph', 'pefile', 'ordlookup', 'win32ctypes', 'packaging', 'setuptools',
-           '_distutils_hack', 'pkg_resources', 'pip']
+           '_distutils_hack', 'pkg_resources', 'pip',
+           # lz4 is in this PC's venv for research (installed 2026-12-01) and nothing the app runs imports it, but a
+           # library's optional import pulled it in, which tools/notices.py then rightly stopped.
+           'lz4']
 # The parts of MeshCodec's source that make mc_decode: all of them must be there, or the build stops (GPL-2.0: the
 # program may only be shared with its complete source; before, a missing part was skipped silently, audit A62).
 MC_SOURCE = ('src', 'LICENSE', 'README.md', 'CMakeLists.txt', os.path.join('lib', 'zstd', 'lib'),
