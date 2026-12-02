@@ -125,6 +125,21 @@ def game_report():
                   for s in h['guide']]
     for r in (h or {}).get('rows', []):
         lines.append(f"  {r['state']:5} {r['label']}: {r['note']}")
+    # Fast travel the app made itself (fasttravel.py): whether it is on offer and every attempt of this run, which
+    # is what a problem with it has to be findable from (docs/RESEARCH.md).
+    try:
+        import fasttravel
+        ft = fasttravel.report()
+        lines.append('fast travel from the map: ' + ('on offer' if not ft['why_not'] else 'not on offer (%s)' % ft['why_not']))
+        two = ft.get('globals')
+        lines.append(f"  places the game knows: {ft['names']}; the two words it borrows: "
+                     + (', '.join(hex(v) for v in two) if two else ft.get('globals_why', '-')))
+        for a in ft['attempts']:
+            lines.append('  %s %-22s %s%s' % (time.strftime('%H:%M:%S', time.localtime(a['at'])), a['name'],
+                                              'done' if a['ok'] else 'not done: ' + a['why'],
+                                              '' if a['ms'] is None else ' (%.1f ms)' % a['ms']))
+    except Exception as e:      # noqa: BLE001 (a report must never be the thing that fails)
+        lines.append(f'fast travel from the map: could not be read ({e})')
     if health._FAILED:
         # Every reading that went wrong in this run of the game, with when (it may have been once, long ago).
         lines.append('readings that failed (the last time each):')

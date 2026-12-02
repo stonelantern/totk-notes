@@ -15,9 +15,10 @@ hook's hundred-odd call sites are unreachable here (any of them, reached, would 
 
 The one-shot is the target global, not the name: the call fires every frame while the vtable is swapped, so the app
 arms with one aligned 8-byte write, watches a sentinel in helper+0x18 that `1fd147c` overwrites first thing, and
-disarms with one more. Measured over 100 arms on the running game: the call lands on the next frame (0.5 to 23.6 ms)
-and the disarm lands 0.02 to 0.07 ms after it is seen, against a frame of 16 ms or more; not one arm fired twice,
-while a control left armed fired every frame. The numbers are in RESEARCH.
+disarms with one more. Measured inside a real server, which is where this runs and the only measurement that counts
+(an earlier one made in a process of its own flattered it badly): over 200 arms the call landed 0.1 to 38.0 ms after
+arming and the disarm 0.03 to 3.58 ms after the call was seen, against a frame of 16 ms or more, and not one arm
+fired twice, while a control left armed fired every frame. `spike/travel_load.py`, and RESEARCH.
 
 Only the build the whole of this was measured on offers it. Every address below is that build's, and unlike the rest
 of the app's live reading they cannot be found by signature alone: what makes this safe is not where the stub is but
@@ -60,7 +61,15 @@ HELPER_POS = 0x18          # the bytes 1fd147c fills: a sentinel here is how the
 SENTINEL = 0x5EE17E1A5EE17E1A
 NAME_AT = 0x4C             # the name buffer itself (the screen's + 0x40 holder points here)
 NAME_LIMIT = 0x44          # a name this long would reach the copy; the game's longest is 31 bytes
-DEADLINE = 2.0             # seconds to wait for the call before giving up and disarming
+# Seconds to wait for the call. Measured inside a real server (spike/travel_load.py): over 200 arms it landed 0.1 to
+# 38.0 ms after arming, and in one run where the game was barely drawing most arms never fired at all and the slowest
+# that did took 163 ms. So this is about three times that worst case. Waiting longer would only lengthen the armed
+# window; a call that comes after it simply does not happen, because the target is back to the harmless stub by then,
+# and the player is told the game did not take it and that Link has not moved.
+DEADLINE = 0.5
+SETTLE = 0.1               # seconds between putting the vtable pointer back and zeroing the two words: three frames
+                           # at 30 fps, so a worker that had already loaded the pointer is long done with it
+MUTEX = r'Local\TotKNotesFastTravel'   # the name the app's copies take it in turns by (one session, this machine)
 
 # The game's own start-position tables: every name its Travel can be given, with the place each one lands Link.
 TABLES = {f: f'Banc/{f}/StartPos/{f}.startpos.byml.zs' for f in ('MainField', 'MinusField', 'LargeDungeon')}
@@ -81,6 +90,9 @@ def names(romfs=None):
                 out |= {k for k in t.byml(r.read(path)) if k.startswith('StartPos_')}
             except (OSError, ValueError, KeyError):
                 pass
+        if not out:
+            return out      # (not kept: a read that failed once must not leave the app saying "no such place" for
+                            # the rest of the run)
         _names = out
     return _names
 
@@ -161,6 +173,12 @@ class Game:
         d = self.p.read(self.u64(self.u64(self.g(LISTS))), 0x68)
         return SCREEN in d[0x2E:0x2E + d[0x67]]
 
+    def close(self):
+        if self.h is not None:
+            mp.k32.CloseHandle(self.h)
+            self.h = None
+        self.p.close()
+
     def write(self, addr, data):
         ls.write(self.h, self.p, addr, data)
 
@@ -169,23 +187,36 @@ class Game:
 
 
 def _open(pid=None):
-    pid = pid or mp.pid_of('totk.exe') or mp.pid_of_any(t.game_exes())
+    """One look at the running game, or Refused. The caller closes it: `why_not` runs once a second from the status
+    list, and a handle left behind each time would pile up."""
+    if pid is None:
+        pid = mp.pid_of('totk.exe')
+    if not pid:
+        # (pid_of_any answers (pid, name), so taking it for a number gives a tuple that is always truthy: the app
+        # then opened nothing and raised something no caller expected, which the status row read as "ready" and
+        # offered Travel on a build nobody had measured. Found in review, 2026-12-01.)
+        pid = mp.pid_of_any(set(t.game_exes()))[0]
     if not pid:
         raise Refused('the game is not running')
     p = mp.Proc(pid)
-    base = gamecode.main_base(p)
-    if not base:
-        raise Refused('the game is not running')
-    if not builds.is_base(p, base):
-        raise Refused('this game version has not been measured for fast travel')
+    try:
+        base = gamecode.main_base(p)
+        if not base:
+            raise Refused('the game is not running')
+        if not builds.is_base(p, base):
+            raise Refused('this game version has not been measured for fast travel')
+    except BaseException:
+        p.close()
+        raise
     g = Game(p, base)
     g.pid = pid
     return g
 
 
 def check(g, s):
-    """Everything that must hold before a byte is written, read from the running game. The list is the gate the
-    probe used at gates 5 and 6 (docs/RESEARCH.md); each one is a way the app could otherwise do harm."""
+    """Everything that must hold before a byte is written, read from the running game: eight ways the app could
+    otherwise do harm. (The probe's own gate at gates 5 and 6 has five more that only make sense there, such as the
+    canary's own instructions; docs/RESEARCH.md.)"""
     vt = g.u64(s)
     if vt != g.g(REAL_VT):
         raise Refused('the travel screen is not as the app left it')
@@ -205,39 +236,97 @@ def check(g, s):
         raise Refused('the game is not drawing its screens')
 
 
-def recover(g=None, pid=None):
-    """Put back a setup left behind by an attempt that died (the app killed, a crash). Called before anything else
-    reads or writes: left as it was, the game would queue a travel every frame for ever. It repairs, never refuses."""
-    g = g or _open(pid)
-    if g.h is None:
-        g.h = ls.open_writer(g.pid, g.p)
-    s = g.screen()
+def _ours(g, s):
+    """Whether what is in the game is a setup of the app's own, left behind by an attempt that died: the screen's
+    vtable pointer aimed at the copy in its own name buffer, and the two words holding only what this app writes.
+    Anything else is the game's own business and is never written over."""
     vt, gt, ga = g.u64(s), g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))
-    if vt == g.g(REAL_VT) and not gt and not ga:
+    if vt not in (g.g(REAL_VT), s + VPTR):
         return False
-    if vt != g.g(REAL_VT):
-        g.w64(s, g.g(REAL_VT))
-    g.w64(g.g(G_TARGET), 0)
+    if gt and gt not in (g.g(RET_SLOT7), g.g(TRAVEL_FN)):
+        return False
+    if ga and ga != s + 0x40:
+        return False
+    return vt != g.g(REAL_VT) or bool(gt) or bool(ga)
+
+
+def _unwind(g, s):
+    """Take the setup out in the one order that is safe. The stub reads its target every frame, so the target is
+    first made harmless rather than zeroed; the screen's own vtable pointer goes back next; and only after two
+    frames or more -- long enough for any worker that had already loaded that pointer to be finished with it -- are
+    the two words zeroed. Zeroing first would leave a worker caught between the slot's load and the stub's own
+    `ldr x2` branching to address 0 (review, 2026-12-01)."""
+    g.w64(g.g(G_TARGET), g.g(RET_SLOT7))
+    g.w64(s, g.g(REAL_VT))
+    time.sleep(SETTLE)
     g.w64(g.g(G_ARG), 0)
-    return True
+    g.w64(g.g(G_TARGET), 0)
+
+
+def recover(g=None, pid=None):
+    """Put back a setup left behind by an attempt that died (the app killed, a crash). Left as it was the game would
+    queue a travel every frame for ever, so this repairs rather than refuses -- but only what it can see is the
+    app's own. Returns whether it repaired anything. Called as the app attaches to a game, before anything else."""
+    own = g is None
+    g = g or _open(pid)
+    try:
+        s = g.screen()
+        if not _ours(g, s):
+            return False
+        if g.h is None:
+            g.h = ls.open_writer(g.pid, g.p)
+        _unwind(g, s)
+        return True
+    finally:
+        if own:
+            g.close()
 
 
 def why_not():
-    """Why fast travel is not on offer, or None when it is. The page asks this before it shows the action."""
+    """Why fast travel is not on offer, or None when it is. The status list asks this once a second and the page
+    shows its action only when it is None, so anything unexpected must come back as a reason and never as None:
+    getting that wrong once offered Travel on an unmeasured build (review, 2026-12-01)."""
+    g = None
     try:
         g = _open()
         check(g, g.screen())
         return None
     except Refused as e:
         return str(e)
-    except OSError as e:
+    except Exception as e:                   # noqa: BLE001 (anything at all means the app cannot be sure)
         return 'the game could not be read (%s)' % e
+    finally:
+        if g is not None:
+            g.close()
+
+
+@contextlib.contextmanager
+def _only_one():
+    """A Windows mutex by name, so that the player's own app and a test server cannot set the game's two words up at
+    once: the second one's recovery would take the first one's setup out from under it and both would then arm
+    (review, 2026-12-01). Yields whether it was got."""
+    if sys.platform != 'win32':
+        yield True
+        return
+    h = ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)
+    if not h:
+        yield True
+        return
+    # 0 signalled, 0x80 abandoned by an owner that died: in both the app may go on, and an abandoned one is exactly
+    # the case recover() is there for.
+    got = ctypes.windll.kernel32.WaitForSingleObject(h, 0) in (0, 0x80)
+    try:
+        yield got
+    finally:
+        if got:
+            ctypes.windll.kernel32.ReleaseMutex(h)
+        ctypes.windll.kernel32.CloseHandle(h)
 
 
 def go(name, deadline=DEADLINE):
     """Make the game travel to `name`. Returns {'ok': bool, 'why': str, 'ms': float} and never raises for a reason
-    the player should see. One at a time, and never under livegame's lock: this writes, and holds the game's own
-    vtable pointer for a few milliseconds."""
+    the player should see. One at a time within this process and across them, and never under livegame's lock: this
+    writes, and holds one of the game's own vtable pointers while it does."""
     if name not in names():
         return {'ok': False, 'why': 'the game has no such place'}
     if len(name) >= NAME_LIMIT:
@@ -245,10 +334,13 @@ def go(name, deadline=DEADLINE):
     if not LOCK.acquire(blocking=False):
         return {'ok': False, 'why': 'a travel is already under way'}
     try:
-        return _go(name, deadline)
+        with _only_one() as got:
+            if not got:
+                return {'ok': False, 'why': 'another copy of the app is travelling'}
+            return _go(name, deadline)
     except Refused as e:
         return {'ok': False, 'why': str(e)}
-    except OSError as e:
+    except Exception as e:                   # noqa: BLE001 (the player is told; the game is put back either way)
         return {'ok': False, 'why': 'the game could not be written (%s)' % e}
     finally:
         LOCK.release()
@@ -256,53 +348,72 @@ def go(name, deadline=DEADLINE):
 
 def _go(name, deadline):
     g = _open()
-    g.h = ls.open_writer(g.pid, g.p)
-    recover(g)
-    s = g.screen()
-    check(g, s)
-    seq = g.u64(g.u64(g.g(SEQ_MGR)))
-    tail = g.p.read(s + COPY, 0xB8)
-    head = g.p.read(s + HELPER_POS, 8)
-    old_name = g.p.read(s + NAME_AT, NAME_LIMIT)
-    entries = bytearray(g.p.read(g.g(REAL_VT), SLOTS * 8))
-    entries[7 * 8:8 * 8] = struct.pack('<Q', g.g(STUB))
-    fired, t0, t1 = False, 0.0, 0.0
     try:
-        g.write(s + COPY, bytes(16) + bytes(entries))
-        g.w64(g.g(G_ARG), s + 0x40)            # the screen's own name holder: no scratch memory anywhere
-        g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # the stub lands on the bare ret: harmless
-        g.w64(s, s + VPTR)                     # the copy is in; every frame calls that ret and nothing happens
-        g.write(s + NAME_AT, name.encode('ascii') + bytes(1))
-        g.w64(s + HELPER_POS, SENTINEL)
-        with tight():
-            t0 = time.perf_counter()
-            g.w64(g.g(G_TARGET), g.g(TRAVEL_FN))   # arm
-            while time.perf_counter() - t0 < deadline:
-                if g.u64(s + HELPER_POS) != SENTINEL:
-                    fired, t1 = True, time.perf_counter()
-                    break
-            g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # disarm, fired or not
-    finally:
-        g.w64(s, g.g(REAL_VT))
-        g.w64(g.g(G_TARGET), 0)
-        g.w64(g.g(G_ARG), 0)
+        s = g.screen()
+        if _ours(g, s):                      # a setup left behind by an attempt that died, before the gate reads it
+            g.h = ls.open_writer(g.pid, g.p)
+            _unwind(g, s)
+        check(g, s)
+        g.h = g.h or ls.open_writer(g.pid, g.p)
+        seq = g.u64(g.u64(g.g(SEQ_MGR)))
+        tail = g.p.read(s + COPY, 0xB8)
+        head = g.p.read(s + HELPER_POS, 8)
+        old_name = g.p.read(s + NAME_AT, NAME_LIMIT)
+        entries = bytearray(g.p.read(g.g(REAL_VT), SLOTS * 8))
+        entries[7 * 8:8 * 8] = struct.pack('<Q', g.g(STUB))
+        fired, t0, t1 = False, 0.0, 0.0
+        try:
+            g.write(s + COPY, bytes(16) + bytes(entries))
+            g.w64(g.g(G_ARG), s + 0x40)            # the screen's own name holder: no scratch memory anywhere
+            g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # the stub lands on the bare ret: harmless
+            g.w64(s, s + VPTR)                     # the copy is in; every frame calls that ret and nothing happens
+            g.write(s + NAME_AT, name.encode('ascii') + bytes(1))
+            g.w64(s + HELPER_POS, SENTINEL)
+            with tight():
+                t0 = time.perf_counter()
+                g.w64(g.g(G_TARGET), g.g(TRAVEL_FN))   # arm
+                try:
+                    while time.perf_counter() - t0 < deadline:
+                        if g.u64(s + HELPER_POS) != SENTINEL:
+                            fired, t1 = True, time.perf_counter()
+                            break
+                finally:
+                    g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # disarm, whatever happened in there
+        finally:
+            # One more look before anything is put back: the call can land while the disarm is on its way, and
+            # taking that for a failure would also write the sentinel back over what 1fd147c had just filled in.
+            if not fired and g.u64(s + HELPER_POS) != SENTINEL:
+                fired, t1 = True, time.perf_counter()
+            _unwind(g, s)
+            if not fired:
+                g.write(s + HELPER_POS, head)      # nothing wrote there, so the sentinel comes out again
+            g.write(s + NAME_AT, old_name)
+            g.write(s + COPY, tail)
         if not fired:
-            g.write(s + HELPER_POS, head)      # nothing wrote there, so the sentinel comes out
-        g.write(s + NAME_AT, old_name)
-        g.write(s + COPY, tail)
-    if not fired:
-        return {'ok': False, 'why': 'the game did not take it', 'state': g.u32(seq + 0xA8)}
-    return {'ok': True, 'why': '', 'ms': (t1 - t0) * 1e3, 'state': g.u32(seq + 0xA8)}
+            return {'ok': False, 'why': 'the game did not take it', 'state': g.u32(seq + 0xA8)}
+        return {'ok': True, 'why': '', 'ms': (t1 - t0) * 1e3, 'state': g.u32(seq + 0xA8)}
+    finally:
+        g.close()
 
 
 def report():
-    """What `gamereport` puts in a report about fast travel: whether it is on offer and why not."""
-    out = {'measured_build': False, 'why_not': None, 'names': len(names() or ())}
+    """What a report carries about fast travel (gamereport.game_report): whether it is on offer, why not, and every
+    attempt the app has made in this run, which is what a problem has to be findable from."""
+    out = {'why_not': why_not(), 'names': len(names() or ()), 'attempts': []}
+    try:
+        import health
+        out['attempts'] = list(health._HEALTH.get('travel') or ())
+    except Exception:                        # noqa: BLE001 (a report must never be the thing that fails)
+        pass
+    g = None
     try:
         g = _open()
         out['measured_build'] = True
-        out['why_not'] = why_not()
         out['globals'] = [g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))]
-    except (Refused, OSError) as e:
-        out['why_not'] = str(e)
+    except Exception as e:                   # noqa: BLE001
+        out['measured_build'] = False
+        out['globals_why'] = str(e)
+    finally:
+        if g is not None:
+            g.close()
     return out

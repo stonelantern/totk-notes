@@ -41,6 +41,9 @@ _HEALTH = {'pid': None, 'sample': None, 'pos': None, 'warp_on': 0.0, 'warp_ok': 
 BLOCKED_AFTER = 30.0   # seconds a running game's memory may stay unreadable before the panel says it cannot be read
 
 
+TRAVEL_SHOWN = 60.0    # seconds a fast travel that did not go through is still reported in its row
+
+
 SETTLE = 10.0        # seconds with Link's position before a reading that never came counts as missing
 
 
@@ -116,7 +119,7 @@ def health_note(sample):
     if hs['pid'] != livegame.LIVE.pid:
         hs.update(pid=livegame.LIVE.pid, pos=None, warp_on=0.0, warp_ok=False, ride=None, riding_ok=False, beside=None,
                   riding_bad=False, got=set(), since=None, cam0=None, cam_ok=False, map_prev=None, map_ok=False,
-                  loaded_since=None, jumps=0, pos_at=0.0)
+                  loaded_since=None, jumps=0, pos_at=0.0, travel=[])
         _FAILED.clear()
     hs['sample'] = sample
     pos, horse, riding = sample['pos'], sample['horse'], sample['riding']
@@ -471,16 +474,24 @@ def live_health():
     # what makes it safe is read per build, not found by signature (docs/RESEARCH.md "Fast travel from the app
     # (route A)"). The row says why it is not on offer where it is not.
     import fasttravel
-    why = _try('travel', fasttravel.why_not)
+    # The default is a refusal, not None: this decides whether the page offers Travel at all, so a reading that
+    # went wrong must leave it off rather than on (review, 2026-12-01).
+    why = _try('travel', fasttravel.why_not, 'The app could not tell whether it can drive this game')
     made = _HEALTH.get('travel') or []
     last = made[-1] if made else None
+    # A failure says so for a while and then stops: one refused travel must not hide the button for the rest of the
+    # run, which is what a latched row would do.
+    recent = last if last and now - last['at'] < TRAVEL_SHOWN else None
+    done = sum(1 for a in made if a['ok'])
     if why:
-        row('travel', 'Fast travel from the map', 'off', why.capitalize())
-    elif last and last['ok']:
+        row('travel', 'Fast travel from the map', 'off', why[0].upper() + why[1:])
+    elif recent and not recent['ok']:
+        row('travel', 'Fast travel from the map', 'read', 'The last one did not go through: %s' % recent['why'])
+    elif done:
+        # (the sentinel says the game's own travel code ran with what the app gave it; that the loading screen
+        # followed is what the player sees, and the status list does not claim it here)
         row('travel', 'Fast travel from the map', 'ok',
-            'Confirmed: %d made, the last to %s' % (len(made), last['name']))
-    elif last:
-        row('travel', 'Fast travel from the map', 'off', 'The last one did not go through: %s' % last['why'])
+            '%d asked for; the last was %s' % (done, made[-1]['name']))
     else:
         row('travel', 'Fast travel from the map', 'ok', 'Ready: the game takes it from the app')
     # The places Link is in, from the game's own location manager (places.py): without it the Link card names the nearest

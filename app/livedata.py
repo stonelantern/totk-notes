@@ -269,6 +269,32 @@ def play_jump(now):
     _DONE['play'] = (now, play)
 
 
+# What the player is told when a travel does not happen. fasttravel answers in the app's own words, which name
+# vtables and borrowed words; these are the same things said to someone looking at a map.
+PLAIN = {
+    'the game is not running': 'The game is not running.',
+    'this game version has not been measured for fast travel':
+        'This game version has not been measured for fast travel, so the app will not try it.',
+    'the travel screen is not as the app left it': 'The game is busy with something else; try again in a moment.',
+    'the travel screen does not have the empty slot the app uses':
+        'This game version is not the one fast travel was measured on.',
+    'the travel screen has more methods than the app measured':
+        'This game version is not the one fast travel was measured on.',
+    'the travel screen keeps its name somewhere else':
+        'This game version is not the one fast travel was measured on.',
+    'the game code the app uses is not the measured one':
+        'This game version is not the one fast travel was measured on.',
+    'the game is using the two words the app borrows': 'The game is using something the app needs; try again later.',
+    'no save is loaded': 'No save is loaded.',
+    'the game is not drawing its screens': 'The game is not ready yet.',
+    'the game has no such place': 'The game does not know that place.',
+    'that name is too long for the game to be given': 'The game does not know that place.',
+    'a travel is already under way': 'A travel is already under way.',
+    'another copy of the app is travelling': 'Another copy of the app is travelling.',
+    'the game did not take it': 'The game did not take it. Link has not moved.',
+}
+
+
 def travel_to(req):
     """POST /api/travel: make the running game fast travel to the point the page names by the game's own key (a
     shrine's `Dungeon133`, a lightroot's `CheckPoint126`). The app's own refusals come first, because fasttravel
@@ -289,19 +315,22 @@ def travel_to(req):
             livegame.LIVE.position()
         running = livegame.LIVE.proc is not None
         load = health._try('load', livegame.LIVE.loading_screen) if running else None
-        spot = health._try('place', livegame.LIVE.place_now) if running else None
         warp = health._try('warp', livegame.LIVE.warping) if running else None
+        where = health._try('map', livegame.LIVE.map_name) if running else None
     if not running:
         return {'ok': False, 'why': 'the game is not running'}
     if load and load.get('on'):
         return {'ok': False, 'why': 'the game is loading'}
     if warp:
         return {'ok': False, 'why': 'Link is already travelling'}
-    inside = [p['key'] for p in (spot or {}).get('places', []) if p.get('key')]
-    if any(k.startswith(('Dungeon', 'LargeDungeon')) for k in inside):
-        return {'ok': False, 'why': 'Link is inside a shrine or a temple'}
+    # Inside a shrine the game plays a map of its own (Dungeon133); outside, MainField or MinusField. The places
+    # list is not used for this: it holds a shrine's name while Link only stands at its door (CLAUDE.md), so it
+    # would refuse a travel the game itself would allow.
+    if where and where not in ('MainField', 'MinusField'):
+        return {'ok': False, 'why': 'Link is somewhere the app will not travel from'}
     out = fasttravel.go(name)
     out['name'] = name
+    out['why'] = PLAIN.get(out.get('why'), out.get('why') or '')
     health.note_travel(key, name, out)
     return out
 

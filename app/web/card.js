@@ -9,8 +9,8 @@
 //   6. what can be done with it: Pin or Unpin, Add or Edit the note, Route, and for your own stamps and pins, Remove.
 // No card for the icons whose tooltip already says everything (CARD_NOT_KINDS: R.I.P., the last location, the horse,
 // the Travel Medallions), the place names (not icons) and the temple entrances, whose click opens their own map
-// (input.js). The right click keeps the Stamp Box (stamps.js). No fast travel from it: the app has no way to make the
-// game travel (PLANNED.md).
+// (input.js). The right click keeps the Stamp Box (stamps.js). A shrine's or lightroot's card can also travel there
+// (canTravelTo below, app/fasttravel.py).
 'use strict';
 
 const CARD_NOT_KINDS = new Set(['rip', 'lastloc', 'horse', 'medallion']);

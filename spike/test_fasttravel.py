@@ -142,6 +142,35 @@ def run():
               w.writes[armed[0] + 1][0] == BASE + ft.G_TARGET
               and w.writes[armed[0] + 1][1] != struct.pack('<Q', BASE + ft.TRAVEL_FN), w.writes[armed[0] + 1])
 
+        # The order of the writes, which is what keeps the game alive: a review found that checking only the state
+        # at the end let every ordering bug through (the copy without the stub in slot 7, the vtable swapped while
+        # the target was still null, the globals zeroed before the vtable went back).
+        def first(pred, start=0):
+            return next((i for i in range(start, len(w.writes)) if pred(*w.writes[i])), None)
+
+        q = lambda v: struct.pack('<Q', v)
+        copy = first(lambda a, d: a == SCREEN_AT + ft.COPY and len(d) > 0x40)
+        swap = first(lambda a, d: a == SCREEN_AT and d == q(SCREEN_AT + ft.VPTR))
+        harmless = first(lambda a, d: a == BASE + ft.G_TARGET and d == q(BASE + ft.RET_SLOT7))
+        arg = first(lambda a, d: a == BASE + ft.G_ARG and d == q(SCREEN_AT + 0x40))
+        named = first(lambda a, d: a == SCREEN_AT + ft.NAME_AT and d.startswith(b'StartPos_'))
+        back = first(lambda a, d: a == SCREEN_AT and d == q(BASE + ft.REAL_VT), swap or 0)
+        zero_t = first(lambda a, d: a == BASE + ft.G_TARGET and d == q(0))
+        zero_a = first(lambda a, d: a == BASE + ft.G_ARG and d == q(0))
+        check('the copy put in has the stub at slot 7',
+              copy is not None and w.writes[copy][1][16 + 7 * 8:16 + 8 * 8] == q(BASE + ft.STUB),
+              None if copy is None else w.writes[copy][1][16 + 7 * 8:16 + 8 * 8].hex())
+        check('the stub has somewhere harmless to land before the vtable is swapped',
+              None not in (harmless, swap) and harmless < swap, (harmless, swap))
+        check('the argument is set before the vtable is swapped', None not in (arg, swap) and arg < swap, (arg, swap))
+        check('the name is in place before the call is armed',
+              None not in (named, armed and armed[0]) and named < armed[0], (named, armed))
+        check('the vtable goes back before either word is zeroed',
+              None not in (back, zero_t, zero_a) and back < zero_t and back < zero_a, (back, zero_t, zero_a))
+        check('the target is made harmless again before it is zeroed',
+              w.writes[zero_t - 1][0] != BASE + ft.G_TARGET or w.writes[zero_t - 1][1] != q(BASE + ft.TRAVEL_FN),
+              w.writes[zero_t - 1])
+
     # a game that never calls: the app gives up, puts the sentinel back and says so
     m = build_game()
     w, *ctx = with_game(m, fire=False)
@@ -152,6 +181,33 @@ def run():
         check('a game that never calls is reported, not hung', got.get('ok') is False, got)
         check('the sentinel is taken out again', m.read(SCREEN_AT + ft.HELPER_POS, 8) == head, 'left behind')
         check('the screen keeps its own vtable after a failure', m.u64(SCREEN_AT) == BASE + ft.REAL_VT, 'swapped')
+
+    # a write that fails part of the way through: the game must still come out as it went in
+    m = build_game()
+    w, *ctx = with_game(m)
+    before = (m.u64(SCREEN_AT), m.read(SCREEN_AT + ft.COPY, 0xB8), m.u64(BASE + ft.G_TARGET), m.u64(BASE + ft.G_ARG))
+    boom = {'n': 0}
+    real_write = w.write
+
+    def flaky(handle, proc, addr, data):
+        boom['n'] += 1
+        if boom['n'] == 5:            # part way through setting up, with the copy and the globals already written
+            raise OSError('the game went away')
+        return real_write(handle, proc, addr, data)
+
+    w.write = flaky
+    with ctx[0], ctx[1], ctx[2], patched(ls, open_writer=lambda pid, reader: 1, write=flaky):
+        with patched(ft, names=lambda romfs=None: {'StartPos_CDungeon133'}):
+            got = ft.go('StartPos_CDungeon133', deadline=0.2)
+    check('a write that fails is reported', got.get('ok') is False and 'could not be written' in got.get('why', ''), got)
+    check('and the game is left as it was',
+          (m.u64(SCREEN_AT), m.read(SCREEN_AT + ft.COPY, 0xB8), m.u64(BASE + ft.G_TARGET), m.u64(BASE + ft.G_ARG)) == before,
+          'changed')
+
+    # a name too long for the buffer is refused before anything is opened
+    with patched(ft, names=lambda romfs=None: {'StartPos_' + 'x' * ft.NAME_LIMIT}):
+        got = ft.go('StartPos_' + 'x' * ft.NAME_LIMIT)
+    check('a name that would reach the copy is refused', got.get('ok') is False and 'too long' in got.get('why', ''), got)
 
     # recovery: a setup left behind by an attempt that died is repaired, not refused
     m = build_game()

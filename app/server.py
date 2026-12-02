@@ -852,6 +852,17 @@ def warm_live():
         livedata.live_sample()
         if livegame.LIVE.proc is None:
             return
+        # Before anything else touches the game: a fast travel setup left behind by an app that was killed or
+        # crashed mid-travel would have the game queueing a travel every frame for ever, and nothing else repairs
+        # it -- the status row would simply refuse and hide the button (review, 2026-12-01).
+        try:
+            import fasttravel
+            if fasttravel.recover():
+                import applog
+                applog.note('a fast travel setup left behind was taken out of the game')
+        except Exception as e:      # (no game of the measured build, or it went away: nothing to repair)
+            import applog
+            applog.note('looking for a fast travel setup left behind', e)
         if appstate.STATE is not None:
             appstate.STATE.progress()
         mapmarks.marks_sample()

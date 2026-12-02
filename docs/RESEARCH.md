@@ -2483,3 +2483,40 @@ hundred zeros are the disarm's doing and not an absence of calls. 200 clean runs
 which is a bound and not a proof of zero; what a double would cost is one more travel to the same place, not a
 crash. The lesson is the one this work keeps teaching: a measurement made somewhere other than where the code runs
 is not a measurement of that code.
+
+### What the review of the finished feature found (2026-12-01)
+An independent review before the feature was shown to the player. It blocked, and rightly: one defect would have
+offered Travel on builds nobody measured.
+
+- **Fail-open.** `memprobe.pid_of_any` answers `(pid, name)`, so taking it for a number gave a tuple that is always
+  truthy; the app then opened nothing and raised `ctypes.ArgumentError`, which is neither `Refused` nor `OSError`.
+  The status list's `_try` turned that into `None`, the row read "ready", and the card offered Travel on UltraTears
+  or Weeping. `why_not` now catches everything and `_try` is given a refusal as its default, so an unexpected
+  failure leaves the feature off rather than on. The same shape -- a reading that fails reading as permission --
+  is worth looking for wherever the app guards a write.
+- **The gate could not refuse.** `recover()` ran before `check()` and zeroed the two globals unconditionally, so by
+  the time the gate tested "both words are null" -- the check that stands for the hook's call sites being dead --
+  it was testing its own work. Recovery now repairs only what it can see is the app's own (`_ours`: the vtable
+  pointer aimed at the copy, the words holding only what this app writes), and the gate reads a clean game.
+- **Recovery was unreachable.** It was called only from `_go`, and after a crash the gate refuses, the row goes off
+  and the button disappears -- so `_go` never runs and the leftover is never repaired, which is the one state that
+  makes the game queue a travel every frame for ever. It is now called from `server.warm_live`, as the app attaches.
+- **The unwind's order could kill the game.** The disarm sat in the `try`, not the `finally`, and the vtable pointer
+  was put back immediately before the two words were zeroed: a worker caught between loading slot 7 and the stub's
+  own `ldr x2` would branch to address 0. `_unwind` now makes the target harmless, puts the vtable back, waits three
+  frames and only then zeroes, and it runs from a `finally`.
+- **Two apps could fight.** The lock was per process, while the player's app and a test server (CLAUDE.md's own
+  recipe) are two processes sharing those two words. A named Windows mutex now makes them take turns.
+- Also fixed: a latched status row (one refusal hid the button for the rest of the run), handles left open by
+  `why_not` once a second, `names()` caching an empty set after a failed read, a late call reported as a failure
+  *and* its helper bytes written back over, and `report()` never reaching `gamereport` at all -- which was the
+  "every attempt is in the report" promise, unkept.
+- **A claim the evidence did not support.** The module's own docstring quoted the 0.02 to 0.07 ms figure, the one
+  measured in a process of its own that the load run had already shown was wrong. It now quotes the server numbers.
+
+**The tests let four ordering bugs through**, which is the part worth keeping. They asserted the state at the end
+and that the arm was followed by a disarm, and nothing about the order of the setup: a copy without the stub in slot
+7 (the accident of gate 5's first run), the vtable swapped while the target was still null, a wrong argument word,
+and the globals zeroed before the vtable went back all passed. `spike/test_fasttravel.py` now reads the whole
+ordered list of writes and checks the order itself, plus a write that fails part way through and a name too long;
+all four planted bugs fail it now.
