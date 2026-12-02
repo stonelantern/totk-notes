@@ -18,6 +18,9 @@ sys.path.insert(0, HERE)
 
 import builds              # noqa: E402
 import fasttravel as ft    # noqa: E402
+import livedata            # noqa: E402
+import livegame            # noqa: E402
+import loadingfade as lf   # noqa: E402
 import gamecode           # noqa: E402
 import livestamps as ls    # noqa: E402
 import memprobe as mp      # noqa: E402
@@ -242,6 +245,61 @@ def run():
         check('an unknown place is refused', ft.go('StartPos_Nowhere').get('why') == 'the game has no such place')
 
 
+UI = 0x500000000
+
+
+def menus():
+    """livedata.menu_open on a made-up UI manager: the table, the lookup and the state byte laid out as the game
+    has them, with the screen ids measured by driving the real one. What the live game cannot show here is a menu
+    actually open -- three attempts to catch one found none -- so the states are set by hand instead."""
+    m = Memory({UI: 0x4000})   # room for six screen objects 0x200 apart from +0x600
+    q = lambda a, v: m.put(a, struct.pack('<Q', v))
+    mgr, table, look, entries = UI, UI + 0x200, UI + 0x300, UI + 0x400
+    q(mgr + lf.MGR_TABLE, table)
+    q(mgr + lf.MGR_LOOKUP, look)
+    q(look + lf.LOOK_ENTRIES, entries)
+    m.put(look + lf.LOOK_CAPACITY, struct.pack('<I', 16))
+    ids = sorted(livedata.MENU_SCREENS)
+    screens = {}
+    for n, ident in enumerate(ids):
+        i = ident % 16
+        while struct.unpack('<I', m.read(entries + i * 8, 4))[0]:     # open addressing, as the game's own lookup
+            i = (i + 1) % 16
+        m.put(entries + i * 8, struct.pack('<II', ident, n))
+        screens[ident] = UI + 0x600 + n * 0x200
+        q(table + 8 * n, screens[ident])
+    var = UI + 0xF0
+    q(var, mgr)
+
+    class Scr:
+        pass
+    scr = Scr()
+    scr.var = var
+
+    def state(ident, v):
+        m.put(screens[ident] + lf.SCREEN_STATE, bytes([v]))
+
+    with patched(livegame, LIVE=livegame.LIVE):
+        with patched(livegame.LIVE, loading=scr, proc=m):
+            check('nothing open: no menu', livedata.menu_open() is None, livedata.menu_open())
+            state(0x6735FEF9, 2)
+            check('the frame alone: a menu', livedata.menu_open() == 'a menu', livedata.menu_open())
+            state(0xB35060D5, 2)
+            check('the frame and a map tab: the map', livedata.menu_open() == 'the map', livedata.menu_open())
+            state(0xB35060D5, 0)
+            state(0xEF4DD7AE, 1)        # 1 is opening, which counts as up
+            check('an inventory tab opening: the inventory', livedata.menu_open() == 'the inventory',
+                  livedata.menu_open())
+            state(0xEF4DD7AE, 3)        # 3 is closing, which also counts
+            check('a tab closing still counts as up', livedata.menu_open() is not None, livedata.menu_open())
+            state(0xEF4DD7AE, 0)
+            state(0x6735FEF9, 0)
+            check('everything closed: no menu again', livedata.menu_open() is None, livedata.menu_open())
+        with patched(livegame.LIVE, loading=None, proc=m):
+            check('no UI manager: it says nothing rather than refusing', livedata.menu_open() is None)
+
+
 if __name__ == '__main__':
     run()
+    menus()
     raise SystemExit(done())

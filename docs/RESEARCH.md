@@ -2626,3 +2626,11 @@ a paused game is refused with what the player can do about it: click the game, o
 totk.ini so it keeps running behind other windows. Injecting an Alt tap into someone's session to save them a
 click is not a trade worth making when getting it wrong costs them their game, and nothing the app offers should be
 able to wedge the thing it is reading.
+
+**The menu reading, checked (2026-12-01).** On a game started again after the one that was wedged, all six screen
+ids resolve to the same places in the UI manager's table as when they were measured (indices 35, 37, 49, 54, 57,
+83), each with a screen object and a state byte reading 0 with nothing open. So the ids are the game's own and
+stable across runs, not addresses. Three attempts to catch a menu open on the running game found none, so what a
+live read cannot show -- the answer when a state byte says 1, 2 or 3 -- is checked on a made-up UI manager in
+`spike/test_fasttravel.py` instead, and trusted by planting two bugs in it: counting only state 2 as open, and
+preferring the frame over the tab (which would say "a menu" where it should say "the map").
