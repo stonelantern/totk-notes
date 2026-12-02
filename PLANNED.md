@@ -209,7 +209,7 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   own loop, not the shipped code.
 - **Menus (the player, 2026-12-01):** Travel is refused while the inventory or any other menu is open, and while
   the menus cannot be read; closing the game's map the way the game does (queue, then `MapData.IsWarpRequested`) is
-  wanted and not built.
+  what the player chose and is not built, so for now the map is refused too.
 - **The audit of 2026-12-02** (docs/RESEARCH.md "Audit of 2026-12-02"): only the main recomp's own totk.exe is
   driven (UltraTears matched the build id), the server checks the destination itself (only `DungeonNNN` and
   `CheckPointNNN` the live game data says are done), anything unreadable refuses, recovery holds the lock and the
@@ -219,7 +219,8 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   - With this recomp's `assume_focus = 0`, a click on the app pauses the game, and the app must not bring the game
     forward (that wedged it once): Travel from the app's own window is refused as "paused". A flow that waits for the
     player to click the game and then travels (re-checking everything, with a timeout and a cancel) needs the
-    player's yes; until then the feature works only with `assume_focus = 1` or from the Compact window over the game.
+    player's yes; until then the feature works only with `assume_focus = 1`. The Compact window is no way round it:
+    it is shown without taking the focus, but a click on it activates it like any window (no WS_EX_NOACTIVATE).
   - One supervised travel through the app itself (card, server, `fasttravel.go`), the game saved first.
   - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.

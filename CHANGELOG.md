@@ -9,7 +9,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   running game to fast travel there itself, the same request the game's own map makes; no code is written into the
   game. Only on the main recomp with game 1.4.3. It refuses, and says why, while a menu is open, during a loading
   screen or a travel, inside a shrine or temple, while the game is paused behind another window, and whenever the
-  app cannot read one of these. Every attempt goes into the report. Not yet released: it waits for one supervised
+  app cannot read one of these. Every attempt goes into the report. The recomp pauses the game whenever its window is
+  not in front (`assume_focus = 0` in totk.ini, its default), and a click on the app does that, so for now Travel
+  needs `assume_focus = 1`. Not yet released: it waits for one supervised
   travel through the app (docs/RESEARCH.md "Fast travel from the app (route A)").
 
 ## 1.1.0 (2026-11-30)
