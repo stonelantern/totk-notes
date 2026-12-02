@@ -32,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
 
+import fasttravel                    # noqa: E402
 import gamecode                      # noqa: E402
 import livestamps as ls              # noqa: E402
 import memprobe as mp                # noqa: E402
@@ -195,14 +196,21 @@ def run(runs=20, deadline=2.0):
             control = n == runs
             pr.w(s + WORD_A, b'\x00' * 16)
             pr.w64(pr.g(G_ARG), s + WORD_A)
-            t0 = time.perf_counter()
-            pr.w64(pr.g(G_TARGET), pr.g(CANARY))   # arm
-            hit = None
-            while time.perf_counter() - t0 < deadline:
-                if pr.u32(s + WORD_A) == MARK:
-                    hit = time.perf_counter()
-                    break
-            pr.w64(pr.g(G_ARG), s + WORD_B)
+            # The same window the app itself uses (fasttravel.tight): the collector off, a short switch interval
+            # and the thread lifted, because this is measured under a server's load and that is what it has to hold
+            # under.
+            with fasttravel.tight():
+                t0 = time.perf_counter()
+                pr.w64(pr.g(G_TARGET), pr.g(CANARY))   # arm
+                hit = None
+                while time.perf_counter() - t0 < deadline:
+                    if pr.u32(s + WORD_A) == MARK:
+                        hit = time.perf_counter()
+                        break
+                pr.w64(pr.g(G_ARG), s + WORD_B)
+                if not control:
+                    pr.w64(pr.g(G_TARGET), pr.g(RET_SLOT7))   # disarm
+                    t2 = time.perf_counter()
             if control:
                 # The control is what stops this measuring nothing. On an ordinary run the argument is repointed and
                 # the target disarmed in the same breath, so the second word staying zero would prove only that no
@@ -210,8 +218,9 @@ def run(runs=20, deadline=2.0):
                 # the repoint, which is ten frames or more: if the call does not repeat, the second word stays zero
                 # and the whole probe is worthless; if it does, the ordinary runs' zeros are the disarm's doing.
                 time.sleep(0.33)
-            pr.w64(pr.g(G_TARGET), pr.g(RET_SLOT7))   # disarm
-            t2 = time.perf_counter()
+                time.sleep(0.33)
+                pr.w64(pr.g(G_TARGET), pr.g(RET_SLOT7))   # disarm
+                t2 = time.perf_counter()
             time.sleep(0.12)                       # three frames at 30 fps: any further call would show in B
             b = pr.u32(s + WORD_B)
             rows.append((n, control, hit is not None, (hit - t0) * 1e3 if hit else None,

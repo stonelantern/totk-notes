@@ -24,7 +24,11 @@ of the app's live reading they cannot be found by signature alone: what makes th
 that its globals are null and its call sites dead, which has to be re-read per build. `builds.is_base` names that
 build, and anywhere else `why_not` says so and nothing is offered.
 """
+import contextlib
+import ctypes
+import gc
 import struct
+import sys
 import threading
 import time
 
@@ -90,6 +94,35 @@ def name_of(key, romfs=None):
         if n in have:
             return n
     return None
+
+
+@contextlib.contextmanager
+def tight():
+    """The arm, the watch and the disarm, with as little between them as this process can manage.
+
+    Measured, and this is why it exists: run on its own, the disarm landed 0.02 to 0.07 ms after the call was seen,
+    and no arm ever fired twice. Run inside a real server, with the live sampler and a page's stream going, it
+    landed 0.06 to 31.66 ms after it and 6 of 40 arms travelled twice -- Python switches between threads about
+    every 5 ms and the collector can stop them all for tens of milliseconds, and the disarm has to land inside one
+    frame. So for the length of the window the collector is off, the switch interval is cut to a fifth of a
+    millisecond, and the thread is lifted above the rest of the process; everything goes back afterwards whatever
+    happens. `spike/travel_load.py` is the measurement, and it is the one that counts, not the quiet one.
+    """
+    was, switch = gc.isenabled(), sys.getswitchinterval()
+    thread = ctypes.windll.kernel32.GetCurrentThread() if sys.platform == 'win32' else None
+    before = ctypes.windll.kernel32.GetThreadPriority(thread) if thread else None
+    try:
+        gc.disable()
+        sys.setswitchinterval(0.0002)
+        if thread is not None:
+            ctypes.windll.kernel32.SetThreadPriority(thread, 2)    # THREAD_PRIORITY_HIGHEST
+        yield
+    finally:
+        if thread is not None and before is not None:
+            ctypes.windll.kernel32.SetThreadPriority(thread, before)
+        sys.setswitchinterval(switch)
+        if was:
+            gc.enable()
 
 
 class Refused(Exception):
@@ -241,13 +274,14 @@ def _go(name, deadline):
         g.w64(s, s + VPTR)                     # the copy is in; every frame calls that ret and nothing happens
         g.write(s + NAME_AT, name.encode('ascii') + bytes(1))
         g.w64(s + HELPER_POS, SENTINEL)
-        t0 = time.perf_counter()
-        g.w64(g.g(G_TARGET), g.g(TRAVEL_FN))   # arm
-        while time.perf_counter() - t0 < deadline:
-            if g.u64(s + HELPER_POS) != SENTINEL:
-                fired, t1 = True, time.perf_counter()
-                break
-        g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # disarm, fired or not
+        with tight():
+            t0 = time.perf_counter()
+            g.w64(g.g(G_TARGET), g.g(TRAVEL_FN))   # arm
+            while time.perf_counter() - t0 < deadline:
+                if g.u64(s + HELPER_POS) != SENTINEL:
+                    fired, t1 = True, time.perf_counter()
+                    break
+            g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # disarm, fired or not
     finally:
         g.w64(s, g.g(REAL_VT))
         g.w64(g.g(G_TARGET), 0)

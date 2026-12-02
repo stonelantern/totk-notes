@@ -2457,3 +2457,29 @@ come from their own state, which the app already reads (the shrine enum `Dungeon
 Clear; and `CheckPointNNN`). Which state the game starts offering Travel at is the last thing not yet exact, and it
 is settled the way CLAUDE.md settles such things: the player puts the map cursor on a shrine of each state and says
 whether Travel is offered. Until then the app offers no shrine.
+
+### The quiet measurement was the wrong one (2026-12-01)
+Gate 5's numbers -- the disarm landing 0.02 to 0.07 ms after the call, no arm ever firing twice -- were made in a
+process of its own, which is not where the app does this. `spike/travel_load.py` runs the same canary inside a real
+server (`server.scratch` for its own settings, three threads asking it for live readings so the sampler really
+runs), and the picture changed completely:
+
+    on its own          disarm 0.02 to 0.07 ms     0 of 100 arms fired twice
+    inside the server   disarm 0.06 to 31.66 ms    6 of 40 arms fired twice
+
+Six in forty. Python switches between threads about every 5 ms and the collector can stop them all for tens of
+milliseconds, and the disarm has to land inside one frame. Shipped on the quiet number, this would have travelled
+twice about one time in seven, and the gate 6 test would not have shown it: that travel was made from a process of
+its own too.
+
+`fasttravel.tight()` is the fix and is used for the window alone: the collector off, the switch interval cut to a
+fifth of a millisecond, the thread lifted to THREAD_PRIORITY_HIGHEST, and all three put back afterwards whatever
+happens. Measured again inside the server, 200 arms:
+
+    inside the server, tight   disarm 0.03 to 3.58 ms    0 of 200 arms fired twice
+
+3.58 ms at worst against a frame of 16 ms or more. The control still fires a further call every time, so the two
+hundred zeros are the disarm's doing and not an absence of calls. 200 clean runs put the rate below about 1.5%,
+which is a bound and not a proof of zero; what a double would cost is one more travel to the same place, not a
+crash. The lesson is the one this work keeps teaching: a measurement made somewhere other than where the code runs
+is not a measurement of that code.
