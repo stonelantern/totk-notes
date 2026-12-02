@@ -19,6 +19,8 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               oldest first, capacity: the save's room for points}
   GET /api/adventure          the Adventure Log's quests and the Character Profiles (app/adventure.py); their
                               progress is in /api/progress (quests, profiles)
+  POST /api/travel            {"key": "Dungeon133"} -> {"ok": bool, "why": str}: the running game fast travels
+                              there, as its own map does (fasttravel.py; it writes into the game)
   POST /api/window/topmost?on=1  keep the compact window on top (when run by totknotes.py); every POST takes a JSON
                               object, and every request needs this run's key (Handler.guard, entry_url)
   POST /api/window/hotkey?keys=Ctrl+Shift+M  the Compact window's hotkey (keys= for none); GET /api/hotkey what it is
@@ -390,6 +392,7 @@ class Handler(BaseHTTPRequestHandler):
     # The POST routes: everything that changes something, each with a JSON object (read_json).
     POST_ROUTES = {
         '/api/marks': 'post_marks',
+        '/api/travel': 'post_travel',
         '/api/autobuild/put': 'post_autobuild_put',
         '/api/prefs': 'post_prefs',
         '/api/pagelog': 'post_pagelog',
@@ -416,6 +419,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(mapmarks.marks_change(req))
         except (ValueError, LookupError, TypeError, ArithmeticError, OSError) as e:
             return self.send_json({'ok': False, 'error': str(e)}, 400)
+
+    def post_travel(self, q, p):
+        """POST /api/travel {"key": "Dungeon133"}: make the running game fast travel there, the way its own map
+        does (fasttravel.py). GET-less on purpose: it writes into the game."""
+        if appstate.STATE is None:
+            return self.send_error(404)
+        req = self.read_json(1024)
+        try:
+            return self.send_json(livedata.travel_to(req))
+        except (ValueError, KeyError, TypeError, OSError) as e:
+            return self.send_json({'ok': False, 'why': str(e)}, 400)
 
     def post_autobuild_put(self, q, p):
         """POST /api/autobuild/put: put a build into the running game's Autobuild history."""

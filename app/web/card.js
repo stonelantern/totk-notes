@@ -118,7 +118,17 @@ function cardActions(m, done) {
   if ((m.type === 'stamp' || m.type === 'pin') && m.slot != null) {
     out.push(['remove', 'Remove', "Take it off the game's map"]);
   }
+  if (canTravelTo(m, done)) out.push(['travel', 'Travel', 'Fast travel there in the game, as its own map does']);
   return out;
+}
+
+// Whether the app can make the game fast travel to this icon: a shrine or a lightroot the game knows by its own
+// key, with the game running and the app able to drive it (state.live.travel, the status row). Only a point the
+// save says is done is offered: the game enables travel somewhere before that, but exactly where is not measured
+// yet, and offering one the player has not unlocked is the mistake worth avoiding (docs/RESEARCH.md "Fast travel
+// from the app (route A)").
+function canTravelTo(m, done) {
+  return !!(state.live && state.live.travel && done && m.key && (m.type === 'shrine' || m.type === 'lightroot'));
 }
 
 // The card's marker as visibleMarkers has it now ([m, done, st, i]) or null once it is gone from the map.
@@ -188,6 +198,20 @@ function wireCard(m) {
         input.focus();
         input.select();
       } else if (act === 'notesave') saveNote();
+      else if (act === 'travel') {
+        b.disabled = true;
+        card.busy = true;
+        msg.textContent = 'Travelling...';
+        msg.hidden = false;
+        let r;
+        try {
+          r = await fetch('/api/travel', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                           body: JSON.stringify({ key: m.key }) }).then((x) => x.json());
+        } catch (e) { r = { ok: false, why: 'the app could not reach the server' }; }
+        card.busy = false;
+        if (r && r.ok) closeCard();
+        else { msg.textContent = (r && r.why ? r.why[0].toUpperCase() + r.why.slice(1) : 'It did not go through') + '.'; b.disabled = false; }
+      }
       else if (act === 'remove') {
         b.disabled = true;
         card.busy = true;

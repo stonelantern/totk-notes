@@ -11,7 +11,7 @@
 const { check, done, loadParts } = require('./jskit');
 
 const SHRINE_FOUND = 2;          // (DungeonState Open: its entrance touched, on the game's map; core.js)
-const TYPES = { shrine: {}, tower: {}, chest: {}, dispenser: {}, stamp: {}, pin: {}, quest: {}, entrypin: { dot: true },
+const TYPES = { shrine: {}, lightroot: {}, tower: {}, chest: {}, dispenser: {}, stamp: {}, pin: {}, quest: {}, entrypin: { dot: true },
                 rip: {}, lastloc: {}, horse: {}, medallion: {}, location: { text: true }, dragon: { live: true } };
 const focus = { icons: new Set(), route: false };
 const state = { markers: [], done: '', selected: -1, layer: 'surface', dungeon: null };
@@ -19,7 +19,7 @@ const found = new Set(), hidden = new Set();      // (found: Link has been near;
 const markerKey = (m) => `${m.type}|${m.layer}|${Math.round(m.pos[0])}|${Math.round(m.pos[2])}`;
 const groups = { Fountain: 'fairy', Village: 'towns' };
 const C = loadParts(['card.js'], ['CARD_NOT_KINDS', 'CARD_STATE', 'card', 'cardState', 'cardActions', 'cardEntry', 'openCard',
-                                  'closeCard', 'cardShows', 'cardBusy', 'cardKey'], {
+                                  'closeCard', 'cardShows', 'cardBusy', 'cardKey', 'canTravelTo'], {
   TYPES, focus, state, SHRINE_FOUND, markerKey,
   kindOf: (m) => (m.type === 'location' ? groups[m.cat] || 'location' : m.type),
   placeIcon: (m) => (groups[m.cat] ? { group: groups[m.cat] } : null),
@@ -73,6 +73,22 @@ focus.route = true;
 check('pinned with the route on: no Route', acts(shrine) === 'pin,note', acts(shrine));
 focus.route = false;
 check('your stamp in the game: Remove too', acts({ type: 'stamp', slot: 3, layer: 'surface', pos: [0, 0, 0] }) === 'pin,note,route,remove');
+
+// ---- Travel: offered only for a shrine or a lightroot the save says is done, with the app able to drive the game
+const far = { type: 'shrine', key: 'Dungeon133', layer: 'surface', pos: [9, 9, 9] };
+state.live = { travel: true };
+check('a done shrine the app can travel to: Travel', C.cardActions(far, true).some((a) => a[0] === 'travel'));
+check('the same shrine not done yet: no Travel', !C.cardActions(far, false).some((a) => a[0] === 'travel'));
+state.live = { travel: false };
+check('the app cannot drive this game: no Travel', !C.cardActions(far, true).some((a) => a[0] === 'travel'));
+state.live = { travel: true };
+check('a shrine the game has no key for: no Travel',
+      !C.cardActions({ type: 'shrine', layer: 'surface', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
+check('a lit lightroot: Travel',
+      C.cardActions({ type: 'lightroot', key: 'CheckPoint126', layer: 'depths', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
+check('a chest, done or not: no Travel',
+      !C.cardActions({ type: 'chest', key: 'x', layer: 'surface', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
+state.live = null;
 check('a stamp from the save alone (no slot): nothing to remove', !acts({ type: 'stamp', layer: 'surface', pos: [0, 0, 0] }).includes('remove'));
 check('a quest: no note', acts({ type: 'quest', layer: 'surface', pos: [0, 0, 0] }) === 'pin,route');
 check('a Compendium place: neither pin nor note (unpinned from its card)', acts({ type: 'entrypin', layer: 'surface', pos: [0, 0, 0] }) === '');

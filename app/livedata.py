@@ -269,6 +269,43 @@ def play_jump(now):
     _DONE['play'] = (now, play)
 
 
+def travel_to(req):
+    """POST /api/travel: make the running game fast travel to the point the page names by the game's own key (a
+    shrine's `Dungeon133`, a lightroot's `CheckPoint126`). The app's own refusals come first, because fasttravel
+    skips every check the game's map makes for itself: calling it in a loading screen or inside a shrine would ask
+    the game for something its own map would never offer.
+
+    The reading is taken under the live lock and nothing else is: the travel itself writes into the game and holds
+    one of its vtable pointers for a few milliseconds, which must not happen with the lock held."""
+    import fasttravel
+    key = (req or {}).get('key')
+    if not isinstance(key, str) or not (0 < len(key) <= 64) or not key.replace('_', '').isalnum():
+        return {'ok': False, 'why': 'that is not a place'}
+    name = fasttravel.name_of(key)
+    if not name:
+        return {'ok': False, 'why': 'the game cannot travel there'}
+    with livegame.LIVE_LOCK:
+        if livegame.LIVE.proc is None:
+            livegame.LIVE.position()
+        running = livegame.LIVE.proc is not None
+        load = health._try('load', livegame.LIVE.loading_screen) if running else None
+        spot = health._try('place', livegame.LIVE.place_now) if running else None
+        warp = health._try('warp', livegame.LIVE.warping) if running else None
+    if not running:
+        return {'ok': False, 'why': 'the game is not running'}
+    if load and load.get('on'):
+        return {'ok': False, 'why': 'the game is loading'}
+    if warp:
+        return {'ok': False, 'why': 'Link is already travelling'}
+    inside = [p['key'] for p in (spot or {}).get('places', []) if p.get('key')]
+    if any(k.startswith(('Dungeon', 'LargeDungeon')) for k in inside):
+        return {'ok': False, 'why': 'Link is inside a shrine or a temple'}
+    out = fasttravel.go(name)
+    out['name'] = name
+    health.note_travel(key, name, out)
+    return out
+
+
 def live_done():
     """The version of the live done/state strings (bumped when they change), or None where they cannot be had; the
     strings are served by /api/live/done. At most one reading a second."""
@@ -615,7 +652,10 @@ def live_sample():
                       # (the experimental version's steps: how many of those that must be done are, for the panel's line)
                       experimental=None if not guide else {'done': sum(s['state'] in ('ok', 'earlier') for s in guide if not s['optional']),
                                                            'total': sum(not s['optional'] for s in guide)},
-                      noLink=bool(h and any(r['key'] == 'pos' and r['state'] == 'off' for r in h['rows'])) or sample['blocked'] or sample['denied'])
+                      noLink=bool(h and any(r['key'] == 'pos' and r['state'] == 'off' for r in h['rows'])) or sample['blocked'] or sample['denied'],
+                      # Whether the app can make the game fast travel (fasttravel.py): the status row
+                      # works it out once a second, and the page shows its action only where it is on.
+                      travel=bool(h and any(r['key'] == 'travel' and r['state'] == 'ok' for r in h['rows'])))
     if pos:
         # (from the game's files, not its memory: after the lock) His layer where the game does not say it, and the
         # map area he is in on it, from the game's own area grid (areagrid.py): exact, with no delay.

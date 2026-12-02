@@ -32,7 +32,10 @@ _FAILED = {}         # reading name -> (what went wrong: the error, its message 
 
 _HEALTH = {'pid': None, 'sample': None, 'pos': None, 'warp_on': 0.0, 'warp_ok': False, 'ride': None, 'riding_ok': False,
            'beside': None, 'riding_bad': False, 'dragons': (None, 0), 'rows': (0.0, None), 'got': set(), 'since': None,
-           'cam0': None, 'cam_ok': False, 'map_prev': None, 'map_ok': False, 'loaded_since': None}
+           'cam0': None, 'cam_ok': False, 'map_prev': None, 'map_ok': False, 'loaded_since': None,
+           # the last few fast travels the app made: what was asked, what the game was told and how it
+           # ended. A player's report needs the last few of these, not a log (gamereport).
+           'travel': []}
 
 
 BLOCKED_AFTER = 30.0   # seconds a running game's memory may stay unreadable before the panel says it cannot be read
@@ -86,6 +89,13 @@ def failure_text(e):
 
 
 _LOGGED = {}         # reading name -> (text, when) last written to the log
+
+
+def note_travel(key, name, out):
+    """One fast travel the app asked the game for (livedata.travel_to): kept for the status row and the report."""
+    _HEALTH['travel'] = (_HEALTH.get('travel') or [])[-9:] + [
+        {'at': time.time(), 'key': key, 'name': name, 'ok': bool(out.get('ok')), 'why': out.get('why') or '',
+         'ms': out.get('ms'), 'state': out.get('state')}]
 
 
 def note_failure(name, e):
@@ -457,6 +467,22 @@ def live_health():
             row('load', 'Fast travel timing', 'read', 'Found; confirmed at the next fast travel')
         else:
             row('load', 'Fast travel timing', 'wait', "Looking for the loading screen in the game's code")
+    # Fast travel from the app's own map: only the build the whole of it was measured on offers it, because
+    # what makes it safe is read per build, not found by signature (docs/RESEARCH.md "Fast travel from the app
+    # (route A)"). The row says why it is not on offer where it is not.
+    import fasttravel
+    why = _try('travel', fasttravel.why_not)
+    made = _HEALTH.get('travel') or []
+    last = made[-1] if made else None
+    if why:
+        row('travel', 'Fast travel from the map', 'off', why.capitalize())
+    elif last and last['ok']:
+        row('travel', 'Fast travel from the map', 'ok',
+            'Confirmed: %d made, the last to %s' % (len(made), last['name']))
+    elif last:
+        row('travel', 'Fast travel from the map', 'off', 'The last one did not go through: %s' % last['why'])
+    else:
+        row('travel', 'Fast travel from the map', 'ok', 'Ready: the game takes it from the app')
     # The places Link is in, from the game's own location manager (places.py): without it the Link card names the nearest
     # region label instead (an estimate), so a build that cannot be read for it is shown but not counted.
     pl = livegame.LIVE.places
