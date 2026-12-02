@@ -2579,3 +2579,32 @@ screens is what a refusal should key on.
 which is exactly what makes the game's own map close itself, and its travel would then behave as the map's does
 rather than being refused. That is one more field write into the game, so it is measured before it is trusted, not
 assumed.
+
+### Telling an open menu apart, and what closing it would take (2026-12-01)
+**The signal is the UI manager's own screen table**, the one `app/loadingfade.py` already reads -- not the screen
+manager's array, where every screen is resident all the time. Each entry has a state byte at +0x16E (0 closed, 1
+opening, 2 open, 3 closing). Driven with `spike/gamectl.py` and diffed:
+
+      the map open (M)           0x6735fef9, 0xb35060d5, 0x257932c8 turn on
+      the pause menu open (Tab)  0x6735fef9, 0xef4dd7ae, 0xf97ab744, 0x2d814bfa turn on
+
+`0x6735fef9` is in both, so it is the "a menu is up" reading, and the others tell the tabs apart. (M does not open a
+map of its own: it opens the pause menu on its Map tab, which the screenshot's own tab bar shows. So the map and the
+inventory are one menu, which is what makes the player's rule -- close the map, refuse the inventory -- a question
+of which tab.) These ids are this build's, read live; on another build they are found the same way and the feature
+is not offered until they are.
+
+**Setting `MapData.IsWarpRequested` does not close the map.** It is a real GameData Bool (hash 1140507180,
+`SaveFileIndex` -1, so it is never written to a save) and the app can write it as it writes any field. Written with
+the map open and nothing else happening, the menu stayed in state 2 for the three seconds it was watched. That fits
+what the handler does: the game sets the flag *after* it has queued the scene change, so the map module reads it as
+"the warp now under way is mine", not as "close yourself". Closing the map the way the game does therefore means
+queueing the travel first and setting the flag straight after, in that order -- which is still untested.
+
+**Not settled, and it stopped the test: the game took no more key presses.** After the window had been raised by
+`SetForegroundWindow` (which `fasttravel.wake` does), the game went on drawing at 144 fps with its window in front,
+but `gamectl` taps -- A, B, M, Tab -- changed nothing, where M had opened the map a few minutes earlier. So either
+the raise leaves the window foreground without the activation the game's input needs, or something else changed.
+That matters beyond this test: if a travel driven from the app leaves the game drawing but not taking input, the
+player has to click it themselves anyway, and `wake` would be doing half a job. It needs the player to say whether
+the game responds to them after an app-driven travel.
