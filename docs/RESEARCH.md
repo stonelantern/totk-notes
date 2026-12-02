@@ -2520,3 +2520,12 @@ and that the arm was followed by a disarm, and nothing about the order of the se
 and the globals zeroed before the vtable went back all passed. `spike/test_fasttravel.py` now reads the whole
 ordered list of writes and checks the order itself, plus a write that fails part way through and a name too long;
 all four planted bugs fail it now.
+
+**Which shrines the app offers, and why the question is parked (2026-12-01).** The card offers Travel only where the
+save says the point is done. The state the game itself starts offering Travel at is Open rather than Clear, going by
+the app's own earlier measurement (`web/core.js`: a shrine is on the game's map from Open on, its entrance touched),
+but that was measured for the icon appearing, not for Travel, so it is an inference and the app does not act on one
+here: offering a point the player has not unlocked would be a working travel to somewhere they have not earned.
+Settling it needs a save with shrines at Open or Enter, and **all 152 shrines are Clear in all six of this player's
+slots**, so it cannot be settled here and costs them nothing meanwhile. It is parked rather than open: whoever has a
+part-played save can put the game's map cursor on a shrine of each state and see whether Travel is offered.
