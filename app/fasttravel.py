@@ -32,7 +32,6 @@ import struct
 import sys
 import threading
 import time
-from ctypes import wintypes as wt
 
 import builds
 import gamecode
@@ -72,8 +71,6 @@ DRAWING = 0.08             # seconds to watch the per-frame counter for a sign o
                            # on a game that is drawing it costs about a millisecond, since the first change ends it
 LISTED = 0.05              # seconds to keep looking for the screen on the per-frame list: the list is rebuilt every
                            # frame, so a single read can catch it half-built
-WAKE = 1.5                 # seconds to wait for the game to start drawing after it is brought to the front
-                           # (measured: it was drawing again within 0.4 s, 2026-12-01)
 SETTLE = 0.1               # seconds between putting the vtable pointer back and zeroing the two words: three frames
                            # at 30 fps, so a worker that had already loaded the pointer is long done with it
 MUTEX = r'Local\TotKNotesFastTravel'   # the name the app's copies take it in turns by (one session, this machine)
@@ -271,47 +268,18 @@ def check(g, s):
         raise Refused('the game is not drawing its screens')
 
 
-def wake(g, within=WAKE):
-    """Bring the game's own window to the front and wait for it to start drawing again, up to `within` seconds.
+def ready(g):
+    """Is the game drawing, so that a call put into it would be made?
 
-    The recomp's `assume_focus = 0` pauses the game whenever its window is not in front, which is every time the
-    player clicks the app's map -- so without this, Travel from the app would refuse on exactly the click that asks
-    for it. The player pressing Travel is what makes this allowed and expected: the app is the foreground window at
-    that moment, which is when Windows lets a program hand the front to another, and the player is about to watch
-    the travel anyway. The game is left in front afterwards, for the same reason. Nothing is brought forward unless
-    the game is not drawing, and the status list never calls this: it must not take the front once a second.
-
-    Returns whether the game is drawing now.
+    It is NOT brought to the front to make it so. An earlier version did, with a bare `SetForegroundWindow`, and it
+    wedged the player's game: Windows raised the window without activating it, the game saw itself in front and
+    started drawing again at 144 fps, and then took no input at all -- not a key, not a button -- and had to be
+    closed and started again (2026-12-01). `spike/gamectl.py front` does it properly, with an Alt tap so that
+    Windows allows the change and a ShowWindow before it, but that injects a key press into the player's session
+    and the cost of getting it wrong once is their game. An app that can wedge the game to save a click is a bad
+    bargain, so the app asks for the click instead.
     """
-    if g.drawing():
-        return True
-    if sys.platform != 'win32':
-        return False
-    hwnd = _window(g.pid)
-    if not hwnd:
-        return False
-    ctypes.windll.user32.SetForegroundWindow(hwnd)
-    end = time.perf_counter() + within
-    while time.perf_counter() < end:
-        if g.drawing():
-            return True
-    return False
-
-
-def _window(pid):
-    """The game's own top-level window: the first visible one of that process with no parent."""
-    found = []
-
-    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
-    def each(hwnd, _):
-        owner = wt.DWORD()
-        ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and ctypes.windll.user32.IsWindowVisible(hwnd)                 and not ctypes.windll.user32.GetParent(hwnd):
-            found.append(hwnd)
-        return not found
-
-    ctypes.windll.user32.EnumWindows(each, 0)
-    return found[0] if found else None
+    return g.drawing()
 
 
 def _ours(g, s):
@@ -431,11 +399,10 @@ def _go(name, deadline):
         if _ours(g, s):                      # a setup left behind by an attempt that died, before the gate reads it
             g.h = ls.open_writer(g.pid, g.p)
             _unwind(g, s)
-        # The game pauses when its window is not in front (the recomp's assume_focus), and nothing can be called
-        # into a game that is not drawing: bring it forward and wait for it, which is what the player pressing
-        # Travel is asking for anyway.
-        if not wake(g):
-            raise Refused('the game is paused and would not come to the front')
+        # Nothing can be called into a game that is not drawing, and this recomp pauses when its window is not in
+        # front (its assume_focus setting).
+        if not ready(g):
+            raise Refused('the game is paused because its window is not in front')
         check(g, s)
         g.h = g.h or ls.open_writer(g.pid, g.p)
         seq = g.u64(g.u64(g.g(SEQ_MGR)))

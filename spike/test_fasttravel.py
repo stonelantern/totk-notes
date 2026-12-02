@@ -214,10 +214,10 @@ def run():
     w, *ctx = with_game(m)
     with ctx[0], ctx[1], ctx[2], ctx[3]:
         check('the gate itself does not mind a game that is not drawing', ft.why_not() is None, ft.why_not())
-        with patched(ft, names=lambda romfs=None: {'StartPos_CDungeon133'}, _window=lambda pid: None):
+        with patched(ft, names=lambda romfs=None: {'StartPos_CDungeon133'}):
             got = ft.go('StartPos_CDungeon133', deadline=0.2)
-        check('a game that will not come forward is refused',
-              got.get('ok') is False and 'come to the front' in got.get('why', ''), got)
+        check('a game that is not drawing is refused, and not forced forward',
+              got.get('ok') is False and 'not in front' in got.get('why', ''), got)
         check('and nothing was written to it', not w.writes, w.writes[:3])
 
     # a name too long for the buffer is refused before anything is opened

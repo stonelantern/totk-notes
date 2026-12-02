@@ -287,10 +287,11 @@ PLAIN = {
     'the game is using the two words the app borrows': 'The game is using something the app needs; try again later.',
     'no save is loaded': 'No save is loaded.',
     'the game is not drawing its screens': 'The game is not ready yet.',
-    # The app brings the game to the front itself first (fasttravel.wake), so this is only for a game that would
-    # not come forward at all -- minimised, or another window holding the front.
-    'the game is paused and would not come to the front':
-        'The game is paused and would not come to the front. Click the game window and try again.',
+    # The app does not bring the game forward itself: doing that with a bare SetForegroundWindow once left the
+    # game drawing but deaf to every key, and it had to be closed and started again (docs/RESEARCH.md).
+    'the game is paused because its window is not in front':
+        'The game is paused because its window is not in front. Click the game and press Travel again, or set '
+        'assume_focus = 1 in its totk.ini so it keeps running behind other windows.',
     'the game has no such place': 'The game does not know that place.',
     'that name is too long for the game to be given': 'The game does not know that place.',
     'a travel is already under way': 'A travel is already under way.',

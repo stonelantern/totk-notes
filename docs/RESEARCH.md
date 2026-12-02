@@ -2530,7 +2530,7 @@ Settling it needs a save with shrines at Open or Enter, and **all 152 shrines ar
 slots**, so it cannot be settled here and costs them nothing meanwhile. It is parked rather than open: whoever has a
 part-played save can put the game's map cursor on a shrine of each state and see whether Travel is offered.
 
-### The app brings the game forward itself (2026-12-01, the player asked)
+### The app brings the game forward itself (2026-12-01, the player asked) -- WITHDRAWN, see below
 The first travel made through the app's own route was refused because the game was at zero frames a second: this
 recomp's `assume_focus = 0` pauses it whenever its window is not in front, which is every time the player clicks
 the app's map. Asking the player to change that setting would have been asking them to work around the app.
@@ -2608,3 +2608,21 @@ the raise leaves the window foreground without the activation the game's input n
 That matters beyond this test: if a travel driven from the app leaves the game drawing but not taking input, the
 player has to click it themselves anyway, and `wake` would be doing half a job. It needs the player to say whether
 the game responds to them after an app-driven travel.
+
+### Withdrawn: the app must not bring the game forward (2026-12-01)
+The section above is wrong and the code it describes is gone. Raising the game's window with a bare
+`SetForegroundWindow` **wedged the player's game**: it went on drawing at 144 fps with its window in front and then
+took no input at all, not a key and not a button, and had to be closed and started again. The 0.4 s measurement
+that section quotes was real -- the game did start drawing again -- which is exactly what made it look like it had
+worked. Drawing was the only thing checked.
+
+Why: Windows only lets a process set the foreground when it has just had input, and otherwise raises the window
+without activating it. `spike/gamectl.py front` does it the documented way -- an Alt tap first so the change is
+allowed, then `ShowWindow`, then `SetForegroundWindow`, then a check that it really is in front -- and that had
+worked earlier in the same session, which is what made the bare call look sufficient.
+
+The app does not do it either way now. `fasttravel.ready` only asks whether the game is drawing, and a travel into
+a paused game is refused with what the player can do about it: click the game, or set `assume_focus = 1` in its
+totk.ini so it keeps running behind other windows. Injecting an Alt tap into someone's session to save them a
+click is not a trade worth making when getting it wrong costs them their game, and nothing the app offers should be
+able to wedge the thing it is reading.
