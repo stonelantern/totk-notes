@@ -114,8 +114,7 @@ def run():
     # the gate must refuse every way it can, one at a time
     for broken, word in (('vtable', 'as the app left it'), ('slot7', 'empty slot'), ('more_slots', 'more methods'),
                          ('holder', 'somewhere else'), ('stub', 'not the measured one'),
-                         ('globals', 'words the app borrows'), ('no_save', 'no save'), ('off_list', 'not drawing'),
-                         ('not_drawing', 'paused or its window is not drawing')):
+                         ('globals', 'words the app borrows'), ('no_save', 'no save'), ('off_list', 'not drawing')):
         m = build_game(**{broken: True})
         w, *ctx = with_game(m)
         with ctx[0], ctx[1], ctx[2], ctx[3]:
@@ -209,6 +208,17 @@ def run():
     check('and the game is left as it was',
           (m.u64(SCREEN_AT), m.read(SCREEN_AT + ft.COPY, 0xB8), m.u64(BASE + ft.G_TARGET), m.u64(BASE + ft.G_ARG)) == before,
           'changed')
+
+    # a game that will not start drawing: the app tries to bring it forward and then refuses, writing nothing
+    m = build_game(not_drawing=True)
+    w, *ctx = with_game(m)
+    with ctx[0], ctx[1], ctx[2], ctx[3]:
+        check('the gate itself does not mind a game that is not drawing', ft.why_not() is None, ft.why_not())
+        with patched(ft, names=lambda romfs=None: {'StartPos_CDungeon133'}, _window=lambda pid: None):
+            got = ft.go('StartPos_CDungeon133', deadline=0.2)
+        check('a game that will not come forward is refused',
+              got.get('ok') is False and 'come to the front' in got.get('why', ''), got)
+        check('and nothing was written to it', not w.writes, w.writes[:3])
 
     # a name too long for the buffer is refused before anything is opened
     with patched(ft, names=lambda romfs=None: {'StartPos_' + 'x' * ft.NAME_LIMIT}):

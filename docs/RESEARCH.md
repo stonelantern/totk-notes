@@ -2529,3 +2529,23 @@ here: offering a point the player has not unlocked would be a working travel to 
 Settling it needs a save with shrines at Open or Enter, and **all 152 shrines are Clear in all six of this player's
 slots**, so it cannot be settled here and costs them nothing meanwhile. It is parked rather than open: whoever has a
 part-played save can put the game's map cursor on a shrine of each state and see whether Travel is offered.
+
+### The app brings the game forward itself (2026-12-01, the player asked)
+The first travel made through the app's own route was refused because the game was at zero frames a second: this
+recomp's `assume_focus = 0` pauses it whenever its window is not in front, which is every time the player clicks
+the app's map. Asking the player to change that setting would have been asking them to work around the app.
+
+Measured instead: `Sequence_IsPause` reads 0 at that moment, so the pause is the recomp holding its frame loop and
+not anything in the game's own data; the game's window is a single visible top-level one of its process ("TotK
+Recomp"); `SetForegroundWindow` on it succeeded and the game was drawing again **within 0.4 s**. So `fasttravel.wake`
+brings the game forward and waits for the per-frame counter to move, up to 1.5 s. The player pressing Travel is what
+makes that allowed and expected: the app is the foreground window at that moment, which is when Windows lets a
+program hand the front to another, and the player is about to watch a travel anyway. The game is left in front
+afterwards. The status list never calls it -- it must not take the front once a second -- so the drawing test sits in
+`go()` and not in the shared gate, and the button stays offered while the game is merely behind the app.
+
+**Then the travel through the app's own route worked**: `POST /api/travel {"key": "Dungeon127"}` came back ok in
+11.2 ms with the game behind the app, and Link went from the shrine at (-593.9, 91.3, -1551.3) to
+(1759.4, 1029.7, 1208.7). Two of the app's three position chains showed the new place at once and the third still
+the old one, which is the game writing where he is going as the loading screen begins, 3.4 to 4.0 s before it moves
+him (livegame.Live, measured 2026-11-13).
