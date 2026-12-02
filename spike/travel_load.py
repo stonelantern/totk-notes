@@ -10,7 +10,8 @@ This starts the app's own server on a port of its own with its own settings (ser
 keeps a thread asking it for live readings so the sampler really runs, and then arms and disarms the canary in that
 same process, as many times as asked. It writes into the game exactly as the canary does and puts everything back.
 
-  travel_load.py [N]     N arms (40 by default) under the server's load
+  travel_load.py [N] [--priority on|off]   N arms (40 by default) under the server's load, with the arming
+                         thread lifted (on, as shipped) or not, to measure what the lift buys
 """
 import os
 import sys
@@ -22,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
 
+import fasttravel as ft           # noqa: E402
 import server                     # noqa: E402
 import travel_probe as probe      # noqa: E402
 
@@ -53,6 +55,7 @@ def main(runs=40):
     time.sleep(3.0)      # let the sampler attach and get going before anything is measured
     try:
         probe.run(runs)
+        print('the arming thread was %s' % ('lifted to THREAD_PRIORITY_HIGHEST' if ft.raised else 'at normal priority'))
     finally:
         stop.set()
         for th in threads:
@@ -60,4 +63,9 @@ def main(runs=40):
 
 
 if __name__ == '__main__':
-    main(int(sys.argv[1]) if len(sys.argv) > 1 else 40)
+    args = sys.argv[1:]
+    if '--priority' in args:
+        k = args.index('--priority')
+        ft.RAISE = args[k + 1] == 'on'
+        del args[k:k + 2]
+    main(int(args[0]) if args else 40)

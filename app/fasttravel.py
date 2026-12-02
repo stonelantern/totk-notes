@@ -113,6 +113,14 @@ def name_of(key, romfs=None):
     return None
 
 
+# Whether the arming thread is lifted above normal for the window (see tight()). Off: what ships is what was
+# measured, and every clean run so far was made without it. It goes on only once spike/travel_load.py --priority
+# on|off, run back to back on the same game, shows it narrows the disarm's worst case. `raised` says whether the
+# last window really was lifted, read back from Windows.
+RAISE = False
+raised = None
+
+
 @contextlib.contextmanager
 def tight():
     """The arm, the watch and the disarm, with as little between them as this process can manage.
@@ -121,20 +129,32 @@ def tight():
     and no arm ever fired twice. Run inside a real server, with the live sampler and a page's stream going, it
     landed 0.06 to 31.66 ms after it and 6 of 40 arms fired twice -- Python switches between threads about every
     5 ms and the collector can stop them all for tens of milliseconds, and the disarm has to land inside one frame.
-    So for the length of the window the collector is off and the switch interval is cut to a fifth of a millisecond,
-    and both go back afterwards whatever happens. With that, 200 arms inside the server fired none of them twice.
+    So for the length of the window the collector is off and the switch interval is cut to a fifth of a millisecond.
 
-    An earlier version also lifted the thread to THREAD_PRIORITY_HIGHEST. It never did: ctypes passed the thread's
-    64-bit pseudo-handle as a 32-bit int, SetThreadPriority failed with error 6 and nothing checked (audit,
-    2026-12-02). So the 200 clean arms were made without it, and it is not done now -- a thread spinning at the
-    highest priority beside the game is a change nobody measured, and the measured window did not need it.
+    The thread is also lifted to THREAD_PRIORITY_HIGHEST when RAISE is set, and read back to make sure it took. An
+    earlier version claimed to do this and never did: ctypes passed the thread's 64-bit pseudo-handle as a 32-bit
+    int, SetThreadPriority failed with error 6 and nothing checked (audit, 2026-12-02). The reason it is wanted is
+    measured, not assumed: this game runs at up to 144 frames a second here, a frame of 6.9 ms, and under load the
+    disarm's worst case without it was 6.0 ms -- what is left at that point is the operating system taking the
+    thread off its core mid-spin, which only its priority speaks to. Everything goes back afterwards, whatever
+    happens.
     """
+    global raised
     was, switch = gc.isenabled(), sys.getswitchinterval()
+    k = _win32() if sys.platform == 'win32' else None
+    me = k.GetCurrentThread() if k else None
+    before = k.GetThreadPriority(me) if k else None
+    lifted = False
     try:
         gc.disable()
         sys.setswitchinterval(0.0002)
+        if RAISE and k and before != 0x7FFFFFFF:
+            lifted = bool(k.SetThreadPriority(me, 2)) and k.GetThreadPriority(me) == 2   # THREAD_PRIORITY_HIGHEST
+        raised = lifted
         yield
     finally:
+        if lifted:
+            k.SetThreadPriority(me, before)
         sys.setswitchinterval(switch)
         if was:
             gc.enable()
@@ -377,16 +397,25 @@ def why_not(pid=None, proc=None, base=None):
             g.close()
 
 
+_K32 = None
+
+
 def _win32():
-    """The Win32 calls used here, with their real argument and result types: without them ctypes passes a handle
-    as a 32-bit int, which is what silently broke the thread priority call (audit, 2026-12-02)."""
-    k = ctypes.windll.kernel32
-    H = ctypes.c_void_p
-    k.CreateMutexW.argtypes, k.CreateMutexW.restype = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p], H
-    k.WaitForSingleObject.argtypes, k.WaitForSingleObject.restype = [H, ctypes.c_uint32], ctypes.c_uint32
-    k.ReleaseMutex.argtypes, k.ReleaseMutex.restype = [H], ctypes.c_int
-    k.CloseHandle.argtypes, k.CloseHandle.restype = [H], ctypes.c_int
-    return k
+    """kernel32 with the real argument and result types of every call made here, on an instance of its own so that no
+    other module's use of the same calls changes: without the types ctypes passes a handle as a 32-bit int, which is
+    what silently broke the thread priority call (audit, 2026-12-02)."""
+    global _K32
+    if _K32 is None:
+        k = ctypes.WinDLL('kernel32', use_last_error=True)
+        H, I, U = ctypes.c_void_p, ctypes.c_int, ctypes.c_uint32
+        for name, args, res in (('CreateMutexW', [ctypes.c_void_p, I, ctypes.c_wchar_p], H),
+                                ('WaitForSingleObject', [H, U], U), ('ReleaseMutex', [H], I),
+                                ('CloseHandle', [H], I), ('GetCurrentThread', [], H),
+                                ('GetThreadPriority', [H], I), ('SetThreadPriority', [H, I], I)):
+            f = getattr(k, name)
+            f.argtypes, f.restype = args, res
+        _K32 = k
+    return _K32
 
 
 @contextlib.contextmanager

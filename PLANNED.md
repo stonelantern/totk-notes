@@ -112,7 +112,7 @@ player adds fixes and features.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
 3. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
-4. **1.3.0:** fast travel from the map (route A). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. What is left is the app's own side (the checks before offering a point, the UI, the report).
+4. **1.3.0:** fast travel from the map (route A). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); what is left: the focus question (the game pauses when the app is clicked), one supervised travel through the app, the map-close, the priority measurement.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -172,12 +172,11 @@ runtime headers only; nothing written, no key pressed):
 The first in-game test of A or B: Link in the open world, the app asks for one travel to a shrine nearby, the player
 watches for the dissolve and the loading screen, having saved first (a crash is possible on a first try).
 
-**Route A works on paper, and the first write into the game is the next step (2026-12-01; everything so far is
-read only, full account in docs/RESEARCH.md "Fast travel from the app (route A)"):**
+**Route A works (gate 6 passed 2026-12-01) and the app side is built and audited (2026-12-02; full account in docs/RESEARCH.md "Fast travel from the app (route A)"):**
 - Gate 1 passed. The screen manager's per-frame pass sorts every resident screen onto lists each frame, and the job
   main+0xea5ed0 calls each listed screen's own vtable slot 7 with x0 = the screen. Screen 0x20, the travel helper, is
   on that list and its slot 7 is a bare `ret`. `spike/travel_audit.py gate1` / `gate1-live`.
-- Gate 2 passed on the second try. `spike/travel_forwarder.py` found `main+0x609848`, four instructions that read a
+- Gate 2 passed on the second try. `spike/travel_forwarder.py` found `main+0x609848`, seven instructions that read a
   call target and a second argument from two globals and branch, leaving x0 alone. Both globals are zero in the
   running game and nothing in the game writes either. With that at slot 7 of a copy of screen 0x20's vtable, the game
   calls `1fd1700(screen 0x20, its own name holder)` -- so no memory is allocated in the game process and no scratch
@@ -203,14 +202,30 @@ read only, full account in docs/RESEARCH.md "Fast travel from the app (route A)"
   tables, and `EnableWarpFlag` turned out to be the temples' alone.
 - **Measured again where it actually runs**, which changed the design: inside a real server the disarm slipped to
   31 ms and six of forty arms travelled twice, because of the GIL and the collector. `fasttravel.tight()` holds the
-  window and 200 arms under the same load fired none of them twice (`spike/travel_load.py`).
-- **Still to do before 1.3.0:** one supervised travel through the app itself (the integrated path is new code even
-  though the probe passed), and the state at which the game starts offering Travel for a shrine -- until that is
-  pinned down with the player and the map open, only a shrine or lightroot the save says is done is offered. Only
-  the main recomp (game 1.4.3) is measured; every other build offers no Travel, and SkyboundTOTK's 4 GiB window
-  with 32-bit game addresses makes the addressing premise its own question there.
-- Before shipping: the map's own checks for offering Travel (`EnableWarpFlag`), so the app cannot warp Link to a
-  shrine he has never activated.
+  window (the collector off, a short switch interval). Since the audit the travel, the canary and gate 6 all go
+  through one core, `fasttravel._armed`, and measured through it inside a server with live readings going: 200 of
+  200 arms fired, none twice, the disarm 0.05 to 5.98 ms after the call was seen (`spike/travel_load.py`). That is
+  within one frame at the 88 fps measured, but thin at 144 (6.9 ms); gate 5's first numbers above were the probe's
+  own loop, not the shipped code.
+- **Menus (the player, 2026-12-01):** Travel is refused while the inventory or any other menu is open, and while
+  the menus cannot be read; closing the game's map the way the game does (queue, then `MapData.IsWarpRequested`) is
+  wanted and not built.
+- **The audit of 2026-12-02** (docs/RESEARCH.md "Audit of 2026-12-02"): only the main recomp's own totk.exe is
+  driven (UltraTears matched the build id), the server checks the destination itself (only `DungeonNNN` and
+  `CheckPointNNN` the live game data says are done), anything unreadable refuses, recovery holds the lock and the
+  mutex, the status check costs 0.07 ms under the live lock instead of 8.8, the thread priority lift was found never
+  to have worked and ships off until measured, and 21 planted bugs each fail `spike/test_fasttravel.py`.
+- **Still to do before 1.3.0:**
+  - With this recomp's `assume_focus = 0`, a click on the app pauses the game, and the app must not bring the game
+    forward (that wedged it once): Travel from the app's own window is refused as "paused". A flow that waits for the
+    player to click the game and then travels (re-checking everything, with a timeout and a cancel) needs the
+    player's yes; until then the feature works only with `assume_focus = 1` or from the Compact window over the game.
+  - One supervised travel through the app itself (card, server, `fasttravel.go`), the game saved first.
+  - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
+  - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.
+  - When the game starts offering Travel for a shrine is not pinned down: only a shrine or lightroot the save says is
+    done is offered. Towers and temples wait for their names and unlock flags. Only the main recomp (game 1.4.3) is
+    measured; every other build offers no Travel.
 
 ## The order of the work from here (the player, 2026-11-24)
 

@@ -62,7 +62,8 @@ def extra(g, s):
          repr(text(g, g.u64(s + 0x40), 0x100)))
     want('the canary is this build own instructions', g.p.read(g.g(CANARY), 16) == xref.IMG[CANARY:CANARY + 16],
          g.p.read(g.g(CANARY), 16).hex(' '))
-    want('the game is drawing (not paused behind another window)', g.drawing(), 'yes' if g.drawing() else 'NO')
+    drawing = g.drawing()        # read once: the game can pause between two reads, and did
+    want('the game is drawing (not paused behind another window)', drawing, 'yes' if drawing else 'NO')
     print('\n'.join(facts))
     return bad
 

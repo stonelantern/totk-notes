@@ -2080,6 +2080,8 @@ Carried over from the first list (each belongs to the gate named):
   manager's global must each be found by signature or matched on the build; a build not measured is experimental with
   fast travel not offered. The report (`gamereport`) must carry each attempt: the addresses used, +0xa8 before and
   after, the vtable pointer written and restored, and how it ended.
+- [Partly done, 2026-12-02: the app refuses in a loading screen, while Link warps, inside a shrine, with a menu up
+  and with the game paused; events, cutscenes and dialogue are NOT detected (see "Audit of 2026-12-02").]
 - Refusal and detection (gate 6, after the first success): unpaused open world, during an event, in a shrine trial, in
   a cutscene, mid-load. The app restores the vtable pointer, blanks the name and tells the player if bit 14 does not
   appear within a short wait (its length measured at gate 6, not guessed).
@@ -2143,7 +2145,7 @@ page, the address of a global, a global's value, each classed writable or consta
 with four more self-test cases) turned the zero into 1,234 entries and seven candidates. The lesson is the one the
 first write-up had already taught: a scan's zero is worth only as much as the cases it is made to find.
 
-**The find: `main+0x609848`.** Four instructions, a function start in every build (both a seed and a BL target):
+**The find: `main+0x609848`.** Seven instructions (the three-instruction load twice, then the branch), a function start in every build (both a seed and a BL target):
 
     adrp x8, #0x3a27000 ; add x8, x8, #0xe0 ; ldr x2, [x8]     ; x2 = *(main+0x3a270e0)
     adrp x8, #0x3a27000 ; add x8, x8, #0xe8 ; ldr x1, [x8]     ; x1 = *(main+0x3a270e8)
@@ -2244,6 +2246,8 @@ cannot do it by writing and unwriting the name, which is several bytes and would
 7. Put the vtable pointer back, then zero both globals.
 The armed window is at most one frame and the disarm is a single write, so exactly one request is queued. Arming and
 disarming are each one aligned word, which is what makes this exact rather than a race the app hopes to win.
+[SUPERSEDED, 2026-12-02: one aligned word each, yes, but how soon the disarm lands after the call is a measured
+latency, not exact, and its margin against a frame depends on the frame rate (see "Audit of 2026-12-02").]
 
 ### The sequence, hardened before any write (2026-12-01)
 Three things were checked after the sequence above was first written down, and each changed it.
@@ -2263,7 +2267,7 @@ destination's, so travelling to the point Link already stands on would write the
 see its call: it would leave the travel armed and the game would queue one every frame. Instead the app writes a
 sentinel into helper+0x18 before arming (only `1fd147c` writes those bytes, and it overwrites them at the start of
 its own work, so the sentinel is safe and restorable) and watches for the sentinel to go. Bit 14's rising edge is a
-second witness, and a hard deadline disarms whatever happens. Arming, watching and disarming are one tight loop
+second witness [NOT BUILT: the shipped code watches the sentinel alone], and a hard deadline disarms whatever happens. Arming, watching and disarming are one tight loop
 with nothing else in it.
 
 **3. The copy must carry the two words before the vtable.** `main+0x36d8f38 - 0x10` holds the offset-to-top and the
@@ -2315,7 +2319,7 @@ ADRP with an add or load on the same register within eight instructions, and the
 itself, so an installer of the form `adrp x0,#0x3a27000; bl set_hook` would have been invisible. Redone over the
 whole page: 981 ADRP sites reach it, 25 of them store, and not one store lands on +0xe0 or +0xe8 (they go to +0x88,
 +0xb8, +0xc8, +0x120, +0x160, +0x1f8, +0x228, +0x238, +0x268, +0xb70, +0xc68, +0xc98, +0xca8, +0xcb8, +0xd98,
-+0xde8, +0xdf0). All 26 calls that take the page as x0 are `main+0x2bb73a0` / `main+0x2bb73b0`, the C++ static-guard
++0xde8, +0xdf0). [CORRECTED 2026-12-02: 22 of the 26, not all; see "Audit of 2026-12-02".] All 26 calls that take the page as x0 are `main+0x2bb73a0` / `main+0x2bb73b0`, the C++ static-guard
 acquire and release, which store no function pointer. The live check before arming is what actually carries this,
 since it holds on any build.
 
@@ -2362,7 +2366,8 @@ reversible.
 **With slot 7 set, 100 arms out of 100 fired.** Time from arming to the call landing: 0.5 to 23.6 ms, which is the
 next frame. Time from seeing it to the disarm write completing: **0.02 to 0.07 ms**. Not one of the hundred had a
 further call. Against a frame of 16 ms or more that is a margin of over two hundred, which is why the one-shot
-holds; it is measured, not assumed.
+holds; it is measured, not assumed. [SUPERSEDED, 2026-12-02: measured in a process of its own, which flattered it
+badly; and this game runs at 88 to 144 frames a second here, a frame of 7 to 11 ms, not 16 (see "Audit of 2026-12-02").]
 
 **The control is what makes those hundred zeros mean anything.** On an ordinary run the argument is repointed at the
 second word and the target disarmed in the same breath, so a zero there would prove only that nothing landed in
@@ -2474,7 +2479,8 @@ its own too.
 
 `fasttravel.tight()` is the fix and is used for the window alone: the collector off, the switch interval cut to a
 fifth of a millisecond, the thread lifted to THREAD_PRIORITY_HIGHEST, and all three put back afterwards whatever
-happens. Measured again inside the server, 200 arms:
+happens. [FALSE, 2026-12-02: the thread was never lifted -- SetThreadPriority failed with error 6, unchecked -- so
+the 200 clean arms below were made with the collector and the switch interval alone (see "Audit of 2026-12-02").] Measured again inside the server, 200 arms:
 
     inside the server, tight   disarm 0.03 to 3.58 ms    0 of 200 arms fired twice
 
@@ -2506,7 +2512,8 @@ offered Travel on builds nobody measured.
   own `ldr x2` would branch to address 0. `_unwind` now makes the target harmless, puts the vtable back, waits three
   frames and only then zeroes, and it runs from a `finally`.
 - **Two apps could fight.** The lock was per process, while the player's app and a test server (CLAUDE.md's own
-  recipe) are two processes sharing those two words. A named Windows mutex now makes them take turns.
+  recipe) are two processes sharing those two words. A named Windows mutex now makes them take turns. [Not for
+  recovery, until the audit of 2026-12-02: recover() took neither the lock nor the mutex (see "Audit of 2026-12-02").]
 - Also fixed: a latched status row (one refusal hid the button for the rest of the run), handles left open by
   `why_not` once a second, `names()` caching an empty set after a failed read, a late call reported as a failure
   *and* its helper bytes written back over, and `report()` never reaching `gamereport` at all -- which was the
@@ -2610,7 +2617,7 @@ player has to click it themselves anyway, and `wake` would be doing half a job. 
 the game responds to them after an app-driven travel.
 
 ### Withdrawn: the app must not bring the game forward (2026-12-01)
-The section above is wrong and the code it describes is gone. Raising the game's window with a bare
+The section "The app brings the game forward itself" is wrong and the code it describes is gone. Raising the game's window with a bare
 `SetForegroundWindow` **wedged the player's game**: it went on drawing at 144 fps with its window in front and then
 took no input at all, not a key and not a button, and had to be closed and started again. The 0.4 s measurement
 that section quotes was real -- the game did start drawing again -- which is exactly what made it look like it had
@@ -2634,3 +2641,88 @@ stable across runs, not addresses. Three attempts to catch a menu open on the ru
 live read cannot show -- the answer when a state byte says 1, 2 or 3 -- is checked on a made-up UI manager in
 `spike/test_fasttravel.py` instead, and trusted by planting two bugs in it: counting only state 2 as open, and
 preferring the frame over the tab (which would say "a menu" where it should say "the map").
+
+### Audit of 2026-12-02 (everything route A built, checked end to end)
+At the player's request, the whole of this session's work was audited: two independent reviews -- one of the shipped
+code, one of the tests and of this record -- and measurements of the running game, reads only except where said.
+Fixed in commit b06f56b and the ones after it.
+
+**Safety: checks that let a travel or an offer through when they could not tell.**
+- *Another recomp could be driven.* `builds.is_base` matches the build id, and UltraTears runs game 1.4.3 with its
+  globals at the same addresses (PLANNED.md), so it said yes there; `_open` also fell back to any game program
+  running. A different recomp has a lift of its own, and nobody has checked that the stub and the travel call are
+  function starts of it. `fasttravel._official` now requires the main recomp's own totk.exe with its installer
+  beside it -- the rule `health.is_official` uses -- and the fallback is gone.
+- *The server trusted the page.* "Only a shrine or lightroot the save says is done" lived in `card.js` alone; any
+  page holding the server's key could send any of the tables' hundreds of start positions, minigames and story
+  events included. `livedata.travel_to` now takes only `DungeonNNN` and `CheckPointNNN` keys and checks the marker's
+  own done test against the live game data (`_unlocked`), refusing when it cannot tell.
+- *Unreadable meant "go".* An unreadable loading screen, warp, map name or menu state let a travel through, and
+  `menu_open` answered "nothing open" both when it saw none and when it could not see -- the first 0.6 s after the
+  app attaches (measured), before the UI manager is found. Each now refuses; `menu_open` says `UNREAD`. A mutex that
+  cannot be created is no longer taken as got.
+- *Recovery could unwind a live travel.* `recover()`, called from `server.warm_live`, took neither the process lock
+  nor the mutex, so a second copy of the app starting up mid-travel would have taken the setup out from under it.
+  It now holds both (`_turn`). It also repairs the app's own words left pointing at an older screen after a save is
+  loaded over a crash, and never touches a value that is not one the app writes.
+- *The unwind could be skipped.* A read failing in the last look after the disarm skipped `_unwind`, leaving the
+  vtable swapped. The unwind now runs whatever that read does; the copy carries the real words before the vtable
+  and the two zero words after its last slot (23 words, ending at +0x147).
+
+**Measured, and the record was wrong.**
+- *The thread priority was never raised.* `SetThreadPriority(GetCurrentThread(), 2)` failed with error 6 (invalid
+  handle) because ctypes passed the 64-bit pseudo-handle as a 32-bit int, and `GetThreadPriority` read back
+  0x7FFFFFFF, its error value. Nothing checked either. Every clean run was therefore made with the collector off and
+  the switch interval cut, and nothing else. The calls now carry real argument types on an instance of kernel32 of
+  their own, and the lift is read back (verified: 0, then 2 inside the window, then 0); it ships **off**
+  (`fasttravel.RAISE`), because what ships must be what was measured, until a back-to-back comparison shows it
+  narrows the disarm's worst case. Two attempts at that comparison found the game paused behind another window.
+- *The numbers quoted for the travel came from other code.* `spike/travel_load.py` ran the probe's own loop, with
+  an unwind in the order `_unwind`'s docstring calls able to branch to address 0, and the 200 clean arms were made
+  before the unwind was fixed. `fasttravel._armed` is now the one arm/watch/disarm core, and the shipped travel, the
+  canary and the gate 6 command all go through it. Measured again through it, inside a real server with live
+  readings going: **200 of 200 arms fired, none twice; the call landed 0.1 to 61.4 ms after arming; the disarm
+  0.05 to 5.98 ms after the call was seen** (this includes the canary's own extra write, so the travel's is
+  shorter); the control fired a further call, as it must.
+- *The margin is thinner than written.* This game runs at 88 frames a second while being watched (median frame
+  11.1 ms, 5th percentile 10.1 ms, measured from the per-frame list's counter) and at up to 144 with the map up, a
+  frame of 6.9 ms. The worst disarm, 6.0 ms, is therefore within one frame but not by much at the highest rate,
+  where "a margin of over two hundred" (gate 5) is simply false. A second call needs the disarm to miss a whole
+  frame; none did in 200, which bounds the rate below about 1.5% at this load, not at zero. What a second request
+  for the same place would do is NOT known: it has never been observed, and "one more travel, not a crash" earlier
+  in this record was an inference.
+- *The status check held the live lock 8.8 ms a second*, 8.3 of it a Windows process snapshot to find a game the
+  app was already attached to; it runs inside `live_sample`'s `with LIVE_LOCK:`. It now borrows livegame's process:
+  **0.072 ms** median. `Game.on_list` looks for 3 ms at most when the screen is not listed, not 50.
+- *A detail of the hook's proof.* "All 26 calls that take the page as x0 are the static-guard pair" was wrong: 22
+  are; the other four are two import thunks with x0 at +0xdc8, a hash lookup at +0xde8 that stores nothing, and a
+  constructor storing at +0xdf8 and +0xe00. None reaches +0xe0 or +0xe8, so the conclusion stands.
+  `spike/travel_audit.py hook` now re-runs the caller classification and the page's store scan; until this audit
+  both were scratch scripts that could not be re-run.
+
+**The player's side.**
+- Every exit of `travel_to` goes through `_answer`: the player gets plain words (`PLAIN`, with a fallback), and the
+  reason code, the game's pid and any detail are kept for the report and written to the log. Before, the early
+  refusals reached the card in the app's own words and none of them was recorded; the menu ones were dead code.
+- Attempts survive the game being restarted; an earlier version wiped them as the game went away, losing exactly
+  the attempts that led to a crash.
+- One refusal no longer hides the Travel button for a minute (the row stays "ok" while Travel is on offer), the
+  card keeps its message across a re-render, and no longer adds a second full stop.
+- *With this recomp's `assume_focus = 0`, Travel from the app's own window cannot work*: clicking the app pauses
+  the game, and the app will not bring it forward (that wedged it once). The paused-game refusal now says so
+  instead of advising the player to "press Travel again", which could never have worked.
+
+**Tests.** `spike/test_fasttravel.py` was rebuilt from the measured layout written out in the test, not from the
+module's constants, and checks the order of the writes (the copy's contents, harmless target before the swap,
+argument before the swap, name before arming, one arm, the disarm next, the vtable back before either word is
+zeroed and only after the settle), recovery's order and what it must not touch, the program check, every refusal of
+`travel_to` with its words and its record, the menu states and `tight()`'s restore. 21 bugs were planted, one per
+safety property; each fails it. One first got through -- an earlier `tight()` in the same run had broken the
+baseline it was compared against -- and the check now sets its own. `spike/test_travelscan.py` judges each shape
+itself instead of comparing the scan with its own expectations, so a flipped expectation no longer passes.
+
+**Still not covered.** Events, cutscenes and dialogue are not detected: the game never offers Travel during them,
+and the app has no reading that says one is running. Closing the game's map the way the game does (queue first,
+then `MapData.IsWarpRequested`) is not built. The priority lift is unmeasured on the shipped core. The integrated
+path -- the card, the server, `fasttravel.go` as it is now -- has not made a live travel since these fixes, and
+PLANNED.md gates 1.3.0 on one supervised run of it.

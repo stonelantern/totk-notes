@@ -15,6 +15,8 @@
                              when bit 14 is set and cleared), screen 0x20's name buffer and the positions
                              1fd147c writes into it, and the two globals route A borrows. Reads only. Start it,
                              then open the map in the game and travel; it stops on its own.
+  travel_audit.py hook       offline: why borrowing the allocator hook's two words is safe -- the stub's callers by
+                             what guards them, and every store into the hook's page by where it lands
 """
 import os
 import struct
@@ -205,6 +207,79 @@ def gate4(seconds=90.0):
     print('done. bit 11 refuses a request in cac4cc, bit 0 refuses it in cac698, bit 14 is set after one is queued.')
 
 
+def hook():
+    """The safety argument for borrowing the allocator hook's two words, re-run from the image (offline, reads only):
+    (1) every caller of the stub main+0x609848, by what guards the call -- none may test the hook itself, or arming
+    would switch that caller on; (2) every store anywhere in the image into the hook's ADRP page, by the offset it
+    lands on -- none may land on +0xe0 or +0xe8, or the game would be writing the words the app borrows; (3) every
+    call that takes the page itself as x0, which an installer would. Until 2026-12-02 these were scratch scripts and
+    could not be re-run (audit); the counts printed are the ones docs/RESEARCH.md quotes."""
+    import numpy as np
+    import xref
+    from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
+    from capstone.arm64 import ARM64_OP_MEM, ARM64_OP_REG
+    md = Cs(CS_ARCH_ARM64, CS_MODE_ARM)
+    md.detail = True
+    img = xref.IMG
+    PAGE, STUB, WORDS = 0x3A27000, 0x609848, (0x3A270E0, 0x3A270E8)
+
+    # (1) the stub's callers
+    callers = xref.callers(STUB)
+    kinds, names_page = {}, 0
+    for c in callers:
+        body = list(md.disasm(img[max(0, c - 16):c + 4], max(0, c - 16)))
+        guard = 'no guard'
+        for i in body[:-1]:
+            if i.mnemonic in ('cbz', 'cbnz'):
+                guard = 'guards on %s (the pointer being freed)' % i.op_str.split(',')[0]
+        kinds[guard] = kinds.get(guard, 0) + 1
+        wide = list(md.disasm(img[max(0, c - 40):c + 4], max(0, c - 40)))
+        if any('0x3a27' in i.op_str for i in wide):
+            names_page += 1
+    print('callers of main+%#x: %d' % (STUB, len(callers)))
+    for k, n in sorted(kinds.items(), key=lambda kv: -kv[1]):
+        print('  %4d  %s' % (n, k))
+    print('  callers naming the hook page within ten instructions before the call: %d (must be 0)' % names_page)
+
+    # (2) and (3): every ADRP to the page, what it stores and what it calls with the page as x0
+    ins = xref.INS
+    adrp = np.nonzero((ins & 0x9F000000) == 0x90000000)[0]
+    sites = []
+    for j in adrp:
+        j = int(j)
+        w = int(ins[j])
+        imm = (((w >> 5) & 0x7FFFF) << 2) | ((w >> 29) & 3)
+        if imm >= 1 << 20:
+            imm -= 1 << 21
+        if ((j * 4) & ~0xFFF) + (imm << 12) == PAGE:
+            sites.append((j * 4, w & 0x1F))
+    stores, calls = {}, {}
+    for a, rd in sites:
+        reg = rd
+        for i in list(md.disasm(img[a:a + 40], a))[1:6]:
+            m = i.mnemonic
+            if m in ('bl', 'blr') and reg == 0:
+                tgt = i.op_str
+                calls[tgt] = calls.get(tgt, 0) + 1
+                break
+            mem = next((o.mem for o in i.operands if o.type == ARM64_OP_MEM), None)
+            if m.startswith('st') and mem is not None and mem.base and md.reg_name(mem.base) == 'x%d' % reg:
+                at = PAGE + mem.disp if reg == rd else None
+                stores[at] = stores.get(at, 0) + 1
+                break
+            if m == 'add' and len(i.operands) >= 2 and i.operands[1].type == ARM64_OP_REG \
+                    and md.reg_name(i.operands[1].reg) == 'x%d' % reg:
+                reg = int((md.reg_name(i.operands[0].reg) or 'x99')[1:])
+    print()
+    print('ADRP sites reaching page %#x: %d' % (PAGE, len(sites)))
+    print('  stores into it: %d, landing on %s' % (sum(stores.values()),
+                                                   ', '.join('+%#x' % (k - PAGE) if k else '?' for k in sorted(
+                                                       stores, key=lambda v: v or 0))))
+    hit = [k for k in stores if k in WORDS]
+    print('  stores landing on +0xe0 or +0xe8: %d (must be 0)' % len(hit))
+    print('  calls taking the page as x0: %s' % ', '.join('%s x%d' % kv for kv in sorted(calls.items())))
+
+
 if __name__ == '__main__':
-    {'offline': offline, 'live': live, 'gate1': gate1, 'gate1-live': gate1_live, 'gate4': gate4}[
+    {'offline': offline, 'live': live, 'gate1': gate1, 'gate1-live': gate1_live, 'gate4': gate4, 'hook': hook}[
         sys.argv[1] if len(sys.argv) > 1 else 'offline']()
