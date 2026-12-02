@@ -67,6 +67,8 @@ NAME_LIMIT = 0x44          # a name this long would reach the copy; the game's l
 # window; a call that comes after it simply does not happen, because the target is back to the harmless stub by then,
 # and the player is told the game did not take it and that Link has not moved.
 DEADLINE = 0.5
+DRAWING = 0.08             # seconds to watch the per-frame counter for a sign of life: two frames at 30 fps, and
+                           # on a game that is drawing it costs about a millisecond, since the first change ends it
 SETTLE = 0.1               # seconds between putting the vtable pointer back and zeroing the two words: three frames
                            # at 30 fps, so a worker that had already loaded the pointer is long done with it
 MUTEX = r'Local\TotKNotesFastTravel'   # the name the app's copies take it in turns by (one session, this machine)
@@ -173,6 +175,21 @@ class Game:
         d = self.p.read(self.u64(self.u64(self.g(LISTS))), 0x68)
         return SCREEN in d[0x2E:0x2E + d[0x67]]
 
+    def drawing(self, within=DRAWING):
+        """Is the game drawing frames at all? The list at LISTS is rebuilt every frame and the job hands its
+        entries out through the counter at + 0x68, so that word moves several times a frame while the game runs and
+        not at all while it does not. The list itself stays as it was when the game stopped, so being on it says
+        nothing: with the game paused or its window not drawing, the app would arm, wait out its deadline and
+        report that the game did not take it, which tells the player nothing (seen in the first travel made through
+        the app itself, 2026-12-01, with the game at zero frames a second)."""
+        at = self.u64(self.u64(self.g(LISTS))) + 0x68
+        first = self.u32(at)
+        end = time.perf_counter() + within
+        while time.perf_counter() < end:
+            if self.u32(at) != first:
+                return True
+        return False
+
     def close(self):
         if self.h is not None:
             mp.k32.CloseHandle(self.h)
@@ -234,6 +251,8 @@ def check(g, s):
         raise Refused('no save is loaded')
     if not g.on_list():
         raise Refused('the game is not drawing its screens')
+    if not g.drawing():
+        raise Refused('the game is paused or its window is not drawing')
 
 
 def _ours(g, s):

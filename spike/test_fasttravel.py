@@ -38,8 +38,12 @@ class Frames(Memory):
 
     armed = 0
     fire = True
+    ticking = True        # the game is drawing: the job's counter moves, which is how fasttravel.drawing tells
 
     def read(self, addr, size):
+        if self.ticking:
+            n = struct.unpack('<I', Memory.read(self, LISTS_AT + 0x68, 4))[0]
+            self.put(LISTS_AT + 0x68, struct.pack('<I', (n + 1) & 0xFFFFFFFF))
         if self.armed:
             self.armed -= 1
             if not self.armed and self.fire:
@@ -78,6 +82,7 @@ def build_game(**broken):
     ids = bytes() if broken.get('off_list') else bytes([ft.SCREEN])
     m.put(LISTS_AT + 0x2E, ids)
     m.put(LISTS_AT + 0x67, bytes([len(ids)]))
+    m.ticking = not broken.get('not_drawing')
     q(BASE + ft.SEQ_MGR, SEQ + 0x100)
     q(SEQ + 0x100, SEQ)
     return m
@@ -109,7 +114,8 @@ def run():
     # the gate must refuse every way it can, one at a time
     for broken, word in (('vtable', 'as the app left it'), ('slot7', 'empty slot'), ('more_slots', 'more methods'),
                          ('holder', 'somewhere else'), ('stub', 'not the measured one'),
-                         ('globals', 'words the app borrows'), ('no_save', 'no save'), ('off_list', 'not drawing')):
+                         ('globals', 'words the app borrows'), ('no_save', 'no save'), ('off_list', 'not drawing'),
+                         ('not_drawing', 'paused or its window is not drawing')):
         m = build_game(**{broken: True})
         w, *ctx = with_game(m)
         with ctx[0], ctx[1], ctx[2], ctx[3]:

@@ -287,6 +287,11 @@ PLAIN = {
     'the game is using the two words the app borrows': 'The game is using something the app needs; try again later.',
     'no save is loaded': 'No save is loaded.',
     'the game is not drawing its screens': 'The game is not ready yet.',
+    # The recomp's own `assume_focus = 0` pauses the game whenever its window is not in front, which is every time
+    # the player clicks the app's map. Naming the setting is the difference between "it did not work" and a fix.
+    'the game is paused or its window is not drawing':
+        'The game is paused because its window is not in front. Click the game and try again, or set '
+        'assume_focus = 1 in its totk.ini to let it keep running behind other windows.',
     'the game has no such place': 'The game does not know that place.',
     'that name is too long for the game to be given': 'The game does not know that place.',
     'a travel is already under way': 'A travel is already under way.',
