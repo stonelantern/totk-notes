@@ -196,10 +196,18 @@ read only, full account in docs/RESEARCH.md "Fast travel from the app (route A)"
 - **Gate 6 passed (2026-12-01, watched):** the app made the game fast travel from the Depths to a shrine. The call
   went through 5.6 ms after arming and was disarmed 0.03 ms later; Link read back at the destination on all three
   position chains; everything was put back. Route A works.
-- **What is left is the app's own side, not the mechanism:** the map's checks for offering Travel (`EnableWarpFlag`
-  above all, or the app could warp Link to a shrine he has never activated), the names per kind of point, the
-  status row and the report, and a refusal while the map is open or a load is under way. Only the main recomp
-  (game 1.4.3) is measured; every other build stays experimental with no Travel, and SkyboundTOTK's 4 GiB window
+- **The app's own side is built (2026-12-01):** `app/fasttravel.py` (the live gate of eight checks, recovery of a
+  setup left behind, arm and disarm), `POST /api/travel` with the app's own refusals (no game, a loading screen,
+  Link already travelling, Link inside a shrine or temple), a Travel button on an icon's card, the status row
+  'Fast travel from the map', and every attempt kept for the report. Destinations come from the game's own StartPos
+  tables, and `EnableWarpFlag` turned out to be the temples' alone.
+- **Measured again where it actually runs**, which changed the design: inside a real server the disarm slipped to
+  31 ms and six of forty arms travelled twice, because of the GIL and the collector. `fasttravel.tight()` holds the
+  window and 200 arms under the same load fired none of them twice (`spike/travel_load.py`).
+- **Still to do before 1.3.0:** one supervised travel through the app itself (the integrated path is new code even
+  though the probe passed), and the state at which the game starts offering Travel for a shrine -- until that is
+  pinned down with the player and the map open, only a shrine or lightroot the save says is done is offered. Only
+  the main recomp (game 1.4.3) is measured; every other build offers no Travel, and SkyboundTOTK's 4 GiB window
   with 32-bit game addresses makes the addressing premise its own question there.
 - Before shipping: the map's own checks for offering Travel (`EnableWarpFlag`), so the app cannot warp Link to a
   shrine he has never activated.
