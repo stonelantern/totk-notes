@@ -748,6 +748,20 @@ they use, and every other frame's skinning matrices) and the textures; `web/drag
 - `puzzle`, `obj`, `link`, `from` (korok and korok_carry only): the Korok's puzzle kind (the game's name), its
   object (an actor, drawn in the tooltip), the other end of its line, and where a carried Korok sits; see below.
 
+### The Room of Awakening's icon (`importer.py own_warp`, 2026-12-02)
+
+The user saw the room's icon away from where the game's map shows it. The place `StartPoint_WakeupAltar` has no
+`LocationMarker`; its only placement is a `LocationArea` in `Sky/StartIslandMerge2_Static` with Scale 1000 (a box of
+half size 1000 over the whole Great Sky Island, present only while `Firstskyisland_OnDispLocationName` is false), at
+x 349.7, z 1200.9, and the app drew the icon there. The room is 550 units south of that (z grows southward). The game's code pairs the place
+with a warp position of its own: the strings `StartPoint_WakeupAltar` (main+0x2CD4535) and
+`WarpPos_StartIsland_WakeupAltar` (data, main+0x371F1E0, in a table beside `WarpPoint_BlueprintShrine`, `HatenoLabo` and
+`HatenoAncientCivilLabo_WarpPos`). The files put the room's fast-travel point `DgnObj_WarpPoint_Zonau_A_02` at
+(369.5, 2386.5, 1752.6), exactly on one of the two `StartPos` named `StartPos_StartIsland_WakeupAltar` (the other at
+341.7, 1757.3). The icon now sits on that warp point (`OWN_WARPS`: the place's start position name; the warp point
+within a unit of it). The map code that sets the icon's position itself (the icon panes are made in main+0x3F2070,
+`Pa_StartPoint_%02d`) was not traced; a screenshot of the game's map at the room confirms it or not.
+
 ### Chest contents (`importer.py chest_loot`, 2026-11-24)
 
 What a chest holds is its actor's `Dynamic.Drop__DropActor` (1531 of the 1572 chests over every map the app reads;

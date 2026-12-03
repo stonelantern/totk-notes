@@ -828,7 +828,7 @@ class Import:
                 continue
             points = loc_points.get((name, m), [])
             main = [p for p in points if not p[2].get('IsPlacementForTargetZoomLevel')]
-            pos, lay = (main or points)[0][:2] if points else loc_areas[(name, m)]
+            pos, lay = (main or points)[0][:2] if points else (self.own_warp(name, m) or loc_areas[(name, m)])
             fld = self.member('IsVisitLocation', name)
             kind = 'well' if name.startswith('Well_') else 'location'
             info = self.loc_info.get(name, {})
@@ -876,6 +876,28 @@ class Import:
                     # (another build's fountains or fairies placed elsewhere: shown open once visited, as before)
                     print(f'  {name}: no Great Fairy within 50 units; open once visited', flush=True)
             self.add(kind, label, lay, pos, done, extra=extra)
+
+    def own_warp(self, name, m):
+        """Where the game's map puts the icon of a place in OWN_WARPS: its fast-travel point, the warp point standing
+        on the start position named for it (within a unit), as (pos, layer); None if the files hold no such pair.
+
+        The Room of Awakening has no LocationMarker, and its LocationArea is a box of half size 1000 over the whole
+        Great Sky Island, whose middle lies 550 units north of the room (the app drew it there until 2026-12-02, seen
+        off by the user). The game's code pairs the place with a warp position of its own (the names
+        StartPoint_WakeupAltar and WarpPos_StartIsland_WakeupAltar, the latter in a table with HatenoLabo and its
+        HatenoAncientCivilLabo_WarpPos), and its files put the room's travel point, DgnObj_WarpPoint_Zonau_A_02, where
+        one of the two StartPos named StartPos_StartIsland_WakeupAltar stands: the room itself (docs/RESEARCH.md
+        "The Room of Awakening's icon")."""
+        start = OWN_WARPS.get(name)
+        if not start:
+            return None
+        starts = [pos for mm, f, gy, ah, pos, dyn in self.actors
+                  if mm == m and gy == 'StartPos' and (dyn or {}).get('PosName') == start]
+        for mm, f, gy, ah, pos, dyn in self.actors:
+            if mm == m and gy.startswith('DgnObj_WarpPoint') and any(math.dist(pos, s) < 1 for s in starts):
+                return pos, self.layer(mm, f, pos)
+        print(f'  {name}: no warp point on {start}; placed at its area', flush=True)
+        return None
 
     def great_fairy(self, pos):
         """The flag that says the Great Fairy of the fountain at pos has appeared (her AppearGmaeData), or None: the
@@ -954,6 +976,8 @@ OWN_ICONS = {'StartPoint_WakeupAltar': 'StartPoint', 'HatenoLabo': 'Labo', 'Anci
              'LargeDungeonWind': 'LargeDungeonWind', 'LargeDungeonFire': 'LargeDungeonFire',
              'LargeDungeonWater': 'LargeDungeonWater', 'LargeDungeonThunder': 'LargeDungeonThunder',
              'LargeDungeonSoul': 'LargeDungeonSoul'}
+# Places drawn at their own fast-travel point, found by the start position named for it (Import.own_warp).
+OWN_WARPS = {'StartPoint_WakeupAltar': 'StartPos_StartIsland_WakeupAltar'}
 LAYERS = {'G': 'surface', 'S': 'sky', 'U': 'depths'}
 TILE_RE = re.compile(r'UI/Map/MainField/([GSU])_(\d\d)-(\d\d)_(\d\d)(?:_([FT]+))?(?:_([AB]))?(?:_([AB]))?\.bntx\.zs$')
 
