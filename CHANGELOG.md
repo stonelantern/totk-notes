@@ -3,6 +3,12 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## 1.1.1 (2026-12-02)
+
+- **The Room of Awakening where the game has it:** its icon sat in the middle of the Great Sky Island; it is now on
+  the room itself, at its travel point, as on the game's map. The first start after the update rebuilds the map's
+  icons (about half a minute).
+
 ## 1.1.0 (2026-11-30)
 
 - **Click an icon for its card:** a left click on a map icon opens a small card beside it: its name, kind and region,
