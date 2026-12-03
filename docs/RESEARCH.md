@@ -760,7 +760,8 @@ with a warp position of its own: the strings `StartPoint_WakeupAltar` (main+0x2C
 (369.5, 2386.5, 1752.6), exactly on one of the two `StartPos` named `StartPos_StartIsland_WakeupAltar` (the other at
 341.7, 1757.3). The icon now sits on that warp point (`OWN_WARPS`: the place's start position name; the warp point
 within a unit of it). The map code that sets the icon's position itself (the icon panes are made in main+0x3F2070,
-`Pa_StartPoint_%02d`) was not traced; a screenshot of the game's map at the room confirms it or not.
+`Pa_StartPoint_%02d`) was not traced; the player compared the app's map with the game's at the room, close up:
+the same place (2026-12-02).
 
 ### Chest contents (`importer.py chest_loot`, 2026-11-24)
 

@@ -125,6 +125,11 @@ Daily Bonus.
 - 1.0.0 (2026-11-30), from commit 6d21d64 (the Compact window hotkey), not from main's newest: the tag was made there.
 - 1.1.0 (2026-11-30), commit daa0204: checked by update_e2e.py from a 1.0.0 build, the draft's zip against its
   .sha256 and its version.txt, and the real GitHub API answering an installed 1.0.0 with 1.1.0 as newer.
+- 1.1.1 (2026-12-02), commit fba3519 on the branch release-1.1: 1.1.0 with the Room of Awakening fix and the build's
+  lz4 exclusion cherry-picked, without fast travel (it waits for 1.3.0, the player's choice). Checked by run_tests.py
+  and pyflakes on that branch, update_e2e.py from a 1.1.0 build (built with the lz4 change alone, which 1.1.0's
+  build.py now needs), and the player comparing the room's icon with the game's map. The update rebuilds actors,
+  markers, the temples' maps and the icons: 32 s measured.
 
 ## Fast travel from the app's map (asked 2026-11-30)
 
