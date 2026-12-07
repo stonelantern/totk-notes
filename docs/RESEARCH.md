@@ -2616,7 +2616,7 @@ inventory are one menu, which is what makes the player's rule -- close the map, 
 of which tab.) These ids are this build's, read live; on another build they are found the same way and the feature
 is not offered until they are.
 
-**Setting `MapData.IsWarpRequested` does not close the map.** It is a real GameData Bool (hash 1140507180,
+**Setting `MapData.IsWarpRequested` does not close the map.** [2026-12-07: alone, and as far as measured; see "Closing the map the way the game does".] It is a real GameData Bool (hash 1140507180,
 `SaveFileIndex` -1, so it is never written to a save) and the app can write it as it writes any field. Written with
 the map open and nothing else happening, the menu stayed in state 2 for the three seconds it was watched. That fits
 what the handler does: the game sets the flag *after* it has queued the scene change, so the map module reads it as
@@ -2741,3 +2741,61 @@ and the app has no reading that says one is running. Closing the game's map the 
 then `MapData.IsWarpRequested`) is not built. The priority lift is unmeasured on the shipped core. The integrated
 path -- the card, the server, `fasttravel.go` as it is now -- has not made a live travel since these fixes, and
 PLANNED.md gates 1.3.0 on one supervised run of it.
+
+### Closing the map the way the game does, and a travel that waits for a paused game (2026-12-07)
+The player asked for both: Travel with the game's map open should close it as the game's own Travel does (the
+inventory still refused), and Travel should work with `assume_focus = 0` as well as with 1. The recomp had been updated
+to 0.5.2 two days before (its `VERSION` file `0.5.2+a08476d1`; `TotK-Setup.exe` and a fresh `totk.ini` dated
+2026-12-05, whose own comment now gives `assume_focus = 1` -- the game runs on behind other windows -- as the default;
+`totk.exe` 280,270,848 bytes, dated 2026-11-01, sha256 657aa4df...7c). Fast travel has not been checked on 0.5.2: its
+read-only gate and the canary come first in the next session with the game.
+
+**What the game's map Travel does after queueing** (main+0x215be44..+0x215be94, read again offline): it calls
+`main+0x1fd1700(helper, &name)`, then looks up the struct `MapData` (hash 0xa642eddc) and sets its member
+`IsWarpRequested` (0x0c1cb149) to 1 through `main+0x923d20`, then clears the byte at +0xcae of its own object. That
+setter does not store the value: it puts the write on a list the GameData manager applies later (an atomic
+increment at manager +0xa0), so the end value is what a direct write gives, a frame later. The byte at +0xcae, read in
+the object's per-frame update (main+0x917f4c), gates the map's cursor and zoom work while the screen is not closing;
+it is set to 1 at main+0x84f604. Clearing it stops the map responding while it closes. Not written by the app until
+the recording below says it matters.
+
+**What `Sequence/Map.module.ainb` does with the flag** (`spike/ainb_read.py`, which reads the graph from the game's
+files; the layout in its docstring was worked out from this file alone). Each frame while the map is up, node 98 runs
+two children together; one of them, a Bool selector (n12) on `MapData.IsOpenMessageDialog`, does nothing while a
+dialog is up and otherwise goes to a Bool selector (n36) on `MapData.IsWarpRequested`. Its True branch (n119 -> n29)
+is the close: the menu category set, the map's update switched off, the screens closed with the pause menu's
+background (`PlusMinusPauseOff.module`). Once closed, a selector on the same flag (n120 -> n121) leaves the pause
+without an event (`ChangeGamePauseWithoutEvent.module`), waits for `SeqQueryIsPlayingMainEvent` -- the warp-out
+event -- and only then sets the flag back (n37). So the game clears it itself, after the warp has begun.
+
+**Why the flag alone did not close the map (2026-12-02).** That test was sound: it ran at 01:19, right after key
+presses had opened and closed the map (01:18), and the game took no input only from about 01:25, after a script of
+mine had looped on key presses. With the flag set and no dialog up, the map stayed open for three seconds. The likely
+reading is that the selectors choose a branch when they are entered, not every frame: in the game the flag is set
+while the "Travel here?" dialog is up, and the map goes down the warp branch when the dialog closes and n36 is
+entered again. If so, the app must give the graph that same edge -- the dialog flag up for a frame, then down, with
+the warp flag set -- and not only the flag. That is NOT measured: `spike/maprecord.py` (reads only) records a travel
+the player makes from the game's own map, every change of both flags, every menu screen's state, the travel helper
+being filled and Link starting to warp, by the game's frame counter, and the app's close is written to repeat what it
+shows. The map stays refused until then.
+
+What must hold, whatever the sequence turns out to be: the map tab's screens open (state 2) and every other tab's
+closed, `IsOpenMessageDialog` readable and false, the flag written only after the travel is seen to go through and
+the map seen still open just before; a flag left set with no travel would close the next map the player opens and
+leave the pause waiting for an event that never comes. `SeqQueryIsPlayingMainEvent`, the game's own "an event is
+playing" query, is also the lead for refusing during cutscenes and dialogue.
+
+**The waiting travel** (`livedata._wait_for_game`; built and checked 2026-12-07, not yet run on the game). A travel
+asked for while the game is not drawing is no longer refused: the server keeps one waiting travel, compares the
+game's frame counter (`fasttravel.Game.frames`) a quarter of a second apart on a thread of its own, never under the
+live lock, and when the counter moves -- the player has clicked the game -- asks for the travel again from the start,
+so a menu opened or a load begun meanwhile refuses it as at first. It ends by itself after a minute (`WAIT_FOR`, the
+player's time to switch windows, not a measurement), on Cancel, or when a newer request comes. The last look
+and the commitment to travel are one step under the wait's lock: a cancel or a request before it ends the wait, and
+after it a cancel is answered "too late" and a new request is refused while that travel runs, so one press never
+travels twice and a cancel the player saw accepted never travels (a review found the gap between the two,
+2026-12-07). A read that fails while waiting ends the wait with the error kept for the report; it does not travel. The card shows the
+seconds left and Cancel in place of Travel (`card.js waitForGame`). Every outcome is in the report. Checked by
+`spike/test_fasttravel.py` (waiting: planted bugs, each caught) and `spike/test_travelwait.js` (five).
+The recomp's own `totk.ini` warns that a load interrupted by the window losing focus can stop for good, so the card
+asks the player to stay in the game until Link arrives.

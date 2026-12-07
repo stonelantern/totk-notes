@@ -111,8 +111,8 @@ player adds fixes and features.
    (about 49 s); partial rebuilds start with the next one.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
-3. **1.2.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
-4. **1.3.0:** fast travel from the map (route A). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); what is left: the focus question (the game pauses when the app is clicked), one supervised travel through the app, the map-close, the priority measurement.
+3. **1.2.0:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); what is left: a travel that waits for the player to click the game when it pauses behind the app (`assume_focus = 0`; the player wants it to work there too, 2026-12-07), one supervised travel through the app, the map-close, the priority measurement.
+4. **1.3.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -220,12 +220,18 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   `CheckPointNNN` the live game data says are done), anything unreadable refuses, recovery holds the lock and the
   mutex, the status check costs 0.07 ms under the live lock instead of 8.8, the thread priority lift was found never
   to have worked and ships off until measured, and 21 planted bugs each fail `spike/test_fasttravel.py`.
-- **Still to do before 1.3.0:**
-  - With this recomp's `assume_focus = 0`, a click on the app pauses the game, and the app must not bring the game
-    forward (that wedged it once): Travel from the app's own window is refused as "paused". A flow that waits for the
-    player to click the game and then travels (re-checking everything, with a timeout and a cancel) needs the
-    player's yes; until then the feature works only with `assume_focus = 1`. The Compact window is no way round it:
-    it is shown without taking the focus, but a click on it activates it like any window (no WS_EX_NOACTIVATE).
+- **Still to do before 1.2.0** (fast travel moved ahead of live-first, the player, 2026-12-07)**:**
+  - The recomp is 0.5.2 since 2026-12-05 (`assume_focus = 1` its default): nothing of fast travel has been run on it.
+    In one sitting with the player, the game saved first, each step only after the one before: `travel_probe.py
+    check`; the canary with the map closed; the canary with the pause menu open on its Map tab (that the per-frame job
+    calls slot 7 with a menu up is not measured); `spike/maprecord.py` while the player travels from the game's own
+    map (reads only); an app travel with the map closed; the map-close; `assume_focus = 0` and the waiting travel.
+  - The waiting travel for `assume_focus = 0` is built (the player wants Travel to work with either setting,
+    2026-12-07; docs/RESEARCH.md "Closing the map the way the game does, and a travel that waits"): checked offline,
+    not yet on the game.
+  - Closing the map the way the game does (the player's choice, 2026-12-01): the game's steps and its map graph are
+    read; whether the app must also raise and drop `MapData.IsOpenMessageDialog` is what the recording settles. The
+    map stays refused until it is built and watched.
   - One supervised travel through the app itself (card, server, `fasttravel.go`), the game saved first.
   - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.

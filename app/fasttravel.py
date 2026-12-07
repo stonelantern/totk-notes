@@ -217,13 +217,17 @@ class Game:
         not at all while it does not. The list itself stays as it was when the game stopped, so being on it says
         nothing: this recomp pauses whenever its window is not in front (its `assume_focus = 0`), and the app would
         otherwise arm, wait out its deadline and report that the game did not take it."""
-        at = self.u64(self.u64(self.g(LISTS))) + 0x68
-        first = self.u32(at)
+        first = self.frames()
         end = time.perf_counter() + within
         while time.perf_counter() < end:
-            if self.u32(at) != first:
+            if self.frames() != first:
                 return True
         return False
+
+    def frames(self):
+        """The per-frame list's hand-out counter (see drawing): two reads that differ mean the game drew between
+        them. livedata's waiting travel compares two reads a quarter of a second apart instead of spinning."""
+        return self.u32(self.u64(self.u64(self.g(LISTS))) + 0x68)
 
     def close(self):
         if self.h is not None:

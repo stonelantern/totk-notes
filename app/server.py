@@ -20,7 +20,9 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
   GET /api/adventure          the Adventure Log's quests and the Character Profiles (app/adventure.py); their
                               progress is in /api/progress (quests, profiles)
   POST /api/travel            {"key": "Dungeon133"} -> {"ok": bool, "why": str}: the running game fast travels
-                              there, as its own map does (fasttravel.py; it writes into the game)
+                              there, as its own map does (fasttravel.py; it writes into the game); a paused game is
+                              waited for ({"waiting": true, "n": ...}), and {"cancel": true} ends the wait
+  GET /api/travel             {"waiting", "key", "left", "n", "last"}: the wait, and how the last travel ended
   POST /api/window/topmost?on=1  keep the compact window on top (when run by totknotes.py); every POST takes a JSON
                               object, and every request needs this run's key (Handler.guard, entry_url)
   POST /api/window/hotkey?keys=Ctrl+Shift+M  the Compact window's hotkey (keys= for none); GET /api/hotkey what it is
@@ -427,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(404)
         req = self.read_json(1024)
         try:
-            return self.send_json(livedata.travel_to(req))
+            return self.send_json(livedata.travel_post(req))
         except (ValueError, KeyError, TypeError, OSError) as e:
             return self.send_json({'ok': False, 'why': str(e)}, 400)
 
@@ -503,6 +505,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/game/report': 'get_game_report',
         '/api/update': 'get_update',
         '/api/hotkey': 'get_hotkey',
+        '/api/travel': 'get_travel',
         '/api/markers': 'get_markers',
         '/api/progress': 'get_progress',
         '/api/heights': 'get_heights',
@@ -578,6 +581,10 @@ class Handler(BaseHTTPRequestHandler):
         kept = prefs()
         return self.send_json(updates.status(auto=kept.get('totknotes.updatecheck') != '0',
                                              update_with=close_app if kept.get('totknotes.autoupdate') == '1' else None))
+
+    def get_travel(self, q, p):
+        """GET /api/travel: a travel waiting for the game to be clicked, and how the last one ended."""
+        return self.send_json(livedata.travel_state())
 
     def get_hotkey(self, q, p):
         """GET /api/hotkey: the Compact window's hotkey (HOTKEY), for the gear's TotK Notes card."""

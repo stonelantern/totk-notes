@@ -564,11 +564,242 @@ def refusals():
             check('no save state yet: refused, not let through',
                   got.get('code') == 'the app cannot tell whether that place is unlocked', got)
     every = {c for _, _, _, c in cases} | {'the game did not take it', 'the game could not be written',
-                                           'the game is paused because its window is not in front'}
+                                           'the game is paused because its window is not in front',
+                                           'waiting for the game', 'the travel was cancelled',
+                                           'the game was not clicked in time',
+                                           'the app lost sight of the game while waiting'}
     missing = sorted(c for c in every if c not in livedata.PLAIN)
     check('every reason travel_to and the module give has its words', not missing, missing)
     check('and every one of those is a whole sentence (the card adds nothing to it)',
           all(v.rstrip().endswith(('.', '!', '?')) for v in livedata.PLAIN.values()))
+
+
+class Paused:
+    """A game the waiting travel watches: its frame counter stands still until `resume` is set, then moves."""
+
+    def __init__(self, resume_after=None):
+        self.n, self.calls, self.closed = 0, 0, False
+        self.resume_after = resume_after         # polls before it starts drawing; None: never
+
+    def frames(self):
+        self.calls += 1
+        if self.resume_after is not None and self.calls > self.resume_after:
+            self.n += 1
+        return self.n
+
+    def close(self):
+        self.closed = True
+
+
+def waiting():
+    """A travel asked for while the game is paused behind the app (assume_focus = 0) waits for the player to click
+    the game, then is asked for again from the start (2026-12-07). What must hold: nothing is written while it waits;
+    the second asking makes every refusal again; it ends by itself after WAIT_FOR; a cancel ends it; a newer request
+    replaces it; and the live lock is never held while it waits."""
+    CLEAR = 0xC1EA2
+    shrine = {'type': 'shrine', 'key': 'Dungeon133', 'done': {'enum': 0x5151, 'is': CLEAR}}
+    menu = {'now': None}
+
+    def run(answers, game, wait_for=5.0, then=None, req=None):
+        """Asks for a travel with fasttravel.go answering from `answers` in turn; returns (first answer, the wait's
+        last answer, what go was asked, the game the waiter watched). `then` runs once the wait has begun."""
+        asked, seq = [], list(answers)
+
+        def fake_go(name, deadline=None, pid=None):
+            asked.append(name)
+            return dict(seq.pop(0) if seq else {'ok': True, 'why': '', 'ms': 1.0})
+        with patched(livedata, WAIT_FOR=wait_for, WAIT_STEP=0.01, menu_open=lambda: menu['now'],
+                     _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
+                patched(ft, go=fake_go, names=lambda romfs=None: {'StartPos_CDungeon133'}, _open=lambda pid=None: game):
+            first = livedata.travel_post(req or {'key': 'Dungeon133'})
+            if then is not None:
+                then()
+            end = time.time() + wait_for + 3
+            while livedata.travel_state()['waiting'] and time.time() < end:
+                time.sleep(0.01)
+            st = livedata.travel_state()
+        return first, st, asked
+
+    PAUSED = {'ok': False, 'why': 'the game is paused because its window is not in front'}
+    with patched(applog, note=lambda *a, **k: None), patched(health, _HEALTH=dict(health._HEALTH, travel=[])), \
+            patched(appstate, STATE=State([shrine])), patched(livegame, LIVE=Live(fields={0x5151: CLEAR})):
+        menu['now'] = None
+        game = Paused(resume_after=5)
+        first, st, asked = run([PAUSED], game)
+        check('a paused game: the answer says waiting, in words, with its number',
+              first.get('waiting') is True and first.get('code') == 'waiting for the game'
+              and first.get('why') == livedata.PLAIN['waiting for the game'] and first.get('n'), first)
+        check('  once the game draws again, the travel is asked for a second time and goes',
+              asked == ['StartPos_CDungeon133'] * 2 and st['last'] and st['last'].get('ok') is True
+              and st['last'].get('n') == first.get('n'), (asked, st))
+        check('  and nothing was asked of the game before it drew again', game.calls > 5, game.calls)
+        check('  the game the waiter opened is closed again', game.closed)
+        codes = [e['code'] for e in health._HEALTH['travel'][-2:]]
+        check('  both askings are in the report', codes == ['waiting for the game', ''], codes)
+
+        menu['now'] = None
+        game = Paused(resume_after=3)
+        first, st, asked = run([PAUSED], game, then=lambda: menu.__setitem__('now', 'the inventory'))
+        check('the inventory opened during the wait: the second asking refuses, and the game is not asked again',
+              asked == ['StartPos_CDungeon133'] and st['last'].get('code') == 'a menu is open: the inventory',
+              (asked, st['last']))
+
+        menu['now'] = None
+        first, st, asked = run([PAUSED], Paused(None), wait_for=0.3)
+        check('a game never clicked: the wait ends by itself, and the game is not asked again',
+              asked == ['StartPos_CDungeon133'] and st['last'].get('code') == 'the game was not clicked in time',
+              (asked, st['last']))
+
+        def cancel():
+            time.sleep(0.05)
+            livedata.travel_post({'cancel': True})
+        first, st, asked = run([PAUSED], Paused(None), then=cancel)
+        check('a cancel ends the wait, and the game is not asked again',
+              asked == ['StartPos_CDungeon133'] and st['last'].get('code') == 'the travel was cancelled',
+              (asked, st['last']))
+
+        first, st, asked = run([PAUSED, PAUSED], Paused(resume_after=4))
+        check('the game paused again between the click and the travel: refused, not waited for twice',
+              asked == ['StartPos_CDungeon133'] * 2
+              and st['last'].get('code') == 'the game is paused because its window is not in front'
+              and st['last'].get('why') == livedata.PLAIN[st['last'].get('code')], (asked, st['last']))
+
+        held = {}
+
+        def lock_free():
+            time.sleep(0.05)
+            held['free'] = livegame.LIVE_LOCK.acquire(timeout=0.2)
+            if held['free']:
+                livegame.LIVE_LOCK.release()
+            livedata.travel_post({'cancel': True})
+        run([PAUSED], Paused(None), then=lock_free)
+        check('the live lock is free while the wait goes on', held.get('free') is True, held)
+
+        # A second request while one waits: the older wait ends, and only the newer one's answer is the last.
+        game = Paused(None)
+        older = {}
+
+        def ask_again():
+            time.sleep(0.05)
+            older['st'] = livedata.travel_state()
+            livedata.travel_post({'cancel': True})
+        first, st, asked = run([PAUSED], game, then=lambda: (ask_again()))
+        with patched(livedata, WAIT_FOR=5.0, WAIT_STEP=0.01, menu_open=lambda: None,
+                     _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
+                patched(ft, go=lambda name, deadline=None, pid=None: dict(PAUSED),
+                        names=lambda romfs=None: {'StartPos_CDungeon133'}, _open=lambda pid=None: Paused(None)):
+            a = livedata.travel_post({'key': 'Dungeon133'})
+            time.sleep(0.05)
+            b = livedata.travel_post({'key': 'Dungeon133'})
+            time.sleep(0.1)
+            mid = livedata.travel_state()
+            livedata.travel_post({'cancel': True})
+            end = time.time() + 2
+            while livedata.travel_state()['waiting'] and time.time() < end:
+                time.sleep(0.01)
+            last = livedata.travel_state()['last']
+        check('a newer request replaces the older wait: one wait, the newer one',
+              mid['waiting'] and mid['n'] == b.get('n') and b.get('n') != a.get('n'), (a.get('n'), b.get('n'), mid))
+        check('  and the older wait does not overwrite the newer one\'s outcome', last and last.get('n') == b.get('n'),
+              last)
+
+        # A request that goes through at once while an older one waits: the older one must not travel as well once
+        # the game draws (two travels, the second to the same place, is a state nobody has seen the game in).
+        game, asked, seq = Paused(None), [], [PAUSED]
+
+        def go_then_ok(name, deadline=None, pid=None):
+            asked.append(name)
+            return dict(seq.pop(0) if seq else {'ok': True, 'why': '', 'ms': 1.0})
+        with patched(livedata, WAIT_FOR=5.0, WAIT_STEP=0.01, menu_open=lambda: None,
+                     _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
+                patched(ft, go=go_then_ok, names=lambda romfs=None: {'StartPos_CDungeon133'},
+                        _open=lambda pid=None: game):
+            livedata.travel_post({'key': 'Dungeon133'})
+            time.sleep(0.05)
+            now = livedata.travel_post({'key': 'Dungeon133'})
+            game.resume_after = 0                  # the game draws again: an older wait still going would travel
+            time.sleep(0.3)
+        check('an older wait does not travel after a newer request went through at once',
+              now.get('ok') is True and len(asked) == 2, (now, asked))
+
+        # The same, just before the last look: the newer request arrives after the waiter has seen the game draw
+        # and before it commits. The last look must see it.
+        asked, seq = [], [PAUSED]
+
+        class Racing(Paused):
+            def frames(self):
+                self.calls += 1
+                if self.calls == 3:                # the game has just drawn: a request comes in, then the waiter sees it
+                    self.answer = livedata.travel_post({'key': 'Dungeon133'})
+                    return 1
+                return 0
+        game = Racing(None)
+        with patched(livedata, WAIT_FOR=5.0, WAIT_STEP=0.01, menu_open=lambda: None,
+                     _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
+                patched(ft, go=go_then_ok, names=lambda romfs=None: {'StartPos_CDungeon133'},
+                        _open=lambda pid=None: game):
+            livedata.travel_post({'key': 'Dungeon133'})
+            time.sleep(0.3)
+        check('  nor when the newer request comes just as the game draws again',
+              getattr(game, 'answer', {}).get('ok') is True and len(asked) == 2, (getattr(game, 'answer', None), asked))
+
+        # After the commitment: the waiter is travelling (inside fasttravel.go) when a cancel and a new request come.
+        # The cancel is too late and says so, the new request is refused, the game is asked once, and the outcome
+        # of the travel that did happen is the one kept (review, 2026-12-07).
+        asked, during = [], {}
+
+        def go_committed(name, deadline=None, pid=None):
+            asked.append(name)
+            if len(asked) == 1:
+                return dict(PAUSED)
+            during['state'] = livedata.travel_state()
+            during['cancel'] = livedata.travel_post({'cancel': True})
+            during['again'] = livedata.travel_post({'key': 'Dungeon133'})
+            return {'ok': True, 'why': '', 'ms': 1.0}
+        with patched(livedata, WAIT_FOR=5.0, WAIT_STEP=0.01, menu_open=lambda: None,
+                     _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
+                patched(ft, go=go_committed, names=lambda romfs=None: {'StartPos_CDungeon133'},
+                        _open=lambda pid=None: Paused(resume_after=2)):
+            first = livedata.travel_post({'key': 'Dungeon133'})
+            end = time.time() + 3
+            while livedata.travel_state()['waiting'] and time.time() < end:
+                time.sleep(0.01)
+            st = livedata.travel_state()
+        check('while the wait travels, the page is told it is travelling, not that it can still cancel',
+              during.get('state', {}).get('going') is True and during['state'].get('waiting') is True, during.get('state'))
+        check('  a cancel then is answered too late', during.get('cancel', {}).get('too_late') is True, during.get('cancel'))
+        check('  a new request then is refused, and the game is asked once',
+              during.get('again', {}).get('code') == 'a travel is already under way' and len(asked) == 2,
+              (during.get('again'), asked))
+        check('  the travel that happened is the outcome kept for its page',
+              st['last'] and st['last'].get('ok') is True and st['last'].get('n') == first.get('n')
+              and not st['waiting'] and st['going'] is False, st)
+
+        def lost(pid=None):
+            raise OSError('the game went away')
+        asked = []
+        with patched(livedata, WAIT_FOR=5.0, WAIT_STEP=0.01, menu_open=lambda: None,
+                     _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
+                patched(ft, go=lambda name, deadline=None, pid=None: (asked.append(name), dict(PAUSED))[1],
+                        names=lambda romfs=None: {'StartPos_CDungeon133'}, _open=lost):
+            livedata.travel_post({'key': 'Dungeon133'})
+            end = time.time() + 3
+            while livedata.travel_state()['waiting'] and time.time() < end:
+                time.sleep(0.01)
+            st = livedata.travel_state()
+        codes = [e['code'] for e in health._HEALTH['travel'][-2:]]
+        check('a read that fails while waiting: the wait ends, the game is not asked again, the error is kept',
+              len(asked) == 1 and st['last'].get('code') == 'the app lost sight of the game while waiting'
+              and 'went away' in st['last'].get('detail', ''), (asked, st['last']))
+        check('  and the report has the wait before its outcome',
+              codes == ['waiting for the game', 'the app lost sight of the game while waiting'], codes)
+
+        with patched(ft, go=lambda name, deadline=None, pid=None: dict(PAUSED),
+                     names=lambda romfs=None: {'StartPos_CDungeon133'}), patched(livedata, menu_open=lambda: None):
+            got = livedata.travel_to({'key': 'Dungeon133'}, wait=False)
+        check('asked without waiting (the second asking itself): a paused game is refused, nothing waits',
+              got.get('code') == 'the game is paused because its window is not in front' and not got.get('waiting'),
+              got)
 
 
 if __name__ == '__main__':
@@ -579,4 +810,5 @@ if __name__ == '__main__':
     recovery()
     menus()
     refusals()
+    waiting()
     raise SystemExit(done())

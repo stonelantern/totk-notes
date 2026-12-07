@@ -306,9 +306,14 @@ PLAIN = {
     'the game is not drawing its screens': 'The game is not ready yet.',
     # The app does not bring the game forward itself: doing that with a bare SetForegroundWindow once left the
     # game drawing but deaf to every key, and it had to be closed and started again (docs/RESEARCH.md).
+    # A paused game is waited for (_wait_for_game); this is what the second asking says when the game has paused
+    # again between drawing and the travel itself.
     'the game is paused because its window is not in front':
-        'The game is paused because its window is not in front. With the game set to pause whenever it is behind '
-        'another window, Travel cannot work from the app; set assume_focus = 1 in its totk.ini to let it run.',
+        'The game paused again before the travel could start. Link has not moved; press Travel again.',
+    'waiting for the game': 'Click the game to travel there, and stay in it until Link arrives.',
+    'the travel was cancelled': 'Cancelled. Link has not moved.',
+    'the game was not clicked in time': 'The game was not clicked in time. Link has not moved.',
+    'the app lost sight of the game while waiting': 'The app lost sight of the game while it waited. Link has not moved.',
     'the game has no such place': 'The game does not know that place.',
     'that name is too long for the game to be given': 'The game does not know that place.',
     'a travel is already under way': 'A travel is already under way.',
@@ -410,14 +415,18 @@ def _answer(key, name, out):
     return out
 
 
-def travel_to(req):
+def travel_to(req, wait=True):
     """POST /api/travel: make the running game fast travel to the shrine or lightroot the page names by the game's
     own key (`Dungeon133`, `CheckPoint126`). The app's own refusals come first, because fasttravel skips every check
     the game's map makes for itself. Every one of them refuses when its reading cannot be made, rather than letting
     the travel through: an unreadable state is not a safe one (audit, 2026-12-02).
 
     The reading is taken under the live lock and nothing else is: the travel itself writes into the game and holds
-    one of its vtable pointers for a few milliseconds, which must not happen with the lock held."""
+    one of its vtable pointers for a few milliseconds, which must not happen with the lock held.
+
+    A game paused behind the app (its assume_focus = 0) is waited for rather than refused when `wait` is set: the
+    answer then says `waiting`, and the travel is made, every check above made again, once the player has clicked
+    the game (_wait_for_game)."""
     import fasttravel
     key = (req or {}).get('key')
     if not isinstance(key, str) or not TRAVEL_KEY.fullmatch(key):
@@ -460,7 +469,122 @@ def travel_to(req):
         return _answer(key, name, {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
     if not unlocked:
         return _answer(key, name, {'ok': False, 'why': 'that place is not unlocked yet'})
-    return _answer(key, name, fasttravel.go(name, pid=pid))
+    out = fasttravel.go(name, pid=pid)
+    if wait and not out.get('ok') and out.get('why') == PAUSED:
+        out, start = _wait_for_game(key, name, pid)
+        out = _answer(key, name, out)      # recorded before the wait starts, so the report keeps them in order
+        start()
+        return out
+    return _answer(key, name, out)
+
+
+# A travel asked for while the game is paused behind the app. This recomp can pause whenever its window is not in
+# front (assume_focus = 0 in its totk.ini; 1, running behind other windows, is its default since 0.5.2), and a click on
+# the app is exactly what puts it behind: nothing can be called into a game that is not drawing. The app must not bring
+# the game forward itself -- a bare SetForegroundWindow once left it drawing but deaf to every key until it was
+# restarted (docs/RESEARCH.md) -- so it waits for the player to click the game, then travels with every check made
+# again (the player wanted Travel to work with either setting, 2026-12-07). One wait at a time; the newest request
+# replaces an older one.
+PAUSED = 'the game is paused because its window is not in front'
+WAIT_FOR = 60.0       # how long the app waits for the click: the player's time to switch windows, not a measurement
+WAIT_STEP = 0.25      # how often it looks: the game's frame counter, read twice this far apart (fasttravel.Game.frames)
+_WAIT_LOCK = threading.Lock()
+# `going`: the wait has seen the game draw and is travelling. From that moment a cancel is too late and a new request
+# is refused, else a cancel the player saw accepted could still travel, or a second travel follow the first (review,
+# 2026-12-07).
+_WAIT = {'n': 0, 'key': None, 'name': '', 'until': 0.0, 'stop': None, 'last': None, 'going': False}
+
+
+def _wait_for_game(key, name, pid):
+    """Registers a wait for the paused game to draw again. Returns the answer the page is given meanwhile and the
+    start of the wait, which the caller runs once that answer is recorded."""
+    stop = threading.Event()
+    with _WAIT_LOCK:
+        old = _WAIT['stop']
+        _WAIT['n'] += 1
+        n = _WAIT['n']
+        _WAIT.update(key=key, name=name, until=time.time() + WAIT_FOR, stop=stop)
+    if old is not None:
+        old.set()
+    thread = threading.Thread(target=_waiter, args=(n, key, name, pid, stop), name='travel-wait', daemon=True)
+    return {'ok': False, 'why': 'waiting for the game', 'waiting': True, 'n': n, 'left': WAIT_FOR}, thread.start
+
+
+def _waiter(n, key, name, pid, stop):
+    """The wait itself, on a thread of its own and never under the live lock: it opens the game for itself and
+    compares its frame counter a quarter of a second apart, which moves only while the game draws. When it moves the
+    travel is asked for again from the start (travel_to, without waiting), so a menu opened, a load begun or the
+    place no longer allowed meanwhile refuses it as it would have refused it at first. A game gone or a read that
+    failed ends the wait with what went wrong kept for the report; it does not travel."""
+    import fasttravel
+    until = time.time() + WAIT_FOR
+    out, g = None, None
+    try:
+        g = fasttravel._open(pid)
+        last = g.frames()
+        while out is None:
+            if stop.wait(WAIT_STEP):
+                out = _answer(key, name, {'ok': False, 'why': 'the travel was cancelled'})
+            elif time.time() > until:
+                out = _answer(key, name, {'ok': False, 'why': 'the game was not clicked in time'})
+            elif g.frames() != last:
+                break
+    except Exception as e:                  # noqa: BLE001 (kept for the report: CLAUDE.md, background searches)
+        out = _answer(key, name, {'ok': False, 'why': 'the app lost sight of the game while waiting',
+                                  'detail': '%s: %s' % (type(e).__name__, e)})
+    finally:
+        if g is not None:
+            g.close()
+    going = False
+    if out is None:
+        # The last look and the commitment are one step: a request made before it ends this wait (travel_post sets
+        # `stop`), and one made after it is refused while this one travels (`going`).
+        with _WAIT_LOCK:
+            going = _WAIT['n'] == n and not stop.is_set()
+            if going:
+                _WAIT.update(key=None, going=True)
+        if not going:
+            out = _answer(key, name, {'ok': False, 'why': 'the travel was cancelled'})
+    try:
+        if going:
+            out = travel_to({'key': key}, wait=False)
+    finally:
+        with _WAIT_LOCK:
+            if going:
+                _WAIT['going'] = False
+            if _WAIT['n'] == n:
+                _WAIT.update(key=None, stop=None,
+                             last=dict(out or {'ok': False, 'code': 'the travel could not be finished'}, n=n, key=key))
+
+
+def travel_state():
+    """GET /api/travel: whether a travel is waiting for the game to be clicked, and how the last one ended (`last`,
+    with the `n` the waiting answer gave, so that a page knows its own)."""
+    with _WAIT_LOCK:
+        w = dict(_WAIT)
+    waiting = w['key'] is not None or w['going']
+    return {'waiting': waiting, 'going': w['going'], 'key': w['key'], 'n': w['n'], 'last': w['last'],
+            'left': round(max(0.0, w['until'] - time.time()), 1) if w['key'] is not None else 0.0}
+
+
+def travel_post(req):
+    """POST /api/travel: {"key": ...} asks for a travel (travel_to), {"cancel": true} ends a wait. A new request
+    ends an older wait first: the player has chosen somewhere else, or asked again. Once a wait is travelling
+    (`going`) neither can stop it: a cancel answers that it is too late, and a new request is refused."""
+    cancel = bool((req or {}).get('cancel'))
+    with _WAIT_LOCK:
+        going = _WAIT['going']
+        stop = None if going else _WAIT['stop']
+    if going:
+        if cancel:
+            return dict(travel_state(), too_late=True)
+        key = (req or {}).get('key')
+        return _answer(key if isinstance(key, str) else '', '', {'ok': False, 'why': 'a travel is already under way'})
+    if stop is not None:
+        stop.set()
+    if cancel:
+        return travel_state()
+    return travel_to(req)
 
 
 def live_done():

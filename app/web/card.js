@@ -40,7 +40,7 @@ const CARD_STATE = {
 // loaded, a live reading of the stamps)
 // (html: what it was last filled with; icon: its picture and the state it shows; down: the mouse held on it; busy: a
 // removal on its way to the game; timer: its update once a second)
-const card = { m: null, key: '', el: null, html: '', icon: null, down: false, busy: false, timer: 0 };
+const card = { m: null, key: '', el: null, html: '', icon: null, down: false, busy: false, timer: 0, wait: null };
 
 // [words, 'ok' | 'todo'] or null: the marker's state as the card's tag.
 function cardState(m, done, st, i) {
@@ -118,7 +118,11 @@ function cardActions(m, done) {
   if ((m.type === 'stamp' || m.type === 'pin') && m.slot != null) {
     out.push(['remove', 'Remove', "Take it off the game's map"]);
   }
-  if (canTravelTo(m, done)) out.push(['travel', 'Travel', 'Fast travel there in the game, as its own map does']);
+  if (canTravelTo(m, done) || (card.wait && card.wait.key === m.key)) {
+    out.push(card.wait && card.wait.key === m.key
+      ? ['travelcancel', 'Cancel', 'Stop waiting for the game: Link stays where he is']
+      : ['travel', 'Travel', 'Fast travel there in the game, as its own map does']);
+  }
   return out;
 }
 
@@ -214,12 +218,17 @@ function wireCard(m) {
         } catch (e) { r = { ok: false, why: 'the app could not reach the server' }; }
         card.busy = false;
         if (r && r.ok) closeCard();
+        else if (r && r.waiting) waitForGame(m.key, r.n, r.why);
         else {
           // (the server's words are whole sentences already; kept on the card so that a re-render does not wipe them)
           card.said = { key: card.key, text: (r && r.why) || 'It did not go through. Link has not moved.' };
           msg.textContent = card.said.text;
           b.disabled = false;
         }
+      } else if (act === 'travelcancel') {
+        b.disabled = true;
+        await fetch('/api/travel', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                     body: JSON.stringify({ cancel: true }) }).catch(() => null);
       }
       else if (act === 'remove') {
         b.disabled = true;
@@ -230,6 +239,50 @@ function wireCard(m) {
       }
     };
   }
+}
+
+// The game was paused behind the app (its assume_focus = 0), so the server waits for the player to click it and then
+// travels (livedata._wait_for_game). The card says so, its Travel button becomes Cancel, and it asks the server twice a
+// second how the wait stands, until the answer numbered n is in: the card closes if Link went, else it says why not.
+// The wait goes on with the card closed; only the card's own words follow it.
+function waitForGame(key, n, words) {
+  card.wait = { key, n };
+  const say = (text) => {
+    card.said = { key: card.key, text };
+    card.html = '';
+    renderCard(true);
+  };
+  say(words);
+  let lost = 0;
+  const poll = async () => {
+    if (!card.wait || card.wait.n !== n) return;
+    let st = null;
+    try { st = await fetch('/api/travel').then((x) => x.json()); } catch (e) { st = null; }
+    if (st && st.waiting && st.n === n) {
+      if (cardShowsKey(key)) {
+        // (only the message line: a whole re-render twice a second would wipe a note being typed)
+        card.said = { key: card.key, text: st.going ? 'Travelling...' : `${words} (${Math.ceil(st.left)} s)` };
+        const msg = card.el.querySelector('.cmsg');
+        if (msg) { msg.textContent = card.said.text; msg.hidden = false; }
+      }
+      setTimeout(poll, 500);
+      return;
+    }
+    // (the server not answering: asked again for as long as the wait could last, then given up)
+    if (st === null && ++lost < 90) { setTimeout(poll, 1000); return; }
+    card.wait = null;
+    if (st === null) { if (cardShowsKey(key)) say('The app lost touch with its server; look at the game.'); return; }
+    const last = st.last && st.last.n === n ? st.last : null;
+    if (!cardShowsKey(key)) return;
+    if (last && last.ok) closeCard();
+    else say((last && last.why) || 'It did not go through. Link has not moved.');
+  };
+  setTimeout(poll, 500);
+}
+
+// Whether the open card is the one of the place with this game key.
+function cardShowsKey(key) {
+  return !!card.m && !card.el.hidden && card.m.key === key;
 }
 
 // Beside its icon, on the side with room, inside the window; it follows the icon as the map moves.
