@@ -740,14 +740,26 @@ class State:
 
 def refusals():
     CLEAR = 0xC1EA2
-    shrine = {'type': 'shrine', 'key': 'Dungeon133', 'done': {'enum': 0x5151, 'is': CLEAR}}
+    # The icons as the importer leaves them (importer.add_travel): a travel point carries its travel test. A shrine's
+    # is its cleared state; a temple's is its warp point's own flag, apart from its visit (its `done`); a tower's is
+    # its activation. The shrine's place label shares its key and is not a travel point; Dungeon999 is one the game's
+    # tables do not name.
+    shrine = {'type': 'shrine', 'key': 'Dungeon133', 'done': {'enum': 0x5151, 'is': CLEAR},
+              'travel': {'enum': 0x5151, 'is': CLEAR}}
+    label = {'type': 'location', 'key': 'Dungeon050', 'done': {'bool': 0x5050}}
+    temple = {'type': 'location', 'key': 'LargeDungeonWater', 'done': {'bool': 0x7777}, 'travel': {'bool': 0x7A7A}}
+    tower = {'type': 'tower', 'key': 'Tower15', 'done': {'bool': 0x1515}, 'travel': {'bool': 0x1515}}
+    unnamed = {'type': 'shrine', 'key': 'Dungeon999', 'done': {'bool': 0x9999}, 'travel': {'bool': 0x9999}}
+    names = {'StartPos_CDungeon133', 'StartPos_CDungeon050', 'StartPos_LargeDungeonWater', 'StartPos_Tower15'}
     asked = []
 
     def fake_go(name, deadline=None, pid=None, close_map=None):
         asked.append((name, pid) if close_map is None else (name, pid, close_map))
         return {'ok': True, 'why': '', 'ms': 1.0}
     cases = [
-        ('a key that is not a shrine or a lightroot', {'key': 'BirdManContest'}, {}, 'that is not a place'),
+        ('a key the map of the game does not travel to', {'key': 'BirdManContest'}, {}, 'that is not a place'),
+        ('the place label of a shrine, not its icon', {'key': 'Dungeon050'}, {'fields': {0x5050: 1}},
+         'that is not a place'),
         ('a key with a path in it', {'key': '../Dungeon133'}, {}, 'that is not a place'),
         ('no key at all', {}, {}, 'that is not a place'),
         ('a shrine the game has no name for', {'key': 'Dungeon999'}, {}, 'the game cannot travel there'),
@@ -770,11 +782,14 @@ def refusals():
         ('the shrine not done', {'key': 'Dungeon133'}, {'fields': {0x5151: 0x0BE4}}, 'that place is not unlocked yet'),
         ('its state unreadable', {'key': 'Dungeon133'}, {'fields': {}},
          'the app cannot tell whether that place is unlocked'),
+        ('a temple visited, its warp point not open', {'key': 'LargeDungeonWater'}, {'fields': {0x7777: 1, 0x7A7A: 0}},
+         'that place is not unlocked yet'),
+        ('a tower not activated', {'key': 'Tower15'}, {'fields': {0x1515: 0}}, 'that place is not unlocked yet'),
     ]
     with patched(health, _log=lambda text: None, note_failure=lambda name, e: None), \
             patched(health, _HEALTH=dict(health._HEALTH, travel=[])):
-        with patched(ft, go=fake_go, names=lambda romfs=None: {'StartPos_CDungeon133'}):
-            with patched(appstate, STATE=State([shrine])):
+        with patched(ft, go=fake_go, names=lambda romfs=None: names):
+            with patched(appstate, STATE=State([label, shrine, temple, tower, unnamed])):
                 for label, req, live, code in cases:
                     live = dict(live)
                     menu = live.pop('menu', None)
@@ -811,6 +826,13 @@ def refusals():
                     got = livedata.travel_to({'key': 'Dungeon133'})
                 check('  and with no map open, no plan is given even if one could be made',
                       got.get('ok') is True and asked == [('StartPos_CDungeon133', PID)], (got, asked))
+                for key, fields, name in (('LargeDungeonWater', {0x7777: 0, 0x7A7A: 1}, 'StartPos_LargeDungeonWater'),
+                                          ('Tower15', {0x1515: 1}, 'StartPos_Tower15')):
+                    asked.clear()
+                    with patched(livegame, LIVE=Live(fields=fields)), patched(livedata, menu_open=lambda: None):
+                        got = livedata.travel_to({'key': key})
+                    check('%s open (whatever its visit says): the travel is asked for, by its own name' % key,
+                          got.get('ok') is True and asked == [(name, PID)], (got, asked))
             with patched(appstate, STATE=None), patched(livegame, LIVE=Live()), patched(livedata, menu_open=lambda: None):
                 got = livedata.travel_to({'key': 'Dungeon133'})
             check('no save state yet: refused, not let through',
@@ -858,7 +880,8 @@ def waiting():
     the second asking makes every refusal again; it ends by itself after WAIT_FOR; a cancel ends it; a newer request
     replaces it; and the live lock is never held while it waits."""
     CLEAR = 0xC1EA2
-    shrine = {'type': 'shrine', 'key': 'Dungeon133', 'done': {'enum': 0x5151, 'is': CLEAR}}
+    shrine = {'type': 'shrine', 'key': 'Dungeon133', 'done': {'enum': 0x5151, 'is': CLEAR},
+              'travel': {'enum': 0x5151, 'is': CLEAR}}
     menu = {'now': None}
 
     def run(answers, game, wait_for=5.0, then=None, req=None):

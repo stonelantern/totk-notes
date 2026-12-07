@@ -276,7 +276,6 @@ def play_jump(now):
 # raw (an audit found half the refusals reaching the card in the app's own words, 2026-12-02).
 PLAIN = {
     'that is not a place': 'The app cannot travel there.',
-    'the app only travels to shrines and lightroots': 'The app only travels to shrines and lightroots.',
     'the game cannot travel there': 'The game does not know that place.',
     'that place is not unlocked yet': 'You have not unlocked that place yet.',
     'the app cannot tell whether that place is unlocked':
@@ -431,23 +430,31 @@ def map_close_plan():
             'shut': [screens[i][0] for i in others if screens[i][0]], 'state': lf.SCREEN_STATE}, None, ''
 
 
-# The keys the app may ask the game to travel to: a shrine's or a lightroot's, by the name the game gives its map
-# (Dungeon000 to Dungeon151) or its number (CheckPoint000 to ...). The game's start-position tables hold hundreds of
-# other names -- minigames, story events, the places a cutscene puts Link -- and the server, not the page, is what
-# keeps them out: anything holding the server's key could otherwise send one (audit, 2026-12-02).
-TRAVEL_KEY = re.compile(r'(Dungeon|CheckPoint)\d{3}')
+# The keys the app may ask the game to travel to: an icon's own key (Dungeon133, CheckPoint126, Tower15,
+# LargeDungeonWater) where the importer found it to be a travel point of the game's map (importer.add_travel, `travel`).
+# The game's start-position tables hold hundreds of other names -- minigames, story events, the places a cutscene puts
+# Link -- and the server, not the page, is what keeps them out: anything holding the server's key could otherwise send
+# one (audit, 2026-12-02). This is the shape of a key, checked first; _travel_point is the list.
+TRAVEL_KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,47}')
+
+
+def _travel_point(key):
+    """The icon with this key that the game's map can travel to, None if there is none, or False when the app's
+    icons are not loaded yet."""
+    st = appstate.STATE
+    if st is None:
+        return False
+    return next((m for m in st.markers if m.get('key') == key and m.get('travel')), None)
 
 
 def _unlocked(key):
-    """Whether the save, as the game holds it now, has that shrine or lightroot done: the marker's own done test
-    (importer.py; a shrine's DungeonState Clear, a lightroot's ArrivalPointState), read through the live game data.
-    True, False, or None when the app cannot tell -- no markers yet, or no live data. The card offers only what this
-    says is done, and the server checks it again rather than trust the page."""
+    """Whether the game, as it holds the save now, would travel to that point: the icon's travel test
+    (importer.add_travel; a temple's warp point open, a shrine cleared, a lightroot lit, a tower activated), read through
+    the live game data. True, False, or None when the app cannot tell -- no markers yet, or no live data. The card
+    offers only what this says, and the server checks it again rather than trust the page."""
     st = appstate.STATE
-    if st is None:
-        return None
-    m = next((m for m in st.markers if m.get('key') == key and m.get('type') in ('shrine', 'lightroot')), None)
-    if m is None:
+    m = _travel_point(key)
+    if not m:
         return None
     seen = {}
 
@@ -459,7 +466,7 @@ def _unlocked(key):
             return v
         return get
 
-    done = st.test_done(m['done'], read('Bool'), read('Enum'), set())
+    done = st.test_done(m['travel'], read('Bool'), read('Enum'), set())
     if seen.get('missing'):
         return None                            # (a field that could not be read: not knowing is not "not done")
     return done
@@ -477,8 +484,9 @@ def _answer(key, name, out):
 
 
 def travel_to(req, wait=True):
-    """POST /api/travel: make the running game fast travel to the shrine or lightroot the page names by the game's
-    own key (`Dungeon133`, `CheckPoint126`). The app's own refusals come first, because fasttravel skips every check
+    """POST /api/travel: make the running game fast travel to the travel point the page names by the game's own key
+    (`Dungeon133`, `CheckPoint126`, `Tower15`, `LargeDungeonWater`: importer.add_travel). The app's own refusals come
+    first, because fasttravel skips every check
     the game's map makes for itself. Every one of them refuses when its reading cannot be made, rather than letting
     the travel through: an unreadable state is not a safe one (audit, 2026-12-02).
 
@@ -492,6 +500,12 @@ def travel_to(req, wait=True):
     key = (req or {}).get('key')
     if not isinstance(key, str) or not TRAVEL_KEY.fullmatch(key):
         return _answer(key if isinstance(key, str) else '', '', {'ok': False, 'why': 'that is not a place'})
+    point = _travel_point(key)
+    if point is False:
+        # (the icons not loaded yet: nothing says the key is a travel point, so nothing goes on to the game)
+        return _answer(key, '', {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
+    if point is None:
+        return _answer(key, '', {'ok': False, 'why': 'that is not a place'})
     name = fasttravel.name_of(key)
     if not name:
         return _answer(key, '', {'ok': False, 'why': 'the game cannot travel there'})
@@ -736,6 +750,9 @@ def live_done():
     # What the game's map shows by flag (the Crystal Refinery once its Steward Construct is talked to, a dispenser once
     # its tower is open): at once, as the game's map does.
     shown = appstate.STATE.shown(Mixed)
+    # Which travel points the game's map would travel to now (importer.add_travel): a temple's the moment its warp
+    # point opens, as its map offers it.
+    travel = appstate.STATE.travel_open(bo, en, flags)
     # The map tiles' variants, as the save's evaluation gives them but from the live flags: a Skyview Tower's region
     # appears the moment the tower opens it.
     tiles = appstate.TILES.choose(lambda name: boolexp.evaluate(savefields.h(name), appstate.STATE.tile_exp, Mixed, appstate.STATE.enum_values)) if appstate.TILES else None
@@ -765,11 +782,12 @@ def live_done():
         _DONE['tiles_load'] = now - _DONE.get('jump_t', -99.0) < 3
     # Play time ticks every second, so it alone does not make a new version (it is current at the next change).
     stats_key = json.dumps({k: v for k, v in stats.items() if k not in ('playtime', 'playtime_total')}, sort_keys=True)
-    if hp_changed or (bits, states, quests, book, stats_key, qoff, tiles, shown) != (
+    if hp_changed or (bits, states, quests, book, stats_key, qoff, tiles, shown, travel) != (
             _DONE['bits'], _DONE['states'], _DONE.get('quests'), _DONE.get('book'), _DONE.get('stats_key'),
-            _DONE.get('qoff'), _DONE.get('tiles'), _DONE.get('shown')):
+            _DONE.get('qoff'), _DONE.get('tiles'), _DONE.get('shown'), _DONE.get('travel')):
         _DONE['bits'], _DONE['states'], _DONE['quests'], _DONE['book'] = bits, states, quests, book
         _DONE['shown'] = shown
+        _DONE['travel'] = travel
         _DONE['tiles'] = tiles
         _DONE['qoff'] = qoff
         _DONE['stats'], _DONE['stats_key'] = stats, stats_key

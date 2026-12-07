@@ -13,7 +13,7 @@ const timers = [];
 let replies = [], renders = 0, closed = 0, down = false;
 const msg = { textContent: '', hidden: true };
 const focus = { icons: new Set(), route: false };
-const state = { live: [0, 0, 0], canTravel: true };
+const state = { live: [0, 0, 0], canTravel: true, travelOpen: { 0: '1', 1: '1' } };
 const TYPES = { shrine: {}, lightroot: {} };
 const C = loadParts(['card.js'], ['card', 'cardActions', 'canTravelTo', 'waitForGame', 'cardShowsKey'], {
   TYPES, focus, state,
@@ -37,7 +37,7 @@ async function settle() {
 }
 
 (async () => {
-  const acts = () => C.cardActions(shrine, true).map((a) => a[0]).filter((a) => a.startsWith('travel')).join(',');
+  const acts = () => C.cardActions(shrine, true, 0).map((a) => a[0]).filter((a) => a.startsWith('travel')).join(',');
   check('before: Travel', acts() === 'travel');
   C.waitForGame('Dungeon133', 7, 'Click the game to travel there.');
   check('waiting: the card says so at once', C.card.said && C.card.said.text === 'Click the game to travel there.' && renders === 1);
@@ -45,7 +45,7 @@ async function settle() {
   state.canTravel = false;
   check('  Cancel stays while the app cannot offer Travel (the game paused, its row not ok)', acts() === 'travelcancel');
   state.canTravel = true;
-  check('  the card of another place keeps its Travel', C.cardActions({ type: 'shrine', key: 'Dungeon001' }, true).some((a) => a[0] === 'travel'));
+  check('  the card of another place keeps its Travel', C.cardActions({ type: 'shrine', key: 'Dungeon001' }, true, 1).some((a) => a[0] === 'travel'));
 
   replies = [{ waiting: true, n: 7, left: 41.2 }];
   timers.shift()();

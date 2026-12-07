@@ -657,7 +657,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ver': None})
         return self.send_json({'ver': livedata._DONE['ver'], 'done': livedata._DONE['bits'], 'states': livedata._DONE['states'],
                                'quests': livedata._DONE['quests'], 'qoff': livedata._DONE.get('qoff') or {}, 'tiles': livedata._DONE.get('tiles'), 'tiles_load': bool(livedata._DONE.get('tiles_load')), 'hp': livedata._HP['ver'], 'compendium': livedata._DONE['book'],
-                               'stats': livedata._DONE['stats'], 'shown': livedata._DONE.get('shown') or {}})
+                               'stats': livedata._DONE['stats'], 'shown': livedata._DONE.get('shown') or {},
+                               'travel': livedata._DONE.get('travel') or {}})
 
     def get_live(self, q, p):
         """GET /api/live"""

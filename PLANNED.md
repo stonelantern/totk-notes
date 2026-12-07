@@ -231,9 +231,15 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   - Left, with the player: the release build's Travel button once, from the card.
   - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.
-  - When the game starts offering Travel for a shrine is not pinned down: only a shrine or lightroot the save says is
-    done is offered. Towers and temples wait for their names and unlock flags. Only the main recomp (game 1.4.3) is
-    measured; every other build offers no Travel.
+  - Towers and temples built 2026-12-07 (docs/RESEARCH.md "Travel on every icon the game's map travels to"): to be
+    travelled to once each on the game, a Depths temple from the surface among them.
+  - The eight travel points the app's route cannot reach yet: the Room of Awakening, the Hateno lab, the Spirit
+    Temple's four depots, two warp points beside Forge Constructs, and the Travel Medallions. The map's travel handler
+    for the other sub-kinds and the `WarpPos_*` table at main+0x371F1E0 are where to read; each unlock flag from the
+    code that reads it, not its name.
+  - When the game starts offering Travel for a shrine or a tower is not pinned down: only one the save says is done
+    (a tower launched from) is offered. Only the main recomp (game 1.4.3) is measured; every other build offers no
+    Travel.
 
 ## The order of the work from here (the player, 2026-11-24)
 

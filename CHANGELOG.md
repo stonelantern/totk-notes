@@ -5,7 +5,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 
 ## Unreleased (planned for 1.2.0)
 
-- **Fast travel from the map:** a Travel button on the card of a shrine or lightroot you have completed asks the
+- **Fast travel from the map:** a Travel button on the card of a shrine or lightroot you have completed, a Skyview
+  Tower you have launched from, or a temple whose travel point you have opened (its map opens with its card) asks the
   running game to fast travel there itself, the same request the game's own map makes; no code is written into the
   game. Only on the main recomp with game 1.4.3. With the game's map open, the map closes the way the game's own
   Travel closes it. It refuses, and says why, while the inventory or another menu is open, while a dialog is up on
@@ -14,6 +15,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   is not in front (`assume_focus = 0` in totk.ini; 1 is its default), a click on the app pauses the game: Travel
   pressed in the app's window brings the game to the front itself and travels as soon as it runs again, every check
   made again. In a browser the card says to click the game instead, with a Cancel button and a minute to do it.
+  Not yet: the Room of Awakening, the Hateno lab, the Spirit Temple's depots and Travel Medallions, whose travel the
+  game makes another way. The first start after the update rebuilds the map's icons (about half a minute).
 
 ## 1.1.1 (2026-12-02)
 

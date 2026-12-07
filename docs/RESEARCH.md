@@ -2888,3 +2888,43 @@ made through `/api/travel` directly. The flag is now `state.canTravel`, set from
 (also false when the game is not running or the stream drops), and `spike/test_card.js` feeds `noteTravel` readings
 shaped as the server sends them and checks that `applyLive` calls it before it can return; reverting either half
 fails it.
+
+### Travel on every icon the game's map travels to (2026-12-07, the player asked)
+The player found the Skyview Towers had no Travel and asked for it on every icon the game's map can travel to. The
+game's own travel points are its placed warp points (`DgnObj_WarpPoint_*` and the like in MainField and MinusField:
+302, 300 distinct, since the Spirit Temple's and one Depths point are placed twice). Each was paired with the nearest
+landing spot in the start-position tables (`fasttravel.starts`, the files main+0x1fd1700 looks up):
+
+    152 shrines      StartPos_CDungeonNNN       0.21 units or less
+    120 lightroots   StartPos_CheckPointNNN     0.19 or less
+     15 towers       StartPos_TowerNN           0.08 or less
+      5 temples      StartPos_LargeDungeon*     0.1 or less (Fire, Water, Wind, Thunder, Soul)
+      8 others       none of that form          the Hateno Ancient Tech Lab (26 units from its place), the Room of
+                                                Awakening (28 from StartPos_StartIsland_WakeupAltar), the Spirit
+                                                Temple's four construct depots, and two points beside Forge Constructs
+
+Two destinations of that form stand on no warp point: Hyrule Castle (306 units) and Tarrey Town's race (436); the
+game's map travels to neither. So a travel point is exactly an icon whose key names a destination standing on a
+warp point within a unit (`importer.Import.add_travel`, `TRAVEL_NEAR`): 292 on 1.4.3, nothing listed by hand. A
+shrine's place label carries its key too; the icon takes it.
+
+**What unlocks each.** The temples have their own flag, `EnableWarpFlag` in the dungeon settings the app already reads
+for their maps: `OpenWarpPoint_LargeDungeonWater` and its siblings (Thunder's row is `LargeDungeonElectric_`, its flag
+named Thunder), apart from the visit that is the icon's `done`. That is the travel test of a temple; one whose flag
+cannot be read is not a travel point. The towers have none in the files: two flags each, `IsOpenCannon.TowerNN` (opened)
+and `IsActivateCannon.TowerNN` (launched), and the test is the second, the icon's `done`, as a shrine's is its Clear
+state (above, "Which shrines the app offers"): the stricter one, not the game's measured moment. Each icon's test is
+evaluated as the done tests are, from the save and live (`SaveState.travel_open`, the progress reply's and
+`/api/live/done`'s `travel`, the page's `state.travelOpen`); the card offers Travel where it holds, and the server
+checks it again (`livedata._unlocked`), refusing any key with no travel icon ('that is not a place'). A temple
+entrance's click opens its map and now its card over it, which holds Travel.
+
+**The eight others, not reached yet.** The game's code pairs some places with a warp position of their own
+(`WarpPos_StartIsland_WakeupAltar`, `HatenoAncientCivilLabo_WarpPos`, `WarpPoint_BlueprintShrine`, in a table at
+main+0x371F1E0), and the map's travel handler takes only two sub-kinds through the start-position names (6 with
+`StartPos_C%s`, 8 with `StartPos_%s`, main+0x215bdec); the others go elsewhere, not read yet. GameData has flags whose
+names look like their unlocks (`SageOfSky_IsActivateWarpMarkerInWakeUpRoom`, `SageOfSoul_Warp_*Container` beside
+`SageOfSoul_WarpIgnore_*Container`, `OpenWarpPoint_BlueprintShrine`), but a name is not proof: the code that reads each
+has to be found. The Travel Medallions are the same question again, and the one players will miss most. Sending
+`StartPos_StartIsland_WakeupAltar` for the room would land Link 28 units from its warp point, a guess, so it is not
+done. Their cards show no Travel until the route is found.

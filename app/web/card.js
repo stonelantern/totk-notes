@@ -8,9 +8,9 @@
 //   5. your note on it;
 //   6. what can be done with it: Pin or Unpin, Add or Edit the note, Route, and for your own stamps and pins, Remove.
 // No card for the icons whose tooltip already says everything (CARD_NOT_KINDS: R.I.P., the last location, the horse,
-// the Travel Medallions), the place names (not icons) and the temple entrances, whose click opens their own map
-// (input.js). The right click keeps the Stamp Box (stamps.js). A shrine's or lightroot's card can also travel there
-// (canTravelTo below, app/fasttravel.py).
+// the Travel Medallions) and the place names (not icons); a temple entrance's click opens its own map with its card
+// over it (input.js). The right click keeps the Stamp Box (stamps.js). The card of an icon the game's map travels to
+// can also travel there (canTravelTo below, app/fasttravel.py).
 'use strict';
 
 const CARD_NOT_KINDS = new Set(['rip', 'lastloc', 'horse', 'medallion']);
@@ -93,7 +93,7 @@ function cardRows(m, done, st, i) {
     ${note ? `<div class="cnote">✎ ${escapeHtml(note)}</div>` : ''}
     <div class="cnoteedit" hidden><input type="text" maxlength="${PIN_NOTE_MAX}" placeholder="Your note (empty removes it)"
       value="${escapeHtml(note)}"><button data-act="notesave">Save</button></div>
-    <div class="cacts">${cardActions(m, done).map(([act, words, title]) =>
+    <div class="cacts">${cardActions(m, done, i).map(([act, words, title]) =>
       `<button data-act="${act}" title="${escapeHtml(title)}">${escapeHtml(words)}</button>`).join('')}</div>
     <div class="cmsg" hidden></div>`;
 }
@@ -106,7 +106,7 @@ function cardWhere(m) {
 }
 
 // [action, words, tooltip] for each button that applies to it.
-function cardActions(m, done) {
+function cardActions(m, done, i) {
   const out = [], t = TYPES[m.type];
   const pinnable = !t.live && !t.path && m.type !== 'entrypin';
   const pinned = pinnable && focus.icons.has(markerKey(m));
@@ -118,7 +118,7 @@ function cardActions(m, done) {
   if ((m.type === 'stamp' || m.type === 'pin') && m.slot != null) {
     out.push(['remove', 'Remove', "Take it off the game's map"]);
   }
-  if (canTravelTo(m, done) || (card.wait && card.wait.key === m.key)) {
+  if (canTravelTo(m, i) || (card.wait && card.wait.key === m.key)) {
     out.push(card.wait && card.wait.key === m.key
       ? ['travelcancel', 'Cancel', 'Stop waiting for the game: Link stays where he is']
       : ['travel', 'Travel', 'Fast travel there in the game, as its own map does']);
@@ -126,13 +126,12 @@ function cardActions(m, done) {
   return out;
 }
 
-// Whether the app can make the game fast travel to this icon: a shrine or a lightroot the game knows by its own
-// key, with the game running and the app able to drive it (state.canTravel, the status row). Only a point the
-// save says is done is offered: the game enables travel somewhere before that, but exactly where is not measured
-// yet, and offering one the player has not unlocked is the mistake worth avoiding (docs/RESEARCH.md "Fast travel
-// from the app (route A)").
-function canTravelTo(m, done) {
-  return !!(state.canTravel && done && m.key && (m.type === 'shrine' || m.type === 'lightroot'));
+// Whether the app can make the game fast travel to this icon (i, its index): one the game's map travels to, whose
+// travel test holds for the save as the game has it now (state.travelOpen, from importer.add_travel: a temple's warp
+// point open, a shrine cleared, a lightroot lit, a tower activated), with the game running and the app able to drive
+// it (state.canTravel, the status row). The server checks it all again (livedata.travel_to).
+function canTravelTo(m, i) {
+  return !!(state.canTravel && m.key && state.travelOpen && state.travelOpen[i] === '1');
 }
 
 // The card's marker as visibleMarkers has it now ([m, done, st, i]) or null once it is gone from the map.
@@ -142,6 +141,11 @@ function cardEntry() {
   if (i < 0) i = state.markers.findIndex((x) => x.type === card.m.type && noteKey(x) === card.key);
   if (i < 0) return null;
   card.m = state.markers[i];
+  // (a temple entrance's card stays while its own map is up, whichever floor is on view: the entrance is drawn on
+  // its floor alone, and Link inside opens the map on his; review, 2026-12-07)
+  if (card.m.type === 'location' && state.dungeon && state.dungeon.key === card.m.key) {
+    return placeShown(i) || [card.m, state.done[i] === '1', 0, i];
+  }
   return card.m.type === 'location' ? placeShown(i) : markerShown(i);
 }
 

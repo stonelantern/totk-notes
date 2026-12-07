@@ -259,7 +259,7 @@ function storedFollow() {
 const state = {
   layer: 'surface',
   cx: -250, cz: 0, scale: 0.12,
-  markers: [], done: '', states: '', seen: {}, mapShown: {}, version: null, slot: '',
+  markers: [], done: '', states: '', seen: {}, mapShown: {}, travelOpen: {}, version: null, slot: '',
   enabled: loadPrefs(),
   hideDone: loadFlag('totknotes.hidedone', false),
   // Off unless the player turns it on: the map then shows what the game's own map shows for the save (nothing on a

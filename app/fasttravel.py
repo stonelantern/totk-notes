@@ -90,18 +90,42 @@ LOCK = threading.Lock()    # one travel at a time in this process
 _names = None              # the set of names the tables hold, read once
 
 
+def starts(romfs=None):
+    """{name: [where Link lands, ...]} for every name the game's Travel can be given, from its own files:
+    `StartPos_CDungeon133` and the like, the keys of the tables main+0x1fd1700 looks up (the format string
+    main+0x2c3cde6 names the files), each keyed by a map-grid cell holding its {Rot, Trans}. A table that cannot be
+    read is left out."""
+    r = romfs or t.RomFS()
+    out = {}
+
+    def walk(name, x):
+        if isinstance(x, dict):
+            if 'Trans' in x:
+                out.setdefault(name, []).append([float(c) for c in x['Trans']])
+            else:
+                for y in x.values():
+                    walk(name, y)
+        elif isinstance(x, list):
+            for y in x:
+                walk(name, y)
+
+    for path in TABLES.values():
+        try:
+            table = t.byml(r.read(path))
+        except (OSError, ValueError, KeyError):
+            continue
+        for k, v in table.items():
+            if k.startswith('StartPos_'):
+                out.setdefault(k, [])
+                walk(k, v)
+    return out
+
+
 def names(romfs=None):
-    """Every name the game's Travel can be given, from its own files. `StartPos_CDungeon133` and the like: the keys
-    of the tables main+0x1fd1700 looks up (the format string main+0x2c3cde6 names the files)."""
+    """Every name the game's Travel can be given (starts), read once."""
     global _names
     if _names is None:
-        r = romfs or t.RomFS()
-        out = set()
-        for path in TABLES.values():
-            try:
-                out |= {k for k in t.byml(r.read(path)) if k.startswith('StartPos_')}
-            except (OSError, ValueError, KeyError):
-                pass
+        out = set(starts(romfs))
         if not out:
             return out      # (not kept: a read that failed once must not leave the app saying "no such place" for
                             # the rest of the run)

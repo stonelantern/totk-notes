@@ -43,6 +43,9 @@ async function pollProgress() {
       // What the game's map shows by flag (server.py show_tests); the game's own while it runs.
       savedShown = res.shown || {};
       if (!liveDone.on) state.mapShown = savedShown;
+      // Which icons the game's map would travel to now (importer.add_travel); the game's own while it runs.
+      savedTravel = res.travel || {};
+      if (!liveDone.on) state.travelOpen = savedTravel;
       // The tile variants the save calls for; tiles of other variants are fetched anew as they change.
       savedTiles = res.tiles || null;
       if (!liveDone.on) state.tileVariants = savedTiles;
@@ -226,7 +229,7 @@ function noteSeen(res) {
 // Every marker's done flag and icon state read live from the game (server.py live_done): a pickup shows as the game
 // has it, not when it saves. state.done / state.states hold the live strings while liveDone.on, the save's (savedDone,
 // savedStates) otherwise.
-let savedDone = '', savedStates = '', savedQuests = [], savedBook = '', savedQoff = {}, savedShown = {};
+let savedDone = '', savedStates = '', savedQuests = [], savedBook = '', savedQoff = {}, savedShown = {}, savedTravel = {};
 // The stats the save gives (savedStats) and the game's own over them while live (liveStats: counts, Korok seeds, places,
 // Compendium, hearts, stamina, rupees, play time).
 let savedStats = null, liveStats = null, savedTiles = null, liveTilesSeen = false, liveHp = null;
@@ -244,7 +247,7 @@ function noteDone(res) {
   if (res.dv == null) {
     if (liveDone.on) {
       liveDone.on = false; liveDone.ver = null;
-      if (savedDone) { state.done = savedDone; state.states = savedStates; state.quests = savedQuests; state.compendium = savedBook; state.qoff = savedQoff; state.mapShown = savedShown; }
+      if (savedDone) { state.done = savedDone; state.states = savedStates; state.quests = savedQuests; state.compendium = savedBook; state.qoff = savedQoff; state.mapShown = savedShown; state.travelOpen = savedTravel; }
       liveStats = null; state.stats = savedStats;
       liveTilesSeen = false;
       if (liveHp != null) { liveHp = null; if (typeof reloadHeroPath === 'function') reloadHeroPath(); }
@@ -263,6 +266,7 @@ function noteDone(res) {
     liveDone.on = true; liveDone.ver = d.ver;
     state.done = d.done; state.states = d.states;
     if (d.shown) state.mapShown = d.shown;
+    if (d.travel) state.travelOpen = d.travel;
     if (d.quests && d.quests.length === savedQuests.length) { state.quests = d.quests; state.qoff = d.qoff || {}; }
     if (d.compendium && d.compendium.length === savedBook.length) state.compendium = d.compendium;
     liveStats = d.stats || null; state.stats = mergedStats();

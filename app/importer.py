@@ -549,6 +549,58 @@ class Import:
         self.warps = [[round(c, 1) for c in pos] for m, f, gy, ah, pos, dyn in self.actors
                       if m in ('MainField', 'MinusField') and 'WarpPoint' in gy]
         self.add_dungeons()
+        self.add_travel()
+
+    def add_travel(self):
+        """Each icon the game's own map can fast travel to gets `travel`: the test, in the form of `done`, that says the
+        game would take a travel there now (savestate.SaveState.travel_open; the card's Travel, livedata.travel_to).
+
+        Which icons: those whose key names a destination of the game's Travel (fasttravel.name_of: StartPos_C + a
+        shrine's key, StartPos_ + any other's) whose landing spot, in the game's start-position tables, stands on one of
+        its placed warp points within TRAVEL_NEAR: the 152 shrines, 120 lightroots, 15 Skyview Towers and five temple
+        entrances on 1.4.3, each 0.21 units or less from its warp point (2026-12-07). Hyrule Castle has a destination
+        but no warp point (306 units away), Tarrey Town's race likewise (436): the game's map travels to neither. The
+        Room of Awakening, the Hateno lab, the Spirit Temple's four depots and two warp points beside Forge Constructs
+        have warp points but no destination of that form, and the app's travel cannot reach them (docs/RESEARCH.md
+        "Travel on every icon the game's map travels to"). A shrine's place label has its key too: the icon takes it,
+        and a place label only where no other icon has that key (the temples).
+
+        The test: a temple's own unlock flag, its EnableWarpFlag in the game's dungeon settings
+        (OpenWarpPoint_LargeDungeonWater and the like, the field the map's data parser reads, main+0x207fb5c); any
+        other point has none in the files, so its `done` (a shrine cleared, a lightroot lit, a tower activated): the
+        game may offer Travel earlier (a tower once opened, a shrine once entered), which is not measured, and offering
+        a point the player has not unlocked is the mistake worth avoiding."""
+        import dungeonmaps
+        import fasttravel
+        try:
+            starts = fasttravel.starts(self.romfs)
+        except (OSError, ValueError, KeyError) as e:
+            print(f'travel points not read: {e!r}', flush=True)
+            return
+        try:
+            rows = t.byml(self.romfs.read(dungeonmaps.SETTINGS)).get('SettingTable', [])
+        except (OSError, ValueError, KeyError):
+            rows = []
+        flags = {}
+        for row in rows:
+            flag = str(row.get('EnableWarpFlag', ''))
+            m = dungeonmaps.PLACE.search(flag)
+            if m:
+                flags[m.group(0)] = flag
+        icons = {mk['key'] for mk in self.markers if mk.get('key') and mk['type'] != 'location'}
+        warps = getattr(self, 'warps', [])
+        for mk in self.markers:
+            key = mk.get('key')
+            if not key or (mk['type'] == 'location' and key in icons):
+                continue
+            name = next((n for n in ('StartPos_C' + key, 'StartPos_' + key) if n in starts), None)
+            if not name or not any(math.dist(p, w) <= TRAVEL_NEAR for p in starts[name] for w in warps):
+                continue
+            if key in flags:
+                mk['travel'] = {'bool': h(flags[key])}
+            elif not dungeonmaps.PLACE.fullmatch(key):
+                mk['travel'] = dict(mk['done'])
+            # (a temple whose own flag was not read is left out: its done is its visit, earlier than its warp point)
 
     def add_dungeons(self):
         """The game's maps of the temples and Hyrule Castle (dungeonmaps.py), and for each marker inside one of them its
@@ -978,6 +1030,10 @@ OWN_ICONS = {'StartPoint_WakeupAltar': 'StartPoint', 'HatenoLabo': 'Labo', 'Anci
              'LargeDungeonSoul': 'LargeDungeonSoul'}
 # Places drawn at their own fast-travel point, found by the start position named for it (Import.own_warp).
 OWN_WARPS = {'StartPoint_WakeupAltar': 'StartPos_StartIsland_WakeupAltar'}
+# How near a travel destination's landing spot must be to a placed warp point for its icon to be a travel point
+# (Import.add_travel): every one of the 292 on 1.4.3 is within 0.21 units, the nearest destination that is not one is
+# 306 units off (Hyrule Castle).
+TRAVEL_NEAR = 1.0
 LAYERS = {'G': 'surface', 'S': 'sky', 'U': 'depths'}
 TILE_RE = re.compile(r'UI/Map/MainField/([GSU])_(\d\d)-(\d\d)_(\d\d)(?:_([FT]+))?(?:_([AB]))?(?:_([AB]))?\.bntx\.zs$')
 

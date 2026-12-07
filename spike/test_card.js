@@ -74,28 +74,35 @@ check('pinned with the route on: no Route', acts(shrine) === 'pin,note', acts(sh
 focus.route = false;
 check('your stamp in the game: Remove too', acts({ type: 'stamp', slot: 3, layer: 'surface', pos: [0, 0, 0] }) === 'pin,note,route,remove');
 
-// ---- Travel: offered only for a shrine or a lightroot the save says is done, with the app able to drive the game
+// ---- Travel: offered on an icon the game's map travels to whose travel test holds (state.travelOpen, by icon index:
+// the server's map from importer.add_travel), with the app able to drive the game. The kind does not decide it: a tower
+// and a temple entrance travel as a shrine does; a chest never has an entry.
 const far = { type: 'shrine', key: 'Dungeon133', layer: 'surface', pos: [9, 9, 9] };
+const FAR = 3, SHUT = 4, TOWER = 5, TEMPLE = 6, CHEST = 7, NOKEY = 8;
+state.travelOpen = { [FAR]: '1', [SHUT]: '0', [TOWER]: '1', [TEMPLE]: '1', [NOKEY]: '1' };
+const travels = (m, i, done = true) => C.cardActions(m, done, i).some((a) => a[0] === 'travel');
 // The flag comes from the live reading through main.js noteTravel, cut out of the page's own script and fed readings
 // shaped as the server sends them: state.live is Link's position alone, and a check that set a made-up
 // state.live = {travel: true} once passed while no card in the page ever showed Travel (2026-12-01 to 2026-12-07).
 const M = loadParts(['main.js'], ['noteTravel'], { state });
 M.noteTravel({ running: true, pos: [1, 2, 3], travel: true });
 check('a reading that says the app can travel: the page keeps it', state.canTravel === true, state.canTravel);
-check('a done shrine the app can travel to: Travel', C.cardActions(far, true).some((a) => a[0] === 'travel'));
-check('the same shrine not done yet: no Travel', !C.cardActions(far, false).some((a) => a[0] === 'travel'));
+check('a travel point whose test holds: Travel', travels(far, FAR));
+check('  whatever its done flag says (the test is its own)', travels(far, FAR, false));
+check('one whose test does not hold: no Travel', !travels(far, SHUT));
 M.noteTravel({ running: true, pos: [1, 2, 3], travel: false });
-check('the app cannot drive this game: no Travel', !C.cardActions(far, true).some((a) => a[0] === 'travel'));
+check('the app cannot drive this game: no Travel', !travels(far, FAR));
 M.noteTravel({ running: false, travel: true });
-check('the game not running: no Travel, whatever else the reading says',
-      !C.cardActions(far, true).some((a) => a[0] === 'travel'));
+check('the game not running: no Travel, whatever else the reading says', !travels(far, FAR));
 M.noteTravel({ running: true, pos: [1, 2, 3], travel: true });
-check('a shrine the game has no key for: no Travel',
-      !C.cardActions({ type: 'shrine', layer: 'surface', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
-check('a lit lightroot: Travel',
-      C.cardActions({ type: 'lightroot', key: 'CheckPoint126', layer: 'depths', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
-check('a chest, done or not: no Travel',
-      !C.cardActions({ type: 'chest', key: 'x', layer: 'surface', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
+check('an icon with no game key: no Travel', !travels({ type: 'shrine', layer: 'surface', pos: [9, 9, 9] }, NOKEY));
+check('an activated Skyview Tower: Travel', travels({ type: 'tower', key: 'Tower15', layer: 'surface', pos: [9, 9, 9] }, TOWER));
+check('an open temple entrance: Travel',
+      travels({ type: 'location', key: 'LargeDungeonWater', cat: 'Dungeon', layer: 'sky', pos: [9, 9, 9] }, TEMPLE));
+check('a chest, done or not: no Travel', !travels({ type: 'chest', key: 'x', layer: 'surface', pos: [9, 9, 9] }, CHEST));
+state.travelOpen = {};
+check('no travel map yet (no save read): no Travel', !travels(far, FAR));
+state.travelOpen = { [FAR]: '1' };
 state.canTravel = false;
 {
   // applyLive keeps the flag on every reading, before anything in it can return early.
@@ -150,6 +157,21 @@ check('a place: its state as the map has it (shown by a flag of its own)', pe &&
 hidden.add(inn);
 check('...and none once the map hides its icon (the card then closes)', C.cardEntry() === null);
 hidden.add(stamp);
+// A temple entrance's card over its own map: kept whichever floor is on view (the entrance is drawn on its own floor
+// alone), and gone once the map is left and the world map hides it.
+const temple = { type: 'location', cat: 'Dungeon', key: 'LargeDungeonWater', layer: 'sky', pos: [7, 0, 7] };
+state.markers = [temple];
+state.done = '1';
+C.card.m = temple;
+C.card.key = markerKey(temple);
+hidden.add(temple);
+state.dungeon = { key: 'LargeDungeonWater', floor: 2 };
+const te = C.cardEntry();
+check('a temple card on another floor of its map: kept', te && te[0] === temple && te[3] === 0, te);
+state.dungeon = { key: 'LargeDungeonFire', floor: 0 };
+check('...but not over another temple\'s map', C.cardEntry() === null);
+state.dungeon = null;
+check('...nor once its map is left and the world map hides it', C.cardEntry() === null);
 
 // ---- not filled again while it is in use
 const edit = { hidden: true };

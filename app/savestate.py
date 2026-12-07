@@ -33,6 +33,8 @@ class SaveState:
         # The level sensor's tables (importer.sensor_tables): what a chest's weapon becomes for the save (chest_loot).
         self.sensor = data.get('levelsensor')
         self.upgrades = {i: m['upgrade'] for i, m in enumerate(self.markers) if m.get('upgrade')}
+        # The icons the game's map can fast travel to, and the test that says it would now (importer.add_travel).
+        self.travel_tests = {i: m['travel'] for i, m in enumerate(self.markers) if m.get('travel')}
         # What the page needs: no save tests; a place's category and type decide how the map names it.
         self.public = [{k: m[k] for k in ('type', 'name', 'layer', 'pos', 'cat', 'loctype', 'incity', 'icon', 'zpos', 'region',
                                           'contents', 'devices', 'glyph', 'key', 'ball', 'mask',
@@ -204,6 +206,7 @@ class SaveState:
         seen = {i: ''.join('1' if (f is not None and (sv.get('Int', f) or 0) >= 1) else '0' for f in m['seen'])
                 for i, m in enumerate(self.markers) if 'seen' in m}
         shown = self.shown(sv)
+        travel = self.travel_open(gb, ge, flags)
         counts = {}
         for m, b in zip(self.markers, bits):
             n, d = counts.get(m['type'], (0, 0))
@@ -251,7 +254,7 @@ class SaveState:
         qoff = self.quest_off(quests, sv)
         tracked = sv.get('UInt', savefields.TRACKED_QUEST)
         tracked = next((i for i, q in enumerate(self.adventure['quests']) if savefields.h(q['id']) == tracked), -1)
-        return {'loot': self.chest_loot(level), 'done': bits, 'states': states, 'seen': seen, 'shown': shown, 'stats': stats, 'tiles': tiles_, 'compendium': book, 'tracked': tracked,
+        return {'loot': self.chest_loot(level), 'done': bits, 'states': states, 'seen': seen, 'shown': shown, 'travel': travel, 'stats': stats, 'tiles': tiles_, 'compendium': book, 'tracked': tracked,
                 'quests': quests, 'qoff': qoff, 'profiles': profiles, 'pver': pver, 'dragon_book': self.dragon_book, 'stamps': self.stamps(sv),
                 'last_location': self.spot(sv.get('Vector3', savefields.FRONTIER_POS), path),
                 'medallions': mapmarks.medallion_spots(sv.get('Vector3Array', savefields.MEDALLIONS), sv.get('IntArray', savefields.MEDALLION_SET)),
@@ -298,6 +301,11 @@ class SaveState:
         return {i: '1' if boolexp.evaluate(f, self.show_exp, sv, self.enum_values) else '0'
                 for i, f in self.show_tests.items()}
 
+    def travel_open(self, gb, ge, flags):
+        """{marker index: '1' or '0'} for the icons the game's map can fast travel to: whether their travel test
+        (importer.add_travel) holds, read as test_done reads a done test."""
+        return {i: '1' if self.test_done(x, gb, ge, flags) else '0' for i, x in self.travel_tests.items()}
+
     def test_done(self, test, gb, ge, flags):
         """Whether a marker's done test holds, the Bools and Enums from gb(hash) and ge(hash) (the save's, or the
         game's own while it runs), the per-object flags (Bool64bitKey) from the set `flags`."""
@@ -340,6 +348,7 @@ class SaveState:
             for m in self.markers:
                 walk(m['done'])
                 walk(m.get('state'))
+                walk(m.get('travel'))
             bools.update(self.visit_fields)          # the places visited
             # The flags behind what the game's map shows (show_tests): the plain Bools and the BoolExps' operands.
             bools.update(f for f in self.show_tests.values() if f not in self.show_exp)

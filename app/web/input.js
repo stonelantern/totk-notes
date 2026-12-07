@@ -15,13 +15,15 @@ addEventListener('mouseup', (e) => {
   // A click (no drag) on an icon: the flash of light the game's map shows when an icon is chosen.
   if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) {
     decideEffect();
-    // A temple's or the Castle's icon opens its own map (dungeon.js); any other icon its card (card.js), and a click
-    // on no icon closes the card.
+    // A temple's or the Castle's icon opens its own map (dungeon.js), and a temple's its card over it too, for its
+    // Travel (a travel point: state.travelOpen has it); any other icon its card (card.js), and a click on no icon
+    // closes the card.
     const m = state.selected >= 0 ? state.markers[state.selected] : null;
     if (m && m.type === 'location' && typeof DUNGEONS !== 'undefined' && DUNGEONS.has(m.key)) {
       if (typeof closeCard === 'function') closeCard();
       const ld = state.linkDungeon;
       enterDungeon(m.key, ld && ld.key === m.key ? ld.floor : DUNGEONS.get(m.key).default);
+      if (typeof openCard === 'function' && state.travelOpen[state.selected] != null) openCard();
     } else if (typeof openCard === 'function') openCard();
   }
   drag = null;
