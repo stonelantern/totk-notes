@@ -233,13 +233,14 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.
   - Towers and temples built 2026-12-07 (docs/RESEARCH.md "Travel on every icon the game's map travels to"): to be
     travelled to once each on the game, a Depths temple from the surface among them.
-  - The eight travel points the app's route cannot reach yet: the Room of Awakening, the Hateno lab, the Spirit
-    Temple's four depots, two warp points beside Forge Constructs, and the Travel Medallions. The map's travel handler
-    for the other sub-kinds and the `WarpPos_*` table at main+0x371F1E0 are where to read; each unlock flag from the
-    code that reads it, not its name.
-  - When the game starts offering Travel for a shrine or a tower is not pinned down: only one the save says is done
-    (a tower launched from) is offered. Only the main recomp (game 1.4.3) is measured; every other build offers no
-    Travel.
+  - The game's own Travel rule per icon kind, the Room of Awakening, the Hateno lab and the Central Mine built
+    2026-12-07 (docs/RESEARCH.md "What unlocks each" and "Three by names of their own"): the Room and the lab to be
+    travelled to once on the game.
+  - Not reached: the Travel Medallions (a position and rotation from the save, main+0x1fd1470: needs a call the
+    stub cannot make, and the player's go-ahead), the Central Mine's icon (kind 15's StartPoint part at its warp
+    point, to compare with the game's map before drawing it), and Hyrule Castle (whether the game's map offers Travel
+    on it once visited, its row's flag: to look at on the game's map).
+  - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel.
 
 ## The order of the work from here (the player, 2026-11-24)
 
@@ -459,7 +460,8 @@ Special cases to check and build later:
   the next time a tower is opened (log flags, compare the game's map before and after).
 - Lightroots: shown once lit (`ArrivalPointState` Open). Whether an unlit one shows once Link has been near
   (`IsVisitLocation.CheckPointNNN`) is not checked: walk past one in the Depths without lighting it.
-- The same function tests `IsGet` of `Obj_Warp` (the Travel Medallion item), `OpenWarpPoint_BlueprintShrine` and
+- The same function tests `IsGet` of `Obj_Warp` (the game's "can travel" flag, not the Travel Medallion, which is
+  `Obj_WarpDLC`), `OpenWarpPoint_BlueprintShrine` and
   `IsAppearKorok` / `KorokCarryProgress == Clear`: to read for what each decides.
 - The Great Fairy Fountain's icon frame: the fairy (frame 2) is drawn; the game may draw the flower (frame 0).
 - Dispensers: after IsVisit the map's test has a radius check where a bit at +0x51 of the map object is set (likely

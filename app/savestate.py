@@ -317,6 +317,8 @@ class SaveState:
             return test['flag'] in flags
         if 'never' in test:
             return False
+        if 'all' in test:
+            return all(self.test_done(x, gb, ge, flags) for x in test['all'])
         return any(self.test_done(x, gb, ge, flags) for x in test['any'])
 
     def test_state(self, test, gb, ge):
@@ -342,7 +344,7 @@ class SaveState:
                 if 'enum' in test:
                     enums.add(test['enum'])
                 bools.update(test.get('count', ()))
-                for x in test.get('any', ()):
+                for x in (*test.get('any', ()), *test.get('all', ())):
                     walk(x)
 
             for m in self.markers:

@@ -2902,29 +2902,62 @@ landing spot in the start-position tables (`fasttravel.starts`, the files main+0
       8 others       none of that form          the Hateno Ancient Tech Lab (26 units from its place), the Room of
                                                 Awakening (28 from StartPos_StartIsland_WakeupAltar), the Spirit
                                                 Temple's four construct depots, and two points beside Forge Constructs
+                                                (the lab, the room and the Central Mine's, one of the two: see
+                                                "Three by names of their own" below)
 
 Two destinations of that form stand on no warp point: Hyrule Castle (306 units) and Tarrey Town's race (436); the
 game's map travels to neither. So a travel point is exactly an icon whose key names a destination standing on a
-warp point within a unit (`importer.Import.add_travel`, `TRAVEL_NEAR`): 292 on 1.4.3, nothing listed by hand. A
-shrine's place label carries its key too; the icon takes it.
+warp point within a unit (`importer.Import.add_travel`, `TRAVEL_NEAR`): 292 on 1.4.3, nothing listed by hand (and three
+by names of their own, below: 295 in all). A shrine's place label carries its key too; the icon takes it.
 
-**What unlocks each.** The temples have their own flag, `EnableWarpFlag` in the dungeon settings the app already reads
-for their maps: `OpenWarpPoint_LargeDungeonWater` and its siblings (Thunder's row is `LargeDungeonElectric_`, its flag
-named Thunder), apart from the visit that is the icon's `done`. That is the travel test of a temple; one whose flag
-cannot be read is not a travel point. The towers have none in the files: two flags each, `IsOpenCannon.TowerNN` (opened)
-and `IsActivateCannon.TowerNN` (launched), and the test is the second, the icon's `done`, as a shrine's is its Clear
-state (above, "Which shrines the app offers"): the stricter one, not the game's measured moment. Each icon's test is
-evaluated as the done tests are, from the save and live (`SaveState.travel_open`, the progress reply's and
-`/api/live/done`'s `travel`, the page's `state.travelOpen`); the card offers Travel where it holds, and the server
-checks it again (`livedata._unlocked`), refusing any key with no travel icon ('that is not a place'). A temple
+Each icon's test is evaluated as the done tests are, from the save and live (`SaveState.travel_open`, the progress
+reply's and `/api/live/done`'s `travel`, the page's `state.travelOpen`); the card offers Travel where it holds, and the
+server checks it again (`livedata._unlocked`), refusing any key with no travel icon ('that is not a place'). A temple
 entrance's click opens its map and now its card over it, which holds Travel.
 
-**The eight others, not reached yet.** The game's code pairs some places with a warp position of their own
-(`WarpPos_StartIsland_WakeupAltar`, `HatenoAncientCivilLabo_WarpPos`, `WarpPoint_BlueprintShrine`, in a table at
-main+0x371F1E0), and the map's travel handler takes only two sub-kinds through the start-position names (6 with
-`StartPos_C%s`, 8 with `StartPos_%s`, main+0x215bdec); the others go elsewhere, not read yet. GameData has flags whose
-names look like their unlocks (`SageOfSky_IsActivateWarpMarkerInWakeUpRoom`, `SageOfSoul_Warp_*Container` beside
-`SageOfSoul_WarpIgnore_*Container`, `OpenWarpPoint_BlueprintShrine`), but a name is not proof: the code that reads each
-has to be found. The Travel Medallions are the same question again, and the one players will miss most. Sending
-`StartPos_StartIsland_WakeupAltar` for the room would land Link 28 units from its warp point, a guess, so it is not
-done. Their cards show no Travel until the route is found.
+**What unlocks each: the game's own rule (2026-12-07, second pass; the player asked that the app follow the game's
+rules exactly).** The first pass took each point's `done` (a shrine cleared, a tower launched) as the safe side. The
+rule is in the map's code: the function that writes the button guide under the cursor (main+0x2155190, the
+`Guide_%s` labels, all "Travel" in `LayoutMsg/AppMap_00.msbt`) switches on the icon's kind (the kind names at
+main+0x372B610+0x178: 5 Cannon, 6 Dungeon, 7 LargeDungeon, 15 StartPoint, 16 Labo, 23 WarpMarker) and shows Travel
+only when:
+
+    every kind      IsGet.Obj_Warp first (main+0x3d01a0: struct IsGet, member Obj_Warp); no item text, not the
+                    Travel Medallion (that is Obj_WarpDLC); every save here has it
+    Cannon          IsActivateCannon.<tower> (main+0x21568e0)
+    Dungeon, sub 6  DungeonState.<shrine> Open, Enter or Clear; or, while Hidden or Appear,
+    (a shrine)      KeyCrystalDungeonState.<shrine> == PointAndActiveWarp (main+0x215693c; every shrine has a member)
+    Dungeon, sub 8  ArrivalPointState.<lightroot> == Open (Close: none; main+0x21577b0)
+    (a lightroot)
+    LargeDungeon    the temple's row of the dungeon settings by its name (Water 1 ... Castle 6, main+0x2158200, the
+                    rows at +0x18 + index x 0x208, main+0x406ccc): its EnableWarpFlag
+    StartPoint      nothing more (main+0x2157fe0); its second record's icon exists only with
+                    OpenWarpPoint_BlueprintShrine (main+0x20fa8d0)
+    Labo            UpgradeOfPurahPad1_WarpPoint_StartUp (main+0x21582c4)
+    WarpMarker      nothing more (main+0x2157fe0)
+
+So a shrine the player has opened or entered offers Travel before it is cleared, which the first pass missed, and a
+crystal shrine whose crystal has woken its warp offers it while still Hidden or Appear. The importer writes these
+tests (`importer.Import.add_travel`, the `all` and `any` forms), and `spike/test_travelpoints.py` checks each state.
+
+**Three by names of their own (2026-12-07).** The travel handler (main+0x215b664) sends kind 15 by the record's
+index from the table main+0x371F220: `WarpPos_StartIsland_WakeupAltar` (the Room of Awakening) or
+`WarpPoint_BlueprintShrine` (the Great Abandoned Central Mine), through the same main+0x1fd1700 as the start
+positions; both names are in the tables (`fasttravel.starts` now takes every key), each within a unit of a warp
+point. Kind 16, the Hateno lab, goes through main+0x1fd1470 with a position and rotation, the record's +0xB4 and
++0xC0; the map's data reader fills them (main+0x96f780) with the Trans and Rot of `HatenoAncientCivilLabo_WarpPos` in
+`[main+0x3961B10]+0xC8`, the very table main+0x1fd1700 looks names up in first. A travel by that name therefore lands
+Link on the same spot facing the same way; the one difference is that the name route keeps the name as the travel's
+own, where main+0x1fd1470 leaves it blank. The importer pairs the three with their places in `OWN_TRAVEL` and stores
+each point's name as `dest`, which `livedata.travel_to` sends. The Akkala lab is no travel point: kind 16 has one
+record, Hateno's. The Central Mine has no icon in the app yet (it is a place name), so it has no card and no Travel.
+
+**Not reached.** The Travel Medallions (kind 23): the handler reads their position and rotation from the save
+(`MapData.IconData.<member>[index].Pos` and `.Rot`, main+0x215bb4c) and calls main+0x1fd1470 with them; there is no
+name to send, and the app's stub passes the target's address as the third argument, so a call with a rotation needs a
+mechanism of its own. Hyrule Castle: its settings row's flag is `IsVisitLocation.LargeDungeonHyruleCastle` and the
+guide's switch has its name (row 6), so the game's map may offer Travel there once the castle is visited, to
+`StartPos_LargeDungeonHyruleCastle`, which stands on no warp point; whether the castle is a kind-7 icon on the game's
+map is not read yet. Of the two warp points beside Forge Constructs, the one at (-821.8, -417.8, 1940.6) is the Central
+Mine's (`WarpPoint_BlueprintShrine`); the other (2945.8, -348.5, 3339.8) and the Spirit Temple's four depots have no
+name in the tables within a unit and belong to no icon kind the guide offers Travel on.

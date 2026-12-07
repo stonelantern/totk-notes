@@ -5,6 +5,7 @@ Each marker: {type, name, layer (sky|surface|depths), pos [x, y, z], done: <save
   {"enum": field, "is": value}    an Enum field holds the hash of a value
   {"flag": key}                   a Bool64bitKey (per-object flag) is set
   {"any": [test, ...]}            one of several
+  {"all": [test, ...]}            every one of several (a travel test, Import.add_travel)
   {"never": true}                 nothing to do (Device Dispensers)
 Fields are murmur3 hashes, as in the save. Needs gdl.pkl (GameDataList) and actors.pkl (actors.py).
 """
@@ -555,21 +556,30 @@ class Import:
         """Each icon the game's own map can fast travel to gets `travel`: the test, in the form of `done`, that says the
         game would take a travel there now (savestate.SaveState.travel_open; the card's Travel, livedata.travel_to).
 
-        Which icons: those whose key names a destination of the game's Travel (fasttravel.name_of: StartPos_C + a
-        shrine's key, StartPos_ + any other's) whose landing spot, in the game's start-position tables, stands on one of
-        its placed warp points within TRAVEL_NEAR: the 152 shrines, 120 lightroots, 15 Skyview Towers and five temple
-        entrances on 1.4.3, each 0.21 units or less from its warp point (2026-12-07). Hyrule Castle has a destination
-        but no warp point (306 units away), Tarrey Town's race likewise (436): the game's map travels to neither. The
-        Room of Awakening, the Hateno lab, the Spirit Temple's four depots and two warp points beside Forge Constructs
-        have warp points but no destination of that form, and the app's travel cannot reach them (docs/RESEARCH.md
-        "Travel on every icon the game's map travels to"). A shrine's place label has its key too: the icon takes it,
-        and a place label only where no other icon has that key (the temples).
+        The icon also gets `dest`, the name the game's Travel is given for it (livedata.travel_to sends that name and
+        no other).
 
-        The test: a temple's own unlock flag, its EnableWarpFlag in the game's dungeon settings
-        (OpenWarpPoint_LargeDungeonWater and the like, the field the map's data parser reads, main+0x207fb5c); any
-        other point has none in the files, so its `done` (a shrine cleared, a lightroot lit, a tower activated): the
-        game may offer Travel earlier (a tower once opened, a shrine once entered), which is not measured, and offering
-        a point the player has not unlocked is the mistake worth avoiding."""
+        Which icons: those whose key names a destination of the game's Travel (StartPos_C + a shrine's key, StartPos_ +
+        any other's, the names the map's travel handler builds, main+0x215b664) whose landing spot, in the game's
+        start-position tables, stands on one of its placed warp points within TRAVEL_NEAR: the 152 shrines, 120
+        lightroots, 15 Skyview Towers and five temple entrances on 1.4.3, each 0.21 units or less from its warp point
+        (2026-12-07); and the three places in OWN_TRAVEL, which the handler sends by names of their own. Hyrule Castle
+        has a destination but no warp point (306 units away), Tarrey Town's race likewise (436). The Spirit Temple's
+        four depots and two warp points beside Forge Constructs have warp points but are no icon the map travels to
+        (docs/RESEARCH.md "Travel on every icon the game's map travels to"). A shrine's place label has its key too:
+        the icon takes it, and a place label only where no other icon has that key (the temples).
+
+        The test is the one the game's map reads before it offers Travel on the icon (its guide, main+0x2155190, which
+        shows "Travel" or nothing): every one needs the Purah Pad's travel (IsGet.Obj_Warp), then
+          a Skyview Tower: activated (IsActivateCannon.<no>, its `done`);
+          a shrine: its DungeonState Open, Enter or Clear, or its KeyCrystalDungeonState PointAndActiveWarp (a crystal
+            shrine whose warp the crystal has woken while the shrine is still Hidden or Appear);
+          a lightroot: its ArrivalPointState Open (its `done`);
+          a temple: its EnableWarpFlag in the game's dungeon settings (OpenWarpPoint_LargeDungeonWater and the like,
+            the field the map's data parser reads, main+0x207fb5c);
+          an OWN_TRAVEL place: its own flags there.
+        Medallions (the map's WarpMarker) are not icons of the app, and the handler travels to them by a position
+        from the save, not by a name (docs/RESEARCH.md)."""
         import dungeonmaps
         import fasttravel
         try:
@@ -587,20 +597,46 @@ class Import:
             m = dungeonmaps.PLACE.search(flag)
             if m:
                 flags[m.group(0)] = flag
+        def member(struct, key):
+            try:
+                return self.member(struct, key)
+            except KeyError:              # (another build's game data without that struct: no travel by it)
+                return None
+
+        pad = member('IsGet', 'Obj_Warp')
+        if not pad:
+            print('travel points not read: no IsGet.Obj_Warp in the game data', flush=True)
+            return
         icons = {mk['key'] for mk in self.markers if mk.get('key') and mk['type'] != 'location'}
         warps = getattr(self, 'warps', [])
         for mk in self.markers:
             key = mk.get('key')
             if not key or (mk['type'] == 'location' and key in icons):
                 continue
-            name = next((n for n in ('StartPos_C' + key, 'StartPos_' + key) if n in starts), None)
+            own = OWN_TRAVEL.get(key) if mk['type'] == 'location' else None
+            names = (own[0],) if own else ('StartPos_C' + key, 'StartPos_' + key)
+            name = next((n for n in names if n in starts), None)
             if not name or not any(math.dist(p, w) <= TRAVEL_NEAR for p in starts[name] for w in warps):
                 continue
-            if key in flags:
-                mk['travel'] = {'bool': h(flags[key])}
-            elif not dungeonmaps.PLACE.fullmatch(key):
-                mk['travel'] = dict(mk['done'])
-            # (a temple whose own flag was not read is left out: its done is its visit, earlier than its warp point)
+            if own:
+                test = [{'bool': h(f)} for f in own[1]]
+            elif mk['type'] == 'location' and key in flags:
+                test = [{'bool': h(flags[key])}]
+            elif mk['type'] == 'shrine':
+                state = mk['done'].get('enum')
+                crystal = member('KeyCrystalDungeonState', key)
+                # (Open, Enter and Clear are three of the five states; the crystal's arm stands for "Hidden or Appear,
+                # and the crystal's warp awake", the guide's branch for those two, since with any other state the
+                # shrine already passes)
+                test = [{'any': [{'enum': state, 'is': h(s)} for s in ('Open', 'Enter', 'Clear')]
+                         + ([{'enum': crystal, 'is': h('PointAndActiveWarp')}] if crystal else [])}] if state else None
+            elif mk['type'] in ('tower', 'lightroot'):
+                test = [dict(mk['done'])]
+            else:
+                test = None   # (a temple whose own flag was not read: its done is its visit, earlier than its warp)
+            if test is not None:          # (the Room's is empty: the Purah Pad's travel alone)
+                mk['travel'] = {'all': [{'bool': pad}] + test}
+                mk['dest'] = name
 
     def add_dungeons(self):
         """The game's maps of the temples and Hyrule Castle (dungeonmaps.py), and for each marker inside one of them its
@@ -1030,6 +1066,17 @@ OWN_ICONS = {'StartPoint_WakeupAltar': 'StartPoint', 'HatenoLabo': 'Labo', 'Anci
              'LargeDungeonSoul': 'LargeDungeonSoul'}
 # Places drawn at their own fast-travel point, found by the start position named for it (Import.own_warp).
 OWN_WARPS = {'StartPoint_WakeupAltar': 'StartPos_StartIsland_WakeupAltar'}
+# The places the game's map travels to by names of their own, not StartPos_ + the icon's key (Import.add_travel): its
+# travel handler (main+0x215b664) sends kind 15 (StartPoint) by the record's index from the table main+0x371f220,
+# WarpPos_StartIsland_WakeupAltar (the Room of Awakening) or WarpPoint_BlueprintShrine (the Great Abandoned Central
+# Mine), and kind 16 (Labo) by the Trans and Rot the map's data reader took from HatenoAncientCivilLabo_WarpPos
+# (main+0x96f780) in the very table main+0x1fd1700 looks names up in ([main+0x3961b10]+0xC8), so a travel by that name
+# lands Link on the same spot facing the same way. With each, the flags the game reads besides IsGet.Obj_Warp before
+# it offers Travel: the lab's guide reads UpgradeOfPurahPad1_WarpPoint_StartUp (main+0x21582c4), and the Central
+# Mine's icon is on the map only once OpenWarpPoint_BlueprintShrine is set (main+0x20fa8d0).
+OWN_TRAVEL = {'StartPoint_WakeupAltar': ('WarpPos_StartIsland_WakeupAltar', ()),
+              'MinusField_BluePrintShrine': ('WarpPoint_BlueprintShrine', ('OpenWarpPoint_BlueprintShrine',)),
+              'HatenoLabo': ('HatenoAncientCivilLabo_WarpPos', ('UpgradeOfPurahPad1_WarpPoint_StartUp',))}
 # How near a travel destination's landing spot must be to a placed warp point for its icon to be a travel point
 # (Import.add_travel): every one of the 292 on 1.4.3 is within 0.21 units, the nearest destination that is not one is
 # 306 units off (Hyrule Castle).

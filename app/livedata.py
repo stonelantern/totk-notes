@@ -449,7 +449,7 @@ def _travel_point(key):
 
 def _unlocked(key):
     """Whether the game, as it holds the save now, would travel to that point: the icon's travel test
-    (importer.add_travel; a temple's warp point open, a shrine cleared, a lightroot lit, a tower activated), read through
+    (importer.add_travel: the game's map's own rule, a shrine opened, a temple's warp point open ...), read through
     the live game data. True, False, or None when the app cannot tell -- no markers yet, or no live data. The card
     offers only what this says, and the server checks it again rather than trust the page."""
     st = appstate.STATE
@@ -506,7 +506,7 @@ def travel_to(req, wait=True):
         return _answer(key, '', {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
     if point is None:
         return _answer(key, '', {'ok': False, 'why': 'that is not a place'})
-    name = fasttravel.name_of(key)
+    name = point.get('dest')
     if not name:
         return _answer(key, '', {'ok': False, 'why': 'the game cannot travel there'})
     try:

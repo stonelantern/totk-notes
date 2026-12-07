@@ -127,9 +127,9 @@ function cardActions(m, done, i) {
 }
 
 // Whether the app can make the game fast travel to this icon (i, its index): one the game's map travels to, whose
-// travel test holds for the save as the game has it now (state.travelOpen, from importer.add_travel: a temple's warp
-// point open, a shrine cleared, a lightroot lit, a tower activated), with the game running and the app able to drive
-// it (state.canTravel, the status row). The server checks it all again (livedata.travel_to).
+// travel test holds for the save as the game has it now (state.travelOpen, from importer.add_travel, the game's map's
+// own rule: a shrine opened, a lightroot lit, a tower activated, a temple's warp point open), with the game running and
+// the app able to drive it (state.canTravel, the status row). The server checks it all again (livedata.travel_to).
 function canTravelTo(m, i) {
   return !!(state.canTravel && m.key && state.travelOpen && state.travelOpen[i] === '1');
 }

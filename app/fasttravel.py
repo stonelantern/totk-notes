@@ -93,8 +93,9 @@ _names = None              # the set of names the tables hold, read once
 def starts(romfs=None):
     """{name: [where Link lands, ...]} for every name the game's Travel can be given, from its own files:
     `StartPos_CDungeon133` and the like, the keys of the tables main+0x1fd1700 looks up (the format string
-    main+0x2c3cde6 names the files), each keyed by a map-grid cell holding its {Rot, Trans}. A table that cannot be
-    read is left out."""
+    main+0x2c3cde6 names the files), each keyed by a map-grid cell holding its {Rot, Trans}. Every key is taken, not
+    only StartPos_ ones: the map's travel sends a few names of their own (importer.OWN_TRAVEL), and which names the
+    app may send is the icons' `dest`, not this list (livedata.travel_to). A table that cannot be read is left out."""
     r = romfs or t.RomFS()
     out = {}
 
@@ -115,7 +116,7 @@ def starts(romfs=None):
         except (OSError, ValueError, KeyError):
             continue
         for k, v in table.items():
-            if k.startswith('StartPos_'):
+            if k:
                 out.setdefault(k, [])
                 walk(k, v)
     return out
@@ -131,17 +132,6 @@ def names(romfs=None):
                             # the rest of the run)
         _names = out
     return _names
-
-
-def name_of(key, romfs=None):
-    """The start-position name for a point the app knows by the game's own key (a shrine's `Dungeon133`, a
-    lightroot's `CheckPoint126`), or None. The handler builds either `StartPos_C%s` or `StartPos_%s` by the point's
-    sub-kind, but no name exists in both forms, so looking both up is exact rather than a guess."""
-    have = names(romfs)
-    for n in ('StartPos_C' + key, 'StartPos_' + key):
-        if n in have:
-            return n
-    return None
 
 
 # Whether the arming thread is lifted above normal for the window (see tight()). Off: what ships is what was
