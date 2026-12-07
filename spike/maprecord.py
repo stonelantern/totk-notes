@@ -50,6 +50,19 @@ def screens(live):
     return out
 
 
+def places(live):
+    """The addresses of the two MapData flags' values in the game's GameData (gamedata.get's own arithmetic), so that
+    they can be read at 1 ms without a lookup each time."""
+    out = {}
+    for name, h in (('IsWarpRequested', WARP_REQ), ('IsOpenMessageDialog', DIALOG)):
+        live.field('Bool', h)                       # finds the Bool table
+        gd = live._gamedata('Bool')
+        d = gd.types.get('Bool') if gd else None
+        out[name] = d['entries'] + d['names'][h] * d['stride'] + d['value'] if d and h in d['names'] else None
+        print('  %s at %s' % (name, hex(out[name]) if out[name] else 'not found'))
+    return out
+
+
 def main(seconds=60.0):
     live = livegame.Live()
     live.position()
@@ -74,17 +87,26 @@ def main(seconds=60.0):
             print('  %#010x %-14s %s state %s%s' % (ident, livedata.MENU_SCREENS[ident],
                                                    ('%#x vt main+%#x' % (obj, vt)) if obj else '(none)', st, mark))
         print('recording for %g s. In the game: open the map, pick a shrine, choose Travel, confirm.' % seconds)
-        print('%9s %7s  %s' % ('ms', 'frame', 'what changed'))
-        last, t0, f0 = {}, time.perf_counter(), g.frames()
+        flags = places(live)
+        objs, t_objs = screens(live), time.perf_counter()
+        print('%9s  %s' % ('ms', 'what changed'))
+        last, t0 = {}, time.perf_counter()
         end = t0 + seconds
         while time.perf_counter() < end:
-            now = {'IsWarpRequested': live.field('Bool', WARP_REQ),
-                   'IsOpenMessageDialog': live.field('Bool', DIALOG),
-                   'helper +0x18 (the queue fills it)': g.u64(s20 + ft.HELPER_POS),
-                   'Link warping': live.warping()}
+            # The flags are read at their own addresses, both copies (the game writes the value, then its copy): a
+            # field() lookup per read was too slow to see IsWarpRequested at 1 (the first recording, 2026-12-07).
+            now = {}
+            for name, a in flags.items():
+                b = g.p.read(a, 2) if a else None
+                now[name] = (b[0] if b[0] == b[1] else '%d/%d' % (b[0], b[1])) if b else None
+            now['helper +0x18 (the queue fills it)'] = g.u64(s20 + ft.HELPER_POS)
+            now['Link warping'] = live.warping()
             try:
-                for ident, (obj, st) in screens(live).items():
-                    now['screen %#010x (%s)' % (ident, livedata.MENU_SCREENS[ident])] = st
+                if time.perf_counter() - t_objs > 0.05:          # the screens' objects, found again 20 times a second
+                    objs, t_objs = screens(live), time.perf_counter()
+                for ident, (obj, _) in objs.items():
+                    now['screen %#010x (%s)' % (ident, livedata.MENU_SCREENS[ident])] = (
+                        g.p.read(obj + lf.SCREEN_STATE, 1)[0] if obj else None)
                     if found is None and obj and g.u64(obj) - base == HANDLER_VT:
                         found = obj
                 if found:
@@ -94,11 +116,9 @@ def main(seconds=60.0):
             changed = {k: v for k, v in now.items() if last.get(k, '-') != v}
             if changed:
                 t = (time.perf_counter() - t0) * 1e3
-                print('%9.1f %7d  %s' % (t, (g.frames() - f0) & 0xFFFFFFFF,
-                                         '; '.join('%s = %s' % (k, hex(v) if isinstance(v, int) and v > 9 else v)
-                                                   for k, v in changed.items())))
+                print('%9.1f  %s' % (t, '; '.join('%s = %s' % (k, hex(v) if isinstance(v, int) and v > 9 else v)
+                                                  for k, v in changed.items())), flush=True)
                 last.update(changed)
-            time.sleep(0.001)
     finally:
         g.close()
 

@@ -362,14 +362,23 @@ class GameData:
                         return {'entries': entries, 'stride': stride, 'count': n, 'value': off}
         return None
 
-    def get(self, typ, h):
-        """The field's live value (a number, or a tuple for a vector), or None if it cannot be read."""
+    def address(self, typ, h):
+        """Where the field's value is in the game (its second byte or word follows it), or None if not found. For a
+        caller that must read or write it again within a frame, without a lookup each time (the map's close,
+        livedata.map_close_plan)."""
         if typ not in self.types:
             self.types[typ] = self._find(typ)
         d = self.types[typ]
         if not d or h not in d['names']:
             return None
-        a = d['entries'] + d['names'][h] * d['stride'] + d['value']
+        return d['entries'] + d['names'][h] * d['stride'] + d['value']
+
+    def get(self, typ, h):
+        """The field's live value (a number, or a tuple for a vector), or None if it cannot be read."""
+        a = self.address(typ, h)
+        if a is None:
+            return None
+        d = self.types[typ]
         b = self.p.read(a, 2 * d['size'])
         if not b:
             return None

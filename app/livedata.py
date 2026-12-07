@@ -286,7 +286,9 @@ PLAIN = {
     'the game is loading': 'The game is loading.',
     'Link is already travelling': 'Link is already travelling.',
     'Link is somewhere the app will not travel from': 'Link is somewhere the app will not travel from.',
-    'a menu is open: the map': "Close the game's map first, then press Travel.",
+    'a dialog is open on the map': "Close the dialog on the game's map first, then press Travel.",
+    'the map is opening or closing': "The game's map is opening or closing; press Travel again in a moment.",
+    'the app cannot close the map': "Close the game's map first, then press Travel.",
     'a menu is open: the inventory': 'Close the inventory first, then press Travel.',
     'a menu is open: a menu': "Close the game's menu first, then press Travel.",
     'this game version has not been measured for fast travel':
@@ -326,21 +328,24 @@ UNSAID = 'It did not go through. Link has not moved.'
 # The game's menus, by the ids of the UI screens each one brings up (docs/RESEARCH.md "Telling an open menu
 # apart"). Read from the UI manager's own table, the one loadingfade uses, where a screen has a state byte: 0
 # closed, 1 opening, 2 open, 3 closing. M does not open a map of its own -- it opens the pause menu on its Map tab
-# -- so the frame 0x6735fef9 comes up for both and the others say which tab it is on. These are the measured
-# build's; another build is not offered fast travel at all, so there is nothing to find there.
-MENU_SCREENS = {0x6735FEF9: 'a menu', 0xB35060D5: 'the map', 0x257932C8: 'the map',
+# -- so the frame 0x6735fef9 comes up for both and the others say which tab it is on. 0x2D814BFA is also the layer
+# the map's own dialogs are drawn on ("Travel here?": a recording of the game's own Travel, 2026-12-07). These are
+# the measured build's; another build is not offered fast travel at all, so there is nothing to find there.
+MENU_FRAME = 0x6735FEF9
+MENU_SCREENS = {MENU_FRAME: 'a menu', 0xB35060D5: 'the map', 0x257932C8: 'the map',
                 0xEF4DD7AE: 'the inventory', 0xF97AB744: 'the inventory', 0x2D814BFA: 'the inventory'}
+MAP_DIALOG = 0x2D814BFA
 UNREAD = 'unread'      # what menu_open answers when it cannot tell, which is not the same as "nothing is open"
+# The two MapData flags the map's own graph (Sequence/Map.module.ainb) reads, as GameData Bool hashes (gdl.pkl):
+# IsWarpRequested closes the map after a travel (fasttravel._close_map); while IsOpenMessageDialog is set the graph
+# does nothing at all.
+WARP_REQUESTED = 1140507180
+OPEN_DIALOG = 3417405769
 
 
-def menu_open():
-    """Which of the game's menus is up ('the map', 'the inventory', 'a menu'), None when it can see that none is, or
-    UNREAD when it cannot see at all -- the UI manager not found yet (the first 0.6 s after the app attaches,
-    measured 2026-12-02) or a read that failed. Needs livegame's lock held. An earlier version answered None in
-    both cases, so the first travel after a start skipped the menu check altogether (audit, 2026-12-02).
-
-    A screen counts as up while it is opening, open or closing (states 1, 2 and 3): a travel asked for while the
-    menu is still on its way out would meet it as surely as one asked for while it is open."""
+def menu_screens():
+    """Each of MENU_SCREENS's screens as (its object, its state byte), the object 0 where the game has none, or UNREAD
+    when the UI manager cannot be read (menu_open). Needs livegame's lock held."""
     import loadingfade as lf
     scr = livegame.LIVE.loading
     r = livegame.LIVE.proc
@@ -354,20 +359,75 @@ def menu_open():
         cap = struct.unpack('<I', r.read(look + lf.LOOK_CAPACITY, 4))[0] if look else 0
         if not table or not entries or not 0 < cap < 1 << 16:
             return UNREAD
-        seen = set()
-        for ident, what in MENU_SCREENS.items():
+        out = {}
+        for ident in MENU_SCREENS:
             i = lf.lookup(r.read, entries, cap, ident)
-            if i is None:
-                continue
-            s = r.u64(table + 8 * i)
-            if s and r.read(s + lf.SCREEN_STATE, 1)[0] in (1, 2, 3):
-                seen.add(what)
+            s = r.u64(table + 8 * i) if i is not None else 0
+            out[ident] = (s, r.read(s + lf.SCREEN_STATE, 1)[0] if s else 0)
+        return out
     except (OSError, struct.error, TypeError, ValueError):
         return UNREAD
+
+
+def menu_open():
+    """Which of the game's menus is up ('the map', 'the inventory', 'a menu'), None when it can see that none is, or
+    UNREAD when it cannot see at all -- the UI manager not found yet (the first 0.6 s after the app attaches,
+    measured 2026-12-02) or a read that failed. Needs livegame's lock held. An earlier version answered None in
+    both cases, so the first travel after a start skipped the menu check altogether (audit, 2026-12-02).
+
+    A screen counts as up while it is opening, open or closing (states 1, 2 and 3): a travel asked for while the
+    menu is still on its way out would meet it as surely as one asked for while it is open."""
+    screens = menu_screens()
+    if screens == UNREAD:
+        return UNREAD
+    seen = {MENU_SCREENS[i] for i, (_, st) in screens.items() if st in (1, 2, 3)}
     for what in ('the map', 'the inventory', 'a menu'):
         if what in seen:
             return what
     return None
+
+
+def map_close_plan():
+    """With the game's map open, what fasttravel needs to close it the way the game's own Travel does after the
+    travel has gone (fasttravel._close_map): (plan, None, ''), or (None, the reason code the travel is refused with,
+    which reading led to it, for the report: two different readings say a dialog is up).
+    Needs livegame's lock held. Everything is found here, before the travel, so that nothing between the travel and
+    the flag's write waits for this lock: the game sets the flag a millisecond after its own travel is queued.
+
+    Only one state is closed: the menu's frame and the map tab's screens open (state 2), every other tab's screen
+    closed, and both MapData flags 0/0. A map with its own dialog up is refused (the dialog's layer is open; the
+    graph's dialog flag was not seen set even then, so it is checked as well but not relied on), and so is a map
+    still opening or closing."""
+    import loadingfade as lf
+    screens = menu_screens()
+    if screens == UNREAD:
+        return None, 'the app cannot see the game yet', 'the menu screens could not be read'
+    maps = [i for i, w in MENU_SCREENS.items() if w == 'the map'] + [MENU_FRAME]
+    others = [i for i, w in MENU_SCREENS.items() if w == 'the inventory']
+    def states(ids):
+        return ', '.join('%#x in state %d' % (i, screens[i][1]) for i in ids)
+    if any(screens[i][1] for i in others if i != MAP_DIALOG):
+        return None, 'a menu is open: the inventory', states(others)
+    if screens[MAP_DIALOG][1]:
+        return None, 'a dialog is open on the map', 'its layer: ' + states([MAP_DIALOG])
+    if any(screens[i][1] != 2 or not screens[i][0] for i in maps):
+        return None, 'the map is opening or closing', states(maps)
+    try:
+        gd = livegame.LIVE._gamedata('Bool')
+        flag = gd.address('Bool', WARP_REQUESTED) if gd else None
+        dialog = gd.address('Bool', OPEN_DIALOG) if gd else None
+        r = livegame.LIVE.proc
+        if flag is None or dialog is None or r is None:
+            return None, 'the app cannot close the map', "the MapData flags were not found in the game's data"
+        d, f = r.read(dialog, 2), r.read(flag, 2)
+        if d != bytes(2):
+            return None, 'a dialog is open on the map', 'MapData.IsOpenMessageDialog reads %r' % d
+        if f != bytes(2):
+            return None, 'the app cannot close the map', 'MapData.IsWarpRequested reads %r' % f
+    except (OSError, struct.error, LookupError, ValueError, TypeError) as e:
+        return None, 'the app cannot close the map', 'reading the MapData flags: %s' % e
+    return {'flag': flag, 'dialog': dialog, 'open': [screens[i][0] for i in maps],
+            'shut': [screens[i][0] for i in others if screens[i][0]], 'state': lf.SCREEN_STATE}, None, ''
 
 
 # The keys the app may ask the game to travel to: a shrine's or a lightroot's, by the name the game gives its map
@@ -444,6 +504,9 @@ def travel_to(req, wait=True):
             warp = health._try('warp', livegame.LIVE.warping) if running else None
             where = health._try('map', livegame.LIVE.map_name) if running else None
             menu = health._try('menu', menu_open, UNREAD) if running else UNREAD
+            plan, closing, why_not = (health._try('mapclose', map_close_plan,
+                                                  (None, 'the app cannot close the map', 'its reading raised'))
+                                      if running and menu == 'the map' else (None, None, ''))
             unlocked = health._try('unlocked', lambda: _unlocked(key)) if running else None
     except Exception as e:                     # noqa: BLE001 (a reading gone wrong refuses; it never lets it through)
         return _answer(key, name, {'ok': False, 'why': 'the app cannot see the game yet', 'detail': str(e)})
@@ -460,16 +523,17 @@ def travel_to(req, wait=True):
     # would refuse a travel the game itself would allow.
     if where not in ('MainField', 'MinusField'):
         return _answer(key, name, {'ok': False, 'why': 'Link is somewhere the app will not travel from'})
-    if menu:
-        # A travel asked for with a menu up would be taken by the game and the menu would stay over it: the step
-        # that closes the game's own map reads MapData.IsWarpRequested, which only the game's own Travel sets, and
-        # no other menu has a close step at all (docs/RESEARCH.md).
+    if menu == 'the map' and plan is None:
+        return _answer(key, name, {'ok': False, 'why': closing or 'the app cannot close the map', 'detail': why_not})
+    if menu and menu != 'the map':
+        # A travel asked for with any other menu up would be taken by the game and the menu would stay over it: only
+        # the map has a step that closes it after a travel (MapData.IsWarpRequested, which the app sets for it).
         return _answer(key, name, {'ok': False, 'why': 'a menu is open: ' + menu})
     if unlocked is None:
         return _answer(key, name, {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
     if not unlocked:
         return _answer(key, name, {'ok': False, 'why': 'that place is not unlocked yet'})
-    out = fasttravel.go(name, pid=pid)
+    out = fasttravel.go(name, pid=pid, close_map=plan) if plan else fasttravel.go(name, pid=pid)
     if wait and not out.get('ok') and out.get('why') == PAUSED:
         out, start = _wait_for_game(key, name, pid)
         out = _answer(key, name, out)      # recorded before the wait starts, so the report keeps them in order
@@ -487,7 +551,10 @@ def travel_to(req, wait=True):
 # replaces an older one.
 PAUSED = 'the game is paused because its window is not in front'
 WAIT_FOR = 60.0       # how long the app waits for the click: the player's time to switch windows, not a measurement
-WAIT_STEP = 0.25      # how often it looks: the game's frame counter, read twice this far apart (fasttravel.Game.frames)
+WAIT_STEP = 0.25      # how long between two looks at whether the game draws (fasttravel.Game.drawing)
+WAIT_LOOK = 0.04      # how long each look spins: a frame at 25 fps. Shorter than the travel's own look (DRAWING, two
+                      # frames at 30 fps), since a look that misses only waits for the next; the spin is what costs
+                      # (a quarter of a core at 0.08 s every 0.25 s, for up to a minute; review, 2026-12-07)
 _WAIT_LOCK = threading.Lock()
 # `going`: the wait has seen the game draw and is travelling. From that moment a cancel is too late and a new request
 # is refused, else a cancel the player saw accepted could still travel, or a second travel follow the first (review,
@@ -512,22 +579,24 @@ def _wait_for_game(key, name, pid):
 
 def _waiter(n, key, name, pid, stop):
     """The wait itself, on a thread of its own and never under the live lock: it opens the game for itself and
-    compares its frame counter a quarter of a second apart, which moves only while the game draws. When it moves the
-    travel is asked for again from the start (travel_to, without waiting), so a menu opened, a load begun or the
-    place no longer allowed meanwhile refuses it as it would have refused it at first. A game gone or a read that
+    looks every quarter of a second whether the game draws (fasttravel.Game.drawing, the same look the travel makes).
+    The frame counter that look watches counts within a frame and starts again at the next, so two reads a quarter of
+    a second apart see the same value whether the game draws or not (measured on the running game, 2026-12-07: the
+    first version compared them and would have waited out every minute); only reads in quick succession see it move.
+    Once the game draws the travel is asked for again from the start (travel_to, without waiting), so a menu opened,
+    a load begun or the place no longer allowed meanwhile refuses it as it would have refused it at first. A game gone or a read that
     failed ends the wait with what went wrong kept for the report; it does not travel."""
     import fasttravel
     until = time.time() + WAIT_FOR
     out, g = None, None
     try:
         g = fasttravel._open(pid)
-        last = g.frames()
         while out is None:
             if stop.wait(WAIT_STEP):
                 out = _answer(key, name, {'ok': False, 'why': 'the travel was cancelled'})
             elif time.time() > until:
                 out = _answer(key, name, {'ok': False, 'why': 'the game was not clicked in time'})
-            elif g.frames() != last:
+            elif g.drawing(within=WAIT_LOOK):
                 break
     except Exception as e:                  # noqa: BLE001 (kept for the report: CLAUDE.md, background searches)
         out = _answer(key, name, {'ok': False, 'why': 'the app lost sight of the game while waiting',

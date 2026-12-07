@@ -75,6 +75,11 @@ LISTED = 0.003             # seconds to keep looking for the screen on the per-f
 SETTLE = 0.1               # seconds between putting the vtable pointer back and zeroing the two words: three frames
                            # at 30 fps, so a worker that had already loaded the pointer is long done with it
 MUTEX = r'Local\TotKNotesFastTravel'   # the name the app's copies take it in turns by (one session, this machine)
+# Seconds to wait for the game to clear MapData.IsWarpRequested once the app has set it to close the map (close_map).
+# The game clears it on its next frame: 16 ms after it was set, both in the game's own Travel and in the app's
+# (2026-12-07, spike/maprecord.py and a watched run). This is a bound, 45 frames at 30 fps, not a calibration: a flag
+# still set after it is put back, because nothing else would clear it and the next map opened would close at once.
+MAP_CLEAR = 1.5
 
 # The game's own start-position tables: every name its Travel can be given, with the place each one lands Link.
 TABLES = {f: f'Banc/{f}/StartPos/{f}.startpos.byml.zs' for f in ('MainField', 'MinusField', 'LargeDungeon')}
@@ -225,8 +230,9 @@ class Game:
         return False
 
     def frames(self):
-        """The per-frame list's hand-out counter (see drawing): two reads that differ mean the game drew between
-        them. livedata's waiting travel compares two reads a quarter of a second apart instead of spinning."""
+        """The per-frame list's hand-out counter (see drawing). It counts within a frame and starts again at the
+        next, so only reads in quick succession see it move; two reads far apart are equal whether the game draws or
+        not (2026-12-07). Use drawing(), which spins."""
         return self.u32(self.u64(self.u64(self.g(LISTS))) + 0x68)
 
     def close(self):
@@ -447,11 +453,14 @@ def _only_one():
         k.CloseHandle(h)
 
 
-def go(name, deadline=DEADLINE, pid=None):
+def go(name, deadline=DEADLINE, pid=None, close_map=None):
     """Make the game travel to `name`. Returns {'ok': bool, 'why': reason code, 'ms': float} and never raises for a
     reason the player should see. One at a time within this process and across them, and never under livegame's
     lock: this writes, and holds one of the game's own vtable pointers while it does. `pid` is the game livegame is
-    reading, so that the checks made there and the writes made here are on the same game."""
+    reading, so that the checks made there and the writes made here are on the same game.
+
+    `close_map` (livedata.map_close_plan) is given when the game's map is open: once the travel has gone through, the
+    map is closed the way the game's own Travel closes it (_close_map), and the answer's `map` says how that went."""
     if name not in names():
         return {'ok': False, 'why': 'the game has no such place'}
     if len(name) >= NAME_LIMIT:
@@ -460,7 +469,7 @@ def go(name, deadline=DEADLINE, pid=None):
         with _turn() as got:
             if not got:
                 return {'ok': False, 'why': 'a travel is already under way'}
-            return _go(name, deadline, pid)
+            return _go(name, deadline, pid, close_map)
     except Refused as e:
         return {'ok': False, 'why': str(e)}
     except Exception as e:                   # noqa: BLE001 (the player is told; the game is put back either way)
@@ -530,7 +539,7 @@ def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None)
     return done, t0, t1, t2
 
 
-def _go(name, deadline, pid=None):
+def _go(name, deadline, pid=None, close_map=None):
     g = _open(pid)
     try:
         s = g.screen()
@@ -561,9 +570,71 @@ def _go(name, deadline, pid=None):
                                   lambda: g.u64(s + HELPER_POS) != SENTINEL, deadline, after=after)
         if not fired:
             return {'ok': False, 'why': 'the game did not take it', 'state': g.u32(seq + 0xA8)}
-        return {'ok': True, 'why': '', 'ms': (t1 - t0) * 1e3, 'state': g.u32(seq + 0xA8)}
+        out = {'ok': True, 'why': '', 'ms': (t1 - t0) * 1e3}
+        if close_map is not None:
+            out['map'] = _close_map(g, close_map)
+        # Read for the report only: a read that fails now must not turn a travel that went into "could not be
+        # written" (review, 2026-12-07).
+        try:
+            out['state'] = g.u32(seq + 0xA8)
+        except Exception:                    # noqa: BLE001
+            out['state'] = None
+        return out
     finally:
         g.close()
+
+
+def _close_map(g, plan):
+    """Closes the game's open map after a travel has gone through, as the game's own Travel does: it sets
+    MapData.IsWarpRequested, and the map's own graph (Sequence/Map.module.ainb) sees it on its next frame, closes the
+    menu and clears the flag. What the game writes is the field's first byte alone, 1, with the byte after it left at
+    0 -- a recording of the game's own Travel saw 1/0 and then 0/0 a frame later, never 1/1 -- and the map closed the
+    same way when the app did that (2026-12-07); both bytes set, with no travel first, did not close it (2026-12-02).
+    Written only into the state it was planned for, read again first: the map tab's screens open, every other tab's
+    closed, both flags 0/0. The game normally clears the flag 16 ms later; one still set after MAP_CLEAR is put back.
+    It is written once the travel's setup has been put back, about 0.1 s (SETTLE) after the game took the call, where
+    the game's own Travel sets it within a millisecond; the watched run wrote it so, and the map closed 71 ms after
+    the write and Link arrived.
+
+    plan: {'flag', 'dialog'}: the two flags' addresses (MapData.IsWarpRequested, IsOpenMessageDialog); 'open' and
+    'shut': screen objects that must be in state 2 and 0; 'state': the screen's state byte's offset.
+    Returns how it went: 'closed' (the flag taken and the map's screens leaving state 2), or why not, which the
+    report keeps. The byte at +0xcae of the map's own object, which the game's Travel also clears (it stops the map's
+    cursor while the screen closes), is not written: the map closed without it and the game took input after
+    (2026-12-07)."""
+    def state(obj):
+        return g.p.read(obj + plan['state'], 1)[0]
+    try:
+        if any(state(o) != 2 for o in plan['open']) or any(state(o) != 0 for o in plan['shut']):
+            return 'the map was no longer open on its own'
+        flag, dialog = g.p.read(plan['flag'], 2), g.p.read(plan['dialog'], 2)
+        if flag is None or dialog is None:
+            return 'the map flags could not be read'
+        if flag != bytes(2) or dialog != bytes(2):
+            return 'a map flag was already set'
+    except Exception as e:                   # noqa: BLE001 (the travel went; the report says why the map stayed)
+        return 'the map could not be read: %s' % e
+    try:
+        g.write(plan['flag'], b'\x01')
+    except Exception as e:                   # noqa: BLE001
+        return 'the flag could not be written: %s' % e
+    # Then the game's own steps, as recorded: the flag cleared a frame later, the map's screens leaving state 2 some
+    # 40 ms after that. Nothing here may raise: the travel has gone, and the answer must say so.
+    try:
+        t0, taken = time.perf_counter(), False
+        while time.perf_counter() - t0 < MAP_CLEAR:
+            taken = taken or g.p.read(plan['flag'], 1) == b'\0'
+            if taken and any(state(o) != 2 for o in plan['open']):
+                return 'closed'
+            time.sleep(0.001)
+        if taken:
+            return 'the game took the flag but the map stayed open'
+        if g.p.read(plan['flag'], 1) == b'\x01':
+            g.write(plan['flag'], b'\0')
+            return 'the game did not take the flag; put back'
+        return 'the flag could not be read again; it may still be set'
+    except Exception as e:                   # noqa: BLE001
+        return 'the map could not be watched closing, and the flag may still be set: %s' % e
 
 
 def report():

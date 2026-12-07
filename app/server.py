@@ -865,8 +865,9 @@ def warm_live():
         try:
             import fasttravel
             if fasttravel.recover():
-                import applog
-                applog.note('a fast travel setup left behind was taken out of the game')
+                # (printed, as the log's lines are: applog.note takes an error, and called without one it raised,
+                # so a repair was logged as a failure to look for one; 2026-12-07)
+                print('a fast travel setup left behind was taken out of the game', flush=True)
         except Exception as e:      # (no game of the measured build, or it went away: nothing to repair)
             import applog
             applog.note('looking for a fast travel setup left behind', e)

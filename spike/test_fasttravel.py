@@ -20,7 +20,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
 sys.path.insert(0, HERE)
 
-import applog              # noqa: E402
 import appstate            # noqa: E402
 import builds              # noqa: E402
 import fasttravel as ft    # noqa: E402
@@ -479,6 +478,192 @@ def menus():
             check('a read that fails: it says it cannot tell', livedata.menu_open() == livedata.UNREAD)
 
 
+MAPZ = 0x500000000
+FLAG, DIALOG_FLAG = MAPZ + 0x10, MAPZ + 0x20     # each a GameData Bool: the value, then its second byte
+SCREEN_STATE = 0x16E                             # a UI screen's state byte (docs/RESEARCH.md "Telling an open menu apart")
+OPEN_OBJS = [MAPZ + 0x200 * (1 + i) for i in range(3)]       # the menu's frame and the map tab's two screens
+SHUT_OBJS = [MAPZ + 0x200 * (4 + i) for i in range(3)]       # the inventory tab's two and the map's dialog layer
+
+
+def map_game(respond='close', **broken):
+    """build_game with the game's open map beside it: its screens, the two MapData flags, and the map's graph played
+    by the memory -- a few reads after the flag's first byte turns 1 the game clears it ('close' also turns the map's
+    screens to closing, as the recording saw), or does nothing ('ignore'), or clears it and leaves the map up
+    ('flag_only')."""
+    m = build_game(**broken)
+    m.mem[MAPZ] = bytearray(0x1000)
+    for o in OPEN_OBJS:
+        m.put(o + SCREEN_STATE, bytes([2]))
+    m.respond, m.countdown = respond, None
+    plain = Frames.read
+
+    def read(addr, size):
+        if m.respond != 'ignore' and m.countdown is None and Memory.read(m, FLAG, 1) == b'\x01':
+            m.countdown = 3
+        elif m.countdown is not None and m.countdown > 0:
+            m.countdown -= 1
+            if not m.countdown:
+                m.put(FLAG, b'\0')
+                if m.respond == 'close':
+                    for o in OPEN_OBJS:
+                        m.put(o + SCREEN_STATE, bytes([3]))
+        return plain(m, addr, size)
+    m.read = read
+    return m
+
+
+def plan():
+    return {'flag': FLAG, 'dialog': DIALOG_FLAG, 'open': list(OPEN_OBJS), 'shut': list(SHUT_OBJS),
+            'state': SCREEN_STATE}
+
+
+def map_close():
+    """The open map closed after a travel the way the game's own Travel closes it (fasttravel._close_map, 2026-12-07):
+    MapData.IsWarpRequested's first byte alone set to 1, only after the travel went through and only into the state
+    it was planned for; the flag put back when the game does not take it; and every outcome in the answer."""
+    def travel(m, w, **kw):
+        with nested(*driving(m, w)):
+            return ft.go('StartPos_CDungeon133', deadline=kw.pop('deadline', 1.0), close_map=plan(), **kw)
+
+    def flag_writes(w):
+        return [(d, i) for i, (a, d, _) in enumerate(w.writes) if a == FLAG]
+
+    m = map_game()
+    w = Writer(m)
+    inner = w.write
+    helper_then = []
+
+    def watch(handle, proc, addr, data):
+        if addr == FLAG:
+            helper_then.append(Memory.read(m, SCREEN_AT + HELPER_POS, 8))
+        inner(handle, proc, addr, data)
+    w.write = watch
+    got = travel(m, w)
+    fw = flag_writes(w)
+    armed = [i for i, (a, d, _) in enumerate(w.writes) if a == BASE + G_TARGET and d == q(BASE + TRAVEL_FN)]
+    back = first(w, lambda a, d: a == SCREEN_AT and d == q(BASE + REAL_VT))
+    check('the map open: the travel goes and the map is closed', got.get('ok') is True and got.get('map') == 'closed',
+          got)
+    check('  the flag is written once, its first byte alone, to 1', [d for d, _ in fw] == [b'\x01'], fw)
+    check('  only after the game took the call (the helper filled), and after the setup is put back',
+          helper_then == [q(0x1122334455667788)] and bool(armed) and back is not None and fw
+          and fw[0][1] > armed[0] and fw[0][1] > back, (helper_then, armed, back, fw))
+    check('  and the byte after it is left as the game leaves it, 0', Memory.read(m, FLAG + 1, 1) == b'\0')
+
+    m = map_game()
+    w = Writer(m, fire=False)
+    got = travel(m, w, deadline=0.2)
+    check('a travel the game did not take: the flag is never written',
+          got.get('ok') is False and not flag_writes(w) and 'map' not in got, (got, flag_writes(w)))
+
+    with patched(ft, MAP_CLEAR=0.2):
+        m = map_game('ignore')
+        w = Writer(m)
+        got = travel(m, w)
+        check('a game that does not take the flag: it is put back to 0 and the answer says so',
+              got.get('ok') is True and got.get('map') == 'the game did not take the flag; put back'
+              and [d for d, _ in flag_writes(w)] == [b'\x01', b'\0'] and Memory.read(m, FLAG, 1) == b'\0',
+              (got, flag_writes(w)))
+        m = map_game('flag_only')
+        w = Writer(m)
+        got = travel(m, w)
+        check('a game that takes the flag and leaves the map up: said so, and the flag not written again',
+              got.get('map') == 'the game took the flag but the map stayed open'
+              and [d for d, _ in flag_writes(w)] == [b'\x01'], (got, flag_writes(w)))
+
+    def unchanged(label, spoil, outcome):
+        m = map_game()
+        spoil(m)
+        w = Writer(m)
+        got = travel(m, w)
+        check('%s: the travel still goes, the flag is not written, the answer says why' % label,
+              got.get('ok') is True and got.get('map') == outcome and not flag_writes(w), (got, flag_writes(w)))
+    unchanged('the map began closing before the write', lambda m: m.put(OPEN_OBJS[1] + SCREEN_STATE, bytes([3])),
+              'the map was no longer open on its own')
+    unchanged('a dialog came up on the map', lambda m: m.put(SHUT_OBJS[2] + SCREEN_STATE, bytes([2])),
+              'the map was no longer open on its own')
+    unchanged("the map's dialog flag set", lambda m: m.put(DIALOG_FLAG, b'\x01\x01'), 'a map flag was already set')
+    unchanged('the warp flag already set', lambda m: m.put(FLAG + 1, b'\x01'), 'a map flag was already set')
+
+    m = map_game()
+    w = Writer(m)
+    inner2 = w.write
+
+    def refuse_flag(handle, proc, addr, data):
+        if addr == FLAG:
+            raise OSError('the game went away')
+        inner2(handle, proc, addr, data)
+    w.write = refuse_flag
+    got = travel(m, w)
+    check('a flag write that fails: the travel is still reported as gone, with why the map stayed',
+          got.get('ok') is True and str(got.get('map', '')).startswith('the flag could not be written'), got)
+
+    # livedata's gate: which open map it plans to close, which it refuses, and what travel_to gives fasttravel.
+    MAP_IDS = [0x6735FEF9, 0xB35060D5, 0x257932C8]
+    INV_IDS, DIALOG_ID = [0xEF4DD7AE, 0xF97AB744], 0x2D814BFA
+    WARP_H, OPEN_DIALOG_H = 1140507180, 3417405769       # MapData.IsWarpRequested, IsOpenMessageDialog (gdl.pkl)
+    mem = Memory({MAPZ: 0x1000})
+
+    class GD:
+        def address(self, typ, h):
+            return {WARP_H: FLAG, OPEN_DIALOG_H: DIALOG_FLAG}.get(h) if typ == 'Bool' else None
+
+    def screens(**states):
+        out = {i: (OPEN_OBJS[n], 2) for n, i in enumerate(MAP_IDS)}
+        out.update({i: (SHUT_OBJS[n], 0) for n, i in enumerate(INV_IDS + [DIALOG_ID])})
+        for i, st in states.items():
+            out[int(i[1:], 16)] = (out[int(i[1:], 16)][0], st)
+        return out
+
+    def gate(states, flags=(bytes(2), bytes(2)), gd=GD()):
+        mem.put(FLAG, flags[0])
+        mem.put(DIALOG_FLAG, flags[1])
+        with patched(livegame, LIVE=livegame.LIVE), patched(livedata, menu_screens=lambda: states):
+            with patched(livegame.LIVE, proc=mem, _gamedata=lambda typ: gd):
+                return livedata.map_close_plan()
+    p, why, _ = gate(screens())
+    check('the gate: the map open on its own is planned, with the flags found by their names',
+          why is None and p and p['flag'] == FLAG and p['dialog'] == DIALOG_FLAG
+          and sorted(p['open']) == sorted(OPEN_OBJS) and sorted(p['shut']) == sorted(SHUT_OBJS)
+          and p['state'] == SCREEN_STATE, (p, why))
+    for label, states, code in [
+            ("the map's dialog up", screens(x2D814BFA=2), 'a dialog is open on the map'),
+            ('an inventory tab up', screens(xEF4DD7AE=2), 'a menu is open: the inventory'),
+            ('a map screen still opening', screens(xB35060D5=1), 'the map is opening or closing'),
+            ('a map screen closing', screens(x257932C8=3), 'the map is opening or closing'),
+            ("the menu's frame closing", screens(x6735FEF9=3), 'the map is opening or closing'),
+            ('the menus unreadable', livedata.UNREAD, 'the app cannot see the game yet')]:
+        p, why, detail = gate(states)
+        check('the gate refuses: %s' % label, p is None and why == code and detail, (p, why, detail))
+    for label, flags, code in [
+            ('the warp flag set', (b'\x01\0', bytes(2)), 'the app cannot close the map'),
+            ("the warp flag's second byte set", (b'\0\x01', bytes(2)), 'the app cannot close the map'),
+            ("the map's dialog flag set", (bytes(2), b'\x01\x01'), 'a dialog is open on the map')]:
+        p, why, detail = gate(screens(), flags)
+        check('the gate refuses: %s' % label, p is None and why == code and detail, (p, why, detail))
+    p, why, detail = gate(screens(), gd=None)
+    check('the gate refuses: the flags not found', p is None and why == 'the app cannot close the map' and detail,
+          (p, why, detail))
+    _, _, by_layer = gate(screens(x2D814BFA=2))
+    _, _, by_flag = gate(screens(), (bytes(2), b'\x01\x01'))
+    check("  the report tells the two dialog signs apart (the dialog's layer, the graph's flag)",
+          'layer' in by_layer and 'IsOpenMessageDialog' in by_flag, (by_layer, by_flag))
+    import contextlib
+    import io
+    said = io.StringIO()
+    with patched(health, _HEALTH=dict(health._HEALTH, travel=[])), contextlib.redirect_stdout(said):
+        health.note_travel('Dungeon133', 'StartPos_CDungeon133', {'ok': True, 'code': '', 'ms': 7.0, 'map': 'closed'})
+        health.note_travel('Dungeon133', 'StartPos_CDungeon133', {'ok': False, 'code': 'a dialog is open on the map',
+                                                                  'detail': 'its layer: 0x2d814bfa in state 2'})
+        kept = list(health._HEALTH['travel'])
+    lines = said.getvalue().splitlines()
+    check('a travel reaches the log, with what became of the open map',
+          len(lines) == 2 and 'the open map: closed' in lines[0] and 'its layer' in lines[1], lines)
+    check('  and the report keeps it', [e.get('map') for e in kept] == ['closed', None], kept)
+    for code in ('a dialog is open on the map', 'the map is opening or closing', 'the app cannot close the map'):
+        check('  in words for the player: %s' % code, livedata.PLAIN.get(code) not in (None, code))
+
+
 class Live:
     """livegame.LIVE as travel_to reads it, every reading settable."""
 
@@ -516,8 +701,8 @@ def refusals():
     shrine = {'type': 'shrine', 'key': 'Dungeon133', 'done': {'enum': 0x5151, 'is': CLEAR}}
     asked = []
 
-    def fake_go(name, deadline=None, pid=None):
-        asked.append((name, pid))
+    def fake_go(name, deadline=None, pid=None, close_map=None):
+        asked.append((name, pid) if close_map is None else (name, pid, close_map))
         return {'ok': True, 'why': '', 'ms': 1.0}
     cases = [
         ('a key that is not a shrine or a lightroot', {'key': 'BirdManContest'}, {}, 'that is not a place'),
@@ -534,20 +719,32 @@ def refusals():
         ('Link inside a shrine', {'key': 'Dungeon133'}, {'where': 'Dungeon031'},
          'Link is somewhere the app will not travel from'),
         ('the inventory open', {'key': 'Dungeon133'}, {'menu': 'the inventory'}, 'a menu is open: the inventory'),
-        ('the map open', {'key': 'Dungeon133'}, {'menu': 'the map'}, 'a menu is open: the map'),
+        ('the map open, with a dialog up', {'key': 'Dungeon133'},
+         {'menu': 'the map', 'plan': (None, 'a dialog is open on the map', 'its layer')}, 'a dialog is open on the map'),
+        ('the map open, its close not found', {'key': 'Dungeon133'},
+         {'menu': 'the map', 'plan': (None, 'the app cannot close the map', 'not found')}, 'the app cannot close the map'),
+        ('the map open, its close not readable', {'key': 'Dungeon133'},
+         {'menu': 'the map', 'plan': RuntimeError('unreadable')}, 'the app cannot close the map'),
         ('the shrine not done', {'key': 'Dungeon133'}, {'fields': {0x5151: 0x0BE4}}, 'that place is not unlocked yet'),
         ('its state unreadable', {'key': 'Dungeon133'}, {'fields': {}},
          'the app cannot tell whether that place is unlocked'),
     ]
-    with patched(applog, note=lambda *a, **k: None), patched(health, _HEALTH=dict(health._HEALTH, travel=[])):
+    with patched(health, _log=lambda text: None, note_failure=lambda name, e: None), \
+            patched(health, _HEALTH=dict(health._HEALTH, travel=[])):
         with patched(ft, go=fake_go, names=lambda romfs=None: {'StartPos_CDungeon133'}):
             with patched(appstate, STATE=State([shrine])):
                 for label, req, live, code in cases:
                     live = dict(live)
                     menu = live.pop('menu', None)
+                    planned = live.pop('plan', None)
+
+                    def plan_of(planned=planned):
+                        if isinstance(planned, Exception):
+                            raise planned
+                        return planned
                     lv = Live(**dict({'fields': {0x5151: CLEAR}}, **live))
                     asked.clear()
-                    with patched(livegame, LIVE=lv), patched(livedata, menu_open=lambda: menu):
+                    with patched(livegame, LIVE=lv), patched(livedata, menu_open=lambda: menu, map_close_plan=plan_of):
                         got = livedata.travel_to(req)
                     check('refused: %s' % label, got.get('code') == code and not asked, (got.get('code'), asked))
                     check('  in words the player reads, not the code: %s' % label,
@@ -558,6 +755,19 @@ def refusals():
                 with patched(livegame, LIVE=lv), patched(livedata, menu_open=lambda: None):
                     got = livedata.travel_to({'key': 'Dungeon133'})
                 check('a done shrine, nothing in the way: the travel is asked for, on the game read',
+                      got.get('ok') is True and asked == [('StartPos_CDungeon133', PID)], (got, asked))
+                asked.clear()
+                closing = {'flag': 1, 'dialog': 2, 'open': [3], 'shut': [], 'state': 0x16E}
+                with patched(livegame, LIVE=lv), patched(livedata, menu_open=lambda: 'the map',
+                                                         map_close_plan=lambda: (closing, None, '')):
+                    got = livedata.travel_to({'key': 'Dungeon133'})
+                check('the map open on its own: the travel is asked for with the plan to close it',
+                      got.get('ok') is True and asked == [('StartPos_CDungeon133', PID, closing)], (got, asked))
+                asked.clear()
+                with patched(livegame, LIVE=lv), patched(livedata, menu_open=lambda: None,
+                                                         map_close_plan=lambda: (closing, None, '')):
+                    got = livedata.travel_to({'key': 'Dungeon133'})
+                check('  and with no map open, no plan is given even if one could be made',
                       got.get('ok') is True and asked == [('StartPos_CDungeon133', PID)], (got, asked))
             with patched(appstate, STATE=None), patched(livegame, LIVE=Live()), patched(livedata, menu_open=lambda: None):
                 got = livedata.travel_to({'key': 'Dungeon133'})
@@ -575,17 +785,26 @@ def refusals():
 
 
 class Paused:
-    """A game the waiting travel watches: its frame counter stands still until `resume` is set, then moves."""
+    """A game the waiting travel watches, with a frame counter that behaves as the game's does: it counts within a
+    frame and starts again at the next, so two reads far apart see the same value whether the game draws or not, and
+    only reads in quick succession see it move while it draws (measured on the running game, 2026-12-07: read a
+    quarter of a second apart it never changed). It starts drawing after `resume_after` looks (drawing() calls);
+    None: never."""
 
     def __init__(self, resume_after=None):
-        self.n, self.calls, self.closed = 0, 0, False
-        self.resume_after = resume_after         # polls before it starts drawing; None: never
+        self.polls, self.calls, self.closed, self.at = 0, 0, False, 0.0
+        self.resume_after = resume_after
+
+    def drawing(self, within=None):
+        self.polls += 1
+        return ft.Game.drawing(self, within=0.02)
 
     def frames(self):
         self.calls += 1
-        if self.resume_after is not None and self.calls > self.resume_after:
-            self.n += 1
-        return self.n
+        now = time.perf_counter()
+        moved = self.resume_after is not None and self.polls > self.resume_after and now - self.at < 0.003
+        self.at = now
+        return 1 if moved else 0
 
     def close(self):
         self.closed = True
@@ -605,10 +824,15 @@ def waiting():
         last answer, what go was asked, the game the waiter watched). `then` runs once the wait has begun."""
         asked, seq = [], list(answers)
 
-        def fake_go(name, deadline=None, pid=None):
-            asked.append(name)
+        def fake_go(name, deadline=None, pid=None, close_map=None):
+            asked.append(name if close_map is None else (name, close_map))
             return dict(seq.pop(0) if seq else {'ok': True, 'why': '', 'ms': 1.0})
+
+        def plan_now():
+            menu['plans'] = menu.get('plans', 0) + 1
+            return ({'made': menu['plans']}, None, '')
         with patched(livedata, WAIT_FOR=wait_for, WAIT_STEP=0.01, menu_open=lambda: menu['now'],
+                     map_close_plan=plan_now,
                      _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
                 patched(ft, go=fake_go, names=lambda romfs=None: {'StartPos_CDungeon133'}, _open=lambda pid=None: game):
             first = livedata.travel_post(req or {'key': 'Dungeon133'})
@@ -621,7 +845,7 @@ def waiting():
         return first, st, asked
 
     PAUSED = {'ok': False, 'why': 'the game is paused because its window is not in front'}
-    with patched(applog, note=lambda *a, **k: None), patched(health, _HEALTH=dict(health._HEALTH, travel=[])), \
+    with patched(health, _log=lambda text: None), patched(health, _HEALTH=dict(health._HEALTH, travel=[])), \
             patched(appstate, STATE=State([shrine])), patched(livegame, LIVE=Live(fields={0x5151: CLEAR})):
         menu['now'] = None
         game = Paused(resume_after=5)
@@ -632,10 +856,17 @@ def waiting():
         check('  once the game draws again, the travel is asked for a second time and goes',
               asked == ['StartPos_CDungeon133'] * 2 and st['last'] and st['last'].get('ok') is True
               and st['last'].get('n') == first.get('n'), (asked, st))
-        check('  and nothing was asked of the game before it drew again', game.calls > 5, game.calls)
+        check('  and nothing was asked of the game before it drew again', game.polls > 5, game.polls)
         check('  the game the waiter opened is closed again', game.closed)
         codes = [e['code'] for e in health._HEALTH['travel'][-2:]]
         check('  both askings are in the report', codes == ['waiting for the game', ''], codes)
+
+        menu['now'], menu['plans'] = 'the map', 0
+        first, st, asked = run([PAUSED], Paused(resume_after=3))
+        check('the map open while the game is paused: the wait travels with a plan made again at the second asking',
+              first.get('waiting') is True and st['last'] and st['last'].get('ok') is True
+              and asked == [('StartPos_CDungeon133', {'made': 1}), ('StartPos_CDungeon133', {'made': 2})],
+              (first, st, asked))
 
         menu['now'] = None
         game = Paused(resume_after=3)
@@ -809,6 +1040,7 @@ if __name__ == '__main__':
     failures()
     recovery()
     menus()
+    map_close()
     refusals()
     waiting()
     raise SystemExit(done())

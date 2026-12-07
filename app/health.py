@@ -94,6 +94,11 @@ def failure_text(e):
 _LOGGED = {}         # reading name -> (text, when) last written to the log
 
 
+def _log(text):
+    """A line in the app's log: applog sends the program's output there."""
+    print(text, flush=True)
+
+
 def note_travel(key, name, out):
     """One fast travel the app asked the game for (livedata.travel_to), kept for the status row and the report and
     written to the log. The reason code is kept as fasttravel gave it and the player's words beside it: the words
@@ -102,17 +107,21 @@ def note_travel(key, name, out):
     and an earlier version wiped them as the game went away (audit, 2026-12-02)."""
     entry = {'at': time.time(), 'pid': livegame.LIVE.pid, 'key': key, 'name': name, 'ok': bool(out.get('ok')),
              'code': out.get('code') or '', 'why': out.get('why') or '', 'detail': out.get('detail') or '',
-             'ms': out.get('ms'), 'state': out.get('state')}
+             'ms': out.get('ms'), 'state': out.get('state'), 'map': out.get('map')}
     _HEALTH['travel'] = (_HEALTH.get('travel') or [])[-19:] + [entry]
     if entry['ok']:
         how = 'went through in %.1f ms' % entry['ms'] if entry['ms'] is not None else 'went through'
     else:
         how = 'refused: ' + (entry['code'] or 'no reason given')
+    if entry['map']:
+        how += '; the open map: ' + entry['map']        # fasttravel._close_map: 'closed', or why it stayed
     if entry['detail']:
         how += ' (%s)' % entry['detail']
+    # Printed, as every line of the log is (applog sends the program's output there). It was applog.note, which
+    # takes an error to write the traceback of: called with the text alone it raised, the except below swallowed
+    # that, and no travel ever reached the log (found 2026-12-07, a report showed the attempts and the log none).
     try:
-        import applog
-        applog.note('fast travel to %s (%s) %s' % (key, name or 'no name', how))
+        _log('fast travel to %s (%s) %s' % (key, name or 'no name', how))
     except Exception:           # noqa: BLE001 (the record must never be what fails a travel)
         pass
 
@@ -506,6 +515,10 @@ def live_health():
         row('travel', 'Fast travel from the map', 'off', why[0].upper() + why[1:])
     elif recent and not recent['ok']:
         row('travel', 'Fast travel from the map', 'ok', 'Ready; the last one did not go through: %s' % recent['why'])
+    elif recent and recent.get('map') not in (None, 'closed', 'the map was no longer open on its own'):
+        # the travel went with the game's map open, and the map did not close the way the game closes it
+        row('travel', 'Fast travel from the map', 'ok', "Ready; Link travelled, but the game's map did not close by "
+            "itself (%s): close it with the game's own button" % recent['map'])
     elif done:
         # (the sentinel says the game's own travel code ran with what the app gave it; that the loading screen
         # followed is what the player sees, and the status list does not claim it here)

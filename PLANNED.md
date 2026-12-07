@@ -213,26 +213,24 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   within one frame at the 88 fps measured, but thin at 144 (6.9 ms); gate 5's first numbers above were the probe's
   own loop, not the shipped code.
 - **Menus (the player, 2026-12-01):** Travel is refused while the inventory or any other menu is open, and while
-  the menus cannot be read; closing the game's map the way the game does (queue, then `MapData.IsWarpRequested`) is
-  what the player chose and is not built, so for now the map is refused too.
+  the menus cannot be read; with the game's map open it closes the map the way the game does (queue, then
+  `MapData.IsWarpRequested`), the player's choice, built and watched 2026-12-07.
 - **The audit of 2026-12-02** (docs/RESEARCH.md "Audit of 2026-12-02"): only the main recomp's own totk.exe is
   driven (UltraTears matched the build id), the server checks the destination itself (only `DungeonNNN` and
   `CheckPointNNN` the live game data says are done), anything unreadable refuses, recovery holds the lock and the
   mutex, the status check costs 0.07 ms under the live lock instead of 8.8, the thread priority lift was found never
   to have worked and ships off until measured, and 21 planted bugs each fail `spike/test_fasttravel.py`.
 - **Still to do before 1.2.0** (fast travel moved ahead of live-first, the player, 2026-12-07)**:**
-  - The recomp is 0.5.2 since 2026-12-05 (`assume_focus = 1` its default): nothing of fast travel has been run on it.
-    In one sitting with the player, the game saved first, each step only after the one before: `travel_probe.py
-    check`; the canary with the map closed; the canary with the pause menu open on its Map tab (that the per-frame job
-    calls slot 7 with a menu up is not measured); `spike/maprecord.py` while the player travels from the game's own
-    map (reads only); an app travel with the map closed; the map-close; `assume_focus = 0` and the waiting travel.
-  - The waiting travel for `assume_focus = 0` is built (the player wants Travel to work with either setting,
-    2026-12-07; docs/RESEARCH.md "Closing the map the way the game does, and a travel that waits"): checked offline,
-    not yet on the game.
-  - Closing the map the way the game does (the player's choice, 2026-12-01): the game's steps and its map graph are
-    read; whether the app must also raise and drop `MapData.IsOpenMessageDialog` is what the recording settles. The
-    map stays refused until it is built and watched.
-  - One supervised travel through the app itself (card, server, `fasttravel.go`), the game saved first.
+  - Done on 0.5.2 with the player, 2026-12-07: `travel_probe.py check`; the canary with the map closed (20 of 20)
+    and open (10 of 10); two recordings of the game's own map Travel; the map-close, by hand and through a test
+    server's `/api/travel` (closed in 71 ms, Link arrived, controls fine); a travel through the app with the map
+    closed (docs/RESEARCH.md "Closing the map the way the game does").
+  - Left, with the player: `assume_focus = 0` and the waiting travel (built and checked offline; its first version's
+    check for a running game was wrong and is fixed, not yet run on the game). Then the release build's Travel button
+    once, from the card.
+  - Bringing the game forward from the app's own process when Travel is pressed (the player asked, 2026-12-07): not
+    built. A bare SetForegroundWindow from another process once left the game deaf to input (docs/RESEARCH.md); a try
+    needs its own supervised test with a key press afterwards.
   - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.
   - When the game starts offering Travel for a shrine is not pinned down: only a shrine or lightroot the save says is

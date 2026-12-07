@@ -7,12 +7,14 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 
 - **Fast travel from the map:** a Travel button on the card of a shrine or lightroot you have completed asks the
   running game to fast travel there itself, the same request the game's own map makes; no code is written into the
-  game. Only on the main recomp with game 1.4.3. It refuses, and says why, while a menu is open, during a loading
-  screen or a travel, inside a shrine or temple, and whenever the app cannot read one of these. Every attempt goes into the report. With the recomp set to pause whenever its window
+  game. Only on the main recomp with game 1.4.3. With the game's map open, the map closes the way the game's own
+  Travel closes it. It refuses, and says why, while the inventory or another menu is open, while a dialog is up on
+  the map, during a loading screen or a travel, inside a shrine or temple, and whenever the app cannot read one of
+  these. Every attempt goes into the report and the log. With the recomp set to pause whenever its window
   is not in front (`assume_focus = 0` in totk.ini; 1 is its default), a click on the app pauses the game: the card
   then says to click the game, and the travel happens as soon as you do, every check made again, with a Cancel
-  button and a minute to do it. Not yet released: it waits for one supervised travel through the app, and closing
-  the game's map the way the game does (docs/RESEARCH.md "Fast travel from the app (route A)").
+  button and a minute to do it. Not yet released: the travel that waits for a paused game has still to be run once
+  on the game (docs/RESEARCH.md "Fast travel from the app (route A)").
 
 ## 1.1.1 (2026-12-02)
 

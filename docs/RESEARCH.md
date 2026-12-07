@@ -2738,7 +2738,7 @@ itself instead of comparing the scan with its own expectations, so a flipped exp
 
 **Still not covered.** Events, cutscenes and dialogue are not detected: the game never offers Travel during them,
 and the app has no reading that says one is running. Closing the game's map the way the game does (queue first,
-then `MapData.IsWarpRequested`) is not built. The priority lift is unmeasured on the shipped core. The integrated
+then `MapData.IsWarpRequested`) is not built. [Built and watched 2026-12-07: "Closing the map the way the game does".] The priority lift is unmeasured on the shipped core. The integrated
 path -- the card, the server, `fasttravel.go` as it is now -- has not made a live travel since these fixes, and
 PLANNED.md gates 1.3.0 on one supervised run of it.
 
@@ -2747,8 +2747,9 @@ The player asked for both: Travel with the game's map open should close it as th
 inventory still refused), and Travel should work with `assume_focus = 0` as well as with 1. The recomp had been updated
 to 0.5.2 two days before (its `VERSION` file `0.5.2+a08476d1`; `TotK-Setup.exe` and a fresh `totk.ini` dated
 2026-12-05, whose own comment now gives `assume_focus = 1` -- the game runs on behind other windows -- as the default;
-`totk.exe` 280,270,848 bytes, dated 2026-11-01, sha256 657aa4df...7c). Fast travel has not been checked on 0.5.2: its
-read-only gate and the canary come first in the next session with the game.
+`totk.exe` 280,270,848 bytes, dated 2026-11-01, sha256 657aa4df...7c). On 0.5.2 (the same session, the game running): the
+read-only gate passes; the canary fired 20 of 20 with the map closed and 10 of 10 with it open, never twice, the
+disarm 0.02 to 0.16 ms after the hit -- so the per-frame call the route borrows runs while the map is up.
 
 **What the game's map Travel does after queueing** (main+0x215be44..+0x215be94, read again offline): it calls
 `main+0x1fd1700(helper, &name)`, then looks up the struct `MapData` (hash 0xa642eddc) and sets its member
@@ -2768,7 +2769,8 @@ background (`PlusMinusPauseOff.module`). Once closed, a selector on the same fla
 without an event (`ChangeGamePauseWithoutEvent.module`), waits for `SeqQueryIsPlayingMainEvent` -- the warp-out
 event -- and only then sets the flag back (n37). So the game clears it itself, after the warp has begun.
 
-**Why the flag alone did not close the map (2026-12-02).** That test was sound: it ran at 01:19, right after key
+**Why the flag alone did not close the map (2026-12-02).** [2026-12-07: the guess below about a dialog edge is
+wrong -- see "What the game's own Travel does, recorded" just after; kept as it was written.] That test was sound: it ran at 01:19, right after key
 presses had opened and closed the map (01:18), and the game took no input only from about 01:25, after a script of
 mine had looped on key presses. With the flag set and no dialog up, the map stayed open for three seconds. The likely
 reading is that the selectors choose a branch when they are entered, not every frame: in the game the flag is set
@@ -2777,7 +2779,7 @@ entered again. If so, the app must give the graph that same edge -- the dialog f
 the warp flag set -- and not only the flag. That is NOT measured: `spike/maprecord.py` (reads only) records a travel
 the player makes from the game's own map, every change of both flags, every menu screen's state, the travel helper
 being filled and Link starting to warp, by the game's frame counter, and the app's close is written to repeat what it
-shows. The map stays refused until then.
+shows.
 
 What must hold, whatever the sequence turns out to be: the map tab's screens open (state 2) and every other tab's
 closed, `IsOpenMessageDialog` readable and false, the flag written only after the travel is seen to go through and
@@ -2786,9 +2788,10 @@ leave the pause waiting for an event that never comes. `SeqQueryIsPlayingMainEve
 playing" query, is also the lead for refusing during cutscenes and dialogue.
 
 **The waiting travel** (`livedata._wait_for_game`; built and checked 2026-12-07, not yet run on the game). A travel
-asked for while the game is not drawing is no longer refused: the server keeps one waiting travel, compares the
-game's frame counter (`fasttravel.Game.frames`) a quarter of a second apart on a thread of its own, never under the
-live lock, and when the counter moves -- the player has clicked the game -- asks for the travel again from the start,
+asked for while the game is not drawing is no longer refused: the server keeps one waiting travel, looks every
+quarter of a second whether the game draws (`fasttravel.Game.drawing`, the same look the travel itself makes) on a
+thread of its own, never under the live lock, and once it draws -- the player has clicked the game -- asks for the
+travel again from the start,
 so a menu opened or a load begun meanwhile refuses it as at first. It ends by itself after a minute (`WAIT_FOR`, the
 player's time to switch windows, not a measurement), on Cancel, or when a newer request comes. The last look
 and the commitment to travel are one step under the wait's lock: a cancel or a request before it ends the wait, and
@@ -2797,5 +2800,57 @@ travels twice and a cancel the player saw accepted never travels (a review found
 2026-12-07). A read that fails while waiting ends the wait with the error kept for the report; it does not travel. The card shows the
 seconds left and Cancel in place of Travel (`card.js waitForGame`). Every outcome is in the report. Checked by
 `spike/test_fasttravel.py` (waiting: planted bugs, each caught) and `spike/test_travelwait.js` (five).
+[Corrected the same day: the first version compared `Game.frames()` -- the per-frame list's hand-out counter at +0x68
+-- read a quarter of a second apart. The recording below showed that counter equal at every one of its reads, game
+running or not: it counts within a frame and starts again at the next, so only reads in quick succession see it move,
+which is why `drawing()` spins. That wait would have run out every time. The test's made-up game counted every read,
+which is how the mistake passed; its counter now behaves as the game's, and the old comparison fails nine checks.]
 The recomp's own `totk.ini` warns that a load interrupted by the window losing focus can stop for good, so the card
 asks the player to stay in the game until Link arrives.
+
+**What the game's own Travel does, recorded** (2026-12-07, `spike/maprecord.py`, reads only; the player travelled
+from the game's own map while it ran). The first recording read the flags by name, a lookup per read, and was too
+slow to see `IsWarpRequested` set at all. The second reads both flags at their own addresses (`GameData.address`,
+both bytes of each) about every millisecond, with the menu screens' state bytes. In ms from the travel being queued,
+the map open before it (the menu's frame and both map screens at 2, every other screen at 0, both flags 0/0):
+
+      -121  0x2D814BFA to 2: the "Travel here?" dialog (so that "inventory" id is also the map's dialog layer)
+         0  the travel helper filled: the travel queued
+        +1  IsWarpRequested 1/0 -- its first byte 1, the byte after it still 0
+       +10  Link warping
+       +16  0x2D814BFA to 0: the dialog closed
+       +17  IsWarpRequested 0/0: the game cleared it, one frame after setting it
+       +43  0x257932C8 to 0, the frame and 0xB35060D5 to 3 (closing)
+       +58  all closed
+
+`IsOpenMessageDialog` stayed 0 throughout, the dialog showing or not: the guess above, that the map's graph needs the
+dialog flag to rise and fall, is wrong. What the 2026-12-02 test did differently was to write both bytes (1/1), with
+no travel queued first. The game's setter leaves 1/0, and the byte after the value is not a plain copy that follows it
+within the frame (gamedata.get answers None while the two differ, "caught between the two writes", which is right for
+the fields it reads and is why this flag is read at its address here).
+
+**The app's close, the game's way** (watched 2026-12-07). With the map open on its own the app travelled (route A,
+`fasttravel.go`) and then wrote the flag's first byte alone, 1 -- the state the game's setter leaves. The game did the
+rest exactly as for its own Travel: Link warping 7 ms after the write, the flag 0/0 at 16 ms, the map's screens
+closing at 54 ms and closed at 71 ms. Link arrived and the player found the controls working; the byte at +0xcae of
+the map's object (which the game's handler also clears) was not written. The same through the app's real path, a test
+server's `/api/travel` with the map open: `"map": "closed"`, Link at Kyononis Shrine, controls working. A travel with
+the map closed the same day (Gasas Shrine) went through in 12 ms. Which of the two differences mattered (the order or
+the second byte) was not separated: the app does what the game does, both.
+
+As built (`livedata.map_close_plan`, `fasttravel._close_map`): everything is found under the live lock before the
+travel -- the screens' objects, both flags' addresses, both flags 0/0 -- so that nothing between the travel and the
+write waits for that lock; the map with its dialog layer up, an inventory screen up, or a map screen opening or closing
+is refused with its own words (the report keeps which reading refused it: the dialog's layer and the dialog flag are
+two different signs). After the travel has gone the same state is read again through the travel's own handle and the
+byte written; the app waits up to `MAP_CLEAR` (1.5 s, a bound, not a calibration: the game takes 16 ms) for the game
+to clear the flag and the map to start closing, and puts the flag back to 0 itself if the game never took it, since a
+flag left set would close the next map the player opened. The write comes once the travel's setup is put back, about
+0.1 s after the game took the call, where the game's own is within a millisecond; the watched runs were made so.
+Every outcome is the answer's `map` and goes into the report and the log. Once, the gate refused a travel as "a
+dialog is open on the map" a few seconds after the player opened the map, and passed on the same map moments later;
+which sign fired was not kept then (it is now).
+
+**Travels never reached the log** (found the same day): `health.note_travel` and the start's repair of a setup left
+behind called `applog.note` with the text alone, but it takes an error to write the traceback of; the call raised and
+was swallowed. The report kept every attempt (its own list), the log none. They print now, as the log's other lines do.
