@@ -127,12 +127,12 @@ function cardActions(m, done) {
 }
 
 // Whether the app can make the game fast travel to this icon: a shrine or a lightroot the game knows by its own
-// key, with the game running and the app able to drive it (state.live.travel, the status row). Only a point the
+// key, with the game running and the app able to drive it (state.canTravel, the status row). Only a point the
 // save says is done is offered: the game enables travel somewhere before that, but exactly where is not measured
 // yet, and offering one the player has not unlocked is the mistake worth avoiding (docs/RESEARCH.md "Fast travel
 // from the app (route A)").
 function canTravelTo(m, done) {
-  return !!(state.live && state.live.travel && done && m.key && (m.type === 'shrine' || m.type === 'lightroot'));
+  return !!(state.canTravel && done && m.key && (m.type === 'shrine' || m.type === 'lightroot'));
 }
 
 // The card's marker as visibleMarkers has it now ([m, done, st, i]) or null once it is gone from the map.

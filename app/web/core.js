@@ -265,7 +265,7 @@ const state = {
   // Off unless the player turns it on: the map then shows what the game's own map shows for the save (nothing on a
   // new game), and everything there is once it is ticked (asked 2026-11-09; it was on at first before).
   showUndiscovered: loadFlag('totknotes.undiscovered', false),
-  live: null, facing: null, shown: null, running: false, follow: storedFollow(),
+  live: null, facing: null, shown: null, running: false, canTravel: false, follow: storedFollow(),
   mouse: null, selected: -1,
   // The dungeon map on view ({key, floor}: dungeon.js) and the dungeon and floor Link is in.
   dungeon: null, linkDungeon: null,

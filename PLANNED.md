@@ -111,7 +111,7 @@ player adds fixes and features.
    (about 49 s); partial rebuilds start with the next one.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
-3. **1.2.0:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); what is left: a travel that waits for the player to click the game when it pauses behind the app (`assume_focus = 0`; the player wants it to work there too, 2026-12-07), one supervised travel through the app, the map-close, the priority measurement.
+3. **1.2.0:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07). What is left: Travel on every icon the game's map travels to (towers and temples first, the player asked 2026-12-07), the release build's Travel once, the priority measurement.
 4. **1.3.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
@@ -225,12 +225,10 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
     and open (10 of 10); two recordings of the game's own map Travel; the map-close, by hand and through a test
     server's `/api/travel` (closed in 71 ms, Link arrived, controls fine); a travel through the app with the map
     closed (docs/RESEARCH.md "Closing the map the way the game does").
-  - Left, with the player: `assume_focus = 0` and the waiting travel (built and checked offline; its first version's
-    check for a running game was wrong and is fixed, not yet run on the game). Then the release build's Travel button
-    once, from the card.
-  - Bringing the game forward from the app's own process when Travel is pressed (the player asked, 2026-12-07): not
-    built. A bare SetForegroundWindow from another process once left the game deaf to input (docs/RESEARCH.md); a try
-    needs its own supervised test with a key press afterwards.
+  - Done the same day: `assume_focus = 0`, the waiting travel and the game brought to the front by Travel in the app's
+    window (keys fine afterwards), through the card's own Travel button, which until then no card had shown
+    (docs/RESEARCH.md "The game brought forward when Travel is pressed").
+  - Left, with the player: the release build's Travel button once, from the card.
   - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.
   - When the game starts offering Travel for a shrine is not pinned down: only a shrine or lightroot the save says is

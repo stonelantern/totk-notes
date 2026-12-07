@@ -2632,6 +2632,8 @@ player has to click it themselves anyway, and `wake` would be doing half a job. 
 the game responds to them after an app-driven travel.
 
 ### Withdrawn: the app must not bring the game forward (2026-12-01)
+[2026-12-07: the cause was not the bring-forward; it is built again, from the foreground process only. See "The game
+brought forward when Travel is pressed".]
 The section "The app brings the game forward itself" is wrong and the code it describes is gone. Raising the game's window with a bare
 `SetForegroundWindow` **wedged the player's game**: it went on drawing at 144 fps with its window in front and then
 took no input at all, not a key and not a button, and had to be closed and started again. The 0.4 s measurement
@@ -2787,7 +2789,8 @@ the map seen still open just before; a flag left set with no travel would close 
 leave the pause waiting for an event that never comes. `SeqQueryIsPlayingMainEvent`, the game's own "an event is
 playing" query, is also the lead for refusing during cutscenes and dialogue.
 
-**The waiting travel** (`livedata._wait_for_game`; built and checked 2026-12-07, not yet run on the game). A travel
+**The waiting travel** (`livedata._wait_for_game`; built and checked 2026-12-07, run on the game the same day: see
+"The game brought forward when Travel is pressed" below). A travel
 asked for while the game is not drawing is no longer refused: the server keeps one waiting travel, looks every
 quarter of a second whether the game draws (`fasttravel.Game.drawing`, the same look the travel itself makes) on a
 thread of its own, never under the live lock, and once it draws -- the player has clicked the game -- asks for the
@@ -2854,3 +2857,34 @@ which sign fired was not kept then (it is now).
 **Travels never reached the log** (found the same day): `health.note_travel` and the start's repair of a setup left
 behind called `applog.note` with the text alone, but it takes an error to write the traceback of; the call raised and
 was swallowed. The report kept every attempt (its own list), the log none. They print now, as the log's other lines do.
+
+### The game brought forward when Travel is pressed (2026-12-07, the player asked)
+With `assume_focus = 0` the waiting travel worked as built on its first real run once the game drew during the wait
+(16:44:23, the call taken in 16 ms): the player pressed Travel in the app, clicked the game, and Link travelled. The
+player had expected the app to hand the game the front itself, which is what the withdrawn section of 2026-12-01 had
+tried. The input loss then was not the bring-forward: the game took no input from about 01:25, after a research
+script of mine had looped on key presses, and the bare `SetForegroundWindow` was made from a process that was not in
+front, which Windows does not allow to activate another window (the section's own "Why").
+
+Measured first, supervised: `spike/bringforward.py` opens a small Tk window without taking the focus (SW_SHOWNOACTIVATE)
+whose one button calls `SetForegroundWindow` on the game's window and logs the answer. The player clicked it with the
+game paused behind it: the call returned 1, the game was drawing 5 ms later, and every key the player then pressed
+worked normally. The rule Windows applies is that the process owning the foreground window may hand it on; a button
+pressed in that process's own window is exactly that case.
+
+As built (`fasttravel.bring_forward`): only when the window in front belongs to the app's own process (the app window
+runs the server in the same process, `totknotes.py`), only the game's visible top-level window with no owner, and
+never in a loop; any other case says why and the card asks the player to click the game, as before (a browser tab is
+another process, so there the card still asks). `livedata.travel_to` calls it when the game is found paused and then
+waits for the game to draw exactly as the waiting travel does, every check made again; the answer's `why` is
+'bringing the game forward', or the reason it was not is kept in the report's `detail`. Run on the game with the app
+restarted (2026-12-07): Travel pressed on a shrine's card with the app in front and the game paused, the game came to
+the front by itself and Link travelled; the player's keys worked.
+
+**No card had shown Travel since 2026-12-01.** `web/card.js` asked `state.live.travel`, but `state.live` is Link's
+position alone (`applyLive` keeps `res.pos` there); the reading's `travel` was never kept anywhere. The card's checks
+had set `state.live = {travel: true}` themselves, so they passed. Every travel through the app until then had been
+made through `/api/travel` directly. The flag is now `state.canTravel`, set from each reading by `main.js noteTravel`
+(also false when the game is not running or the stream drops), and `spike/test_card.js` feeds `noteTravel` readings
+shaped as the server sends them and checks that `applyLive` calls it before it can return; reverting either half
+fails it.

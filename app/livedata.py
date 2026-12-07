@@ -313,6 +313,7 @@ PLAIN = {
     'the game is paused because its window is not in front':
         'The game paused again before the travel could start. Link has not moved; press Travel again.',
     'waiting for the game': 'Click the game to travel there, and stay in it until Link arrives.',
+    'bringing the game forward': 'Bringing the game to the front; stay in it until Link arrives.',
     'the travel was cancelled': 'Cancelled. Link has not moved.',
     'the game was not clicked in time': 'The game was not clicked in time. Link has not moved.',
     'the app lost sight of the game while waiting': 'The app lost sight of the game while it waited. Link has not moved.',
@@ -535,7 +536,14 @@ def travel_to(req, wait=True):
         return _answer(key, name, {'ok': False, 'why': 'that place is not unlocked yet'})
     out = fasttravel.go(name, pid=pid, close_map=plan) if plan else fasttravel.go(name, pid=pid)
     if wait and not out.get('ok') and out.get('why') == PAUSED:
+        # The game is handed the front when the app's own window is the one in front (the player has just pressed
+        # Travel there), and the wait below sees it draw and travels; else the player is asked to click it.
+        forward = fasttravel.bring_forward(pid)
         out, start = _wait_for_game(key, name, pid)
+        if forward == 'brought forward':
+            out['why'] = 'bringing the game forward'
+        else:
+            out['detail'] = 'not brought forward: ' + forward
         out = _answer(key, name, out)      # recorded before the wait starts, so the report keeps them in order
         start()
         return out
@@ -544,11 +552,11 @@ def travel_to(req, wait=True):
 
 # A travel asked for while the game is paused behind the app. This recomp can pause whenever its window is not in
 # front (assume_focus = 0 in its totk.ini; 1, running behind other windows, is its default since 0.5.2), and a click on
-# the app is exactly what puts it behind: nothing can be called into a game that is not drawing. The app must not bring
-# the game forward itself -- a bare SetForegroundWindow once left it drawing but deaf to every key until it was
-# restarted (docs/RESEARCH.md) -- so it waits for the player to click the game, then travels with every check made
-# again (the player wanted Travel to work with either setting, 2026-12-07). One wait at a time; the newest request
-# replaces an older one.
+# the app is exactly what puts it behind: nothing can be called into a game that is not drawing. The app hands the
+# game the front when its own window is the one in front (fasttravel.bring_forward: Windows allows it only then; a
+# call made from the background on 2026-12-01 left the game deaf to keys), else the player clicks the game; either
+# way it waits for the game to draw, then travels with every check made again (the player wanted Travel to work with
+# either setting, 2026-12-07). One wait at a time; the newest request replaces an older one.
 PAUSED = 'the game is paused because its window is not in front'
 WAIT_FOR = 60.0       # how long the app waits for the click: the player's time to switch windows, not a measurement
 WAIT_STEP = 0.25      # how long between two looks at whether the game draws (fasttravel.Game.drawing)

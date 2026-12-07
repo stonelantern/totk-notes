@@ -28,10 +28,12 @@ own. Anywhere else `why_not` says so and nothing is offered.
 import contextlib
 import ctypes
 import gc
+import os
 import struct
 import sys
 import threading
 import time
+from ctypes import wintypes as wt
 
 import builds
 import gamecode
@@ -547,8 +549,8 @@ def _go(name, deadline, pid=None, close_map=None):
             g.h = ls.open_writer(g.pid, g.p)
             _unwind(g, s)
         # Nothing can be called into a game that is not drawing, and this recomp pauses when its window is not in
-        # front (its assume_focus setting). The app does not bring it forward: a bare SetForegroundWindow did, once,
-        # and the game went on drawing but took no input until it was restarted (docs/RESEARCH.md).
+        # front (its assume_focus setting). The caller hands it the front (bring_forward) and waits for it to draw
+        # (livedata._wait_for_game); this only refuses.
         if not g.drawing():
             raise Refused('the game is paused because its window is not in front')
         check(g, s)
@@ -635,6 +637,60 @@ def _close_map(g, plan):
         return 'the flag could not be read again; it may still be set'
     except Exception as e:                   # noqa: BLE001
         return 'the map could not be watched closing, and the flag may still be set: %s' % e
+
+
+def bring_forward(pid):
+    """Hands the front to the game's own window when the player has just pressed Travel in the app and the game is
+    paused behind it (the recomp's assume_focus = 0), so that the travel goes at once instead of waiting for a click
+    on the game (the player asked, 2026-12-07). Returns what happened, for the report: 'brought forward', or why not.
+
+    Only one call, and only when this process owns the window in front -- the app's own window, which the player has
+    just clicked: that is when Windows lets a program move the front, and nothing here gets round the rule (no
+    AttachThreadInput, no synthesized Alt press, whose lost release would leave the game seeing Alt held). Measured
+    that way (spike/bringforward.py, a window of its own whose button did this, 2026-12-07): the game in front and
+    drawing 5 ms after the call, and taking the player's own keys normally. The first try (2026-12-01) called it from
+    a script in the background, where Windows does not allow it, after another script's runaway key presses, and the
+    game was found deaf to input (docs/RESEARCH.md "Withdrawn: the app must not bring the game forward"). In a
+    browser the window in front is the browser's, not this process's, so nothing is done there and the player is
+    asked to click the game as before."""
+    if sys.platform != 'win32':
+        return 'not on Windows'
+    try:
+        user32 = ctypes.windll.user32
+        if _front_pid() != os.getpid():
+            return 'the app was not the window in front'
+        hwnd = _window(pid)
+        if not hwnd:
+            return 'the game has no window'
+        user32.SetForegroundWindow.argtypes = [wt.HWND]
+        return 'brought forward' if user32.SetForegroundWindow(hwnd) else 'Windows refused it'
+    except Exception as e:                   # noqa: BLE001 (the player is asked to click the game instead)
+        return 'failed: %s' % e
+
+
+def _front_pid():
+    """The process that owns the window in front."""
+    user32 = ctypes.windll.user32
+    user32.GetForegroundWindow.restype = wt.HWND
+    owner = wt.DWORD()
+    user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(owner))
+    return owner.value
+
+
+def _window(pid):
+    """The game's own top-level window: the first visible one of that process with neither parent nor owner."""
+    user32, found = ctypes.windll.user32, []
+
+    @ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+    def each(hwnd, _):
+        owner = wt.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and not user32.GetParent(hwnd) \
+                and not user32.GetWindow(hwnd, 4):           # GW_OWNER
+            found.append(hwnd)
+        return not found
+    user32.EnumWindows(each, 0)
+    return found[0] if found else None
 
 
 def report():

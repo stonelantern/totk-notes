@@ -11,10 +11,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   Travel closes it. It refuses, and says why, while the inventory or another menu is open, while a dialog is up on
   the map, during a loading screen or a travel, inside a shrine or temple, and whenever the app cannot read one of
   these. Every attempt goes into the report and the log. With the recomp set to pause whenever its window
-  is not in front (`assume_focus = 0` in totk.ini; 1 is its default), a click on the app pauses the game: the card
-  then says to click the game, and the travel happens as soon as you do, every check made again, with a Cancel
-  button and a minute to do it. Not yet released: the travel that waits for a paused game has still to be run once
-  on the game (docs/RESEARCH.md "Fast travel from the app (route A)").
+  is not in front (`assume_focus = 0` in totk.ini; 1 is its default), a click on the app pauses the game: Travel
+  pressed in the app's window brings the game to the front itself and travels as soon as it runs again, every check
+  made again. In a browser the card says to click the game instead, with a Cancel button and a minute to do it.
 
 ## 1.1.1 (2026-12-02)
 

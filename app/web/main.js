@@ -691,8 +691,16 @@ $('reportbtn').onclick = async () => {
   setTimeout(() => { b.textContent = 'Copy report'; }, 5000);
 };
 
+// Whether the app can make the game fast travel now (the reading's `travel`, the status row's answer): kept on its own,
+// since state.live is Link's position alone. The card read state.live.travel, which never existed, so from 2026-12-01
+// to 2026-12-07 no card ever showed Travel; its checks had set state.live to a made-up {travel: true} (card.js canTravelTo).
+function noteTravel(res) {
+  state.canTravel = !!(res && res.running && res.travel);
+}
+
 function applyLive(res) {
   res = placeLive(res);
+  noteTravel(res);
   noteHealth(res);
   noteSeen(res);
   noteDone(res);
@@ -751,7 +759,7 @@ function applyLive(res) {
 function streamLive() {
   const es = new EventSource('/api/live/stream');
   es.onmessage = (e) => applyLive(JSON.parse(e.data));
-  es.onerror = () => { state.live = null; draw(); };
+  es.onerror = () => { state.live = null; state.canTravel = false; draw(); };
 }
 
 // Every icon picture made ready for drawing soon after the page opens, a few at a time between frames. A picture is

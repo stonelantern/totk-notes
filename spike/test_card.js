@@ -76,19 +76,34 @@ check('your stamp in the game: Remove too', acts({ type: 'stamp', slot: 3, layer
 
 // ---- Travel: offered only for a shrine or a lightroot the save says is done, with the app able to drive the game
 const far = { type: 'shrine', key: 'Dungeon133', layer: 'surface', pos: [9, 9, 9] };
-state.live = { travel: true };
+// The flag comes from the live reading through main.js noteTravel, cut out of the page's own script and fed readings
+// shaped as the server sends them: state.live is Link's position alone, and a check that set a made-up
+// state.live = {travel: true} once passed while no card in the page ever showed Travel (2026-12-01 to 2026-12-07).
+const M = loadParts(['main.js'], ['noteTravel'], { state });
+M.noteTravel({ running: true, pos: [1, 2, 3], travel: true });
+check('a reading that says the app can travel: the page keeps it', state.canTravel === true, state.canTravel);
 check('a done shrine the app can travel to: Travel', C.cardActions(far, true).some((a) => a[0] === 'travel'));
 check('the same shrine not done yet: no Travel', !C.cardActions(far, false).some((a) => a[0] === 'travel'));
-state.live = { travel: false };
+M.noteTravel({ running: true, pos: [1, 2, 3], travel: false });
 check('the app cannot drive this game: no Travel', !C.cardActions(far, true).some((a) => a[0] === 'travel'));
-state.live = { travel: true };
+M.noteTravel({ running: false, travel: true });
+check('the game not running: no Travel, whatever else the reading says',
+      !C.cardActions(far, true).some((a) => a[0] === 'travel'));
+M.noteTravel({ running: true, pos: [1, 2, 3], travel: true });
 check('a shrine the game has no key for: no Travel',
       !C.cardActions({ type: 'shrine', layer: 'surface', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
 check('a lit lightroot: Travel',
       C.cardActions({ type: 'lightroot', key: 'CheckPoint126', layer: 'depths', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
 check('a chest, done or not: no Travel',
       !C.cardActions({ type: 'chest', key: 'x', layer: 'surface', pos: [9, 9, 9] }, true).some((a) => a[0] === 'travel'));
-state.live = null;
+state.canTravel = false;
+{
+  // applyLive keeps the flag on every reading, before anything in it can return early.
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'app', 'web', 'main.js'), 'utf8');
+  const body = src.slice(src.indexOf('function applyLive(res) {'));
+  const call = body.indexOf('noteTravel(res)'), ret = body.indexOf('return');
+  check('every live reading reaches noteTravel, before applyLive can return', call > 0 && call < ret, [call, ret]);
+}
 check('a stamp from the save alone (no slot): nothing to remove', !acts({ type: 'stamp', layer: 'surface', pos: [0, 0, 0] }).includes('remove'));
 check('a quest: no note', acts({ type: 'quest', layer: 'surface', pos: [0, 0, 0] }) === 'pin,route');
 check('a Compendium place: neither pin nor note (unpinned from its card)', acts({ type: 'entrypin', layer: 'surface', pos: [0, 0, 0] }) === '');

@@ -227,16 +227,58 @@ def gate():
             check('another recomp program in the same folder is not', not ft._official(1))
 
     # A game that is not drawing (this recomp pauses whenever its window is not in front): refused, nothing
-    # written, and the game's window is left alone -- bringing it forward once wedged the player's game.
+    # written, and go itself never touches the game's window (livedata decides that, once, on the player's press).
     m = build_game(not_drawing=True)
     w = Writer(m)
-    with nested(*driving(m, w)):
+    raised = []
+    with nested(*driving(m, w)), patched(ft, bring_forward=lambda pid: raised.append(pid) or 'brought forward'):
         check('the gate itself does not mind a paused game', ft.why_not() is None, ft.why_not())
         got = ft.go('StartPos_CDungeon133', deadline=0.2)
     check('a paused game is refused', got.get('why') == 'the game is paused because its window is not in front', got)
     check('and nothing is written to it', not w.writes, w.writes[:2])
-    check('the module has no way left to bring the window forward',
-          not any(hasattr(ft, n) for n in ('wake', '_window')))
+    check('and go does not bring its window forward', not raised, raised)
+    bring_forward_rule()
+
+
+class FakeUser32:
+    """user32 as bring_forward uses it: it records every SetForegroundWindow and answers as told."""
+
+    def __init__(self, answer=1):
+        self.calls, self.answer = [], answer
+
+        class Fn:
+            def __call__(fn, hwnd):
+                self.calls.append(hwnd)
+                return self.answer
+        self.SetForegroundWindow = Fn()
+
+
+class FakeCtypes:
+    def __init__(self, user32):
+        class Windll:
+            pass
+        self.windll = Windll()
+        self.windll.user32 = user32
+
+
+def bring_forward_rule():
+    """fasttravel.bring_forward hands the front to the game only when this process owns the window in front (the
+    player has just pressed Travel in the app), with one SetForegroundWindow and nothing else; otherwise it does
+    nothing and says why (2026-12-07; spike/bringforward.py measured the call on the game)."""
+    if sys.platform != 'win32':
+        return
+    GAME_HWND = 0x5A5A0
+    for label, front, window, answer, said, calls in [
+            ('the app in front: one call, for the game\'s window', os.getpid(), GAME_HWND, 1, 'brought forward', [GAME_HWND]),
+            ('Windows refusing it: said so', os.getpid(), GAME_HWND, 0, 'Windows refused it', [GAME_HWND]),
+            ('another program in front (a browser): nothing is called', os.getpid() + 1, GAME_HWND, 1,
+             'the app was not the window in front', []),
+            ('the game with no window: nothing is called', os.getpid(), None, 1, 'the game has no window', [])]:
+        u = FakeUser32(answer)
+        with patched(ft, ctypes=FakeCtypes(u), _front_pid=lambda front=front: front,
+                     _window=lambda pid, window=window: window):
+            got = ft.bring_forward(PID)
+        check('bring forward: %s' % label, got == said and u.calls == calls, (got, u.calls))
 
 
 def one_travel():
@@ -831,7 +873,9 @@ def waiting():
         def plan_now():
             menu['plans'] = menu.get('plans', 0) + 1
             return ({'made': menu['plans']}, None, '')
-        with patched(livedata, WAIT_FOR=wait_for, WAIT_STEP=0.01, menu_open=lambda: menu['now'],
+        with patched(ft, bring_forward=lambda pid: menu.setdefault('raised', []).append(pid) or menu.get('forward',
+                                                                                                    'not tried')), \
+                patched(livedata, WAIT_FOR=wait_for, WAIT_STEP=0.01, menu_open=lambda: menu['now'],
                      map_close_plan=plan_now,
                      _WAIT=dict(livedata._WAIT, key=None, stop=None, last=None, going=False)), \
                 patched(ft, go=fake_go, names=lambda romfs=None: {'StartPos_CDungeon133'}, _open=lambda pid=None: game):
@@ -845,8 +889,10 @@ def waiting():
         return first, st, asked
 
     PAUSED = {'ok': False, 'why': 'the game is paused because its window is not in front'}
+    # (bring_forward stood in for throughout: no check may move the window in front, and run() sets its own)
     with patched(health, _log=lambda text: None), patched(health, _HEALTH=dict(health._HEALTH, travel=[])), \
-            patched(appstate, STATE=State([shrine])), patched(livegame, LIVE=Live(fields={0x5151: CLEAR})):
+            patched(appstate, STATE=State([shrine])), patched(livegame, LIVE=Live(fields={0x5151: CLEAR})), \
+            patched(ft, bring_forward=lambda pid: 'not tried in a check'):
         menu['now'] = None
         game = Paused(resume_after=5)
         first, st, asked = run([PAUSED], game)
@@ -860,6 +906,23 @@ def waiting():
         check('  the game the waiter opened is closed again', game.closed)
         codes = [e['code'] for e in health._HEALTH['travel'][-2:]]
         check('  both askings are in the report', codes == ['waiting for the game', ''], codes)
+
+        menu['now'], menu['raised'], menu['forward'] = None, [], 'brought forward'
+        first, st, asked = run([PAUSED], Paused(resume_after=3))
+        check('a paused game with the app in front: brought forward once, and the card says so',
+              first.get('code') == 'bringing the game forward' and first.get('waiting') is True
+              and first.get('why') == livedata.PLAIN['bringing the game forward'] and menu['raised'] == [PID]
+              and st['last'] and st['last'].get('ok') is True, (first, menu['raised'], st))
+        menu['raised'], menu['forward'] = [], 'the app was not the window in front'
+        first, st, asked = run([PAUSED], Paused(resume_after=3))
+        check('  not brought forward (a browser in front): the player is asked to click the game, and why is kept',
+              first.get('code') == 'waiting for the game'
+              and first.get('detail') == 'not brought forward: the app was not the window in front'
+              and menu['raised'] == [PID], (first, menu['raised']))
+        menu['raised'], menu['forward'] = [], 'brought forward'
+        first, st, asked = run([{'ok': False, 'why': 'the game did not take it'}], Paused(resume_after=3))
+        check('  a refusal other than a paused game never brings it forward', not menu['raised'], menu['raised'])
+        menu.pop('forward')
 
         menu['now'], menu['plans'] = 'the map', 0
         first, st, asked = run([PAUSED], Paused(resume_after=3))
