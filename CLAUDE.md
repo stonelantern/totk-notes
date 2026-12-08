@@ -325,8 +325,10 @@ For simple tasks, skip unnecessary delegation and reviews.
 
 - The project is a git repository (2026-11-24), on GitHub as `stonelantern/totk-notes` (private until the release):
   commit each finished piece of work with a message saying what and why (git config already commits as
-  "stonelantern"; never change it to the user's own name or email), and push to `origin main` only when the user
-  agrees. Never commit `cache/`, `build/`, `dist/` or `CLAUDE.local.md` (.gitignore). Several chats may work at
+  "stonelantern"; never change it to the user's own name or email). Push to `origin main` without asking once a
+  feature or fix is fully implemented and working as intended (tests passing, checked on the real thing where it can
+  be; the user, 2026-12-07); a change with something left unverified or broken waits for the user's say, and the
+  report says what was pushed. Never commit `cache/`, `build/`, `dist/` or `CLAUDE.local.md` (.gitignore). Several chats may work at
   once: commit only the files of your own change (`git add <files>`), never `git add -A` over another chat's work.
 - Do not make changes to the game's code without user approval.
 - Releases (the user, 2026-11-30): Claude decides when to release and makes the releases it is confident in on its
