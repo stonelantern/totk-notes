@@ -3,7 +3,7 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased (planned for 1.2.0)
+## 1.2.0 (2026-12-07)
 
 - **Fast travel from the map:** a Travel button on the card of every place the game's own map offers Travel on, by
   the game's own rules: a shrine once opened (or its crystal's warp woken), a lightroot once lit, a Skyview Tower once

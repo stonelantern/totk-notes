@@ -41,7 +41,7 @@ import zipfile
 # files for its own (PyInstaller's documentation; PYINSTALLER_RESET_ENVIRONMENT asks its loader to start afresh).
 START_ENV = {k: v for k, v in os.environ.items() if not k.upper().startswith(('_PYI', '_MEI'))}
 
-RELEASE = '1.1.1'               # this version: tag v1.1.1 on GitHub; build.py writes it into version.txt
+RELEASE = '1.2.0'               # this version: tag v1.2.0 on GitHub; build.py writes it into version.txt
 RELEASES = 'stonelantern/totk-notes'
 API = f'https://api.github.com/repos/{RELEASES}/releases/latest'
 DOWNLOADS = f'https://github.com/{RELEASES}/releases/download/'
