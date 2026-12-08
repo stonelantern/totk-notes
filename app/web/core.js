@@ -193,31 +193,76 @@ function showStop(title, text, buttons = [], note = '') {
 // hundreds of lines that had to match the game a second way, and was removed (audit 2026-11-17). Where WebGL2 does not
 // start, the app window can be opened again with software drawing (totknotes.py: Windows' WebView2 then draws with
 // SwiftShader, checked on this PC to give WebGL2 with float targets), else the player is told the graphics driver is the cause.
-// A start where it does not come up is tried once more by itself: a player saw the card at one start of the app and
+// A start where it does not come up is tried again by itself: a player saw the card at one start of the app and
 // not at the next (2026-11-24; the graphics card busy with the game, or the browser's graphics process starting late).
-// Why it failed goes to the app's log either way (/api/pagelog), for the report.
+// Two ways it fails, told apart because they are not the same trouble:
+// - gl.js never ran (GLR not there): the window did not get the script. Not the graphics card: seen 2026-12-07 at a
+//   start of the app beside the running game, in the first two seconds and in the one retry 1.5 s later, while a
+//   "Try again" four minutes on drew the map from the same files. So it is tried three times, 1.5, 3 and 6 s apart,
+//   and the card then says what happened, with no graphics advice.
+// - WebGL2 would not start (GLR.failure): the graphics card or its driver, tried once more as before.
+// Why it failed goes to the app's log either way (/api/pagelog), for the report: for a missing gl.js, what the window
+// got for it (glWhy), since "did not load" alone could not tell a refused request from a broken answer.
 const GL_ON = typeof GLR !== 'undefined' && GLR.init(canvas);
-const GL_RETRY = 'totknotes.glretry', GL_RETRY_WAIT = 1.5;
+const GL_MISSING = typeof GLR === 'undefined';
+const GL_RETRY = 'totknotes.glretry';
+const GL_RETRY_WAITS = { missing: [1.5, 3, 6], gpu: [1.5] };
 const overlay = document.createElement('canvas');
 overlay.id = 'overlay';
 canvas.after(overlay);
 let ctx = overlay.getContext('2d');     // swapped for a legend icon's canvas while it is drawn
-const glRetried = (() => { try { return sessionStorage.getItem(GL_RETRY) === '1'; } catch (e) { return true; } })();
+
+// What a start does next, from how it failed and how many times this window has tried already: {wait} seconds before
+// loading the page again, or {card} once the tries are used up.
+function glNext(missing, tries) {
+  const waits = GL_RETRY_WAITS[missing ? 'missing' : 'gpu'];
+  return tries < waits.length ? { wait: waits[tries] } : { card: missing ? 'missing' : 'gpu' };
+}
+
+// For the log: what the window got when it asked for gl.js (its resource timing: status 0 is no answer at all), and
+// what the server answers when asked again now. Never throws.
+async function glWhy() {
+  let got = 'no request for it seen';
+  try {
+    const e = performance.getEntriesByType('resource').find((r) => /\/gl\.js(\?|$)/.test(r.name));
+    if (e) {
+      got = `the window got status ${e.responseStatus ?? '?'}, ${e.transferSize} bytes over the wire, ` +
+            `${e.decodedBodySize} decoded, in ${Math.round(e.duration)} ms`;
+    }
+  } catch (err) { got = `no timing (${err.message})`; }
+  let now;
+  try {
+    const r = await fetch('gl.js', { cache: 'no-store' });
+    now = `asked again: status ${r.status}, ${(await r.text()).length} characters`;
+  } catch (err) { now = `asked again: ${err.message}`; }
+  return `gl.js did not run (${got}; ${now})`;
+}
+
+// (no storage: Infinity, so no retry -- a reload that would not see the count would try again for ever)
+const glTries = (() => { try { return Number(sessionStorage.getItem(GL_RETRY)) || 0; } catch (e) { return Infinity; } })();
+const glPlan = GL_ON ? null : glNext(GL_MISSING, glTries);
 if (GL_ON) {
   try { sessionStorage.removeItem(GL_RETRY); } catch (e) { /* (no storage: nothing kept) */ }
 } else {
-  const why = typeof GLR !== 'undefined' ? GLR.failure : 'gl.js did not load';
-  fetch('/api/pagelog', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ what: 'webgl', detail: `${why}${glRetried ? ' (tried again: the same)' : ''}` }) })
+  (GL_MISSING ? glWhy() : Promise.resolve(GLR.failure))
+    .then((why) => fetch('/api/pagelog', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                           body: JSON.stringify({ what: 'webgl', detail: `${why}${Number.isFinite(glTries) ? ` (start ${glTries + 1})` : ''}` }) }))
     .catch(() => {});
 }
-// (only where the flag could be kept: a reload that would not see it would try again for ever)
-const glRetry = !GL_ON && !glRetried && (() => {
-  try { sessionStorage.setItem(GL_RETRY, '1'); return sessionStorage.getItem(GL_RETRY) === '1'; } catch (e) { return false; }
+// ("Try again" on a card starts the count anew: the player is there to see it)
+const glReload = () => { try { sessionStorage.removeItem(GL_RETRY); } catch (e) { /* (nothing kept) */ } location.reload(); };
+const glRetry = glPlan && glPlan.wait != null && (() => {
+  try { sessionStorage.setItem(GL_RETRY, String(glTries + 1)); return sessionStorage.getItem(GL_RETRY) === String(glTries + 1); } catch (e) { return false; }
 })();
 if (glRetry) {
-  showStop('Starting the map', "The map's drawing did not start; trying once more.");
-  setTimeout(() => location.reload(), GL_RETRY_WAIT * 1000);
+  showStop('Starting the map', "The map's drawing did not start; trying again.");
+  setTimeout(() => location.reload(), glPlan.wait * 1000);
+} else if (GL_MISSING) {
+  showStop('The map did not load',
+           'This window did not get the part of TotK Notes that draws the map, though it tried several times. ' +
+           'That is not the graphics card.',
+           [['Try again', glReload]],
+           'Try again usually brings it. If it does not, close TotK Notes and open it again.');
 } else if (!GL_ON) {
   const software = async () => {
     let res = {};
@@ -229,7 +274,7 @@ if (glRetry) {
   showStop('The map cannot be drawn',
            'TotK Notes draws its map with WebGL2, and this window could not start it. That is usually an old or blocked ' +
            'graphics driver: updating it (from NVIDIA, AMD or Intel, or Windows Update) fixes it.',
-           [['Try again', () => location.reload()], ['Draw without the graphics card', software]],
+           [['Try again', glReload], ['Draw without the graphics card', software]],
            'Drawing without the graphics card works on any PC, only more slowly.');
 }
 // A graphics reset (a driver update or crash, Windows restarting the GPU): every WebGL picture is lost at once, the
