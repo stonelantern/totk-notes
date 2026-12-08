@@ -131,7 +131,9 @@ const TYPES = {
   misko:       { label: "Misko's Treasure", place: true, on: true, sample: ['PaMapIconTargetArmor_00'], checkDone: true, checkSize: 46 },
   temples:     { label: 'Temple entrances', place: true, on: true, sample: ['PaMapIconDungeonLarge_00', { Type: 0, Color: 2 }] },
   labs:        { label: 'Ancient tech labs', place: true, on: true, sample: ['PaMapIconLabo_00', { Color: 2 }] },
-  start:       { label: 'Room of Awakening', place: true, on: true, sample: ['PaMapIconStartPoint_00', { Color: 2 }] },
+  // (the Room of Awakening and the Great Abandoned Central Mine: the game draws both with its StartPoint icon, so the
+  // group is named for what they are, not for the Room alone, which put the mine down as the Room in Find and its card)
+  start:       { label: 'Special travel points', place: true, on: true, sample: ['PaMapIconStartPoint_00', { Color: 2 }] },
   // Found through Quick search only (PLANNED.md "Also agreed" 7; `findOnly`): no legend entry (the rule: no more legend
   // entries) and nothing on the map until pinned (markers.js markerShown), then shown like any pin, at every zoom and
   // in Nearest; nothing to collect, so always "discovered". The game's map has no icon for them: a cooking pot is its

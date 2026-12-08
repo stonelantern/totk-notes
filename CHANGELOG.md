@@ -20,7 +20,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   placed, as with the game's own Travel. Hyrule Castle offers no Travel, as in the
   game (its shrines do). The first start after the update rebuilds the map's icons (about half a minute).
 - **The Great Abandoned Central Mine's icon:** the Room of Awakening's icon on the mine's travel point in the Depths,
-  as the game's map shows it once that point is open.
+  as the game's map shows it once that point is open. The two share the Legend entry "Special travel points" (it
+  was "Room of Awakening"), and the card calls either a travel point.
 - **A map that did not load at a start:** when the app's window does not get the part that draws the map (seen once
   beside the running game), it now tries three times over about ten seconds before it shows a card, and that card
   says what happened instead of blaming the graphics driver. The log records what the window received, for the report.

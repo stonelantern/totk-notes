@@ -23,7 +23,7 @@ const CARD_KIND = {
   cherry: 'Cherry-blossom tree', shops: 'Shop or inn', towns: 'Town or stable', bargainer: 'Bargainer statue',
   forge: 'Forge Construct', refinery: 'Crystal Refinery', fairy: 'Great Fairy Fountain', tears: "Dragon's Tear",
   relief: 'Zonai relief', minigame: 'Shield-surfing goal', misko: "Misko's Treasure", temples: 'Temple entrance',
-  labs: 'Ancient tech lab', start: 'Room of Awakening',
+  labs: 'Ancient tech lab', start: 'Travel point',
 };
 const LAYER_WORDS = { surface: 'the Surface', sky: 'the Sky', depths: 'the Depths' };
 // The words of a state, [done, not done], by what each kind's done flag is (importer.py: a shrine's DungeonState
