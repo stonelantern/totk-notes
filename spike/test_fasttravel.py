@@ -15,6 +15,7 @@ import os
 import struct
 import sys
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
@@ -201,6 +202,37 @@ def gate():
     with nested(*driving(m, Writer(m))):
         check('the gate passes on a sound game', ft.why_not() is None, ft.why_not())
 
+    # A real game arms through armwatch.dll (spike/test_armwatch.py checks the DLL itself on a real process), and is
+    # refused when the DLL is missing: travelling without it is what asked the game twice. Here the made-up game is
+    # taken for a real one, and the DLL's call is stood in for by the Python loop, so that the travel can still fire.
+    used = []
+
+    def native(*a):
+        used.append(a[1])
+        return ft._arm_python(*a)
+    m = build_game()
+    w = Writer(m)
+    with nested(*driving(m, w)), patched(ft, _REAL_PROC=type(m), _ARMWATCH=[None]):
+        why = ft.why_not()
+        got = ft.go('StartPos_CDungeon133', deadline=0.2)
+    check('a real game without armwatch.dll is refused', why and 'armwatch.dll' in why, why)
+    check('and is not written to', got.get('ok') is False and not w.writes, (got, w.writes[:2]))
+    # (its drawing look is the DLL's too: stood in for by one that says the counter moved, and records where it looked)
+    looked = []
+    dll = types.SimpleNamespace(watch_change=lambda h, at, ms: looked.append((at, ms)) or 1)
+    m = build_game()
+    m.h = 0
+    with nested(*driving(m, Writer(m))), patched(ft, _REAL_PROC=type(m), _ARMWATCH=[dll], _arm_native=native):
+        got = ft.go('StartPos_CDungeon133', deadline=0.5)
+    check('a real game is armed through the DLL', got.get('ok') and used == [BASE + TRAVEL_FN], (got, used))
+    check("and its drawing look is the DLL's, on the per-frame counter, for DRAWING",
+          looked == [(LISTS_AT + 0x68, ft.DRAWING * 1e3)], looked)
+    used.clear()
+    m = build_game()
+    with nested(*driving(m, Writer(m))), patched(ft, _arm_native=native):
+        got = ft.go('StartPos_CDungeon133', deadline=0.5)
+    check('a made-up game is not handed to the DLL', got.get('ok') and not used, (got, used))
+
     # The program itself: only the main recomp's totk.exe is driven (UltraTears shares the build id, so the build
     # alone is not enough -- audit, 2026-12-02), and no fallback to whatever game program happens to be running.
     m = build_game()
@@ -237,7 +269,52 @@ def gate():
     check('a paused game is refused', got.get('why') == 'the game is paused because its window is not in front', got)
     check('and nothing is written to it', not w.writes, w.writes[:2])
     check('and go does not bring its window forward', not raised, raised)
+    held_up_look()
     bring_forward_rule()
+
+
+class HeldUp(Frames):
+    """A game whose reader is held up `stall` seconds just before its second look at the per-frame counter (another
+    thread holding Python's lock, as a server's first seconds did for 84 to 176 ms), or before every look. The counter
+    moves as the game's does: still for most of each 33 ms frame (7 here, the list's count) and rising only during
+    the frame's 3 ms hand-out, so that a read after a stall usually equals the one before it. The first hand-out after
+    the stall comes 10 ms after it, so the case is the same every run."""
+
+    def __init__(self, m, stall, every=False):
+        Frames.__init__(self, {})
+        self.__dict__.update(m.__dict__)
+        self.stall, self.every, self.seen, self.drawing, self.frame0 = stall, every, 0, self.ticking, None
+        self.ticking = False
+
+    def read(self, addr, size):
+        if addr != LISTS_AT + 0x68:
+            return Frames.read(self, addr, size)
+        self.seen += 1
+        if self.seen == 2 or (self.every and self.seen > 2):
+            time.sleep(self.stall)
+            if self.frame0 is None:
+                self.frame0 = time.perf_counter() + 0.010
+        value, now = 7, time.perf_counter()
+        if self.drawing and self.frame0 is not None and now >= self.frame0:
+            into = (now - self.frame0) % 0.033
+            if into < 0.003:
+                value = 8 + int(into * 1e4)
+        return struct.pack('<I', value)[:size]
+
+
+def held_up_look():
+    """drawing() counts only the time it spends looking (2026-12-07: held up past its whole window, it answered
+    "paused" about a game that was drawing, 9 times in 63 during a server's start-up)."""
+    g = ft.Game(HeldUp(build_game(), 0.15), BASE)
+    check('a drawing game whose look was held up past its window is still seen drawing', g.drawing())
+    g = ft.Game(HeldUp(build_game(not_drawing=True), 0.15), BASE)
+    check('a paused game whose look was held up is still seen paused', not g.drawing())
+    g = ft.Game(HeldUp(build_game(not_drawing=True), 0.03, every=True), BASE)
+    t = time.perf_counter()
+    paused = not g.drawing()
+    took = time.perf_counter() - t
+    check('held up on every read, a paused game is seen paused within LOOK_LIMIT and a little',
+          paused and took < ft.LOOK_LIMIT + 0.2, took)
 
 
 class FakeUser32:
@@ -850,7 +927,8 @@ def refusals():
                                            'the game is paused because its window is not in front',
                                            'waiting for the game', 'the travel was cancelled',
                                            'the game was not clicked in time',
-                                           'the app lost sight of the game while waiting'}
+                                           'the app lost sight of the game while waiting',
+                                           'a part of the app is missing (armwatch.dll)'}
     missing = sorted(c for c in every if c not in livedata.PLAIN)
     check('every reason travel_to and the module give has its words', not missing, missing)
     check('and every one of those is a whole sentence (the card adds nothing to it)',
@@ -863,6 +941,8 @@ class Paused:
     only reads in quick succession see it move while it draws (measured on the running game, 2026-12-07: read a
     quarter of a second apart it never changed). It starts drawing after `resume_after` looks (drawing() calls);
     None: never."""
+
+    native = False                 # (looked at through the Python loop, which reads frames() below)
 
     def __init__(self, resume_after=None):
         self.polls, self.calls, self.closed, self.at = 0, 0, False, 0.0

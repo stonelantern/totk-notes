@@ -104,6 +104,8 @@ def main():
             '--paths', os.path.join(ROOT, 'app'),      # (spike/ is research only: nothing of it ships)
             '--add-data', f'{os.path.join(ROOT, "app", "web")}{sep}web',
             '--add-binary', f'{os.path.join(ROOT, "app", "astc.dll")}{sep}.',
+            # The fast travel's arm and disarm (tools/armwatch/armwatch.c; fasttravel._armwatch finds it beside it).
+            '--add-binary', f'{os.path.join(ROOT, "app", "armwatch.dll")}{sep}.',
             '--add-data', f'{os.path.join(ROOT, "app", "live_sigs.json")}{sep}.',
             # The MeshCodec helper (tools/mc_decode, GPL-2.0: a separate program, with its licence and source).
             '--add-binary', f'{os.path.join(ROOT, "build", "mc", "mc_decode.exe")}{sep}.',

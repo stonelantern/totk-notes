@@ -26,7 +26,6 @@ this build, written by nothing in the game), and the canary's two words in the n
 """
 import os
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -112,19 +111,16 @@ def run(runs=20, deadline=2.0):
                 def prepare():
                     g.write(s + WORD_A, bytes(16))
 
-                def on_hit():
-                    g.w64(g.g(ft.G_ARG), s + WORD_B)
-                    if control:
-                        # Stay armed a third of a second after the repoint, ten frames and more: a call that
-                        # repeats must now land in the second word, or the ordinary runs' zeros measure nothing.
-                        time.sleep(0.33)
-
                 def after(fired):
                     seen['b'] = g.u32(s + WORD_B)      # before the name buffer is put back over it
                     g.write(s + ft.NAME_AT, old)
 
-                fired, t0, t1, t2 = ft._armed(g, s, g.g(CANARY), s + WORD_A, prepare,
-                                              lambda: g.u32(s + WORD_A) == MARK, deadline, on_hit=on_hit, after=after)
+                # After the hit the argument is repointed to the second word. The control stays armed a third of a
+                # second after that, ten frames and more: a call that repeats must then land in the second word, or
+                # the ordinary runs' zeros measure nothing.
+                fired, t0, t1, t2 = ft._armed(g, s, g.g(CANARY), s + WORD_A, prepare, (s + WORD_A, 4, MARK, True),
+                                              deadline, hit=(g.g(ft.G_ARG), s + WORD_B), hold=0.33 if control else 0,
+                                              after=after)
                 rows.append((n, control, fired, (t1 - t0) * 1e3 if fired else None,
                              (t2 - t1) * 1e3 if fired else None, seen.get('b', 0)))
         finally:
@@ -193,18 +189,13 @@ def medal(runs=20, deadline=2.0):
                     g.write(b + ft.ROT_GAP, mark)
                     g.w64(s + ft.THUNK_GUARD, 1)
 
-                def on_hit():
-                    g.w64(g.g(ft.G_ARG), b)
-                    if control:
-                        time.sleep(0.33)
-
                 def after(fired):
                     seen['b'] = g.u32(b + ft.ROT_GAP)
                     g.write(s + ft.THUNK_GUARD, guard)
 
-                fired, t0, t1, t2 = ft._armed(g, s, g.g(ft.THUNK), a, prepare,
-                                              lambda: g.u32(a + ft.ROT_GAP) == 0, deadline, on_hit=on_hit,
-                                              after=after, page=page, slot27=POSE_CANARY)
+                fired, t0, t1, t2 = ft._armed(g, s, g.g(ft.THUNK), a, prepare, (a + ft.ROT_GAP, 4, 0, True), deadline,
+                                              hit=(g.g(ft.G_ARG), b), hold=0.33 if control else 0, after=after,
+                                              page=page, slot27=POSE_CANARY)
                 # (here a further call is the second word zeroed: 0 where run() reads nonzero)
                 rows.append((n, control, fired, (t1 - t0) * 1e3 if fired else None,
                              (t2 - t1) * 1e3 if fired else None, int(seen.get('b', POSE_MARK) == 0)))

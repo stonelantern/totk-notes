@@ -304,6 +304,8 @@ PLAIN = {
         'This game version is not the one fast travel was measured on.',
     'the game is using the two words the app borrows': 'The game is using something the app needs; try again later.',
     'no save is loaded': 'No save is loaded.',
+    'a part of the app is missing (armwatch.dll)':
+        'A part of the app is missing (armwatch.dll), so it will not try a travel; installing it again puts it back.',
     'the game is not drawing its screens': 'The game is not ready yet.',
     # The app does not bring the game forward itself: doing that with a bare SetForegroundWindow once left the
     # game drawing but deaf to every key, and it had to be closed and started again (docs/RESEARCH.md).

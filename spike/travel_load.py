@@ -10,8 +10,9 @@ This starts the app's own server on a port of its own with its own settings (ser
 keeps a thread asking it for live readings so the sampler really runs, and then arms and disarms the canary in that
 same process, as many times as asked. It writes into the game exactly as the canary does and puts everything back.
 
-  travel_load.py [N] [--priority on|off]   N arms (40 by default) under the server's load, with the arming
-                         thread lifted (on, as shipped) or not, to measure what the lift buys
+  travel_load.py [N] [--priority on|off] [--settle S]   N arms (40 by default) under the server's load, with the arming
+                         thread lifted or not (off, as shipped: it bought nothing, 2026-12-07), arming from S seconds
+                         after the server started (3 by default: inside its start-up searches, the worst moment)
 """
 import os
 import sys
@@ -39,8 +40,9 @@ def poll(url, stop):
             time.sleep(0.05)
 
 
-def main(runs=40):
+def main(runs=40, settle=3.0):
     folder = os.path.join(os.environ.get('TEMP', '.'), 'totknotes-travel-load')
+    started = time.time()
     server.scratch(folder)
     server.init_data()
     port = server.serve(PORT)
@@ -52,7 +54,11 @@ def main(runs=40):
     threads = [threading.Thread(target=poll, args=(req, stop), daemon=True) for _ in range(3)]
     for th in threads:
         th.start()
-    time.sleep(3.0)      # let the sampler attach and get going before anything is measured
+    # Let the sampler attach and get going before anything is measured. --settle 60 waits out the work the server does
+    # after it attaches to the game (2026-12-07: the slow disarms and the two doubles of 600 arms all came in the
+    # first 15 s after a 3 s settle).
+    time.sleep(settle)
+    print('arming from %.1f s after the server started' % (time.time() - started), flush=True)
     try:
         probe.run(runs)
         print('the arming thread was %s' % ('lifted to THREAD_PRIORITY_HIGHEST' if ft.raised else 'at normal priority'))
@@ -68,4 +74,9 @@ if __name__ == '__main__':
         k = args.index('--priority')
         ft.RAISE = args[k + 1] == 'on'
         del args[k:k + 2]
-    main(int(args[0]) if args else 40)
+    settle = 3.0
+    if '--settle' in args:
+        k = args.index('--settle')
+        settle = float(args[k + 1])
+        del args[k:k + 2]
+    main(int(args[0]) if args else 40, settle)

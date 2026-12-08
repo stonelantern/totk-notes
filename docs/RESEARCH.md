@@ -3046,3 +3046,54 @@ Measured on 1.4.3 (the main recomp 0.5.2), 2026-12-07:
     the same landing and facing (its +0x150 stayed 0 for about five seconds, as the game's own did);
   - afterwards the screen had its own vtable again, the globals and the guard read 0, and no page with the magic was
     left in the process.
+
+### The disarm outside Python (2026-12-07)
+The timing test the release was waiting for (`spike/travel_load.py 300 --priority off`, then `on`: 300 arms of the
+canary each inside a real server, three threads asking it for live readings) found what it was meant to rule out:
+
+    priority off, arming 3 s after the server started   300 of 300 fired   disarm median 0.17 ms, worst 47.24 ms   1 twice
+    priority on,  the same                              300 of 300 fired   disarm median 0.19 ms, worst 68.48 ms   1 twice
+    priority off, arming 60 s after it started          300 of 300 fired   disarm worst 0.64 ms                    0 twice
+
+The lift to THREAD_PRIORITY_HIGHEST changed nothing (it stays off, `fasttravel.RAISE`). Both doubles were early in
+their run, and the 60 s run had none, so the cause was in the server's first seconds. A probe in a server of its own
+timed the gaps in a thread that only slept and read the clock: up to 54 ms between 0 and 9 s after it attached to the
+game, while `places.Places._find` (about 6 s) and `livestamps.LiveMarks._search` (4 to 7 s) ran; up to 70 ms while a
+page loaded its 577 files; none at all over 180 s of steady streaming. Those searches spend their time in long calls
+into C that hold Python's lock throughout, and `sys.setswitchinterval` cannot take it from a thread inside one: the
+disarm, ready to run, waited for the lock, and the game called the armed target again meanwhile.
+
+So the arm, the watch and the disarm left Python. `tools/armwatch/armwatch.c` (built with the recomp's own clang into
+`app/armwatch.dll`) does all three in one call, `arm_watch`, which ctypes makes with the lock let go; it disarms
+whatever happened before, and says which write or read failed. `fasttravel._arm_native` is the only way a real game
+is armed, and a real game without the DLL is refused (`check`). The checks' made-up games go through the Python loop
+they always used (`_arm_python`), since they live in this process and are read through their own `read()`.
+
+The same first seconds also broke the look at whether the game is drawing (`Game.drawing`, 80 ms watching the
+per-frame counter, which moves only during a short part of each frame): held up past its whole window, it answered
+"paused" about a game that was drawing, 9 times in 63 asks over a server's first 15 s. Counting only the time it
+spent looking brought that to 4 and 2 of 57, not to none: under that load every read waited for the lock, the reads
+came out milliseconds apart and fell between the counter's moves. So that look is the DLL's too (`watch_change`, one
+continuous spin), and the same probe then gave 0 of 136. A Travel pressed in the app's first seconds would otherwise
+have been refused with "the game paused again".
+
+Measured on 1.4.3 (the main recomp 0.5.2) after the change, the game in front:
+
+- `travel_load.py 300 --settle 3` (arming from 3.6 s after the server started, inside its searches): 300 of 300
+  fired, 0 to 18.8 ms after arming, disarmed 0.01 to 0.06 ms after the call (median 0.04), 0 called twice; the
+  control, held armed a third of a second after the repoint, was called again, as it must be.
+- `travel_probe.py medal` (the medallion's path, through the app's page): 20 of 20, disarmed in 0.01 to 0.04 ms, 0
+  called twice, the control called again; the gate passed afterwards and nothing was left in the game.
+- A real travel by name to the Spirit Temple (`fasttravel.go`): through in 6.7 ms, Link at (1402.62, -491.8,
+  3214.56) as after the game's own Travel, the screen's own vtable back and both borrowed words 0.
+
+`spike/test_armwatch.py` runs the DLL against a real second process that counts every call made while armed, and
+makes the case it exists for: another thread holding the lock (a sort of three million numbers, about 0.7 s) when
+the call comes is one call through the DLL and many through the Python loop. Ten bugs planted in the C source and
+seven in the Python side each failed a check, but for one that behaves as the original (watch_change's first read
+unchecked: its loop's own read fails the same way).
+
+The review of the change (2026-12-07): the DLL must be committed, as `astc.dll` is (the GitHub build compiles neither);
+a check that matched three of the error messages by the word "arm" let a dropped arm check through (now exact); a DLL
+that is there but will not load now leaves its own reason in the log, not only "missing"; the refusal got the
+player's words in `livedata.PLAIN`; a watch size other than 4 or 8 has its own error (-5).

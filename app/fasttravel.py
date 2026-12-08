@@ -73,6 +73,9 @@ NAME_LIMIT = 0x44          # a name this long would reach the copy; the game's l
 DEADLINE = 0.5
 DRAWING = 0.08             # seconds to watch the per-frame counter for a sign of life: two frames at 30 fps, and
                            # on a game that is drawing it costs about a millisecond, since the first change ends it
+STEP = 0.002               # the most one step of that watch counts (a read takes about 0.02 ms): more is this thread
+                           # held up, not watching (Game.drawing)
+LOOK_LIMIT = 1.0           # seconds after which the watch gives up however it was held up
 LISTED = 0.003             # seconds to keep looking for the screen on the per-frame list (Game.on_list): the list is
                            # rebuilt every frame and a read can catch it half-built, in a window of about 0.5 ms
 SETTLE = 0.1               # seconds between putting the vtable pointer back and zeroing the two words: three frames
@@ -179,6 +182,9 @@ def tight():
     landed 0.06 to 31.66 ms after it and 6 of 40 arms fired twice -- Python switches between threads about every
     5 ms and the collector can stop them all for tens of milliseconds, and the disarm has to land inside one frame.
     So for the length of the window the collector is off and the switch interval is cut to a fifth of a millisecond.
+    That was not enough either: a thread in one long C call holds Python's lock whatever the interval, and on a real
+    game the window is now spent in armwatch.dll without the lock (_arm_native); this still covers the Python loop
+    the checks' made-up games use, and RAISE.
 
     The thread is also lifted to THREAD_PRIORITY_HIGHEST when RAISE is set, and read back to make sure it took. An
     earlier version claimed to do this and never did: ctypes passed the thread's 64-bit pseudo-handle as a 32-bit
@@ -209,6 +215,48 @@ def tight():
             gc.enable()
 
 
+class ArmWatch(ctypes.Structure):
+    """armwatch.dll's arm_watch() argument, field for field (tools/armwatch/armwatch.c says what each one is)."""
+    _fields_ = [('target_at', ctypes.c_uint64), ('armed', ctypes.c_uint64), ('harmless', ctypes.c_uint64),
+                ('watch_at', ctypes.c_uint64), ('watch_value', ctypes.c_uint64),
+                ('watch_size', ctypes.c_uint32), ('fire_when_equal', ctypes.c_uint32),
+                ('hit_at', ctypes.c_uint64), ('hit_value', ctypes.c_uint64),
+                ('hit', ctypes.c_uint32), ('_pad', ctypes.c_uint32),
+                ('deadline_ms', ctypes.c_double), ('hold_ms', ctypes.c_double),
+                ('t_fire_ms', ctypes.c_double), ('t_disarm_ms', ctypes.c_double)]
+
+
+_ARMWATCH = []             # [armwatch.dll, or None when it could not be loaded], once loaded
+# What arm_watch()'s negative answers mean (the C source's contract).
+ARMWATCH_ERRORS = {-1: 'the arm was not written', -2: 'a read of the game failed while armed',
+                   -3: "the canary's second write failed", -4: 'the disarm was not written',
+                   -5: 'the watch is not 4 or 8 bytes'}
+# The process class the DLL may be handed: the real one, as imported. The checks put made-up processes in its place
+# (memprobe.Proc patched); those go through the Python loop instead, which reads them through their own read().
+_REAL_PROC = mp.Proc
+
+
+def _armwatch():
+    """armwatch.dll (its arm_watch and watch_change), loaded once from beside this module (where build.py puts it in
+    the program too), or None when it is missing or cannot be loaded: then a real game is refused (check), since
+    travelling without it is exactly what asked the game twice (docs/RESEARCH.md "The disarm outside Python")."""
+    if not _ARMWATCH:
+        try:
+            dll = ctypes.CDLL(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'armwatch.dll'))
+            dll.arm_watch.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ArmWatch)]
+            dll.arm_watch.restype = ctypes.c_int
+            dll.watch_change.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_double]
+            dll.watch_change.restype = ctypes.c_int
+        except (OSError, AttributeError) as e:
+            # Kept in the log, which the report carries: the refusal itself says only that the part is missing, and a
+            # DLL that is there but will not load (a damaged copy, a scanner holding it) needs its own reason (review,
+            # 2026-12-07). Printed, as every line of the log is.
+            print('fast travel: armwatch.dll could not be loaded: %s: %s' % (type(e).__name__, e), flush=True)
+            dll = None
+        _ARMWATCH.append(dll)
+    return _ARMWATCH[0]
+
+
 class Refused(Exception):
     """The app will not touch the game: the message is a reason code, which livedata.PLAIN turns into the player's
     words and the report keeps as it is."""
@@ -222,6 +270,8 @@ class Game:
     def __init__(self, proc, base, pid=None, owned=True):
         self.p, self.base, self.pid, self.owned = proc, base, pid, owned
         self.h = None
+        # Whether the arm goes through armwatch.dll (a real game) or the Python loop (a made-up one in the checks).
+        self.native = type(proc) is _REAL_PROC
 
     def g(self, off):
         return self.base + off
@@ -265,12 +315,31 @@ class Game:
         entries out through the counter at + 0x68, so that word moves several times a frame while the game runs and
         not at all while it does not. The list itself stays as it was when the game stopped, so being on it says
         nothing: this recomp pauses whenever its window is not in front (its `assume_focus = 0`), and the app would
-        otherwise arm, wait out its deadline and report that the game did not take it."""
+        otherwise arm, wait out its deadline and report that the game did not take it.
+
+        Only time this thread spends looking counts towards `within`: while another thread holds Python's lock this
+        one is not looking, and the server's first seconds after it attaches to the game held it up 84 to 176 ms, past
+        the whole window, so that 9 asks of 63 answered "paused" about a game that was drawing (2026-12-07). Each step
+        counts at most STEP, and the whole look gives up after LOOK_LIMIT seconds however it was held up. Even so the
+        reads came out too far apart under that load (each waiting for the lock) and fell between the counter's moves:
+        2 and 4 asks of 57 still said "paused". So on a real game the look is armwatch.dll's watch_change, one
+        continuous spin without the lock; this loop is left to the checks' made-up games (and a missing DLL, which
+        check() then refuses anyway)."""
+        dll = _armwatch() if self.native else None
+        if dll is not None:
+            r = dll.watch_change(self.p.h, self.u64(self.u64(self.g(LISTS))) + 0x68, within * 1e3)
+            if r < 0:
+                raise OSError('the game could not be read')
+            return r == 1
         first = self.frames()
-        end = time.perf_counter() + within
-        while time.perf_counter() < end:
+        start = last = time.perf_counter()
+        spent = 0.0
+        while spent < within and last - start < LOOK_LIMIT:
             if self.frames() != first:
                 return True
+            now = time.perf_counter()
+            spent += min(now - last, STEP)
+            last = now
         return False
 
     def frames(self):
@@ -363,6 +432,8 @@ def check(g, s):
         raise Refused('no save is loaded')
     if not g.on_list():
         raise Refused('the game is not drawing its screens')
+    if g.native and _armwatch() is None:
+        raise Refused('a part of the app is missing (armwatch.dll)')
 
 
 def _ours(g, s):
@@ -605,20 +676,68 @@ def go(name, deadline=DEADLINE, pid=None, close_map=None):
         return {'ok': False, 'why': 'the game could not be written', 'detail': str(e)}
 
 
-def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None, page=None, slot27=POSE_FN):
+def _seen(g, watch):
+    """Whether the watched word shows the call: watch = (address, 4 or 8 bytes, value, fire when equal)."""
+    at, size, value, equal = watch
+    v = int.from_bytes(g.p.read(at, size), 'little')
+    return (v == value & ((1 << size * 8) - 1)) == bool(equal)
+
+
+def _arm_native(g, target, watch, deadline, hit, hold):
+    """The arm, the watch and the disarm in armwatch.dll: Python's lock is let go for the length of the call, so no
+    thread of the app's can hold the disarm up (docs/RESEARCH.md "The disarm outside Python"). Returns (fired, t_arm,
+    t_hit, t_disarm) on time.perf_counter()'s clock, or raises OSError once the DLL has disarmed (or could not)."""
+    a = ArmWatch(target_at=g.g(G_TARGET), armed=target, harmless=g.g(RET_SLOT7),
+                 watch_at=watch[0], watch_size=watch[1], watch_value=watch[2], fire_when_equal=int(bool(watch[3])),
+                 deadline_ms=deadline * 1e3, hold_ms=hold * 1e3)
+    if hit is not None:
+        a.hit, a.hit_at, a.hit_value = 1, hit[0], hit[1]
+    t0 = time.perf_counter()
+    r = _armwatch().arm_watch(g.p.h, g.h, ctypes.byref(a))
+    if r < 0:
+        raise OSError(ARMWATCH_ERRORS.get(r, 'arm_watch answered %d' % r))
+    return r == 1, t0, t0 + a.t_fire_ms / 1e3, t0 + a.t_disarm_ms / 1e3
+
+
+def _arm_python(g, target, watch, deadline, hit, hold):
+    """The same in Python, for the made-up games of the checks (spike/test_fasttravel.py and others), which are read
+    through their own read() and could not be handed to the DLL. Never used on a real game: under the app's own load
+    its disarm was held up past a frame (the reason the DLL exists)."""
+    t0, t1, done = time.perf_counter(), 0.0, False
+    g.w64(g.g(G_TARGET), target)                   # arm
+    try:
+        while time.perf_counter() - t0 < deadline:
+            if _seen(g, watch):
+                done, t1 = True, time.perf_counter()
+                if hit is not None:
+                    g.w64(hit[0], hit[1])
+                if hold:
+                    time.sleep(hold)
+                break
+    finally:
+        g.w64(g.g(G_TARGET), g.g(RET_SLOT7))       # disarm, whatever happened in there
+    return done, t0, t1, time.perf_counter()
+
+
+def _armed(g, s, target, arg, prepare, watch, deadline, hit=None, hold=0.0, after=None, page=None, slot27=POSE_FN):
     """The arm, the watch and the disarm: the shipped travel and the research canary (spike/travel_probe.py, measured
     under a server's load by spike/travel_load.py) both go through this, so what was measured is what ships. An audit
     found the two had drifted apart -- the numbers quoted for the travel had come from the probe's own loop, with a
     different unwind (2026-12-02).
 
+    On a real game the three steps are one call into armwatch.dll (_arm_native): done in Python, the disarm waited
+    for Python's lock whenever another thread of the app held it in a long C call, 47 and 68 ms twice in 600 arms
+    while the app was finding its way into the game, and the game was asked twice (2026-12-07).
+
     target   the code pointer the stub calls: main+0x1fd1700 for a travel, the canary's store for a measurement.
     arg      its second argument.
     prepare  writes the caller's own inputs, once the copy is in and the stub lands harmlessly on the bare `ret`
              (the travel: its name and the sentinel; the canary: its two words cleared).
-    fired    a read: has the call gone through?
-    on_hit   run between seeing the call and disarming. Only the canary uses it, to point its argument at a second
-             word; that makes its window strictly longer than the travel's, so a canary that never fires twice is
-             the conservative case for the travel.
+    watch    (address, 4 or 8, value, fire when equal): the word whose change shows the call went through.
+    hit      (address, value) written between seeing the call and disarming, then `hold` seconds waited. Only the
+             canary uses them, to point its argument at a second word (and its control, to stay armed after that);
+             that makes its window strictly longer than the travel's, so a canary that never fires twice is the
+             conservative case for the travel.
     after    the caller's own put-back, given whether it fired, run once the unwind is done.
     page     a page of the app's own (_alloc_page) to hold the copy instead of the name buffer: a medallion's travel,
              whose thunk branches through slot 27 (THUNK_SLOT), which the copy then holds as POSE_FN. The caller frees
@@ -646,19 +765,9 @@ def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None,
         g.w64(s, vptr)                             # the copy is in; every frame calls that ret and nothing happens
         prepare()
         with tight():
-            t0 = time.perf_counter()
-            g.w64(g.g(G_TARGET), target)           # arm
-            try:
-                while time.perf_counter() - t0 < deadline:
-                    if fired():
-                        done, t1 = True, time.perf_counter()
-                        if on_hit is not None:
-                            on_hit()
-                        break
-            finally:
-                g.w64(g.g(G_TARGET), g.g(RET_SLOT7))   # disarm, whatever happened in there
-                t2 = time.perf_counter()
+            done, t0, t1, t2 = (_arm_native if g.native else _arm_python)(g, target, watch, deadline, hit, hold)
     finally:
+        fired = lambda: _seen(g, watch)            # noqa: E731
         # One more look before anything is put back: the call can land while the disarm is on its way. A read that
         # fails here must not stop the unwind, which is what keeps the game from being left swapped.
         try:
@@ -711,7 +820,7 @@ def _go(name, deadline, pid=None, close_map=None):
             g.write(s + NAME_AT, old_name)
 
         fired, t0, t1, _ = _armed(g, s, g.g(TRAVEL_FN), s + 0x40, prepare,
-                                  lambda: g.u64(s + HELPER_POS) != SENTINEL, deadline, after=after)
+                                  (s + HELPER_POS, 8, SENTINEL, False), deadline, after=after)
         if not fired:
             return {'ok': False, 'why': 'the game did not take it', 'state': g.u32(seq + 0xA8)}
         out = {'ok': True, 'why': '', 'ms': (t1 - t0) * 1e3}
@@ -803,7 +912,7 @@ def _go_medallion(index, pos, rot, deadline, pid=None, close_map=None, out=None)
             g.write(s + THUNK_GUARD, guard)
 
         fired, t0, t1, _ = _armed(g, s, g.g(THUNK), page + PAGE_POS, prepare,
-                                  lambda: g.u64(s + HELPER_POS) != SENTINEL, deadline, after=after, page=page)
+                                  (s + HELPER_POS, 8, SENTINEL, False), deadline, after=after, page=page)
         if not fired:
             out.update(ok=False, why='the game did not take it', state=g.u32(seq + 0xA8))
             return out

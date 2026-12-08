@@ -111,7 +111,7 @@ player adds fixes and features.
    (about 49 s); partial rebuilds start with the next one.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
-3. **1.2.0:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07). What is left: Travel on every icon the game's map travels to (towers and temples first, the player asked 2026-12-07), the release build's Travel once, the priority measurement.
+3. **1.2.0:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07). What is left: the release build's Travel once (every icon kind, the medallions and the timing were done on the game 2026-12-07).
 4. **1.3.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
@@ -229,20 +229,25 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
     window (keys fine afterwards), through the card's own Travel button, which until then no card had shown
     (docs/RESEARCH.md "The game brought forward when Travel is pressed").
   - Left, with the player: the release build's Travel button once, from the card.
-  - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
+  - The back-to-back priority comparison, done 2026-12-07: the lift changed nothing (it stays off), and both runs had
+    one arm of 300 called twice, in the server's first seconds, where its place and pin searches hold Python's lock.
+    Fixed by doing the arm, the watch and the disarm in `app/armwatch.dll`, outside the lock, and the drawing look
+    too: 300 of 300 then, none twice, worst disarm 0.06 ms; a medallion canary 20 of 20; a real travel matching
+    (docs/RESEARCH.md "The disarm outside Python").
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.
   - Towers and temples built 2026-12-07 (docs/RESEARCH.md "Travel on every icon the game's map travels to").
     Travelled to on the game through the player's app the same day (its log): a Skyview Tower (Tower03), the Water
-    and Fire Temples, a lightroot (CheckPoint142) and shrines. Left: a Depths temple (the Spirit Temple) from the
-    surface.
+    and Fire Temples, a lightroot (CheckPoint142) and shrines; the Spirit Temple from the surface with the player
+    the same day, landing where the game's own Travel does (1402.62, -491.8, 3214.56).
   - The game's own Travel rule per icon kind, the Room of Awakening, the Hateno lab and the Central Mine built
     2026-12-07 (docs/RESEARCH.md "What unlocks each" and "Three by names of their own"): the Room and the lab
     travelled to on the game the same day (the lab with the game's map open, closed by the app).
-  - The Central Mine's icon (2026-12-07): to be travelled to once on the game.
+  - The Central Mine's icon (2026-12-07): travelled to with the player the same day, landing where the game's own
+    Travel does (-821.81, -417.62, 1940.61).
   - The Travel Medallions built 2026-12-07 (docs/RESEARCH.md "Travel to a Travel Medallion": the game's own call
     through main+0x283340c, a vtable copy and the pair in a page of the app's own in the game's process): the canary
-    20 of 20 and one travel matching the game's own Travel to the unit and the facing. To check: a second
-    medallion, and one in the Depths or the sky.
+    20 of 20 and one travel matching the game's own Travel to the unit and the facing; a second, medallion 1 in the
+    Depths, the same day: (-822.98, -420.39, 2198.92), yaw -0.6205, its stored Rot -0.62043.
   - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel.
 
 ## The order of the work from here (the player, 2026-11-24)

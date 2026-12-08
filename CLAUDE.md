@@ -158,7 +158,10 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   record, dated; code comments cite its sections), `PLANNED.md` (the backlog). `.gitignore`
   keeps `cache/` (built from Nintendo's files: never publish it), `build/` and `dist/` out of the repository, and
   the files kept only on this PC: `Features and Test Checklist.html`, `AUDIT 2026-11-17.md` (2026-11-30, the user).
-- `tools/astc/astc.c`: the source of `app/astc.dll` (the map tiles' ASTC decoder).
+- `tools/astc/astc.c`: the source of `app/astc.dll` (the map tiles' ASTC decoder). `tools/armwatch/armwatch.c`: the
+  source of `app/armwatch.dll`, fast travel's arm, watch and disarm outside Python's lock (`fasttravel._arm_native`;
+  `spike/test_armwatch.py` runs it against a real second process). Both are built with clang (the recomp's own
+  `llvm\bin\clang.exe -O2 -shared`) and committed as binaries.
 - `cache/`: data built from the user's game files (markers, icons, tiles, dragons); regenerable. `cache/work/`:
   `main.bin`/`main.json` (decompressed main, for xref.py), `names.tsv` (known field names), `gdl.pkl`.
 - `.github/workflows/build.yml`: the same build on GitHub's Windows machines (by hand, or a tag `v` + `RELEASE`, which
