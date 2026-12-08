@@ -48,7 +48,47 @@ def main():
     unnamed = [a if a[5] != {'PosName': START} else actor('StartPos', a[4]) for a in imp.actors]
     with patched(imp, actors=unnamed):
         check('no start position named for it: none', (r := imp.own_warp('StartPoint_WakeupAltar', 'MainField')) is None, r)
+    start_icons()
     done()
+
+
+def start_icons():
+    """The Great Abandoned Central Mine's icon (Import.add_start_icons): the Room's icon on the warp point under its own
+    warp name's landing spot in the start-position tables, shown by OpenWarpPoint_BlueprintShrine; its name label is
+    left where it is."""
+    import fasttravel
+    import savefields
+    h = savefields.h
+    mine = (-821.8, -417.8, 1940.6)
+
+    def run(starts, actors):
+        imp = importer.Import.__new__(importer.Import)
+        imp.romfs, imp.markers, imp.actors = None, [], actors
+        imp.layer = lambda m, f, pos: 'depths' if m == 'MinusField' else 'surface'
+        imp.structs = {h('IsVisitLocation'): {h('MinusField_BluePrintShrine'): 0x7151}}
+        imp.loc = {'MinusField_BluePrintShrine': 'Great Abandoned Central Mine'}
+        imp.loc_info = {'MinusField_BluePrintShrine': {'Category': 'SpotBigOther'}}
+        with patched(fasttravel, starts=lambda romfs=None: starts):
+            imp.add_start_icons()
+        return imp.markers
+
+    # a point under the same landing spot in the surface's files, listed first: not the Depths' point
+    actors = [actor('DgnObj_WarpPoint_Zonau_A_02', (-821.8, -417.4, 1940.6), m='MainField'),
+              actor('DgnObj_WarpPoint_Zonau_A_02', mine, m='MinusField', f='E-6_Static.bcett.byml.zs'),
+              actor('DgnObj_WarpPoint_Zonau_A_02', (-700.0, -417.8, 1940.6), m='MinusField', f='E-6_Static.bcett.byml.zs')]
+    got = run({'WarpPoint_BlueprintShrine': [[-821.8, -417.7, 1940.6]]}, actors)
+    check('the Central Mine: one icon, on its warp point in the Depths', len(got) == 1 and tuple(got[0]['pos']) == mine
+          and got[0]['layer'] == 'depths', got)
+    one = got[0] if got else {}
+    check('  the Room of Awakening\'s icon, with the mine\'s key and name',
+          one.get('icon') == 'StartPoint' and one.get('key') == 'MinusField_BluePrintShrine'
+          and one.get('name') == 'Great Abandoned Central Mine', one)
+    check('  shown once the game opens that warp point, done once visited',
+          one.get('show') == h('OpenWarpPoint_BlueprintShrine') and one.get('done') == {'bool': 0x7151}, one)
+    got = run({'WarpPoint_BlueprintShrine': [[-821.8, -417.7, 1942.0]]}, actors)
+    check('its landing spot 1.4 units off any warp point: no icon', got == [], got)
+    got = run({}, actors)
+    check('no such name in the tables (another build): no icon', got == [], got)
 
 
 if __name__ == '__main__':

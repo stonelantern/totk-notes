@@ -236,10 +236,10 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   - The game's own Travel rule per icon kind, the Room of Awakening, the Hateno lab and the Central Mine built
     2026-12-07 (docs/RESEARCH.md "What unlocks each" and "Three by names of their own"): the Room and the lab to be
     travelled to once on the game.
-  - Not reached: the Travel Medallions (a position and rotation from the save, main+0x1fd1470: needs a call the
-    stub cannot make, and the player's go-ahead), the Central Mine's icon (kind 15's StartPoint part at its warp
-    point, to compare with the game's map before drawing it), and Hyrule Castle (whether the game's map offers Travel
-    on it once visited, its row's flag: to look at on the game's map).
+  - The Central Mine's icon (2026-12-07): to be travelled to once on the game.
+  - Not reached: the Travel Medallions (a position and rotation from the save, main+0x1fd1470: the stub cannot pass
+    them; main+0x283340c could, with a vtable copy and the pair in memory of the app's own in the game's process,
+    docs/RESEARCH.md "Not reached": a new mechanism, waiting for the player's go-ahead).
   - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel.
 
 ## The order of the work from here (the player, 2026-11-24)

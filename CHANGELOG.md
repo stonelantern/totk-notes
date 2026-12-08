@@ -7,8 +7,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 
 - **Fast travel from the map:** a Travel button on the card of every place the game's own map offers Travel on, by
   the game's own rules: a shrine once opened (or its crystal's warp woken), a lightroot once lit, a Skyview Tower once
-  activated, a temple whose travel point is open (its map opens with its card), the Room of Awakening and the Hateno
-  Ancient Tech Lab. It asks the running game to fast travel there itself, the same request the game's own map makes;
+  activated, a temple whose travel point is open (its map opens with its card), the Room of Awakening, the Hateno
+  Ancient Tech Lab and the Great Abandoned Central Mine. It asks the running game to fast travel there itself, the same request the game's own map makes;
   no code is written into the game. Only on the main recomp with game 1.4.3. With the game's map open, the map closes the way the game's own
   Travel closes it. It refuses, and says why, while the inventory or another menu is open, while a dialog is up on
   the map, during a loading screen or a travel, inside a shrine, and whenever the app cannot read one of
@@ -16,8 +16,11 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   is not in front (`assume_focus = 0` in totk.ini; 1 is its default), a click on the app pauses the game: Travel
   pressed in the app's window brings the game to the front itself and travels as soon as it runs again, every check
   made again. In a browser the card says to click the game instead, with a Cancel button and a minute to do it.
-  Not yet: Travel Medallions, whose travel the game makes another way, and the Great Abandoned Central Mine, which
-  has no icon in the app yet. The first start after the update rebuilds the map's icons (about half a minute).
+  Not yet: Travel Medallions, whose travel the game makes another way. Hyrule Castle offers no Travel, as in the
+  game (its shrines do). The first start after the update rebuilds the map's icons (about half a minute).
+- **The Great Abandoned Central Mine's icon:** the Room of Awakening's icon on the mine's travel point in the Depths,
+  as the game's map shows it once that point is open.
+- **No icon at the Akkala Ancient Tech Lab:** the game's map has none there (the app drew a lab icon); its name stays.
 
 ## 1.1.1 (2026-12-02)
 

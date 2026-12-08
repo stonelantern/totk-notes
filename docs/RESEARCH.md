@@ -2949,15 +2949,47 @@ point. Kind 16, the Hateno lab, goes through main+0x1fd1470 with a position and 
 `[main+0x3961B10]+0xC8`, the very table main+0x1fd1700 looks names up in first. A travel by that name therefore lands
 Link on the same spot facing the same way; the one difference is that the name route keeps the name as the travel's
 own, where main+0x1fd1470 leaves it blank. The importer pairs the three with their places in `OWN_TRAVEL` and stores
-each point's name as `dest`, which `livedata.travel_to` sends. The Akkala lab is no travel point: kind 16 has one
-record, Hateno's. The Central Mine has no icon in the app yet (it is a place name), so it has no card and no Travel.
+each point's name as `dest`, which `livedata.travel_to` sends.
+
+**The Akkala lab, the Central Mine and Hyrule Castle (2026-12-07, the player's questions).**
+- The Akkala Ancient Tech Lab is no travel point and has no icon on the game's map: kind 16 has one record, Hateno's
+  (the map's code names only `HatenoLabo`, main+0x371F230), and the location table gives `AncientLabo` an area and
+  no marker (category SpotSmallArtifact). The app drew a lab icon there until now (`importer.OWN_ICONS`); it is gone,
+  and the place keeps its name label.
+- The Great Abandoned Central Mine (`MinusField_BluePrintShrine`, SpotBigOther, only zoom-level markers) is a place
+  name in the files, but the game's map draws its kind-15 record, the Room of Awakening's StartPoint part (the player
+  saw the same icon at both), at the Trans of `WarpPoint_BlueprintShrine` (main+0x96f654), once
+  `OpenWarpPoint_BlueprintShrine` is set (main+0x20fa8d0). The importer adds that icon on the Depths warp point
+  under that landing spot (`Import.add_start_icons`, `OWN_POINTS`), shown by that flag; its card takes Travel by
+  the name, as the Room's. The place's name label stays where it was.
+- Hyrule Castle is never a travel point, and nothing unlocks it later. Its icon is the location table's
+  `OverrideIconType` Castle, a Building icon (kind 17; its record list at the map screen's +0xAB0/+0xAB8), whose guide
+  branch (main+0x215624c) shows no Travel. The kind-7 (LargeDungeon) list that does travel is built with its count
+  fixed at five (main+0x3f2070): the five temples. The castle's row in the dungeon settings and its
+  `StartPos_LargeDungeonHyruleCastle` (306 units from any warp point) serve its own map, not the world map's Travel.
+  The shrines inside the castle are shrines and travel as every shrine does.
 
 **Not reached.** The Travel Medallions (kind 23): the handler reads their position and rotation from the save
 (`MapData.IconData.<member>[index].Pos` and `.Rot`, main+0x215bb4c) and calls main+0x1fd1470 with them; there is no
 name to send, and the app's stub passes the target's address as the third argument, so a call with a rotation needs a
-mechanism of its own. Hyrule Castle: its settings row's flag is `IsVisitLocation.LargeDungeonHyruleCastle` and the
-guide's switch has its name (row 6), so the game's map may offer Travel there once the castle is visited, to
-`StartPos_LargeDungeonHyruleCastle`, which stands on no warp point; whether the castle is a kind-7 icon on the game's
-map is not read yet. Of the two warp points beside Forge Constructs, the one at (-821.8, -417.8, 1940.6) is the Central
-Mine's (`WarpPoint_BlueprintShrine`); the other (2945.8, -348.5, 3339.8) and the Spirit Temple's four depots have no
-name in the tables within a unit and belong to no icon kind the guide offers Travel on.
+mechanism of its own. Of the two warp points beside Forge Constructs, the one at (-821.8, -417.8, 1940.6) is the
+Central Mine's (`WarpPoint_BlueprintShrine`); the other (2945.8, -348.5, 3339.8) and the Spirit Temple's four depots
+have no name in the tables within a unit and belong to no icon kind the guide offers Travel on.
+
+What the medallions' travel reads, from the code and the GameDataList (2026-12-07): `MapData` (0xA642EDDC) member
+`IconData` (0x4895B920) member 0x79C4DE59 is a struct of three arrays, one entry per medallion: `Pos` is the
+Vector3Array 0x636B4637 the app already reads as `savefields.MEDALLIONS`, `Rot` is 0x91DF205D (the "turns" beside
+it), and member 0x01A2D418 is the IntArray 0xC6DC3B56 (`MEDALLION_SET`, -1 where none is placed). The handler takes
+the selected icon's index (the map screen's +0x30C) into those arrays, writes it to the travel helper's +0x150, and
+calls main+0x1fd1470(helper, &Pos[i], &Rot[i]); then the same close of the map as every Travel (main+0x215be4c).
+After the arrival, main+0x2000340 reads the helper's +0x150: while it is an index, it compares `Pos[i]` with where
+the travel ended and writes the new place back if they differ, then sets +0x150 to -1. The guide sends kind 23 to the
+StartPoint branch (main+0x2157fe0): Travel once `IsGet.Obj_Warp` is set, for every medallion that is on the map.
+
+A call with a position and a rotation the stub can reach: main+0x283340c is a whole function, `if [x0+0xF8]:
+x2 = x1 + 0x60; br [[x0] + 0xD8]` (w3 is set from w2, which main+0x1fd147c does not read). Entered from the stub
+with x1 = the app's argument, it would call slot 27 of the screen's vtable with (screen, x1, x1 + 0x60), so a copy of
+the vtable with slot 27 = main+0x1fd1470 makes the medallion's travel. Slot 27 lies 0xD8 past the vtable pointer, too
+far for the screen's name buffer to hold the copy together with the position and the rotation 0x60 apart, so the
+copy and the pair need memory of the app's own in the game's process. Not built: a new mechanism, for the player's
+go-ahead.

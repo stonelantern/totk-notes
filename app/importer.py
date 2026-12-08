@@ -540,6 +540,7 @@ class Import:
                 if name and (name, m) not in loc_areas:
                     loc_areas[(name, m)] = (pos, lay)
         self.add_places(loc_points, loc_areas, seen_loc)
+        self.add_start_icons()
         self.add_dispensers()
         self.add_old_maps()
         self.add_geoglyphs()
@@ -613,7 +614,7 @@ class Import:
             key = mk.get('key')
             if not key or (mk['type'] == 'location' and key in icons):
                 continue
-            own = OWN_TRAVEL.get(key) if mk['type'] == 'location' else None
+            own = OWN_TRAVEL.get(key) if mk['type'] == 'location' and mk.get('icon') else None
             names = (own[0],) if own else ('StartPos_C' + key, 'StartPos_' + key)
             name = next((n for n in names if n in starts), None)
             if not name or not any(math.dist(p, w) <= TRAVEL_NEAR for p in starts[name] for w in warps):
@@ -987,6 +988,34 @@ class Import:
         print(f'  {name}: no warp point on {start}; placed at its area', flush=True)
         return None
 
+    def add_start_icons(self):
+        """The icons of OWN_POINTS: places the game's map names with their LocationMarkers and also marks with an icon
+        of their own at their travel point. The Great Abandoned Central Mine is the map's second StartPoint record
+        (kind 15, index 1): the map's data reader puts it at the Trans of WarpPoint_BlueprintShrine in the start
+        positions (main+0x96f654, as the Room's at WarpPos_StartIsland_WakeupAltar), and draws it only once
+        OpenWarpPoint_BlueprintShrine is set (main+0x20fa8d0); the player saw the Room's icon there (2026-12-07). Its
+        name stays where its markers put it, a place label of its own; the icon is a second marker with the same key,
+        the one a card and Travel are for (add_travel)."""
+        import fasttravel
+        try:
+            starts = fasttravel.starts(self.romfs)
+        except (OSError, ValueError, KeyError) as e:
+            print(f'own icons not placed: {e!r}', flush=True)
+            return
+        for name, (m, start, icon, flag) in OWN_POINTS.items():
+            at = starts.get(start) or []
+            warp = next(((pos, f) for mm, f, gy, ah, pos, dyn in self.actors
+                         if mm == m and gy.startswith('DgnObj_WarpPoint') and any(math.dist(pos, s) < 1 for s in at)),
+                        None)
+            if not warp:
+                print(f'  {name}: no warp point on {start}; no icon', flush=True)
+                continue
+            pos, f = warp
+            fld = self.member('IsVisitLocation', name)
+            info = self.loc_info.get(name, {})
+            self.add('location', self.loc.get(name, name), self.layer(m, f, pos), pos, fld and {'bool': fld},
+                     extra={'cat': info.get('Category') or 'Region', 'key': name, 'icon': icon, 'show': h(flag)})
+
     def great_fairy(self, pos):
         """The flag that says the Great Fairy of the fountain at pos has appeared (her AppearGmaeData), or None: the
         Npc_DressFairy placed nearest to the fountain's place, within 50 units (she stands 0 to 6 from it)."""
@@ -1060,10 +1089,17 @@ class Import:
         print(f'{len(actors)} schematics' + (f' ({len(missing)} without save fields)' if missing else ''))
 
 
-OWN_ICONS = {'StartPoint_WakeupAltar': 'StartPoint', 'HatenoLabo': 'Labo', 'AncientLabo': 'Labo',
+# (The Akkala Ancient Tech Lab is not one: the map's code names only Hateno's lab, main+0x371F230, as its one Labo
+# record, and its files give Akkala's an area and no marker, so the game's map shows nothing there; the app drew a lab
+# icon for it until 2026-12-07.)
+OWN_ICONS = {'StartPoint_WakeupAltar': 'StartPoint', 'HatenoLabo': 'Labo',
              'LargeDungeonWind': 'LargeDungeonWind', 'LargeDungeonFire': 'LargeDungeonFire',
              'LargeDungeonWater': 'LargeDungeonWater', 'LargeDungeonThunder': 'LargeDungeonThunder',
              'LargeDungeonSoul': 'LargeDungeonSoul'}
+# Places named by their markers that the map also marks with an icon at their travel point (Import.add_start_icons):
+# {place: (map, start-position name, icon, the flag that shows it)}.
+OWN_POINTS = {'MinusField_BluePrintShrine': ('MinusField', 'WarpPoint_BlueprintShrine', 'StartPoint',
+                                             'OpenWarpPoint_BlueprintShrine')}
 # Places drawn at their own fast-travel point, found by the start position named for it (Import.own_warp).
 OWN_WARPS = {'StartPoint_WakeupAltar': 'StartPos_StartIsland_WakeupAltar'}
 # The places the game's map travels to by names of their own, not StartPos_ + the icon's key (Import.add_travel): its

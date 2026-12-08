@@ -59,9 +59,13 @@ def icons():
         # a tower whose destination is 1.5 units off its warp point
         {'type': 'tower', 'key': 'Tower02', 'done': {'bool': 0x0202}, 'pos': [4000, 300, 0]},
         # the places the game's map travels to by names of their own
-        {'type': 'location', 'key': 'StartPoint_WakeupAltar', 'done': {'bool': 0x5A5A}, 'pos': [5000, 2000, 0]},
-        {'type': 'location', 'key': 'HatenoLabo', 'done': {'bool': 0x1AB0}, 'pos': [5500, 300, 0]},
-        {'type': 'location', 'key': 'MinusField_BluePrintShrine', 'done': {'bool': 0xB1E0}, 'pos': [5800, -400, 0]},
+        {'type': 'location', 'key': 'StartPoint_WakeupAltar', 'done': {'bool': 0x5A5A}, 'pos': [5000, 2000, 0],
+         'icon': 'StartPoint'},
+        {'type': 'location', 'key': 'HatenoLabo', 'done': {'bool': 0x1AB0}, 'pos': [5500, 300, 0], 'icon': 'Labo'},
+        # the Central Mine: its name (a place label, first) and its icon at its travel point, the same key
+        {'type': 'location', 'key': 'MinusField_BluePrintShrine', 'done': {'bool': 0xB1E0}, 'pos': [5810, -300, 0]},
+        {'type': 'location', 'key': 'MinusField_BluePrintShrine', 'done': {'bool': 0xB1E0}, 'pos': [5800, -400, 0],
+         'icon': 'StartPoint'},
         # the other lab: a warp point beside it in this made-up world, but the map's kind 16 is Hateno's alone
         {'type': 'location', 'key': 'AncientLabo', 'done': {'bool': 0xA4A4}, 'pos': [5900, 300, 0]},
         # a chest with no key, a minigame's place with a destination far from any warp point
@@ -157,6 +161,9 @@ def main():
           got[('location', 'MinusField_BluePrintShrine')] == pad({'bool': h('OpenWarpPoint_BlueprintShrine')})
           and dest[('location', 'MinusField_BluePrintShrine')] == 'WarpPoint_BlueprintShrine',
           (got[('location', 'MinusField_BluePrintShrine')], dest[('location', 'MinusField_BluePrintShrine')]))
+    mine = [m for m in imp.markers if m.get('key') == 'MinusField_BluePrintShrine']
+    check('  its name label, the same key with no icon: not a travel point (only its icon is)',
+          [bool(m.get('travel')) for m in mine] == [False, True], [m.get('travel') for m in mine])
     check('the Akkala lab, beside a warp point here: not one (the map travels to no other lab)',
           got[('location', 'AncientLabo')] is None, got[('location', 'AncientLabo')])
     check('a minigame destination far from any warp point: not one', got[('location', 'Circuit_Ichikara')] is None)
