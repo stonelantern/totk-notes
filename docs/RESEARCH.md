@@ -3020,7 +3020,9 @@ stub and the thunk above (`fasttravel.go_medallion`):
   unwind is not undone.
 - An index of the app's own left in +0x150 (the sentinel beside it) is taken out before every travel, by name or to a
   medallion, and as the app attaches: left there, the arrival step would move that medallion to wherever the next
-  warp ends.
+  warp ends. One that the call itself took (the sentinel overwritten) is left alone even if no travel followed: the
+  game's own handler leaves the very same state after the same call, so the app adds nothing the game's Travel
+  does not, and the gate refuses a travel wherever the game would not start one.
 - A setup left behind by a crash is repaired by the same rules: the page is found by its magic, through the vtable
   pointer or the argument; the index is cleared only where the sentinel shows that the app set it.
 - Only a placed medallion has Travel, and only once the game's travel test passes: `IsGet.Obj_Warp`, kind 23's

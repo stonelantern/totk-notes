@@ -197,6 +197,16 @@ def main():
     check('  and the rest still are', got[('shrine', 'Dungeon133')] is not None and got[('tower', 'Tower15')] is not None)
     got = imported(starts={})
     check('no destinations read (another build): no travel point at all', not any(got.values()), got)
+    imp = importer.Import.__new__(importer.Import)
+    imp.romfs, imp.markers, imp.warps, imp.structs = RomFS(ROWS), icons(), WARPS, structs()
+
+    def unread(romfs=None):
+        raise OSError('the start positions could not be read')
+    with patched(fasttravel, starts=unread), patched(totkfmt, byml=byml_of(ROWS)):
+        imp.add_travel()
+    check('start positions that cannot be read: no travel point, but the medallions keep theirs (they go by position)',
+          not any(m.get('travel') for m in imp.markers) and getattr(imp, 'medallion_travel', None) == pad(),
+          getattr(imp, 'medallion_travel', None))
     far = dict(STARTS, WarpPos_StartIsland_WakeupAltar=[[5000.0, 2000.0, 30.0]])
     got = imported(starts=far)
     check('a name of its own that stands on no warp point: not one (the room by StartPos_ is not taken instead)',
