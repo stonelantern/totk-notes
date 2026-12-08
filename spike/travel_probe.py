@@ -20,6 +20,7 @@ this build, written by nothing in the game), and the canary's two words in the n
   travel_probe.py check      the pre-arm gate, with the probe's own extra checks: reads, writes nothing
   travel_probe.py recover    fasttravel.recover: puts back a setup left behind, if any (it takes the lock and mutex)
   travel_probe.py run [N]    the canary, N arms (20 by default) and the control run
+  travel_probe.py medal [N]  the medallion travel's canary: the thunk, the page and slot 27 (see medal())
   travel_probe.py travel NAME    gate 6: one real fast travel through fasttravel.go itself, the app's own path
                              (StartPos_CDungeon133 and the like). Link in the open world, the game saved first.
 """
@@ -148,6 +149,90 @@ def run(runs=20, deadline=2.0):
     return rows
 
 
+POSE_CANARY = 0x281D510  # mov w0, #1; str wzr, [x2]; ret: a function start of the lift (a seed), zeroes the word at x2
+POSE_MARK = 0x5EE17E1A   # what the canary's words hold until it zeroes one
+POSE_B = 0x300           # the second argument's place in the page (its rotation word at + 0x60, as the first's)
+
+
+def medal(runs=20, deadline=2.0):
+    """The medallion travel's canary (fasttravel.go_medallion's path): the stub calls the thunk main+0x283340c, which
+    must pass its guard (the screen's + 0xF8), take slot 27 of the copy in the app's page and call it with x2 = x1 +
+    0x60. Slot 27 holds POSE_CANARY instead of the travel call, so a call zeroes the word ROT_GAP after the argument:
+    the rotation's place. As run(): after the hit the argument is repointed to a second pair whose word must stay set,
+    and a control stays armed a third of a second after the repoint, whose second word must then be zero."""
+    import xref
+    rows = []
+    with ft._turn() as got:
+        if not got:
+            raise SystemExit('a travel is under way (this process or another copy of the app): not now')
+        g = ft._open()
+        page = None
+        try:
+            s = g.screen()
+            if ft._ours(g, s):
+                raise SystemExit('a setup is left behind in the game: run `travel_probe.py recover` first')
+            ft.check(g, s)
+            ft.check_pose(g, s)
+            bad = extra(g, s)
+            if g.p.read(g.g(POSE_CANARY), 12) != bytes(xref.IMG[POSE_CANARY:POSE_CANARY + 12]):
+                bad.append('the pose canary is not this build own instructions')
+            if bad:
+                raise SystemExit('the gate refused: %s' % bad)
+            g.h = ls.open_writer(g.pid, g.p)
+            page = ft._alloc_page(g)
+            print('page at %#x' % page)
+            a, b = page + ft.PAGE_POS, page + POSE_B
+            mark = POSE_MARK.to_bytes(4, 'little')
+            for n in range(runs + 1):
+                control = n == runs
+                seen = {}
+                guard = g.p.read(s + ft.THUNK_GUARD, 8)
+
+                def prepare():
+                    g.write(a + ft.ROT_GAP, mark)
+                    g.write(b + ft.ROT_GAP, mark)
+                    g.w64(s + ft.THUNK_GUARD, 1)
+
+                def on_hit():
+                    g.w64(g.g(ft.G_ARG), b)
+                    if control:
+                        time.sleep(0.33)
+
+                def after(fired):
+                    seen['b'] = g.u32(b + ft.ROT_GAP)
+                    g.write(s + ft.THUNK_GUARD, guard)
+
+                fired, t0, t1, t2 = ft._armed(g, s, g.g(ft.THUNK), a, prepare,
+                                              lambda: g.u32(a + ft.ROT_GAP) == 0, deadline, on_hit=on_hit,
+                                              after=after, page=page, slot27=POSE_CANARY)
+                # (here a further call is the second word zeroed: 0 where run() reads nonzero)
+                rows.append((n, control, fired, (t1 - t0) * 1e3 if fired else None,
+                             (t2 - t1) * 1e3 if fired else None, int(seen.get('b', POSE_MARK) == 0)))
+        finally:
+            try:
+                if page is not None:
+                    print('page freed:', ft._free_page(g, g.screen(), page))
+            finally:
+                g.close()
+    print()
+    print('%-5s %-8s %-6s %-13s %-13s %s' % ('run', 'kind', 'fired', 'to fire (ms)', 'disarm (ms)', 'second pair called'))
+    for n, control, fired, t_fire, t_dis, called in rows:
+        print('%-5d %-8s %-6s %-13s %-13s %s' % (
+            n, 'control' if control else 'arm', 'yes' if fired else 'NO', '%.2f' % t_fire if t_fire else '-',
+            ('%.2f' % t_dis if t_dis is not None else '-') if not control else '(held)', 'YES' if called else 'no'))
+    armed = [r for r in rows if not r[1]]
+    fired = [r for r in armed if r[2]]
+    twice = [r for r in armed if r[5]]
+    print()
+    print('%d of %d arms fired; %d had a further call' % (len(fired), len(armed), len(twice)))
+    if fired:
+        print('time to fire: %.1f to %.1f ms; disarm after it: %.2f to %.2f ms' % (
+            min(r[3] for r in fired), max(r[3] for r in fired), min(r[4] for r in fired), max(r[4] for r in fired)))
+    print('the control: second pair called = %s -- it must be YES, or the "no"s above measure nothing'
+          % ('YES' if rows[-1][5] else 'no'))
+    return rows
+
+
 def travel(name):
     """Gate 6, through the app's own path: fasttravel.go, the same call the server makes."""
     print('recover first:', ft.recover())
@@ -164,6 +249,8 @@ if __name__ == '__main__':
         print('repaired' if ft.recover() else 'nothing to repair')
     elif cmd == 'run':
         run(int(sys.argv[2]) if len(sys.argv) > 2 else 20)
+    elif cmd == 'medal':
+        medal(int(sys.argv[2]) if len(sys.argv) > 2 else 20)
     elif cmd == 'travel':
         if len(sys.argv) < 3:
             raise SystemExit('give the destination: travel_probe.py travel StartPos_CDungeon133')

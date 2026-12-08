@@ -436,6 +436,8 @@ def map_close_plan():
 # Link -- and the server, not the page, is what keeps them out: anything holding the server's key could otherwise send
 # one (audit, 2026-12-02). This is the shape of a key, checked first; _travel_point is the list.
 TRAVEL_KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,47}')
+# A placed Travel Medallion, by its index in the game's arrays (mapmarks.medallion_spots `i`): Medallion0 to 2.
+MEDALLION_KEY = re.compile(r'Medallion([012])')
 
 
 def _travel_point(key):
@@ -472,6 +474,33 @@ def _unlocked(key):
     return done
 
 
+def _medallion(i):
+    """What a travel to medallion i needs, read from the game now: (unlocked, pos, rot). unlocked is True, False (not
+    placed, or the Purah Pad's travel not had: the game's map shows no Travel on it then) or None when the app cannot
+    tell. The position and rotation are the game's own MapData.IconData Pos and Rot, the ones its map's Travel reads
+    (main+0x215bb4c). Needs livegame's lock held."""
+    st = appstate.STATE
+    test = getattr(st, 'medallion_travel', None) if st else None
+    if not test:
+        return None, None, None
+    placed = livegame.LIVE.field_array('IntArray', savefields.MEDALLION_SET)
+    pos = livegame.LIVE.field_array('Vector3Array', savefields.MEDALLIONS)
+    rot = livegame.LIVE.field_array('Vector3Array', savefields.MEDALLION_ROT)
+    if not placed or not pos or not rot or min(len(placed), len(pos), len(rot)) <= i:
+        return None, None, None
+    seen = {}
+
+    def get(h):
+        v = livegame.LIVE.field('Bool', h)
+        if v is None:
+            seen['missing'] = True
+        return v
+    can = st.test_done(test, get, lambda h: None, set())
+    if seen.get('missing'):
+        return None, None, None
+    return bool(can and placed[i] >= 0), list(pos[i]), list(rot[i])
+
+
 def _answer(key, name, out):
     """Every exit of travel_to: the reason code kept for the report and the log as it is, the player's words beside
     it, and the attempt recorded either way."""
@@ -500,15 +529,20 @@ def travel_to(req, wait=True):
     key = (req or {}).get('key')
     if not isinstance(key, str) or not TRAVEL_KEY.fullmatch(key):
         return _answer(key if isinstance(key, str) else '', '', {'ok': False, 'why': 'that is not a place'})
-    point = _travel_point(key)
-    if point is False:
-        # (the icons not loaded yet: nothing says the key is a travel point, so nothing goes on to the game)
-        return _answer(key, '', {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
-    if point is None:
-        return _answer(key, '', {'ok': False, 'why': 'that is not a place'})
-    name = point.get('dest')
-    if not name:
-        return _answer(key, '', {'ok': False, 'why': 'the game cannot travel there'})
+    medal = MEDALLION_KEY.fullmatch(key)
+    if medal:
+        # (a medallion has no name to send: the game's map sends its Pos and Rot, read below with the rest)
+        medal, name = int(medal.group(1)), 'Travel Medallion %d' % (int(medal.group(1)) + 1)
+    else:
+        point = _travel_point(key)
+        if point is False:
+            # (the icons not loaded yet: nothing says the key is a travel point, so nothing goes on to the game)
+            return _answer(key, '', {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
+        if point is None:
+            return _answer(key, '', {'ok': False, 'why': 'that is not a place'})
+        name = point.get('dest')
+        if not name:
+            return _answer(key, '', {'ok': False, 'why': 'the game cannot travel there'})
     try:
         with livegame.LIVE_LOCK:
             if livegame.LIVE.proc is None:
@@ -522,7 +556,12 @@ def travel_to(req, wait=True):
             plan, closing, why_not = (health._try('mapclose', map_close_plan,
                                                   (None, 'the app cannot close the map', 'its reading raised'))
                                       if running and menu == 'the map' else (None, None, ''))
-            unlocked = health._try('unlocked', lambda: _unlocked(key)) if running else None
+            pose = (None, None)
+            if medal is not None:
+                unlocked, *pose = (health._try('unlocked', lambda: _medallion(medal), (None, None, None))
+                                   if running else (None, None, None))
+            else:
+                unlocked = health._try('unlocked', lambda: _unlocked(key)) if running else None
     except Exception as e:                     # noqa: BLE001 (a reading gone wrong refuses; it never lets it through)
         return _answer(key, name, {'ok': False, 'why': 'the app cannot see the game yet', 'detail': str(e)})
     if not running:
@@ -548,7 +587,10 @@ def travel_to(req, wait=True):
         return _answer(key, name, {'ok': False, 'why': 'the app cannot tell whether that place is unlocked'})
     if not unlocked:
         return _answer(key, name, {'ok': False, 'why': 'that place is not unlocked yet'})
-    out = fasttravel.go(name, pid=pid, close_map=plan) if plan else fasttravel.go(name, pid=pid)
+    if medal is not None:
+        out = fasttravel.go_medallion(medal, pose[0], pose[1], pid=pid, close_map=plan)
+    else:
+        out = fasttravel.go(name, pid=pid, close_map=plan) if plan else fasttravel.go(name, pid=pid)
     if wait and not out.get('ok') and out.get('why') == PAUSED:
         # The game is handed the front when the app's own window is the one in front (the player has just pressed
         # Travel there), and the wait below sees it draw and travels; else the player is asked to click it.

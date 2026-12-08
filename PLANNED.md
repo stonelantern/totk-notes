@@ -237,9 +237,10 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
     2026-12-07 (docs/RESEARCH.md "What unlocks each" and "Three by names of their own"): the Room and the lab to be
     travelled to once on the game.
   - The Central Mine's icon (2026-12-07): to be travelled to once on the game.
-  - Not reached: the Travel Medallions (a position and rotation from the save, main+0x1fd1470: the stub cannot pass
-    them; main+0x283340c could, with a vtable copy and the pair in memory of the app's own in the game's process,
-    docs/RESEARCH.md "Not reached": a new mechanism, waiting for the player's go-ahead).
+  - The Travel Medallions built 2026-12-07 (docs/RESEARCH.md "Travel to a Travel Medallion": the game's own call
+    through main+0x283340c, a vtable copy and the pair in a page of the app's own in the game's process): the canary
+    20 of 20 and one travel matching the game's own Travel to the unit and the facing. To check: a second
+    medallion, and one in the Depths or the sky.
   - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel.
 
 ## The order of the work from here (the player, 2026-11-24)
@@ -278,7 +279,7 @@ Still to do, in this order:
 - Left-click cards for icons (8) DONE 2026-11-30 (`web/card.js`, the design shown to the player the same day): a
   card beside the icon with its picture, name, kind and region, its state as a tag (each kind's done flag in the
   game's words), what the app knows (contents, puzzle, devices), From Link, the coordinates, the note, and Pin, Note,
-  Route and Remove (own stamps and pins). None for R.I.P., Last Location, the horse, medallions, place names; a temple
+  Route and Remove (own stamps and pins). None for R.I.P., Last Location, the horse, place names (medallions got one 2026-12-07); a temple
   still opens its map. `spike/test_card.js`; checked in the page. To check: row card1.
 - Later: live first, save fallback (11: the Link card's values skip
   the agreement check, pins have no save fallback, medallions and R.I.P. fall back during loading screens, quest count,

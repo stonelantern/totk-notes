@@ -37,6 +37,10 @@ DEAD_POS, FRONTIER_POS = 1213696467, 821933416
 # A place keeps its position after its medallion is taken back; whether one is there is MEDALLION_SET, an IntArray of
 # the same three: -1 where none is (0 for one placed in Hyrule). Found by placing one and taking it back, live.
 MEDALLIONS, MEDALLION_SET = 0x636B4637, 0xC6DC3B56
+# The three are MapData.IconData's medallion member (0x79C4DE59): its Pos (MEDALLIONS), its Rot (MEDALLION_ROT: each
+# medallion's turn as placed, a yaw in radians) and its 0x01A2D418 (MEDALLION_SET), from the GameDataList's structs
+# (2026-12-07). The game's map travels to a medallion by its Pos and Rot (fasttravel.go_medallion).
+MEDALLION_ROT = 0x91DF205D
 
 
 # Link's horse: which of his horses is out (-1 while none is, as when it is in a stable), and where the game had it

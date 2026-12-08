@@ -131,6 +131,8 @@ def main():
     def pad(*tests):
         return {'all': [{'bool': PAD}, *tests]}
 
+    check('a placed Travel Medallion: Travel by the Purah Pad alone (the StartPoint branch, main+0x2157fe0)',
+          getattr(imp, 'medallion_travel', None) == pad(), getattr(imp, 'medallion_travel', None))
     shrine = got[('shrine', 'Dungeon133')]
     check('a shrine on its warp point: a travel point, by the Purah Pad and its state',
           shrine is not None and shrine.get('all', [None])[0] == {'bool': PAD}, shrine)
@@ -205,6 +207,7 @@ def main():
         imp.add_travel()
     check('game data without the IsGet struct at all (another build): no travel point, and no error',
           not any(m.get('travel') for m in imp.markers))
+    check('  and no medallion travel either', getattr(imp, 'medallion_travel', None) is None)
     got = imported(pad=False)
     check('no IsGet.Obj_Warp in the game data: no travel point at all (the map offers none without it)',
           not any(got.values()), got)
@@ -214,6 +217,7 @@ def main():
                   {'done': {'enum': 4, 'is': 9}, 'travel': {'all': [{'bool': 5}, {'enum': 4, 'is': 9}]}},
                   {'done': {'bool': 6}, 'travel': {'all': [{'bool': 7}, {'any': [{'enum': 8, 'is': 1}]}]}}]
     st.travel_tests = {i: m['travel'] for i, m in enumerate(st.markers) if m.get('travel')}
+    st.medallion_travel = None                   # (the medallions' own test: spike/test_medaltravel.py)
     bools, enums = {2: 1, 3: 0, 5: 1}, {4: 9}
     got = st.travel_open(lambda f: bools.get(f), lambda f: enums.get(f), set())
     check('the travel map: only the travel points, each by its own test (a temple visited, its warp point shut: 0)',

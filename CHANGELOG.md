@@ -16,7 +16,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   is not in front (`assume_focus = 0` in totk.ini; 1 is its default), a click on the app pauses the game: Travel
   pressed in the app's window brings the game to the front itself and travels as soon as it runs again, every check
   made again. In a browser the card says to click the game instead, with a Cancel button and a minute to do it.
-  Not yet: Travel Medallions, whose travel the game makes another way. Hyrule Castle offers no Travel, as in the
+  Travel Medallions have a card and Travel too, once placed: Link lands on the medallion facing the way it was
+  placed, as with the game's own Travel. Hyrule Castle offers no Travel, as in the
   game (its shrines do). The first start after the update rebuilds the map's icons (about half a minute).
 - **The Great Abandoned Central Mine's icon:** the Room of Awakening's icon on the mine's travel point in the Depths,
   as the game's map shows it once that point is open.

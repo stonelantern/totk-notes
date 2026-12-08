@@ -198,7 +198,10 @@ function updateQuestMarkers() {
   const keep = state.markers.filter((m) => !['quest', 'questall', 'stamp', 'pin', 'rip', 'lastloc', 'medallion', 'horse', 'entrypin'].includes(m.type));
   if (state.rip) add_({ type: 'rip', name: 'R.I.P.', layer: state.rip.layer, pos: state.rip.pos });
   if (state.horse) add_({ type: 'horse', name: 'Horse', layer: state.horse.layer, pos: state.horse.pos });
-  for (const md of state.medallions || []) add_({ type: 'medallion', name: 'Travel Medallion', layer: md.layer, pos: md.pos });
+  // (its key, Medallion<i>, is what its card's Travel asks the server for: livedata.travel_to)
+  for (const md of state.medallions || []) {
+    add_({ type: 'medallion', name: 'Travel Medallion', layer: md.layer, pos: md.pos, ...(md.i != null ? { key: `Medallion${md.i}` } : {}) });
+  }
   if (state.lastLocation) {
     add_({ type: 'lastloc', name: 'Last Location', layer: state.lastLocation.layer, pos: state.lastLocation.pos });
   }

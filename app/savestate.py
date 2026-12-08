@@ -35,6 +35,8 @@ class SaveState:
         self.upgrades = {i: m['upgrade'] for i, m in enumerate(self.markers) if m.get('upgrade')}
         # The icons the game's map can fast travel to, and the test that says it would now (importer.add_travel).
         self.travel_tests = {i: m['travel'] for i, m in enumerate(self.markers) if m.get('travel')}
+        # A placed Travel Medallion's (importer.add_travel): reported as travel_open's 'medallion'.
+        self.medallion_travel = data.get('medallion_travel')
         # What the page needs: no save tests; a place's category and type decide how the map names it.
         self.public = [{k: m[k] for k in ('type', 'name', 'layer', 'pos', 'cat', 'loctype', 'incity', 'icon', 'zpos', 'region',
                                           'contents', 'devices', 'glyph', 'key', 'ball', 'mask',
@@ -303,8 +305,12 @@ class SaveState:
 
     def travel_open(self, gb, ge, flags):
         """{marker index: '1' or '0'} for the icons the game's map can fast travel to: whether their travel test
-        (importer.add_travel) holds, read as test_done reads a done test."""
-        return {i: '1' if self.test_done(x, gb, ge, flags) else '0' for i, x in self.travel_tests.items()}
+        (importer.add_travel) holds, read as test_done reads a done test; and 'medallion', the same for a placed
+        Travel Medallion (which ones are placed is the medallions' own list)."""
+        out = {i: '1' if self.test_done(x, gb, ge, flags) else '0' for i, x in self.travel_tests.items()}
+        if self.medallion_travel:
+            out['medallion'] = '1' if self.test_done(self.medallion_travel, gb, ge, flags) else '0'
+        return out
 
     def test_done(self, test, gb, ge, flags):
         """Whether a marker's done test holds, the Bools and Enums from gb(hash) and ge(hash) (the save's, or the

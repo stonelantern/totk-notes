@@ -579,10 +579,25 @@ class Import:
           a temple: its EnableWarpFlag in the game's dungeon settings (OpenWarpPoint_LargeDungeonWater and the like,
             the field the map's data parser reads, main+0x207fb5c);
           an OWN_TRAVEL place: its own flags there.
-        Medallions (the map's WarpMarker) are not icons of the app, and the handler travels to them by a position
-        from the save, not by a name (docs/RESEARCH.md)."""
+        Medallions (the map's WarpMarker) are placed by the player, and the handler travels to them by a position
+        from the save, not by a name: only their test is kept here, `medallion_travel` (docs/RESEARCH.md "Travel to a
+        Travel Medallion")."""
         import dungeonmaps
         import fasttravel
+        def member(struct, key):
+            try:
+                return self.member(struct, key)
+            except KeyError:              # (another build's game data without that struct: no travel by it)
+                return None
+
+        pad = member('IsGet', 'Obj_Warp')
+        if not pad:
+            print('travel points not read: no IsGet.Obj_Warp in the game data', flush=True)
+            return
+        # A placed Travel Medallion (kind 23, WarpMarker): the guide sends it to the StartPoint branch, Travel with
+        # IsGet.Obj_Warp alone (main+0x2157fe0); which medallions are placed is read live (mapmarks.medallion_spots).
+        # Set before the start positions are read: a medallion's travel goes by its position, not by them.
+        self.medallion_travel = {'all': [{'bool': pad}]}
         try:
             starts = fasttravel.starts(self.romfs)
         except (OSError, ValueError, KeyError) as e:
@@ -598,16 +613,6 @@ class Import:
             m = dungeonmaps.PLACE.search(flag)
             if m:
                 flags[m.group(0)] = flag
-        def member(struct, key):
-            try:
-                return self.member(struct, key)
-            except KeyError:              # (another build's game data without that struct: no travel by it)
-                return None
-
-        pad = member('IsGet', 'Obj_Warp')
-        if not pad:
-            print('travel points not read: no IsGet.Obj_Warp in the game data', flush=True)
-            return
         icons = {mk['key'] for mk in self.markers if mk.get('key') and mk['type'] != 'location'}
         warps = getattr(self, 'warps', [])
         for mk in self.markers:
@@ -1041,6 +1046,7 @@ class Import:
         path = os.path.join(CACHE, 'markers.json')
         with open(path, 'w', encoding='utf-8') as f:
             json.dump({'format': 1, 'game': '1.4.3', 'markers': self.markers, 'depths': self.depths,
+                       'medallion_travel': getattr(self, 'medallion_travel', None),
                        'dungeons': getattr(self, 'dungeons', []), 'levelsensor': self.sensor_tables(),
                        'warps': getattr(self, 'warps', [])},
                       f, ensure_ascii=False, separators=(',', ':'))

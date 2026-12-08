@@ -28,6 +28,7 @@ own. Anywhere else `why_not` says so and nothing is offered.
 import contextlib
 import ctypes
 import gc
+import math
 import os
 import struct
 import sys
@@ -82,6 +83,33 @@ MUTEX = r'Local\TotKNotesFastTravel'   # the name the app's copies take it in tu
 # (2026-12-07, spike/maprecord.py and a watched run). This is a bound, 45 frames at 30 fps, not a calibration: a flag
 # still set after it is put back, because nothing else would clear it and the next map opened would close at once.
 MAP_CLEAR = 1.5
+
+# --- a travel to a Travel Medallion (docs/RESEARCH.md "Travel to a Travel Medallion", 2026-12-07) -------------------
+# The game's map sends a medallion by a position and a rotation, main+0x1fd1470(helper, &pos, &rot), not by a name
+# (its handler, main+0x215bb4c). The stub hands its own target over as the third argument, so it reaches that call
+# through THUNK, a whole function of the game's own -- in four of its vtables, so a function start of every lift
+# (recomp/module.py seeds, every R_AARCH64_RELATIVE target): `if [x0 + 0xF8]: x2 = x1 + 0x60; br [[x0] + 0xD8]`. It
+# also sets w3 from w2, which 1fd147c does not read; the game's own call leaves x3 as whatever it held.
+THUNK = 0x283340C
+THUNK_WORDS = bytes.fromhex('087c40f9c80000b4080040f9e303022a22800191046d40f980001fd6c0035fd6')   # to its ret
+THUNK_GUARD = 0xF8         # the screen's word the thunk tests first: the name buffer's tail, 0 with no name that long
+THUNK_SLOT = 27            # [x0] + 0xD8: the slot it branches through, set to POSE_FN in the copy
+ROT_GAP = 0x60             # x2 = x1 + 0x60: where the rotation stands after the position
+POSE_FN = 0x1FD1470        # 1fd1470(helper, &pos, &rot): blanks the name ([x0 + 0x40] gets a 0) and goes on to 1fd147c
+POSE_WORDS = bytes.fromhex('082040f91f01003901000014')
+# The helper's medallion index. The handler writes the index there just before its call (main+0x215bc18); after the
+# arrival the warp's one-shot SeqOneShotSetUsingWarpMarkerPos (main+0x2000340) moves that medallion's stored Pos to
+# where the travel ended, if it differs, and puts -1 back. -1 while no medallion travel is under way.
+MEDAL_AT = 0x150
+# The page of the app's own that holds the copy of the vtable and the pair: the slot the thunk takes lies 0xD8 past the
+# vtable pointer, so the copy (2 + 28 words) and the pair 0x60 apart do not fit together in the screen's name buffer.
+# The recomp's loads are plain host loads (docs/RESEARCH.md, `LD64(a)`), so game code reads a page the app allocated.
+PAGE = 0x1000
+PAGE_MAGIC = b'TotKNotes pose 1'   # 16 bytes at the page's start: how a setup left behind is known as the app's
+PAGE_VT = 0x20             # the vtable pointer, after the magic and the two words before the vtable
+PAGE_POS = 0x100           # the position; the rotation ROT_GAP after it
+POSE_LIMIT = (1e4, 7.0)    # a position past 10,000 units, a rotation past 7 radians: not a medallion's (the saves'
+                           # turns are yaw alone, -1.08 and 0.79 here), so not sent
 
 # The game's own start-position tables: every name its Travel can be given, with the place each one lands Link.
 TABLES = {f: f'Banc/{f}/StartPos/{f}.startpos.byml.zs' for f in ('MainField', 'MinusField', 'LargeDungeon')}
@@ -347,9 +375,24 @@ def _ours(g, s):
     which is what a save loaded after a crash leaves (audit, 2026-12-02). A vtable pointer that is neither the
     screen's own nor the copy is not the app's to touch, and then nothing is."""
     vt, gt, ga = g.u64(s), g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))
-    if vt not in (g.g(REAL_VT), s + VPTR):
+    mine = vt == s + VPTR or _page_of(g, vt) is not None
+    if vt != g.g(REAL_VT) and not mine:
         return False
-    return vt == s + VPTR or gt in (g.g(RET_SLOT7), g.g(TRAVEL_FN)) or (gt == 0 and ga != 0)
+    return mine or gt in (g.g(RET_SLOT7), g.g(TRAVEL_FN), g.g(THUNK)) or (gt == 0 and ga != 0)
+
+
+def _page_of(g, at, off=PAGE_VT):
+    """The app's own page (a medallion travel's setup) that an address `off` into it is, or None: the vtable pointer
+    (PAGE_VT) or the argument (PAGE_POS)."""
+    if not at:
+        return None
+    page = at - off
+    if page & (PAGE - 1):
+        return None
+    try:
+        return page if g.p.read(page, len(PAGE_MAGIC)) == PAGE_MAGIC else None
+    except Exception:                        # noqa: BLE001 (not readable: not the app's)
+        return None
 
 
 def _unwind(g, s):
@@ -357,13 +400,87 @@ def _unwind(g, s):
     first made harmless rather than zeroed; the screen's own vtable pointer goes back next; and only after two
     frames or more -- long enough for any worker that had already loaded that pointer to be finished with it -- are
     the two words zeroed. Zeroing first would leave a worker caught between the slot's load and the stub's own
-    `ldr x2` branching to address 0 (review, 2026-12-01)."""
+    `ldr x2` branching to address 0 (review, 2026-12-01). Returns the app's page the vtable pointer aimed into (a
+    medallion travel's), which only now, the settle waited out, may be freed (_free_page); else None."""
     g.w64(g.g(G_TARGET), g.g(RET_SLOT7))
-    if g.u64(s) == s + VPTR:
+    vt = g.u64(s)
+    page = _page_of(g, vt)
+    if page is not None:
+        # The thunk reads the vtable pointer itself (`ldr x8, [x0]`, then slot 27 through it), unlike the stub, which
+        # reads only the two words. A frame that loaded the target just before it was made harmless may be between
+        # the stub and that load: with the screen's own vtable back by then, it would branch through the real
+        # vtable's +0xD8, inside another class's. So the settle is waited out first here too (review, 2026-12-07).
+        time.sleep(SETTLE)
+    if vt == s + VPTR or page is not None:
         g.w64(s, g.g(REAL_VT))
+    # (the vtable already back, the argument may still name the page: an attempt that died during the settle)
+    page = page or _page_of(g, g.u64(g.g(G_ARG)), PAGE_POS)
     time.sleep(SETTLE)
     g.w64(g.g(G_ARG), 0)
     g.w64(g.g(G_TARGET), 0)
+    return page
+
+
+def _repair(g, s):
+    """_unwind, a medallion's index left behind taken out, and the app's page freed if it held the setup."""
+    page = _unwind(g, s)
+    try:
+        _clear_index(g, s)
+        if page is not None:
+            # (the thunk's guard, a word of the name buffer the attempt set to 1: 0 as measured with no name that
+            # long, and a name the game writes there blanks it again anyway, 1fd1470)
+            g.w64(s + THUNK_GUARD, 0)
+    finally:
+        if page is not None:
+            _free_page(g, s, page)
+
+
+def _leftovers(g, s):
+    """Repair whatever an attempt that died left in the game: its setup (_repair), or only a medallion's index, when
+    it died after its unwind but before putting the index back. Called before every travel and as the app attaches,
+    so an index of the app's own never stays for the game's arrival step to move a medallion with at a later warp
+    (review, 2026-12-07). Returns whether there was anything."""
+    if _ours(g, s):
+        g.h = g.h or ls.open_writer(g.pid, g.p)
+        _repair(g, s)
+        return True
+    if g.u64(s + HELPER_POS) == SENTINEL and g.u32(s + MEDAL_AT) != 0xFFFFFFFF:
+        g.h = g.h or ls.open_writer(g.pid, g.p)
+        _clear_index(g, s)
+        return True
+    return False
+
+
+def _clear_index(g, s):
+    """A medallion travel's index left in the helper by an attempt that died before its call went through: -1 again.
+    Known by the sentinel still in the helper, which only the app writes and which the game's own travel overwrites
+    first thing (1fd147c), so an index the game wrote for its own travel is never taken out. Left there, it would
+    refuse every medallion travel after it (check_pose) and the arrival step could act on it at a later warp."""
+    if g.u64(s + HELPER_POS) == SENTINEL and g.u32(s + MEDAL_AT) != 0xFFFFFFFF:
+        g.write(s + MEDAL_AT, struct.pack('<i', -1))
+
+
+def _alloc_page(g):
+    """A page of the app's own in the game's process, readable and writable, not executable; or Refused."""
+    if getattr(g.p, 'start', 0):
+        # (a game read through a window of its own addresses, memprobe.GuestProc: its code would not see the page)
+        raise Refused('this game version has not been measured for fast travel')
+    k = _win32()
+    page = k.VirtualAllocEx(g.h, None, PAGE, 0x3000, 0x04)        # MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
+    if not page:
+        raise Refused('the game could not be written')
+    return page
+
+
+def _free_page(g, s, page):
+    """Gives the page back, unless the screen still aims into it (a put-back that failed: then it stays, 4 KB, and the
+    next attempt's _repair finds it by its magic). Never raises: the travel's answer must not turn on it."""
+    try:
+        if g.u64(s) == page + PAGE_VT:
+            return False
+        return bool(_win32().VirtualFreeEx(g.h, page, 0, 0x8000))   # MEM_RELEASE
+    except Exception:                        # noqa: BLE001
+        return False
 
 
 @contextlib.contextmanager
@@ -392,13 +509,7 @@ def recover(g=None, pid=None):
         own = g is None
         g = g or _open(pid)
         try:
-            s = g.screen()
-            if not _ours(g, s):
-                return False
-            if g.h is None:
-                g.h = ls.open_writer(g.pid, g.p)
-            _unwind(g, s)
-            return True
+            return _leftovers(g, g.screen())
         finally:
             if own:
                 g.close()
@@ -437,7 +548,9 @@ def _win32():
         for name, args, res in (('CreateMutexW', [ctypes.c_void_p, I, ctypes.c_wchar_p], H),
                                 ('WaitForSingleObject', [H, U], U), ('ReleaseMutex', [H], I),
                                 ('CloseHandle', [H], I), ('GetCurrentThread', [], H),
-                                ('GetThreadPriority', [H], I), ('SetThreadPriority', [H, I], I)):
+                                ('GetThreadPriority', [H], I), ('SetThreadPriority', [H, I], I),
+                                ('VirtualAllocEx', [H, ctypes.c_void_p, ctypes.c_size_t, U, U], ctypes.c_void_p),
+                                ('VirtualFreeEx', [H, ctypes.c_void_p, ctypes.c_size_t, U], I)):
             f = getattr(k, name)
             f.argtypes, f.restype = args, res
         _K32 = k
@@ -492,7 +605,7 @@ def go(name, deadline=DEADLINE, pid=None, close_map=None):
         return {'ok': False, 'why': 'the game could not be written', 'detail': str(e)}
 
 
-def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None):
+def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None, page=None, slot27=POSE_FN):
     """The arm, the watch and the disarm: the shipped travel and the research canary (spike/travel_probe.py, measured
     under a server's load by spike/travel_load.py) both go through this, so what was measured is what ships. An audit
     found the two had drifted apart -- the numbers quoted for the travel had come from the probe's own loop, with a
@@ -507,21 +620,30 @@ def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None)
              word; that makes its window strictly longer than the travel's, so a canary that never fires twice is
              the conservative case for the travel.
     after    the caller's own put-back, given whether it fired, run once the unwind is done.
+    page     a page of the app's own (_alloc_page) to hold the copy instead of the name buffer: a medallion's travel,
+             whose thunk branches through slot 27 (THUNK_SLOT), which the copy then holds as POSE_FN. The caller frees
+             it (_free_page) once this has returned or raised: the unwind has waited out the settle by then.
+    slot27   what slot 27 of that copy holds: the medallion's call, or the canary's store (spike/travel_probe.py).
     Returns (fired, t_arm, t_hit, t_disarm) from time.perf_counter().
     """
     span = 0x10 + (SLOTS + 2) * 8                 # the two words before the vtable, its 19 slots and the 2 after
-    tail = g.p.read(s + COPY, span)
     # The copy is the screen's own vtable with slot 7 alone changed, read from the game with the two words before it
     # (offset-to-top and typeinfo, both zero in this build) and the two zero words after its last slot, so that
     # everything the gate reads of the real one reads the same in the copy.
     copy = bytearray(g.p.read(g.g(REAL_VT) - 0x10, span))
     copy[0x10 + 7 * 8:0x10 + 8 * 8] = struct.pack('<Q', g.g(STUB))
+    if page is None:
+        at, vptr, tail = s + COPY, s + VPTR, g.p.read(s + COPY, span)
+    else:
+        # (in the page: the magic, the copy, zeros up to slot 27, then slot 27; nothing of the game's is overwritten)
+        copy = PAGE_MAGIC + copy + bytes((THUNK_SLOT - SLOTS - 2) * 8) + struct.pack('<Q', g.g(slot27))
+        at, vptr, tail = page, page + PAGE_VT, None
     done, t0, t1, t2 = False, 0.0, 0.0, 0.0
     try:
-        g.write(s + COPY, bytes(copy))
+        g.write(at, bytes(copy))
         g.w64(g.g(G_ARG), arg)
         g.w64(g.g(G_TARGET), g.g(RET_SLOT7))      # the stub lands on the bare ret: harmless
-        g.w64(s, s + VPTR)                         # the copy is in; every frame calls that ret and nothing happens
+        g.w64(s, vptr)                             # the copy is in; every frame calls that ret and nothing happens
         prepare()
         with tight():
             t0 = time.perf_counter()
@@ -547,11 +669,19 @@ def _armed(g, s, target, arg, prepare, fired, deadline, on_hit=None, after=None)
         try:
             _unwind(g, s)
         finally:
+            # And once more after it: the settle waited out, no call can still be on its way, so this answer is
+            # final, and the caller's put-back cannot undo a call that landed during the unwind (review, 2026-12-07).
+            try:
+                if not done and fired():
+                    done, t1 = True, time.perf_counter()
+            except Exception:                      # noqa: BLE001
+                pass
             try:
                 if after is not None:
                     after(done)
             finally:
-                g.write(s + COPY, tail)
+                if tail is not None:
+                    g.write(s + COPY, tail)
     return done, t0, t1, t2
 
 
@@ -559,9 +689,7 @@ def _go(name, deadline, pid=None, close_map=None):
     g = _open(pid)
     try:
         s = g.screen()
-        if _ours(g, s):                      # a setup left behind by an attempt that died, before the gate reads it
-            g.h = ls.open_writer(g.pid, g.p)
-            _unwind(g, s)
+        _leftovers(g, s)                     # what an attempt that died left behind, before the gate reads it
         # Nothing can be called into a game that is not drawing, and this recomp pauses when its window is not in
         # front (its assume_focus setting). The caller hands it the front (bring_forward) and waits for it to draw
         # (livedata._wait_for_game); this only refuses.
@@ -598,6 +726,102 @@ def _go(name, deadline, pid=None, close_map=None):
         return out
     finally:
         g.close()
+
+
+def pose_ok(pos, rot):
+    """Whether a position and a rotation may be sent: three finite numbers each, within POSE_LIMIT."""
+    try:
+        return (len(pos) == 3 and len(rot) == 3
+                and all(math.isfinite(c) and abs(c) < POSE_LIMIT[0] for c in pos)
+                and all(math.isfinite(c) and abs(c) < POSE_LIMIT[1] for c in rot))
+    except TypeError:
+        return False
+
+
+def go_medallion(index, pos, rot, deadline=DEADLINE, pid=None, close_map=None):
+    """Make the game travel to its Travel Medallion `index` (0 to 2), as its map's Travel on the medallion does
+    (main+0x215bb4c): main+0x1fd1470(helper, &pos, &rot) with the medallion's own Pos and Rot from the game's data
+    (MapData.IconData, savefields.MEDALLIONS and MEDALLION_ROT, read by the caller), and its index in the helper's
+    +0x150 for the arrival's step. Reached through THUNK, the copy of the vtable in a page of the app's own. Answers as
+    go() does."""
+    if index not in (0, 1, 2) or not pose_ok(pos, rot):
+        return {'ok': False, 'why': 'the game has no such place'}
+    # (filled as the attempt goes, so that a failure's answer still says whether the page was freed: the report's)
+    out = {}
+    try:
+        with _turn() as got:
+            if not got:
+                return {'ok': False, 'why': 'a travel is already under way'}
+            return _go_medallion(index, [float(c) for c in pos], [float(c) for c in rot], deadline, pid, close_map, out)
+    except Refused as e:
+        return {**out, 'ok': False, 'why': str(e)}
+    except Exception as e:                   # noqa: BLE001 (the player is told; the game is put back either way)
+        return {**out, 'ok': False, 'why': 'the game could not be written', 'detail': str(e)}
+
+
+def check_pose(g, s):
+    """What a medallion's travel needs on top of check(): the game's own code it goes through as measured, and no
+    medallion travel of the game's own under way (its index still in the helper)."""
+    if g.p.read(g.g(THUNK), len(THUNK_WORDS)) != THUNK_WORDS or g.p.read(g.g(POSE_FN), len(POSE_WORDS)) != POSE_WORDS:
+        raise Refused('the game code the app uses is not the measured one')
+    if g.u32(s + MEDAL_AT) != 0xFFFFFFFF:
+        raise Refused('Link is already travelling')
+
+
+def _go_medallion(index, pos, rot, deadline, pid=None, close_map=None, out=None):
+    out = {} if out is None else out
+    g = _open(pid)
+    page = None
+    try:
+        s = g.screen()
+        _leftovers(g, s)                     # what an attempt that died left behind, before the gate reads it
+        if not g.drawing():
+            raise Refused('the game is paused because its window is not in front')
+        check(g, s)
+        check_pose(g, s)
+        g.h = g.h or ls.open_writer(g.pid, g.p)
+        seq = g.u64(g.u64(g.g(SEQ_MGR)))
+        head = g.p.read(s + HELPER_POS, 8)
+        guard = g.p.read(s + THUNK_GUARD, 8)
+        medal = g.p.read(s + MEDAL_AT, 4)
+        page = _alloc_page(g)
+
+        def prepare():
+            g.write(page + PAGE_POS, struct.pack('<3f', *pos))
+            g.write(page + PAGE_POS + ROT_GAP, struct.pack('<3f', *rot))
+            g.w64(s + THUNK_GUARD, 1)              # the thunk's test: any word but 0 (the name buffer's, put back)
+            # The index as the game's handler writes it, just before its call; put back below if the call never came.
+            g.write(s + MEDAL_AT, struct.pack('<i', index))
+            g.w64(s + HELPER_POS, SENTINEL)        # 1fd147c overwrites it the moment the call goes through
+
+        def after(fired):
+            if not fired:
+                # (the index first: while the sentinel is still in, a put-back that fails between the two leaves an
+                # index _leftovers can tell as the app's)
+                g.write(s + MEDAL_AT, medal)
+                g.write(s + HELPER_POS, head)
+            g.write(s + THUNK_GUARD, guard)
+
+        fired, t0, t1, _ = _armed(g, s, g.g(THUNK), page + PAGE_POS, prepare,
+                                  lambda: g.u64(s + HELPER_POS) != SENTINEL, deadline, after=after, page=page)
+        if not fired:
+            out.update(ok=False, why='the game did not take it', state=g.u32(seq + 0xA8))
+            return out
+        out.update(ok=True, why='', ms=(t1 - t0) * 1e3)
+        if close_map is not None:
+            out['map'] = _close_map(g, close_map)
+        try:
+            out['state'] = g.u32(seq + 0xA8)
+        except Exception:                    # noqa: BLE001
+            out['state'] = None
+        return out
+    finally:
+        try:
+            # (for the report: a page kept stays in the game, 4 KB, until the next attempt's _repair finds it)
+            if page is not None:
+                out['page'] = 'freed' if _free_page(g, s, page) else 'kept'
+        finally:
+            g.close()
 
 
 def _close_map(g, plan):

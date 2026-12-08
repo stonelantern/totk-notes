@@ -7,13 +7,13 @@
 //   4. where it is from Link, and its coordinates as the game writes them;
 //   5. your note on it;
 //   6. what can be done with it: Pin or Unpin, Add or Edit the note, Route, and for your own stamps and pins, Remove.
-// No card for the icons whose tooltip already says everything (CARD_NOT_KINDS: R.I.P., the last location, the horse,
-// the Travel Medallions) and the place names (not icons); a temple entrance's click opens its own map with its card
-// over it (input.js). The right click keeps the Stamp Box (stamps.js). The card of an icon the game's map travels to
-// can also travel there (canTravelTo below, app/fasttravel.py).
+// No card for the icons whose tooltip already says everything (CARD_NOT_KINDS: R.I.P., the last location, the horse)
+// and the place names (not icons); a temple entrance's click opens its own map with its card over it (input.js). The
+// right click keeps the Stamp Box (stamps.js). The card of an icon the game's map travels to can also travel there
+// (canTravelTo below, app/fasttravel.py), a placed Travel Medallion's too (2026-12-07).
 'use strict';
 
-const CARD_NOT_KINDS = new Set(['rip', 'lastloc', 'horse', 'medallion']);
+const CARD_NOT_KINDS = new Set(['rip', 'lastloc', 'horse']);
 // A kind's name for one of it (the Legend's labels are plural); places by their Legend group.
 const CARD_KIND = {
   shrine: 'Shrine', lightroot: 'Lightroot', tower: 'Skyview Tower', korok: 'Korok', korok_carry: 'Korok friends',
@@ -130,7 +130,10 @@ function cardActions(m, done, i) {
 // travel test holds for the save as the game has it now (state.travelOpen, from importer.add_travel, the game's map's
 // own rule: a shrine opened, a lightroot lit, a tower activated, a temple's warp point open), with the game running and
 // the app able to drive it (state.canTravel, the status row). The server checks it all again (livedata.travel_to).
+// A placed Travel Medallion: the game's map offers Travel on every one once the Purah Pad has its travel
+// (state.travelOpen.medallion, importer.add_travel); it is on the map only while placed (mapmarks.medallion_spots).
 function canTravelTo(m, i) {
+  if (m.type === 'medallion') return !!(state.canTravel && m.key && state.travelOpen && state.travelOpen.medallion === '1');
   return !!(state.canTravel && m.key && state.travelOpen && state.travelOpen[i] === '1');
 }
 

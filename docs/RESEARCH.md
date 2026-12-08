@@ -2991,5 +2991,56 @@ x2 = x1 + 0x60; br [[x0] + 0xD8]` (w3 is set from w2, which main+0x1fd147c does 
 with x1 = the app's argument, it would call slot 27 of the screen's vtable with (screen, x1, x1 + 0x60), so a copy of
 the vtable with slot 27 = main+0x1fd1470 makes the medallion's travel. Slot 27 lies 0xD8 past the vtable pointer, too
 far for the screen's name buffer to hold the copy together with the position and the rotation 0x60 apart, so the
-copy and the pair need memory of the app's own in the game's process. Not built: a new mechanism, for the player's
-go-ahead.
+copy and the pair need memory of the app's own in the game's process. Built with the player's go-ahead: "Travel to a
+Travel Medallion" below.
+
+### Travel to a Travel Medallion (2026-12-07, the player asked)
+
+The app's medallion travel is the game's own call, main+0x1fd1470(helper, &Pos[i], &Rot[i]), reached through the
+stub and the thunk above (`fasttravel.go_medallion`):
+
+- A page of the app's own in the game's process (`VirtualAllocEx`, 0x1000 bytes, read and write). It holds:
+  - the 16 bytes `TotKNotes pose 1` at its start, which is how a setup left behind is known as the app's;
+  - at +0x10, the two words before the screen's vtable;
+  - at +0x20, a copy of the vtable's 19 slots, with slot 7 = the stub, slots 19 to 26 zero and slot 27 = main+0x1fd1470;
+  - the medallion's `Pos` at +0x100 and its `Rot` 0x60 after it.
+  The recomp's loads are plain host loads, so the game's code reads it as its own.
+- Armed as every Travel, with these differences:
+  - the stub's target is the thunk and its argument is the page's position;
+  - the screen's vtable pointer is the page's +0x20;
+  - the thunk's guard, the screen's +0xF8, is set to 1;
+  - the helper's +0x150 is set to the medallion's index, as the game's handler does.
+- When the call has gone through (the sentinel at +0x18 is overwritten), the vtable, the target and the argument are
+  put back as for every Travel, with one more settle (0.1 s) between making the target harmless and putting the
+  vtable pointer back: unlike the stub, the thunk reads the vtable pointer itself, so a frame caught between the stub
+  and the thunk's load would otherwise branch through the real vtable's +0xD8, inside another class's (review,
+  2026-12-07). Then the guard gets its old value (0), and the page is freed once the screen no longer points into it.
+- If the call did not go through, +0x150 and the copied head get their old values back. Whether it went through is
+  read once more after the unwind's settle, when no call can still be on its way, so a call that landed during the
+  unwind is not undone.
+- An index of the app's own left in +0x150 (the sentinel beside it) is taken out before every travel, by name or to a
+  medallion, and as the app attaches: left there, the arrival step would move that medallion to wherever the next
+  warp ends.
+- A setup left behind by a crash is repaired by the same rules: the page is found by its magic, through the vtable
+  pointer or the argument; the index is cleared only where the sentinel shows that the app set it.
+- Only a placed medallion has Travel, and only once the game's travel test passes: `IsGet.Obj_Warp`, kind 23's
+  StartPoint branch, `markers.json` `medallion_travel`. Its `Pos` and `Rot` are the live arrays; a position past
+  10,000 units or a turn past 7 radians is refused.
+
+Measured on 1.4.3 (the main recomp 0.5.2), 2026-12-07:
+
+- The canary (`spike/travel_probe.py medal`; slot 27 = main+0x281d510, a three-instruction function of the game's own
+  that writes 0 through x2) fired 20 times out of 20:
+  - 1.0 to 17.5 ms after arming;
+  - disarmed in 0.02 to 0.06 ms;
+  - never called again;
+  - the control stayed silent;
+  - every page was freed.
+- A real travel to medallion 0, compared with the game's own Travel to it from the same save:
+  - both landed Link at (4115.97, 211.44, -2692.37), its stored `Pos`, facing yaw -1.0835, its stored `Rot`;
+  - in both, +0x150 was -1 afterwards (the game's own still showed 0 four seconds after the jump; the app's was back by
+    then), and `Pos`, `Rot` and the placed flags were unchanged;
+  - the app's call went through in 15.1 ms; a second travel, after the review's changes above, in 12.9 ms, with
+    the same landing and facing (its +0x150 stayed 0 for about five seconds, as the game's own did);
+  - afterwards the screen had its own vtable again, the globals and the guard read 0, and no page with the magic was
+    left in the process.

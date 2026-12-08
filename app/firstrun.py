@@ -112,7 +112,7 @@ STEPS = [('Reading the game data list', gdl), ('Collecting the map\'s actors', a
 # it writes. The times are those of a whole build on 1.4.3 (2026-11-30, 64 s in all): gdl 1 s, actors 11 s, markers
 # 12 s, dungeon_maps 10 s, ui 19 s, compendium 5 s, adventure 1 s, dragons 5 s, regions 0 s. (Since then dungeon_maps
 # about 3.5 s, ui about 10 s: the PNG level and the fonts, docs/RESEARCH.md 'Map tiles'.)
-STEP_VERSIONS = {'gdl': 1, 'actors': 1, 'markers': 5, 'dungeon_maps': 1, 'ui': 3, 'compendium': 1, 'adventure': 1,
+STEP_VERSIONS = {'gdl': 1, 'actors': 1, 'markers': 6, 'dungeon_maps': 1, 'ui': 3, 'compendium': 1, 'adventure': 1,
                  'dragons': 1, 'regions': 1}
 # (ui 2, 2026-11-30: the map pin's part, PaAppMapPinBtn_00, and its line's two textures)
 # (ui 3, 2026-11-30: the fonts kept to the characters the app shows, importer.font_chars)
@@ -121,6 +121,7 @@ STEP_VERSIONS = {'gdl': 1, 'actors': 1, 'markers': 5, 'dungeon_maps': 1, 'ui': 3
 # (markers 4, 2026-12-07: the game's own Travel rule per icon, its destination name, and the Room, lab and Central
 # Mine, importer.Import.add_travel)
 # (markers 5, 2026-12-07: the Central Mine's icon, importer.Import.add_start_icons; no icon at the Akkala lab)
+# (markers 6, 2026-12-07: the Travel Medallions' travel test, importer.Import.add_travel `medallion_travel`)
 # What each step reads of another's (work/gdl.pkl, work/actors.pkl, markers.json): built again with it. The actors'
 # file is removed after a build (LEFTOVERS), so a step that reads it has the actors collected again first; the same
 # actors, so that alone builds nothing else again.

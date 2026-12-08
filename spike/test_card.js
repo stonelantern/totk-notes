@@ -100,8 +100,20 @@ check('an activated Skyview Tower: Travel', travels({ type: 'tower', key: 'Tower
 check('an open temple entrance: Travel',
       travels({ type: 'location', key: 'LargeDungeonWater', cat: 'Dungeon', layer: 'sky', pos: [9, 9, 9] }, TEMPLE));
 check('a chest, done or not: no Travel', !travels({ type: 'chest', key: 'x', layer: 'surface', pos: [9, 9, 9] }, CHEST));
+// A placed Travel Medallion: Travel on every one once the Purah Pad travels (the server's travelOpen.medallion, the
+// game's StartPoint rule for kind 23), by its key Medallion<i> (notes.js); none without that key; its card opens.
+const medal = { type: 'medallion', key: 'Medallion0', layer: 'surface', pos: [9, 9, 9] };
+state.travelOpen = { [FAR]: '1', medallion: '1' };
+check('a placed medallion, the Purah Pad travelling: Travel', travels(medal, 40));
+check('  whatever the icon index holds (it is not a travel point of the files)', travels(medal, FAR) && travels(medal, SHUT));
+check('  not without its key', !travels({ type: 'medallion', layer: 'surface', pos: [9, 9, 9] }, 40));
+state.travelOpen = { [FAR]: '1', medallion: '0' };
+check('the Purah Pad not travelling yet: no Travel on a medallion', !travels(medal, 40));
+check('  and a shrine whose index is 40 is not touched by it', !travels(far, 40));
+check('a medallion has a card now', !C.CARD_NOT_KINDS.has('medallion'));
 state.travelOpen = {};
 check('no travel map yet (no save read): no Travel', !travels(far, FAR));
+check('  nor on a medallion', !travels(medal, 40));
 state.travelOpen = { [FAR]: '1' };
 state.canTravel = false;
 {
@@ -116,7 +128,7 @@ check('a quest: no note', acts({ type: 'quest', layer: 'surface', pos: [0, 0, 0]
 check('a Compendium place: neither pin nor note (unpinned from its card)', acts({ type: 'entrypin', layer: 'surface', pos: [0, 0, 0] }) === '');
 
 // ---- which icons get a card
-for (const t of ['rip', 'lastloc', 'horse', 'medallion']) {
+for (const t of ['rip', 'lastloc', 'horse']) {
   state.markers = [{ type: t, layer: 'surface', pos: [0, 0, 0] }];
   state.selected = 0;
   C.card.m = shrine;

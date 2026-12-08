@@ -199,7 +199,7 @@ def test_progress():
             check('stamps: an empty slot left out, layers and symbols by the Enums\' names',
                   r['stamps'] == [{'pos': [5.0, 6.0], 'layer': 'surface', 'symbol': 1},
                                   {'pos': [7.0, 8.0], 'layer': 'depths', 'symbol': 0}], r['stamps'])
-            check('medallions: only those placed', r['medallions'] == [{'pos': [100.0, 50.0, 100.0], 'layer': 'surface'}],
+            check('medallions: only those placed', r['medallions'] == [{'pos': [100.0, 50.0, 100.0], 'layer': 'surface', 'i': 0}],
                   r['medallions'])
             check('the horse is not out', r['horse'] == {'out': False, 'pos': [1.0, 2.0, 3.0]}, r['horse'])
             check('Last Location below -100 is in the Depths', r['last_location'] == {'pos': [10.0, -500.0, 20.0], 'layer': 'depths'},

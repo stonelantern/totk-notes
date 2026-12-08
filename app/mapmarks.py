@@ -118,11 +118,12 @@ def ground_layer(pos, romfs=None):
 
 
 def medallion_spots(places, placed):
-    """[{pos, layer}] of the Travel Medallions placed (MEDALLIONS, MEDALLION_SET), or None if unknown."""
+    """[{pos, layer, i}] of the Travel Medallions placed (MEDALLIONS, MEDALLION_SET), or None if unknown. `i` is the
+    medallion's index in the game's arrays, which its travel is asked for by (livedata.travel_to, key Medallion<i>)."""
     if places is None or placed is None or isinstance(places, tuple) or isinstance(placed, tuple):
         return None
-    return [{'pos': [round(c, 1) for c in p], 'layer': ground_layer(p)}
-            for p, s in zip(places, placed) if s >= 0 and all(abs(c) < 1e4 for c in p)]
+    return [{'pos': [round(c, 1) for c in p], 'layer': ground_layer(p), 'i': i}
+            for i, (p, s) in enumerate(zip(places, placed)) if s >= 0 and all(abs(c) < 1e4 for c in p)]
 
 
 # What was found by name in this run of the game (a build other than 1.4.3), and what has been proved against the
