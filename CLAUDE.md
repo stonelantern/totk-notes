@@ -323,7 +323,8 @@ For simple tasks, skip unnecessary delegation and reviews.
 
 ### Safety and change management
 
-- The project is a git repository (2026-11-24), on GitHub as `stonelantern/totk-notes` (private until the release):
+- The project is a git repository (2026-11-24), on GitHub as `stonelantern/totk-notes`, public since the releases (checked 2026-12-07; everything pushed is
+  public):
   commit each finished piece of work with a message saying what and why (git config already commits as
   "stonelantern"; never change it to the user's own name or email). Push to `origin main` without asking once a
   feature or fix is fully implemented and working as intended (tests passing, checked on the real thing where it can

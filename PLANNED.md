@@ -231,11 +231,13 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   - Left, with the player: the release build's Travel button once, from the card.
   - The back-to-back priority comparison (`spike/travel_load.py 300 --priority off` then `on`, the game in front).
   - Events, cutscenes and dialogue are not detected; the game never offers Travel during them.
-  - Towers and temples built 2026-12-07 (docs/RESEARCH.md "Travel on every icon the game's map travels to"): to be
-    travelled to once each on the game, a Depths temple from the surface among them.
+  - Towers and temples built 2026-12-07 (docs/RESEARCH.md "Travel on every icon the game's map travels to").
+    Travelled to on the game through the player's app the same day (its log): a Skyview Tower (Tower03), the Water
+    and Fire Temples, a lightroot (CheckPoint142) and shrines. Left: a Depths temple (the Spirit Temple) from the
+    surface.
   - The game's own Travel rule per icon kind, the Room of Awakening, the Hateno lab and the Central Mine built
-    2026-12-07 (docs/RESEARCH.md "What unlocks each" and "Three by names of their own"): the Room and the lab to be
-    travelled to once on the game.
+    2026-12-07 (docs/RESEARCH.md "What unlocks each" and "Three by names of their own"): the Room and the lab
+    travelled to on the game the same day (the lab with the game's map open, closed by the app).
   - The Central Mine's icon (2026-12-07): to be travelled to once on the game.
   - The Travel Medallions built 2026-12-07 (docs/RESEARCH.md "Travel to a Travel Medallion": the game's own call
     through main+0x283340c, a vtable copy and the pair in a page of the app's own in the game's process): the canary
