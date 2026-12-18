@@ -62,11 +62,19 @@ important first:
    - `.github/workflows/build.yml` builds the program on GitHub's Windows machines (by hand, or from a tag `v` +
      `RELEASE`, which also makes a draft release); README.md "Making a release". It has built every release since
      1.0.0 (first run 2026-11-30, by hand, then each tag).
-   Left, the player's:
-   - Whether to upload the zip to an online multi-scanner (VirusTotal: about 70 scanners; it sends the program, which
-     then becomes downloadable by security researchers, not any of the player's data). If one flags it, the next
-     step is building PyInstaller's loader from source in the workflow (a fresh loader is not in the scanners' lists of
-     known PyInstaller loaders).
+   Then (2026-12-17):
+   - VirusTotal (about 70 scanners; an upload shares the program with security researchers, not any of the player's
+     data; the player left it to Claude, 2026-12-17). Looked up by SHA-256 on 2026-12-17: VirusTotal had never seen
+     the 1.2.0 zip (d8c78a92...4b00, equal to GitHub's digest) nor the four files the project builds itself (the
+     program, `armwatch.dll`, `astc.dll` and `mc_decode.exe`; the two DLLs equal the committed ones). Windows Defender
+     (signatures 1.467.51.0, 2026-12-17) finds nothing in the zip. The upload is the player's: the browser pane cannot
+     reach VirusTotal's upload control (its page is all shadow DOM) and takes files of 10 MB at most. Waiting on the
+     player. If a scanner flags it, the next step is building PyInstaller's loader from source in the workflow (a
+     fresh loader is not in the scanners' lists of known PyInstaller loaders), then Nuitka.
+   - Code signing is parked (the player, 2026-12-17): the SignPath Foundation application asks for things this project
+     cannot meet (its form, read in the session of 2026-11-30), and the other ways to sign cost money (a code-signing
+     certificate or a paid signing service). The program ships unsigned, and README.txt tells players how to pass
+     Windows' "protected your PC" screen. The notes below are kept for the day it is signed.
    - SignPath Foundation: apply at signpath.org/apply (a JavaScript form; the player submits it). They need: a
      public repository, an MIT or similar OSI licence, and a CI-built binary. All three are in place as of 1.0.0.
      Mention plainly in the application that the app reads and writes another process's memory (the game). Once
@@ -105,6 +113,8 @@ player adds fixes and features.
 - The notes, in the release's own commit: the roadmap's item for the version says released and the Released list has
   it, CLAUDE.md "Where things stand" lists it, and nothing the release closed is still called left, untested or next
   anywhere (CLAUDE.md, "Notes never go stale"; `spike/check_notes.py` fails until the first two are done).
+- VirusTotal: the zip's SHA-256 looked up (only the hash is sent). An upload, which the player makes, before the app
+  is promoted and whenever the packaging changes (PyInstaller, its loader, build.py's options).
 - After: the release's zip downloaded once and its checksum compared with the `.sha256`; the installed copy here
   (`dist` or the player's) offered the update.
 
@@ -128,8 +138,9 @@ player adds fixes and features.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
-Alongside, the player's: VirusTotal, the SignPath Foundation application, a run on another PC (a clean Windows user,
-the recomp in another folder: item 6 of the first release's list). Open, in no release yet (the stack review of
+Alongside, the player's: the VirusTotal upload of the 1.2.0 zip (its lookup and a local scan were done 2026-12-17:
+item 4 of the first release's list), and a run on another PC (a clean Windows user, the recomp in another folder:
+item 6). Code signing is parked (the player, 2026-12-17: no free way the project qualifies for). Open, in no release yet (the stack review of
 2026-12-17 below): the server reads every value 250 times a second while a page is open (7.7% of a core on 2026-11-17:
 read only what changes each frame that often, measured before and after on the game); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
@@ -153,7 +164,8 @@ Daily Bonus.
 ## The stack, reviewed again (2026-12-17)
 
 The player asked whether a new stack would make the app better (a ChatGPT conversation proposed Rust, Tauri 2,
-TypeScript and SQLite). Decided (Claude, 2026-12-17): keep it. Python reads the game and serves; the page is plain
+TypeScript and SQLite). Decided (Claude, 2026-12-17; the player left the choice to Claude the same day, the app not
+yet promoted): keep it. Python reads the game and serves; the page is plain
 scripts drawing with WebGL in WebView2 through pywebview; small C libraries go in through ctypes where a measurement
 asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answered the same question with measurements
 (its 0.1; that file stays on this PC). Checked again on 1.2.0:
@@ -184,8 +196,8 @@ asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answe
   - Reader: about 2% of a core instead of 7.7% (2026-11-17). The floor is a sample's 31 reads at 2.1 µs each as bare
     Windows calls: 1.6% of a core at 250 a second.
   - First full build: perhaps a third of its 55 to 75 s (the app's log).
-  - Perhaps fewer antivirus flags than PyInstaller's loader. Signing is the real answer either way, and the app writes
-    into another process in any language.
+  - Perhaps fewer antivirus flags than PyInstaller's loader. Signing would be the real answer either way (parked: no
+    free way, 2026-12-17), and the app writes into another process in any language.
 - Not taken, and why:
   - SQLite: the data is a few small JSON files under the frozen format rule.
   - React, Svelte or Three.js: the page draws the game's own shaders and blends, and a framework means a build step
@@ -194,7 +206,8 @@ asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answe
 - Reopen when any of these happens:
   - The reader stays above about 3% of a core after its rework: then a native sampler, as `armwatch.dll` is.
   - A native part grows past a small leaf function: then Rust for that part, as a DLL.
-  - Signed builds are still flagged: then Nuitka, as the audit said.
+  - Scanners flag the program: first PyInstaller's loader built from source in the workflow, then Nuitka (the
+    audit's note). That changes the packaging, not the language.
   - The app leaves Windows.
 The follow-ups are in the roadmap's open list.
 

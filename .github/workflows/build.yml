@@ -1,8 +1,8 @@
-# Builds the shared program (build.py) on GitHub's own Windows machines: what SignPath Foundation signs must be built
-# here, from the repository (PLANNED.md "Before release", 4). Run by hand (Actions, "Build", Run workflow) or by
-# pushing a tag v + updates.RELEASE (v1.0.0): a tag's build also makes a DRAFT release with the zip and its .sha256,
-# which the player reads over and publishes (README.md "Making a release"; installed copies update from the published
-# one, app/updates.py).
+# Builds the shared program (build.py) on GitHub's own Windows machines, from the repository: a signed program would
+# have to be built here (code signing is parked: PLANNED.md "Before the first release", 4). Run by hand (Actions,
+# "Build", Run workflow) or by pushing a tag v + updates.RELEASE (v1.0.0): a tag's build also makes a DRAFT release
+# with the zip and its .sha256, which the player reads over and publishes (README.md "Making a release"; installed
+# copies update from the published one, app/updates.py).
 name: Build
 
 on:
