@@ -129,8 +129,11 @@ player adds fixes and features.
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: VirusTotal, the SignPath Foundation application, a run on another PC (a clean Windows user,
-the recomp in another folder: item 6 of the first release's list). Open, in no release yet: the
-server reads the game 250 times a second while a page is open (Performance, at the end of this file). Parked: the Korok effects as they move, the
+the recomp in another folder: item 6 of the first release's list). Open, in no release yet (the stack review of
+2026-12-17 below): the server reads every value 250 times a second while a page is open (7.7% of a core on 2026-11-17:
+read only what changes each frame that often, measured before and after on the game); the offline checks run by
+GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
+first full build (55 to 75 s) before any change to it. Parked: the Korok effects as they move, the
 Daily Bonus.
 
 **Released:**
@@ -146,6 +149,54 @@ Daily Bonus.
 - 1.2.0 (2026-12-07), commit 262e305 on main: fast travel from the map. Checked by run_tests.py, pyflakes, the
   reviews of 2026-12-02, update_e2e.py from a 1.1.1 build, the GitHub Actions build of the tag, and the player
   pressing Travel in the release build (a lightroot, through in 14.5 ms).
+
+## The stack, reviewed again (2026-12-17)
+
+The player asked whether a new stack would make the app better (a ChatGPT conversation proposed Rust, Tauri 2,
+TypeScript and SQLite). Decided (Claude, 2026-12-17): keep it. Python reads the game and serves; the page is plain
+scripts drawing with WebGL in WebView2 through pywebview; small C libraries go in through ctypes where a measurement
+asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answered the same question with measurements
+(its 0.1; that file stays on this PC). Checked again on 1.2.0:
+- The page costs the same in any shell. Tauri on Windows is the same WebView2, which alone costs 0.2% of a core and
+  164 MB (audit 0.1). The app ships no Chromium today either.
+- The 2.0.0 phone map is this local HTTP server reached over Wi-Fi ("After the release"). In-window messages cannot
+  serve a phone, so the server stays in any stack.
+- The update contract is frozen (`updates.py`). Any new program must still be `TotK-Notes.zip` / `TotK Notes/` /
+  `TotK Notes.exe` with its `.sha256`, take `--finish-update <pid> <folder>`, write `update/result.json`, and read
+  prefs.json, config.json, layouts.json, guide.json and the notes. A rewrite can keep all that, re-proven both ways with
+  `update_e2e.py`.
+- The research is Python (`spike/`, 10,283 non-blank lines that import `app/`). With a Rust core, every finding would
+  be made in Python and then ported, for as long as new game builds keep coming.
+- The evidence would start over. Every in-game check made with the player holds for this code, not for a port: fast
+  travel's six gates, the menus, the medallions, the readings on each build.
+- Measured 2026-12-17:
+  - Code: `app/` is 14,981 non-blank lines of Python, `app/web` 22,442 of JavaScript, and `tools/` 631 of C.
+  - Checks: 54 offline checks, all passing.
+  - Start: the server serves 0.9 s after launch (three runs, no game).
+  - Type checkers (Pyright 1.1.414 and tsc 5.9.3 with checkJs, run from the scratchpad, not added to the project) found no
+    real bug. Of 583 and 223 complaints, every one was typing noise or shown false: the three "possibly unbound" in
+    dungeonmaps, partmodel and fasttravel are always bound where used, and the `compression` imports have their
+    `backports` fallback.
+- What a Rust and Tauri rewrite would gain (estimates, none measured):
+  - Download: about 8 to 12 MB instead of 27.4 MB.
+  - Server memory: about 50 to 100 MB instead of 255 MB at rest (2026-11-17).
+  - Server start: about 0.1 to 0.2 s instead of 0.9 s. The window's start is mostly WebView2 and the page.
+  - Reader: about 2% of a core instead of 7.7% (2026-11-17). The floor is a sample's 31 reads at 2.1 µs each as bare
+    Windows calls: 1.6% of a core at 250 a second.
+  - First full build: perhaps a third of its 55 to 75 s (the app's log).
+  - Perhaps fewer antivirus flags than PyInstaller's loader. Signing is the real answer either way, and the app writes
+    into another process in any language.
+- Not taken, and why:
+  - SQLite: the data is a few small JSON files under the frozen format rule.
+  - React, Svelte or Three.js: the page draws the game's own shaders and blends, and a framework means a build step
+    and a rewrite of 22,000 lines.
+  - C# or Qt: the same rewrite, with no gain over Rust.
+- Reopen when any of these happens:
+  - The reader stays above about 3% of a core after its rework: then a native sampler, as `armwatch.dll` is.
+  - A native part grows past a small leaf function: then Rust for that part, as a DLL.
+  - Signed builds are still flagged: then Nuitka, as the audit said.
+  - The app leaves Windows.
+The follow-ups are in the roadmap's open list.
 
 ## Fast travel from the app's map (asked 2026-11-30)
 
@@ -1395,4 +1446,5 @@ Then: toScreen no longer reads the canvas's size (a layout read, 15 times slower
 marker's look is kept between frames; the dragons' bones are posed without making arrays (3.4 ms to 0.15 with all
 four on screen); one reader of the game for every open page; the large tiles kept are three screens' worth (at least
 40) instead of 140. A frame of the map: 4-6 ms before, about 1 ms after (zoomed out with the four dragons, 1.3 ms).
-Left: the server still reads every value 250 times a second while a page is open (~3% of a core).
+Left: the server still reads every value 250 times a second while a page is open (about 3% of a core then; 7.7% on
+2026-11-17, after the audit's step 6, with the readings added since; not measured since fast travel). In the roadmap.
