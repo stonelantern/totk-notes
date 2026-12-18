@@ -1,6 +1,6 @@
 # TotK Notes: working notes for Claude
 
-A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.5.2 since 2026-12-05 (its totk.exe dated 2026-11-01, `assume_focus` 1 by default; fast travel not yet checked on it; before, 0.4.0 since 2026-11-10, every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
+A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.5.2 since 2026-12-05 (its totk.exe dated 2026-11-01, `assume_focus` 1 by default; fast travel run on it with the player 2026-12-07; before, 0.4.0 since 2026-11-10, every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
 spirit of Nintendo's Zelda Notes. It also works with UltraTears (its own folder, `UltraTears.exe`,
 main at 0x800000000): `app/totkfmt.py` GAMES holds both folder layouts; saves and live data follow the one running. Read this first; read `docs/RESEARCH.md` (the full technical record: formats, offsets,
 how each thing was found) only for the section you need, and `PLANNED.md` for the backlog and measured performance.
@@ -24,6 +24,13 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
 - In-game steps only the user can do (open a menu, place/remove a medallion, save): take a snapshot, ask with
   AskUserQuestion, then diff. This worked well (see "Finding a field" below).
 - The user wants plain-language explanations of results; measure before and after for performance work.
+- Notes never go stale (the user, 2026-12-17). When something is done, tested (by Claude or the player) or released,
+  change in the same turn every note that still calls it open, untested, left or next: search CLAUDE.md, PLANNED.md
+  and README.md for its name and for "left", "to do", "not yet", "still", "waits", and rewrite or mark DONE what they
+  say. Adding a "done" sentence beside the old "left" one is how three notes went stale over 1.2.0 (CLAUDE.md called
+  fast travel unchecked on 0.5.2 ten days after it ran there). `PLANNED.md` "Release roadmap" is the one list of what is
+  open; a release ends by bringing it and "Where things stand" (below) up to date, and `spike/check_notes.py` (run by
+  `run_tests.py`) fails while either is behind `updates.RELEASE`.
 - Keep `Features and Test Checklist.html` current: whenever a feature is added, changed or fixed, add or edit its item in the `DATA` list in the same turn (a new stable `id`, flag `g` = needs the game running; no "new" tags, the user tests in bulk), so the user's ticks, flags and notes (kept by id in the browser) survive.
   Every string in `DATA` is a single-quoted JavaScript string: an apostrophe inside it must be written `\'` (a bare one,
   as in "the game's", ends the string and the whole page shows no checklist: it happened three times, 2026-11-13). Write
@@ -178,8 +185,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   with this run's key (`http://127.0.0.1:8799/?key=...`): open that in the built-in browser (use 127.0.0.1, not
   localhost: localhost costs 0.2 s per request in curl). The server answers nothing without the key (2026-11-17,
   `Handler.guard`): scripts and curl send it as an `X-TotK-Key` header; POST bodies must be JSON. Its log is `log.txt` in the scratch folder (the app's own: `log.txt` in its data folder; `app/applog.py`).
-- Tests: `build/venv/Scripts/python.exe spike/run_tests.py` runs every `spike/test_*.py`, `check_checklist.py` and
-  `spike/test_*.js` (exit code 1 if any fails); `spike/test_http.py` checks what the server refuses (paths, Host, Origin,
+- Tests: `build/venv/Scripts/python.exe spike/run_tests.py` runs every `spike/test_*.py`, `check_checklist.py`,
+  `check_notes.py` and `spike/test_*.js` (exit code 1 if any fails); `spike/test_http.py` checks what the server refuses (paths, Host, Origin,
   bodies). The JS checks run the page's own scripts under node (`build/tools/node/node.exe`, portable v26.13.1, not
   installed in Windows; without node they show as SKIP): `spike/jskit.js` loads a whole script or cuts named
   declarations out of the page's scripts (`loadParts(files, names)`), so a rename or a move fails the check. Python checks share `spike/testkit.py`: `check`,
@@ -246,10 +253,10 @@ build) before and after the user's in-game action, diff, and look the hashes up 
 Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
 `spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
 
-## Where things stand (2026-11-23)
-- The app is feature complete for a first release. What is left before it, in order: `PLANNED.md` "Before release";
-  the backlog after it: the rest of `PLANNED.md`. The audit (`AUDIT 2026-11-17.md`, its order of work in 0.3) is done
-  through step 9 (structure); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
+## Where things stand (2026-12-17)
+- Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1 and 1.2.0 (2026-12-07, fast travel from the map). What is open, next and
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.3.0, live first). The audit (`AUDIT 2026-11-17.md`) is
+  done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds
   only it and the steps that read it (`STEP_NEEDS`; `spike/test_rebuildplan.py`); `firstrun.VERSION` rebuilds all

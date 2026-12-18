@@ -1,10 +1,14 @@
-# Planned: Autobuild import and daily item bonuses
+# Planned
 
-Both features come from Nintendo's Zelda Notes app (Switch 2), which game version 1.4 was made to work with. Both
+What is open lives in "Release roadmap" below (the player's own tests: `Features and Test Checklist.html`). Every
+other section is a dated record: when one of its items is done, mark it DONE where it is listed, in the same edit as
+the roadmap (CLAUDE.md, "Notes never go stale").
+
+The Autobuild import and the daily item bonuses (sections below) both come from Nintendo's Zelda Notes app (Switch 2), which game version 1.4 was made to work with. Both
 write into the game, so each will sit behind its own clearly marked option, off by default, and only act while the
 game is running and in normal play (not in a menu, a cutscene or a loading screen).
 
-## Before release, in order (agreed 2026-11-23)
+## Before the first release, in order (agreed 2026-11-23; 1.0.0 released 2026-11-30)
 
 The app is feature complete for a first release; the features planned below are for updates after it. Musts, most
 important first:
@@ -28,7 +32,10 @@ important first:
    GitHub to 1.0.0. That is the first check of the real API, its `digest` field and the download's redirect, and of
    the packaged program's own half (the click, closing its window, ending) that every installed 1.0.0 will run;
    the packaged program ignores the test address, so nothing else can check it. Then the player's checklist row ui3.
+   Not recorded as run: the real API's answer was checked with 1.1.0 (Released, in the roadmap), the packaged
+   program's own half against the real GitHub was not (open in the roadmap).
    When the build moves into GitHub Actions (4.), the workflow should stop a release whose tag is not `v` + `RELEASE`.
+   DONE 2026-11-24: build.yml's "Check the tag against updates.RELEASE".
 2. **A first-start tour.** A few short tips on the first start, over the real panel: Follow Link, the Find tab and
    pins, the Legend and Show undiscovered, the Compact window, the Status tab when something does not work. Skippable,
    shown once (kept in prefs), and opened again from the panel's gear.
@@ -53,8 +60,8 @@ important first:
      `write_version_info`) and is never UPX-packed (`--noupx`): both are common causes of false alarms on PyInstaller
      programs.
    - `.github/workflows/build.yml` builds the program on GitHub's Windows machines (by hand, or from a tag `v` +
-     `RELEASE`, which also makes a draft release); README.md "Making a release". Not run yet: its first run is the
-     check (mc_decode with MSYS2's CLANG64 is the part most likely to need a fix).
+     `RELEASE`, which also makes a draft release); README.md "Making a release". It has built every release since
+     1.0.0 (first run 2026-11-30, by hand, then each tag).
    Left, the player's:
    - Whether to upload the zip to an online multi-scanner (VirusTotal: about 70 scanners; it sends the program, which
      then becomes downloadable by security researchers, not any of the player's data). If one flags it, the next
@@ -95,6 +102,9 @@ player adds fixes and features.
 - `updates.RELEASE` raised, CHANGELOG.md's "Unreleased" turned into the version's section, the tag `v` + RELEASE pushed;
   GitHub Actions builds it and makes a draft; the draft's text written (the app shows it as the update's popup: what
   changed, in the player's words, and anything the player must do) and published, not as a prerelease.
+- The notes, in the release's own commit: the roadmap's item for the version says released and the Released list has
+  it, CLAUDE.md "Where things stand" lists it, and nothing the release closed is still called left, untested or next
+  anywhere (CLAUDE.md, "Notes never go stale"; `spike/check_notes.py` fails until the first two are done).
 - After: the release's zip downloaded once and its checksum compared with the `.sha256`; the installed copy here
   (`dist` or the player's) offered the update.
 
@@ -111,14 +121,17 @@ player adds fixes and features.
    (about 49 s); partial rebuilds start with the next one.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
-3. **1.2.0, released 2026-12-07:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). The release build's Travel was pressed by the player the same day (a lightroot, through in 14.5 ms, 13 s after the program attached), and the update from a 1.1.1 build passed `update_e2e.py`. All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07). What is left: the release build's Travel once (every icon kind, the medallions and the timing were done on the game 2026-12-07).
+3. **1.2.0, released 2026-12-07:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). The release build's Travel was pressed by the player the same day (a lightroot, through in 14.5 ms, 13 s after the program attached), and the update from a 1.1.1 build passed `update_e2e.py`. All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07), as were every icon kind, the medallions and the timing. Nothing is left.
 4. **1.3.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
-Alongside, the player's: VirusTotal, the SignPath Foundation application. Parked: the Korok effects as they move, the
+Alongside, the player's: VirusTotal, the SignPath Foundation application, a run on another PC (a clean Windows user,
+the recomp in another folder: item 6 of the first release's list), and the packaged program updating itself from the
+real GitHub by its Update button (that list's gate on release day: not recorded as run). Open, in no release yet: the
+server reads the game 250 times a second while a page is open (Performance, at the end of this file). Parked: the Korok effects as they move, the
 Daily Bonus.
 
 **Released:**
@@ -126,10 +139,14 @@ Daily Bonus.
 - 1.1.0 (2026-11-30), commit daa0204: checked by update_e2e.py from a 1.0.0 build, the draft's zip against its
   .sha256 and its version.txt, and the real GitHub API answering an installed 1.0.0 with 1.1.0 as newer.
 - 1.1.1 (2026-12-02), commit fba3519 on the branch release-1.1: 1.1.0 with the Room of Awakening fix and the build's
-  lz4 exclusion cherry-picked, without fast travel (it waits for 1.3.0, the player's choice). Checked by run_tests.py
+  lz4 exclusion cherry-picked, without fast travel (then planned for 1.3.0; the player moved it to 1.2.0 on
+  2026-12-07). Checked by run_tests.py
   and pyflakes on that branch, update_e2e.py from a 1.1.0 build (built with the lz4 change alone, which 1.1.0's
   build.py now needs), and the player comparing the room's icon with the game's map. The update rebuilds actors,
   markers, the temples' maps and the icons: 32 s measured.
+- 1.2.0 (2026-12-07), commit 262e305 on main: fast travel from the map. Checked by run_tests.py, pyflakes, the
+  reviews of 2026-12-02, update_e2e.py from a 1.1.1 build, the GitHub Actions build of the tag, and the player
+  pressing Travel in the release build (a lightroot, through in 14.5 ms).
 
 ## Fast travel from the app's map (asked 2026-11-30)
 
@@ -166,8 +183,9 @@ runtime headers only; nothing written, no key pressed):
   memory is at the same addresses in the process. So a function pointer the app writes into the game's data, as it
   writes stamps, is called as that game function on the game's own thread: no host code. Tied only to the game
   version's addresses (found by signature as the live readings are), so a new recomp build of the same game keeps
-  working. Still to find: a call made every frame through a pointer the app can change, whose arguments it can set
+  working. Still to find (then): a call made every frame through a pointer the app can change, whose arguments it can set
   (the helper and the name), some free guest memory, and the pointer put back after one call. Days of reading code.
+  All found by 2026-12-01 (gates 1 to 6 below; no free memory was needed).
 - **B. A temporary hook in the running program:** the app reroutes one per-frame function of the recomp to code it
   writes into the process, which calls the travel function on the game thread when asked. Works, but depends on the
   recomp runtime's own layout (a runtime update can break it), and writing code into another process is what antivirus
@@ -220,7 +238,7 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   `CheckPointNNN` the live game data says are done), anything unreadable refuses, recovery holds the lock and the
   mutex, the status check costs 0.07 ms under the live lock instead of 8.8, the thread priority lift was found never
   to have worked and ships off until measured, and 21 planted bugs each fail `spike/test_fasttravel.py`.
-- **Still to do before 1.2.0** (fast travel moved ahead of live-first, the player, 2026-12-07)**:**
+- **Before 1.2.0, all done (released 2026-12-07)** (fast travel moved ahead of live-first, the player, 2026-12-07)**:**
   - Done on 0.5.2 with the player, 2026-12-07: `travel_probe.py check`; the canary with the map closed (20 of 20)
     and open (10 of 10); two recordings of the game's own map Travel; the map-close, by hand and through a test
     server's `/api/travel` (closed in 71 ms, Link arrived, controls fine); a travel through the app with the map
@@ -228,7 +246,8 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   - Done the same day: `assume_focus = 0`, the waiting travel and the game brought to the front by Travel in the app's
     window (keys fine afterwards), through the card's own Travel button, which until then no card had shown
     (docs/RESEARCH.md "The game brought forward when Travel is pressed").
-  - Left, with the player: the release build's Travel button once, from the card.
+  - Done with the player, 2026-12-07: the release build's Travel button, from the card (a lightroot, through in
+    14.5 ms, 13 s after the program attached).
   - The back-to-back priority comparison, done 2026-12-07: the lift changed nothing (it stays off), and both runs had
     one arm of 300 called twice, in the server's first seconds, where its place and pin searches hold Python's lock.
     Fixed by doing the arm, the watch and the disarm in `app/armwatch.dll`, outside the lock, and the drawing look
@@ -250,7 +269,7 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
     Depths, the same day: (-822.98, -420.39, 2198.92), yaw -0.6205, its stored Rot -0.62043.
   - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel.
 
-## The order of the work from here (the player, 2026-11-24)
+## The order of the work (the player, 2026-11-24; the Release roadmap of 2026-11-30 replaced it)
 
 Every feature first, then the player's checklist pass, then the release steps:
 1. Build, in this order: the Korok features (puzzle lines, the puzzle type, help without screenshots: 1 to 3 below),
@@ -957,7 +976,7 @@ out; the DecideEffect is for a chosen icon) and holds the list still. A list tak
 
 ## Device Dispensers' contents (asked 2026-11-06) DONE (the record is `seen`; 2026-11-16 the map's rule: shown with its tower's region, ? until used, all items with Show undiscovered on: docs/RESEARCH.md 'Device Dispensers'). Also 2026-11-16: the places shown by a flag (OverrideIconFlagHash). Open: the Old Map spots (the game marks one once its map is read: find the record by snapshot and diff while the player reads one). The purple pulses before the reveal's cyan: dropped (none drawn from the map screen's opening on, docs/RESEARCH.md 'Tower reveal'; the player does not see them in the game, 2026-11-16)
 The game's map shows a ? for a dispenser's items until Link has been to it, so the game keeps which ones were seen.
-To do: find that record (snapshot and diff while the player visits one), show each dispenser's contents (the importer
+The plan, done 2026-11-16 as the heading says: find that record (snapshot and diff while the player visits one), show each dispenser's contents (the importer
 already has them, `contents`) once seen, have "Show undiscovered" hide the unseen ones, and let tier 6 of the
 nearest list mean "not yet seen".
 
@@ -1009,7 +1028,7 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
 - More of the save's values live (read by name, as the horse and the medallions are): rupees, Korok seeds, play
   time and the like, next to Link's coordinates, compactly; to be weighed against clutter once seen.
 
-## Before release
+## Before release (a list of 2026-11-11; what is still open of it is in the Release roadmap)
 - Run on another PC and another recomp build; the offsets still taken from this build (Link's riding and warp/talk
   flags, his facing) found by the app itself. Tried 2026-11-11 on UltraTears 0.3.1 (same game version 1.4.3, globals at the
   same addresses, so nothing had to be relocated): position, facing and map worked; the riding word (+0x28CC) and the warp
