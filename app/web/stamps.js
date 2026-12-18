@@ -52,9 +52,24 @@ function applyMarks(r, mine = false) {
 }
 pollMarks();
 
-const STAMP_ICONS = ['MapIconWeapon_72x72~w', 'MapIconCuisine_72x72~w', 'MapIconHuman_72x72~w', 'MapIconSquare_72x72~w',
-                     'MapIconHeart_72x72~w', 'MapIconStar_72x72~w', 'MapIconTreasureBox_72x72~w', 'MapIconSkull_72x72~w',
-                     'MapIconLeaf_72x72~w', 'MapIconOre_72x72~w'];
+// The Stamp Box's buttons' pictures as the game's own Stamp Box draws them: its button part, PaAppMapStampListBtn_00
+// (iconparts.py), at the frame of its TexPattern the game gives each button (0 to 9 the stamps in their symbols' order,
+// 10 to 15 the pins red to light blue: each frame's own textures and material colours, the stamps' yellow, the pins'
+// glow and shadow), and its Invalid at frame 0 (the usual look). Their colours were measured on the game's screen
+// before (the player's list of 2026-11-30, 11: from the game's files). The page's button is their frame. Drawn once
+// each; again when a picture arrives (images.js iconsArrived).
+const STAMP_BOX_PART = 'PaAppMapStampListBtn_00', STAMP_BOX_PINS = 10;
+const stampBoxIcons = new Map();
+function stampBoxIcon(frame) {
+  let c = stampBoxIcons.get(frame);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = 44;
+    fitIcon(c.getContext('2d'), (x, y) => drawPart(STAMP_BOX_PART, x, y, 1, { frames: { TexPattern: frame, Invalid: 0 } }));
+    stampBoxIcons.set(frame, c);
+  }
+  return c;
+}
 
 // A change to the game's stamps or pins (POST /api/marks: place, move or remove), taken up at once when it is made.
 // Returns '' or why it was not (the Stamp Box and an icon's card, card.js, say it).
@@ -107,12 +122,10 @@ function openStampBox(sx, sy) {
   const placed = new Set((state.pins || []).map((p) => p.colour));
   const stamps = (state.stamps || []).length;
   box.innerHTML = `<div class="sbtitle">Stamp Box</div>
-    <div class="sbrow">${STAMP_ICONS.map((n, i) =>
-      `<button data-stamp="${i}" title="${escapeHtml(STAMP_NAMES[i])}"><img src="/assets/icons/${encodeURIComponent(n)}.png"></button>`).join('')}
+    <div class="sbrow">${STAMP_NAMES.map((n, i) => `<button data-stamp="${i}" title="${escapeHtml(n)}"></button>`).join('')}
       <span class="sbcount">${300 - stamps} / 300</span></div>
-    <div class="sbrow pins">${PIN_COLORS.map((c, i) =>
-      `<button data-pin="${i}" title="${PIN_NAMES[i]}${placed.has(i) ? ' (moves it here)' : ''}" class="${placed.has(i) ? 'used' : ''}"
-        style="--pin: rgb(${c}); --mark: url('/assets/icons/${encodeURIComponent(pinTex(i, '00'))}.png')"><i></i></button>`).join('')}
+    <div class="sbrow pins">${PIN_NAMES.map((n, i) =>
+      `<button data-pin="${i}" title="${n}${placed.has(i) ? ' (moves it here)' : ''}" class="${placed.has(i) ? 'used' : ''}"></button>`).join('')}
       <span class="sbcount">${6 - placed.size} / 6</span></div>
     ${mine ? `<button class="sbremove" data-remove="1">Remove ${escapeHtml(mine.name)}</button>` : ''}
     ${hit && typeof togglePin === 'function' ? `<button class="sbremove" data-pinicon="1">${focus.icons.has(markerKey(hit)) ? 'Unpin' : 'Pin'} ${escapeHtml(placeName(hit))}</button>` : ''}
@@ -121,6 +134,8 @@ function openStampBox(sx, sy) {
         value="${escapeHtml(pinNote(hit))}"><button class="sbremove" data-notesave="1">Save</button></div>` : ''}
     <div class="sbnote">${marksLive.on ? 'Placed in your game: its map shows it the next time you open it.'
                                       : 'Start the game to place stamps and pins in it.'}</div>`;
+  for (const b of box.querySelectorAll('[data-stamp]')) b.append(stampBoxIcon(+b.dataset.stamp));
+  for (const b of box.querySelectorAll('[data-pin]')) b.append(stampBoxIcon(STAMP_BOX_PINS + +b.dataset.pin));
   box.hidden = false;
   box.style.left = `${Math.min(sx + 8, innerWidth - box.offsetWidth - 8)}px`;
   box.style.top = `${Math.min(sy + 8, innerHeight - box.offsetHeight - 8)}px`;

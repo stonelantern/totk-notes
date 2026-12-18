@@ -19,6 +19,7 @@ let arrivedTimer = 0;
 function iconsArrived() {
   if (typeof partCache !== 'undefined') clearPartCache();
   legendCanvases.clear();
+  if (typeof stampBoxIcons !== 'undefined') stampBoxIcons.clear();
   clearTimeout(arrivedTimer);
   arrivedTimer = setTimeout(() => { if (state.markers.length && typeof renderFilters === 'function') renderFilters(); }, 150);
   draw();
@@ -279,6 +280,9 @@ function drawPart(name, x, y, px, opts) {
   const part = PARTS && PARTS[name];
   if (!part) return;
   const loopFrame = (opts.time || 0) * UI_FPS;
+  // (the look's own key for a noise layer's kept picture, as drawPartCached's: without one every look of a part shared
+  // the first one drawn, and the Stamp Box's six pins all had the red pin's glow, 2026-12-18; so would two pins' cards)
+  const look = `${name}|${JSON.stringify(opts.frames || {})}|${(opts.hide || []).join()}|${(opts.show || []).join()}`;
   for (const layer of part.layers) {
     const L = layerLook(part, layer, opts, loopFrame);
     if (!L.visible) continue;
@@ -287,7 +291,7 @@ function drawPart(name, x, y, px, opts) {
     for (const [pane, angle] of Object.entries(opts.turns || {})) {
       if (angle != null && layer.panes.includes(pane)) ctx.rotate(angle);
     }
-    drawLayer(ctx, L, layer, px);
+    drawLayer(ctx, L, layer, px, look, opts.time || 0);
     ctx.restore();
   }
 }

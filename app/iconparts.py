@@ -71,6 +71,11 @@ PARTS = {
     # own textures and colours), Select the large pin under the cursor, In its fade-in, Sp the beam rings it shows for
     # 3 s once placed (web/markers.js pinFrames).
     'PaAppMapPinBtn_00': ['In', 'Pattern', 'Select', 'IsCurrentLayer', 'Sp'],
+    # The game's Stamp Box's buttons (PaAppMapStampBox_00 holds ten of it for the stamps and six for the pins): its
+    # TexPattern gives each its picture and material colours (frames 0 to 9 the stamps in their symbols' order, 10 to 15
+    # the pins red to light blue; the stamps' yellow is the material's), Invalid its other look (the pins without their
+    # glow and shadow, deeper colours). Only its pictures are exported (pic1 panes): the page's own button is its frame.
+    'PaAppMapStampListBtn_00': ['TexPattern', 'Invalid'],
 }
 # States kept only up to a frame: after it nothing of what they show is drawn. The pin's Sp runs 300 frames, but its
 # group N_Sp_00 is at alpha 0 from frame 90 on (its curve), so the frames after are the same nothing (346 kB of the

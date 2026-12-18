@@ -357,9 +357,6 @@ function drawMarker(m, done, st, x, y, k, time, alphaMul = 1, selected = false, 
 // fade-in, 4 frames) and then Sp (the beam rings: a ring every 30 frames, the group shown for frames 1 to 89 of the
 // game's 30 a second), from when the app first saw it (pinPlaced: stamps.js notes it; a pin there at the first reading,
 // or after a save load, plays nothing).
-// The colours below are the Stamp Box's buttons' (stamps.js), measured on the game's screen; the map's pins no longer
-// use them.
-const PIN_COLORS = [[232, 48, 48], [84, 72, 240], [246, 206, 52], [40, 206, 106], [206, 52, 226], [40, 176, 246]];
 const PIN_NAMES = ['Red pin', 'Blue pin', 'Yellow pin', 'Green pin', 'Purple pin', 'Light blue pin'];
 const PIN_LOOP_FRAMES = 1200;           // LoopRandom: 40 s
 const PIN_IN_FRAMES = 4;
