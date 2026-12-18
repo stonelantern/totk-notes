@@ -18,8 +18,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   is closed (none did); and the number of quests done, the weapon level (which decides what upgraded chests hold)
   and so what those chests hold follow the game as you play (they were the save's).
 - **The Stamp Box's buttons are the game's own:** each button's picture and colours come from the game's button
-  part (the pins' colours had been measured off the game's screen). A pin colour you have placed no longer looks
-  dimmed: the game's own box shows it unchanged.
+  part (the pins' colours had been measured off the game's screen), and a pin colour you have already placed shows
+  the game's own look for it, its glyph dull and without its glow, as the game's box does (it was a dimmed copy).
 - **Lighter on the computer while you play:** the app reads only what changes with every frame (Link's position
   and facing, the camera, the map's name and a fast travel's warp and loading screen) 250 times a second, what changes
   at moments (the place he is in, his layer and map area, the horse, riding) 30 times a second, and works out what you

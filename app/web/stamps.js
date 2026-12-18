@@ -58,17 +58,52 @@ pollMarks();
 // glow and shadow), and its Invalid at frame 0 (the usual look). Their colours were measured on the game's screen
 // before (the player's list of 2026-11-30, 11: from the game's files). The page's button is their frame. Drawn once
 // each; again when a picture arrives (images.js iconsArrived).
+// A pin colour already on the map has the part's Invalid at frame 1, as the game's own box shows it (seen on the game,
+// 2026-12-18: once a red pin was placed, the red button went to that look and the count to 5 / 6): its glyph alone, at
+// 16/255 of the colour's own tint, fitted where the usual look sits. The game puts that over the button in linear
+// light, where it shows as a dull glyph; a canvas is put over the page in sRGB, where 16/255 all but vanishes, so it
+// is put over the button's own colour (bg: sRGB bytes) in linear light here (putOverLinear).
 const STAMP_BOX_PART = 'PaAppMapStampListBtn_00', STAMP_BOX_PINS = 10;
 const stampBoxIcons = new Map();
-function stampBoxIcon(frame) {
-  let c = stampBoxIcons.get(frame);
+function stampBoxIcon(frame, placed = false, bg = null) {
+  const key = placed ? `${frame}|placed|${bg}` : `${frame}`;
+  let c = stampBoxIcons.get(key);
   if (!c) {
     c = document.createElement('canvas');
     c.width = c.height = 44;
-    fitIcon(c.getContext('2d'), (x, y) => drawPart(STAMP_BOX_PART, x, y, 1, { frames: { TexPattern: frame, Invalid: 0 } }));
-    stampBoxIcons.set(frame, c);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const look = (invalid) => (x, y) => drawPart(STAMP_BOX_PART, x, y, 1, { frames: { TexPattern: frame, Invalid: invalid } });
+    fitIcon(g, look(placed ? 1 : 0), placed ? look(0) : null);
+    if (placed && bg) putOverLinear(g, bg);
+    stampBoxIcons.set(key, c);
   }
   return c;
+}
+
+// The picture on g put over a colour (bg: sRGB bytes) in linear light, as the game's UI puts its pictures together,
+// each pixel it covers made opaque: the page then shows those colours as they are.
+function putOverLinear(g, bg) {
+  const w = g.canvas.width, h = g.canvas.height;
+  const im = g.getImageData(0, 0, w, h), d = im.data;
+  const under = bg.map((v) => LINEAR[v]);
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255;
+    if (!a) continue;
+    for (let k = 0; k < 3; k++) d[i + k] = toSRGB(LINEAR[d[i + k]] * a + under[k] * (1 - a));
+    d[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+}
+
+// The colour a button shows behind its picture: its own background over the box's (both from the style sheet, as the
+// page puts them together), sRGB bytes.
+function stampBoxBehind(button, box) {
+  const rgba = (el) => {
+    const v = (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || ['0', '0', '0', '0']).map(Number);
+    return v.length < 4 ? [...v, 1] : v;
+  };
+  const b = rgba(button), o = rgba(box);
+  return [0, 1, 2].map((k) => Math.round(b[k] * b[3] + o[k] * (1 - b[3])));
 }
 
 // A change to the game's stamps or pins (POST /api/marks: place, move or remove), taken up at once when it is made.
@@ -135,7 +170,9 @@ function openStampBox(sx, sy) {
     <div class="sbnote">${marksLive.on ? 'Placed in your game: its map shows it the next time you open it.'
                                       : 'Start the game to place stamps and pins in it.'}</div>`;
   for (const b of box.querySelectorAll('[data-stamp]')) b.append(stampBoxIcon(+b.dataset.stamp));
-  for (const b of box.querySelectorAll('[data-pin]')) b.append(stampBoxIcon(STAMP_BOX_PINS + +b.dataset.pin));
+  for (const b of box.querySelectorAll('[data-pin]')) {
+    b.append(stampBoxIcon(STAMP_BOX_PINS + +b.dataset.pin, placed.has(+b.dataset.pin), stampBoxBehind(b, box)));
+  }
   box.hidden = false;
   box.style.left = `${Math.min(sx + 8, innerWidth - box.offsetWidth - 8)}px`;
   box.style.top = `${Math.min(sy + 8, innerHeight - box.offsetHeight - 8)}px`;

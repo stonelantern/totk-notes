@@ -8,8 +8,9 @@ with the user data that shader reads after its picture.
 """
 import struct
 
-from testkit import check, done
+from testkit import check, done, patched
 import layout as L
+import iconparts
 
 VERSION = 0x09000000        # (TotK's layouts: version 9, read as the word at + 8)
 
@@ -29,6 +30,12 @@ def curve(tag_index, target, keys):
     """One hermite curve: index, target, type 2, the key count, the keys' offset from the curve, the keys."""
     head = struct.pack('<BBBxH2xI', tag_index, target, 2, len(keys), 12)
     return head + b''.join(struct.pack('<3f', *k) for k in keys)
+
+
+def step_curve(tag_index, target, keys):
+    """One step curve (visibility): type 1, each key a frame and a u16 value in 8 bytes."""
+    head = struct.pack('<BBBxH2xI', tag_index, target, 1, len(keys), 12)
+    return head + b''.join(struct.pack('<fH2x', f, v) for f, v in keys)
 
 
 def tag(magic, curves):
@@ -223,6 +230,63 @@ def test_layout():
     check('the panes read as before', (p1['name'], p1['alpha'], p1['material']) == ('P_Plain_00', 200, 1))
 
 
+def test_export():
+    """iconparts' export of a part drawn by a shader of the game's own (the stamina wheel's kind): the shader and the
+    picture's __CUS_ values on its layer, an animation as curves the page evaluates at any frame (CURVES: the user data
+    value, the material colour and a pane's visibility as steps), PANES leaving out the pictures under other panes,
+    and a shader with no drawing refused."""
+    vec0 = [2.0, 0.0]
+    def layout(shader='CircleGaugeThreshold_00'):
+        return file(b'FLYT', [
+            (b'txl1', texl(['Ring^d'])),
+            (b'mat1', materials([
+                material('P_Ring', 1 | 1 << 2 | 1 << 4 | 1 << 20, (0, 227, 26, 0), (0, 227, 26, 255), 0, shader),
+                material('P_Other', 1 | 1 << 2 | 1 << 4, (0, 0, 0, 0), (255, 255, 255, 255), 0),
+            ])),
+            (b'pan1', pic('RootPane', 0)[:0x4C]),
+            (b'pas1', b''),
+            (b'pan1', pic('N_Gauge', 0)[:0x4C]),
+            (b'pas1', b''),
+            (b'pic1', pic('P_Ring', 0)),
+            (b'usd1', user_data([('__CUS_Vec2_0', 2, vec0), ('__CUS_Float_0', 2, [1.0]), ('Note', 0, 'x')])),
+            (b'pae1', b''),
+            (b'pic1', pic('P_Other', 1)),
+            (b'pae1', b''),
+        ])
+    keys_x = [(1.0, 0.01, 0.01), (200.0, 2.0, 0.01)]
+    keys_col = [(0.0, 242.0, 0.0), (11.0, 0.0, 0.0)]
+    gauge = animation(300, [
+        user_entry('P_Ring', [(tag(b'FLEU', [curve(0, 0, keys_x)]), '__CUS_Vec2_0')]),
+        pane_entry('P_Ring', 1, [tag(b'FLMC', [curve(0, 4, keys_col)])]),
+        pane_entry('N_Gauge', 0, [tag(b'FLVI', [step_curve(0, 0, [(0.0, 0), (0.01, 1)])])]),
+    ])
+    files = {'blyt/PaGauge_00.bflyt': layout(), 'anim/PaGauge_00_Gauge.bflan': gauge}
+    with patched(iconparts, CURVES={'PaGauge_00': ['Gauge']}, PANES={'PaGauge_00': ('N_Gauge',)}):
+        out = iconparts.export_part(files, 'PaGauge_00', [])
+    names = [l['name'] for l in out['layers']]
+    check('export: only the pictures under the panes named (PANES)', names == ['P_Ring'], names)
+    ring = out['layers'][0]
+    check('... the layer\'s shader and its __CUS_ values (not the other user data)',
+          ring['mat'].get('shader') == 'CircleGaugeThreshold_00' and ring['user'] == {'__CUS_Vec2_0': vec0, '__CUS_Float_0': [1.0]},
+          (ring['mat'].get('shader'), ring['user']))
+    c = out.get('curves', {}).get('Gauge', {})
+    check('... the animation as curves: its length', c.get('length') == 300, c.get('length'))
+    lay = c.get('layers', {}).get('P_Ring', {})
+    check('... the user data value\'s keys under user:<name>:<value>', [tuple(k) for k in lay.get('user:__CUS_Vec2_0:0', [])] == keys_x,
+          lay)
+    check('... the material colour\'s under color0', [tuple(k) for k in lay.get('color0', [])] == keys_col, lay.get('color0'))
+    check('... the pane\'s visibility as steps [frame, value]', c.get('panes', {}).get('N_Gauge', {}).get('vis') == [[0.0, 0], [0.01, 1]],
+          c.get('panes'))
+    files['blyt/PaGauge_00.bflyt'] = layout('SomeOtherShader_00')
+    try:
+        with patched(iconparts, CURVES={'PaGauge_00': ['Gauge']}, PANES={'PaGauge_00': ('N_Gauge',)}):
+            iconparts.export_part(files, 'PaGauge_00', [])
+        check('a shader with no drawing: refused', False)
+    except ValueError as e:
+        check('a shader with no drawing: refused', 'SomeOtherShader_00' in str(e), e)
+
+
 test_animation()
 test_layout()
+test_export()
 done()

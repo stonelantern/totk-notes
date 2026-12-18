@@ -512,6 +512,14 @@ def check_stamina():
             check(f'a stamina of {bad}: no reading', live.stamina() is None, live.stamina())
     with patched(live, _gamedata=lambda typ: None):
         check('the game\'s data not found: no reading', live.stamina() is None)
+    # Its status row (health.stamina_state), which the report lists with the others.
+    st = health.stamina_state     # (a type found is its descriptor, a dict; one not found None)
+    check('the status row: read once in this run, ok', st(True, {'Float': {'entries': 1}}, False)[0] == 'ok')
+    check('... the Float fields not found: off, saying so', st(False, {'Float': None}, True)[0] == 'off'
+          and 'Float' in st(False, {'Float': None}, True)[1])
+    check('... the field not found once the data had its time: off, naming it', st(False, {'Float': {'entries': 1}}, True)[0] == 'off'
+          and 'PlayerStatus.Stamina' in st(False, {'Float': {'entries': 1}}, True)[1])
+    check('... before that: waiting', st(False, {'Float': {'entries': 1}}, False)[0] == 'wait' and st(False, None, False)[0] == 'wait')
 
 
 def main():

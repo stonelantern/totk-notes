@@ -129,10 +129,10 @@ function turnsOf(w, h) {
 }
 
 // The texels where any of these pictures has some alpha (the rings and their soft edges, 4,290 of the 6,724), kept per
-// set of pictures: the same few sets over and over.
+// set of pictures and their size: the same few sets over and over.
 const gaugeCovered = new Map();
 function coveredTexels(names, alphas) {
-  const key = names.join('|');
+  const key = `${names.join('|')}|${alphas[0].length}`;
   let c = gaugeCovered.get(key);
   if (!c) {
     const list = [];
@@ -143,18 +143,22 @@ function coveredTexels(names, alphas) {
   return c;
 }
 
-// The wheel's pixels as the game draws them, one per texel of the rings' 82 x 82 pictures (they share the part's
-// centre and size): RGBA bytes in sRGB with straight alpha, the pictures put over one another in linear light as the
-// game's UI target is (colour = lerp(black, white, k), alpha = min(k, texel alpha) x the picture's alpha, k the arc).
-// alphaOf(texture name) gives the picture's alpha bytes, or null while it is not loaded (then null: drawn later).
-// Pictures of another size (the glows, transparent at rest) are left out.
+// The wheel's pixels as the game draws them, one per texel of the rings' pictures (82 x 82 on 1.4.3, drawn at that many
+// layout pixels; they share the part's centre and size, so one texel grid serves them all): RGBA bytes in sRGB with
+// straight alpha, the pictures put over one another in linear light as the game's UI target is (colour = lerp(black,
+// white, k), alpha = min(k, texel alpha) x the picture's alpha, k the arc). alphaOf(texture name) gives the picture's
+// {w, h, a: alpha bytes}, or null while it is not loaded (then null: drawn later). Pictures in another box than the
+// first's, or of another texel size, are left out (none at rest: the glows are transparent).
 function staminaPixels(part, alphaOf, now, max, tired, loopFrame) {
   const looks = staminaLooks(part, now, max, tired, loopFrame).filter((L) => L.visible && L.alpha > 0.002 && L.arc);
   if (!looks.length) return null;
-  const w = Math.round(looks[0].layer.w), h = Math.round(looks[0].layer.h);
-  const drawn = looks.filter((L) => Math.round(L.layer.w) === w && Math.round(L.layer.h) === h && !L.layer.x && !L.layer.y);
-  const alphas = drawn.map((L) => alphaOf(L.layer.tex));
-  if (alphas.some((a) => !a || a.length !== w * h)) return null;
+  const box = looks[0].layer;
+  const same = looks.filter((L) => L.layer.w === box.w && L.layer.h === box.h && L.layer.x === box.x && L.layer.y === box.y);
+  const texs = same.map((L) => alphaOf(L.layer.tex));
+  if (texs.some((t) => !t)) return null;
+  const w = texs[0].w, h = texs[0].h;
+  const drawn = same.filter((L, k) => texs[k].w === w && texs[k].h === h);
+  const alphas = texs.filter((t) => t.w === w && t.h === h).map((t) => t.a);
   const turns = turnsOf(w, h);
   const out = new Uint8ClampedArray(w * h * 4);
   const lin = drawn.map((L) => ({ w: L.color.slice(0, 3).map((c) => c / 255), b: L.black.slice(0, 3).map((c) => c / 255) }));
@@ -186,11 +190,11 @@ function staminaPixels(part, alphaOf, now, max, tired, loopFrame) {
 
 // ---- the card
 
-// A ring picture's alpha bytes, read once it has loaded (its value is the alpha: masks read white).
+// A ring picture's {w, h, a: alpha bytes}, read once it has loaded (its value is the alpha: masks read white).
 const gaugeAlphas = new Map();
 function gaugeAlpha(name) {
-  let a = gaugeAlphas.get(name);
-  if (a) return a;
+  let t = gaugeAlphas.get(name);
+  if (t) return t;
   const img = icon(name);
   if (!img) return null;
   const c = document.createElement('canvas');
@@ -199,22 +203,38 @@ function gaugeAlpha(name) {
   const g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(img, 0, 0);
   const d = g.getImageData(0, 0, c.width, c.height).data;
-  a = new Uint8Array(c.width * c.height);
+  const a = new Uint8Array(c.width * c.height);
   for (let i = 0; i < a.length; i++) a[i] = d[4 * i + 3];
-  gaugeAlphas.set(name, a);
-  return a;
+  t = { w: c.width, h: c.height, a };
+  gaugeAlphas.set(name, t);
+  return t;
 }
 
-let staminaEl = null, staminaShown = '', staminaFull = null;
+let staminaEl = null, staminaShown = '', staminaFull = null, staminaFailed = false;
 // Shows the wheel in the card's vitals line (box), after the heart: st is the stream's {now, tired, extra}, max the
-// most stamina; nothing while either is missing. The wheel's element is kept and moved back in when the line's other
-// values are written again, and drawn only when what it shows changes.
+// most stamina (both null while the game's values are not read: no wheel then). A reading without the stamina while
+// the rest is read keeps the wheel as it was, as the card's other live values are kept. The wheel's element is kept
+// and moved back in when the line's other values are written again, and drawn only when what it shows changes and
+// the line is on screen (not in the Compact window, whose panel is hidden). Never throws: the live reading it is
+// called from goes on to the map (an error is logged once).
 function noteStamina(box, st, max) {
+  try {
+    showStamina(box, st, max);
+  } catch (e) {
+    if (!staminaFailed) console.error('the stamina wheel', e);
+    staminaFailed = true;
+    if (staminaEl) staminaEl.remove();
+  }
+}
+
+function showStamina(box, st, max) {
   const part = typeof PARTS !== 'undefined' && PARTS && PARTS[STAMINA_PART];
-  if (!st || !max || !part || !part.curves) {
+  if (!max || !part || !part.curves) {
     if (staminaEl) staminaEl.remove();
     return;
   }
+  if (!st) return;
+  if (box.offsetParent === null && box.getClientRects().length === 0) return;
   if (!staminaEl) {
     staminaEl = document.createElement('div');
     staminaEl.className = 'stam';

@@ -138,6 +138,19 @@ def note_failure(name, e):
         applog.note(f'reading {name!r} failed: {text}', e)
 
 
+def stamina_state(got, types, settled):
+    """The status row of Link's stamina: (state, note). got: it was read in this run of the game; types: the game data
+    types found (gamedata.GameData.types; a type looked for and not found is None there); settled: the data has had
+    its time (DATA_SETTLE) since Link was first read."""
+    if got:
+        return 'ok', "Read by name from the game's own data (the Link card's wheel)"
+    if types is not None and 'Float' in types and not types['Float']:
+        return 'off', "The game's own Float fields were not found, so the Link card shows no stamina"
+    if settled:
+        return 'off', "PlayerStatus.Stamina was not found in the game's own data, so the Link card shows no stamina"
+    return 'wait', 'Nothing read yet'
+
+
 def health_note(sample):
     """Notes what the sample shows about riding and warping (see above)."""
     hs, now = _HEALTH, time.time()
@@ -151,7 +164,7 @@ def health_note(sample):
     # What has been read at least once in this run of the game. Several readings are empty at times by design (the
     # camera looking straight down or through the scope, the map's name until two copies agree, the warp word before
     # Link exists), so one empty sample says nothing: only a reading that never came is missing.
-    hs['got'].update(k for k in ('facing', 'camera', 'map', 'riding', 'warp') if sample[k] is not None)
+    hs['got'].update(k for k in ('facing', 'camera', 'map', 'riding', 'warp', 'stamina') if sample[k] is not None)
     if sample['warp']:
         hs['warp_on'] = now
     # The map's name changing (into a shrine, or out of it) right after the warp word was on: two readings of the
@@ -557,7 +570,7 @@ def live_health():
     # game's data is not the save's yet, and the first second after attaching nothing has been looked for).
     gd = livegame.LIVE.gd
     types = gd.types if gd is not None and gd.p is livegame.LIVE.proc else None
-    labels = (('data', 'Rupees, hearts, stamina, horse, quest, medallions'), ('done', 'What is found, as it happens'),
+    labels = (('data', 'Rupees, hearts, horse, quest, medallions'), ('done', 'What is found, as it happens'),
               ('flags', 'Chests and signs, as they happen'))
     found_for = hs['since'] is not None and now - hs['since'] > DATA_SETTLE
     rows_before = len(rows)
@@ -568,8 +581,8 @@ def live_health():
         for key, label in labels:
             row(key, label, 'off', "The game's own save data was not found")
     else:
-        lost = any(k in types and not types[k] for k in ('Int', 'UInt', 'Float', 'Vector3', 'Vector3Array', 'IntArray'))
-        row('data', 'Rupees, hearts, stamina, horse, quest, medallions',
+        lost = any(k in types and not types[k] for k in ('Int', 'UInt', 'Vector3', 'Vector3Array', 'IntArray'))
+        row('data', 'Rupees, hearts, horse, quest, medallions',
             *(('off', "Not found in this game's memory") if lost
               else ('ok', "Read by name from the game's own save data") if sample['vals'] else ('wait', 'Nothing read yet')),
             reading='vals')
@@ -597,6 +610,10 @@ def live_health():
         for r in rows[rows_before:]:
             if r['state'] == 'off':
                 r['state'], r['note'] = 'wait', "Still looking for it in the game's data"
+    # Link's stamina, read by name (livegame.Live.stamina: PlayerStatus.Stamina, a field the game does not save, read
+    # with gamedata.get_unsaved): the Link card's wheel. A stamina read once in this run of the game counts (a reading
+    # is empty by design while Link is not in the world); one never read is missing once the data has had its time.
+    needs_link('stamina', "Link's stamina", *stamina_state('stamina' in got, types, found_for))
     if 'dragons' in livegame.LIVE.missing:
         row('dragons', 'Dragons', 'off', livegame.LIVE.missing['dragons'])
     elif hs['dragons'][0] == livegame.LIVE.pid:

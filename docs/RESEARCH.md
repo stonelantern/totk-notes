@@ -1648,7 +1648,7 @@ reached 0 and back to 0 the moment it was full again, both times. `Live.stamina`
 the thick first wheel, radius 10.1 to 25.9, then 28.8 to 34.0 and 36.7 to 40.0) drawn several times: a faint white
 (`P_BaseGaugeWhite`, pane alpha 4) and a dark (`P_BaseGauge`, black at 200) base for the wheels Link has, the green
 gauge (`P_GaugeMain`, (0, 227, 26)), the out-of-breath one (`P_GaugeRecover`, (80, 0, 0), its Loop pulsing to (150, 40,
-0) twice a second), a red speed stretch (`P_GaugeSpeed`), a charge (`P_GaugeCharge`) and glows. Every one is drawn by the
+0) once a second: 60 frames at 30 a second, brightest at 15 and 45), a red speed stretch (`P_GaugeSpeed`), a charge (`P_GaugeCharge`) and glows. Every one is drawn by the
 game's own shader `CircleGaugeThreshold_00` (its source is in the archive, `bgsh/CircleGaugeThreshold_00.glsl`; layout.py
 reads the material's name, flag bit 20, and the parameters, each picture's user data `__CUS_Vec2_0` to `_3` and
 `__CUS_Float_0`, which the animations change through FLEU entries, layout target 2, the reader's new kind): with c1 =
@@ -1990,6 +1990,23 @@ An exporter rule changed with it: a picture whose layout alpha is 0 got an absol
 any pane above it, so the pin's In (which fades the whole part) put the Sp beam back to 0 after Sp had lit it; such a
 state now gives a factor unless it animates the transparent panes themselves. Every combination of every state's frames
 of the 29 other parts gives the same final alpha and visibility as before (checked by running both exporters).
+
+#### The Stamp Box's buttons
+
+(2026-12-18, `app/iconparts.py` PARTS, `web/stamps.js` stampBoxIcon / putOverLinear, `spike/test_stampbox.js`.) The
+game's Stamp Box (`PaAppMapStampBox_00`) holds ten `PaAppMapStampListBtn_00` for the stamps and six for the pins. The
+button's TexPattern gives each its picture and material colours: frames 0 to 9 the stamps in their symbols' order, 10
+to 15 the pins red to light blue. The app's own Stamp Box draws each button's picture from that part (the pins'
+colours had been measured on the game's screen, the stamps' yellow made by a CSS filter). The part's Invalid (frame 1)
+hides the usual look (the bright glyph, its glow and shadow, and the button's usual background) and shows the glyph
+alone (`P_Icon_01`, pane alpha 16, in the colour's own tint) over a disabled background. The game gives it to a pin
+colour already on the map: on the game, with no pins placed the box read 6 / 6 and all six bright; with a red pin
+placed (from the map, 1 km from Link) it read 5 / 6 and the red button had gone to that dull glyph (screen captures of
+the box before and after; an earlier answer of the player's that it looked the same had described the pin on the map).
+The game puts the glyph over the button in linear light, where 16/255 of it shows as a dull glyph; a canvas over the
+page is put together in sRGB, where it all but vanishes, so the app puts that look over its button's own colour in
+linear light and makes the pixels opaque (fitted where the usual look sits: the 16/255 glyph alone is below the fit's
+threshold). It replaced a dimmed copy of the usual look (opacity 0.45, invented).
 
 ## Fast travel from the app (route A) (2026-12-01)
 

@@ -167,8 +167,12 @@ review's rule, met: the reader is 7.2% of a core after its rework of 2026-12-18,
 stays in Python: docs/RESEARCH.md "The live readings' two paces"); the stream sending only what changed in a reading
 (about 2% of a core with Link moving: 100 readings a second of 1.3 KB, every value each time); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
-first full build (55 to 75 s) before any change to it. Parked: the Korok effects as they move, the
-Daily Bonus.
+first full build (55 to 75 s) before any change to it; the stamina wheel's red sprint stretch, flash when full and the
+extra stamina's wheel (docs/RESEARCH.md "Link's stamina": the first is set by the game's code, the HUD's own
+animation frames would give it); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
+them now): keys reach the menus and move Link, but in the field Link neither jumps nor sprints from them, so the
+recomp's input script (`TOTK_INPUT_SCRIPT`) or test pad (`TOTK_TEST_PAD`) is next. Parked: the Korok effects as they
+move, the Daily Bonus.
 
 **Released:**
 - 1.0.0 (2026-11-30), from commit 6d21d64 (the Compact window hotkey), not from main's newest: the tag was made there.

@@ -73,9 +73,9 @@ PARTS = {
     'PaAppMapPinBtn_00': ['In', 'Pattern', 'Select', 'IsCurrentLayer', 'Sp'],
     # The game's Stamp Box's buttons (PaAppMapStampBox_00 holds ten of it for the stamps and six for the pins): its
     # TexPattern gives each its picture and material colours (frames 0 to 9 the stamps in their symbols' order, 10 to 15
-    # the pins red to light blue; the stamps' yellow is the material's), Invalid its other look (the pins without their
-    # glow and shadow, deeper colours: not a pin already placed, whose button the game's own box shows unchanged, the
-    # player's check of 2026-12-18). Only its pictures are exported (pic1 panes): the page's own button is its frame.
+    # the pins red to light blue; the stamps' yellow is the material's), Invalid its other look (the glyph alone at
+    # 16/255, without its glow and shadow: a pin colour already on the map, as the game's own box shows it, seen on the
+    # game 2026-12-18). Only its pictures are exported (pic1 panes): the page's own button is its frame.
     'PaAppMapStampListBtn_00': ['TexPattern', 'Invalid'],
     # The HUD's stamina wheel (web/stamina.js, the Link card): IsRecovering (1 while Link is out of breath) as a state;
     # Gauge, GaugeMax and GaugeCharge as curves (CURVES); its Loop is the out-of-breath rings' pulse.
