@@ -23,14 +23,21 @@ def _sections(data, magic):
 
 
 class Layout:
-    """textures: [name]; materials: [{name, black, white, textures: [name]}]; panes: [{kind, name, parent, alpha,
-    size, translate, rotate, scale, material?, vertex_colors?, part?}]"""
+    """textures: [name]; materials: [{name, black, white, textures: [name], shader, ...}]; panes: [{kind, name, parent,
+    alpha, size, translate, rotate, scale, material?, vertex_colors?, part?, user?}]"""
+
+    PANE_KINDS = (b'pan1', b'pic1', b'txt1', b'wnd1', b'bnd1', b'prt1', b'scr1', b'ali1')
 
     def __init__(self, data):
         self.textures, self.materials, self.panes = [], [], []
-        stack, last = [], None
+        stack, last, before = [], None, None
         for kind, off, size, version in _sections(data, b'FLYT'):
             body = off + 8
+            # A user data section belongs to the pane right before it (the layout's own, after its header, is not
+            # a pane's).
+            if kind == b'usd1' and before in self.PANE_KINDS and last is not None:
+                last['user'] = self._user(data, off)
+            before = kind
             if kind == b'txl1':
                 n = struct.unpack_from('<H', data, body)[0]
                 for i in range(n):
@@ -41,7 +48,7 @@ class Layout:
                 for i in range(n):
                     m = off + struct.unpack_from('<I', data, body + 4 + 4 * i)[0]
                     self.materials.append(self._material(data, m, version))
-            elif kind in (b'pan1', b'pic1', b'txt1', b'wnd1', b'bnd1', b'prt1', b'scr1', b'ali1'):
+            elif kind in self.PANE_KINDS:
                 p = self._pane(data, body, kind)
                 p['parent'] = stack[-1]['name'] if stack else None
                 self.panes.append(p)
@@ -116,9 +123,40 @@ class Layout:
         for i in range(n_proj):
             proj.append(struct.unpack_from('<4fI', data, p))
             p += 20
+        # Bit 20: the material is drawn by a shader of the game's own (the UI library's combiner user shader), named
+        # in a block of 0x60 bytes; the sources ship in the layout archive (bgsh/<name>.glsl, the stamina wheel's
+        # CircleGaugeThreshold_00). In TotK's 195 such materials (all of 1.4.3's layouts, 2026-12-18) it follows the
+        # projections directly; a material that also has a font shadow (bit 17) or a detailed combiner (bit 19)
+        # would put their blocks first, which this does not read: its shader is '?', not a name read from the wrong
+        # place.
+        shader = None
+        if version >> 24 >= 8 and (flags >> 20) & 1:
+            shader = '?' if flags & (1 << 17 | 1 << 19) else _cstr(data[p:p + 0x60])
         return {'name': name, 'black': black, 'white': white, 'textures': texs, 'wraps': wraps, 'srts': srts,
                 'texgens': gens, 'tev': tevs, 'alpha_compare': alpha_cmp, 'blend': blend, 'projection': proj,
-                'threshold': threshold}
+                'threshold': threshold, 'shader': shader}
+
+    # Types of a user data entry (usd1): text, integers, floats.
+    USER_TYPES = {0: 'text', 1: 'int', 2: 'float'}
+
+    @staticmethod
+    def _user(data, off):
+        """A pane's user data (the usd1 section after it): {name: [values]} for integers and floats, {name: text} for
+        text. The game's own shaders take their parameters from here (__CUS_Vec2_0, __CUS_Float_0, ...), and
+        animations change them (Animation: target 'user'). Each entry is 12 bytes: the name's and the data's offsets
+        from the entry, the count, the type."""
+        n = struct.unpack_from('<H', data, off + 8)[0]
+        out = {}
+        for k in range(n):
+            e = off + 0x0C + 0x0C * k
+            name_off, data_off, count, typ = struct.unpack_from('<IIHB', data, e)
+            name = _cstr(data[e + name_off:e + name_off + 64])
+            at = e + data_off
+            if typ == 0:
+                out[name] = _cstr(data[at:at + count])
+            elif typ in (1, 2):
+                out[name] = list(struct.unpack_from(f'<{count}{"i" if typ == 1 else "f"}', data, at))
+        return out
 
     @staticmethod
     def _pane(data, b, kind):
@@ -146,8 +184,10 @@ class Layout:
 
 
 class Animation:
-    """tags: [{name, start, end}] (from pat1); frames; entries: [{name, kind ('pane'|'material'), curves: [{tag (FLMC,
-    FLVC, FLTP, FLVI, FLPA, ...), target, type, keys: [(frame, value[, slope])]}]}]; textures: [name] for FLTP."""
+    """tags: [{name, start, end}] (from pat1); frames; entries: [{name, kind ('pane'|'material'|'user'), curves: [{tag
+    (FLMC, FLVC, FLTP, FLVI, FLPA, FLEU, ...), index, target, type, keys: [(frame, value[, slope])], user?}]}];
+    textures: [name] for FLTP. A 'user' entry's curves name the pane's user data they change (user) and which of its
+    values (index)."""
 
     def __init__(self, data):
         self.tags, self.entries, self.textures, self.frames = [], [], [], 0
@@ -169,13 +209,31 @@ class Animation:
                     e = off + struct.unpack_from('<I', data, off + ent_tbl + 4 * i)[0]
                     self.entries.append(self._entry(data, e))
 
+    # What an entry animates: a pane, a material, or a pane's user data (the parameters of a material's own shader).
+    TARGETS = {0: 'pane', 1: 'material', 2: 'user'}
+
     @staticmethod
     def _entry(data, e):
         name = _cstr(data[e:e + 28])
         ntags, target = data[e + 28], data[e + 29]
+        if target not in Animation.TARGETS:
+            raise ValueError(f'animation entry {name}: target {target} has no reading yet')
+        # A user data entry (target 2, tag FLEU: the stamina wheel's __CUS_Vec2_0 rising with the stamina) has two words
+        # before its tag offsets: where those offsets are, and where the names of the user data are (a table of offsets
+        # from the table itself, one per tag). Read from TotK's files (PaStaminaGauge_00_Gauge, 2026-12-18): taking
+        # the first word for a tag offset, as for a pane, read 70 curves out of the name table and failed.
+        if target == 2:
+            tags_at = e + struct.unpack_from('<I', data, e + 32)[0]
+            names_at = e + struct.unpack_from('<I', data, e + 36)[0]
+        else:
+            tags_at, names_at = e + 32, None
         curves = []
         for i in range(ntags):
-            t = e + struct.unpack_from('<I', data, e + 32 + 4 * i)[0]
+            t = e + struct.unpack_from('<I', data, tags_at + 4 * i)[0]
+            user = None
+            if names_at is not None:
+                at = names_at + struct.unpack_from('<I', data, names_at + 4 * i)[0]
+                user = _cstr(data[at:at + 64])
             tag = data[t:t + 4].decode('latin-1')
             n = data[t + 4]
             for j in range(n):
@@ -190,5 +248,9 @@ class Animation:
                         keys.append((f, v))
                     else:               # hermite: frame, value, slope
                         keys.append(struct.unpack_from('<3f', data, koff + 12 * k))
-                curves.append({'tag': tag, 'index': idx, 'target': tgt, 'type': ctype, 'keys': keys})
-        return {'name': name, 'kind': 'material' if target == 1 else 'pane', 'curves': curves}
+                c = {'tag': tag, 'index': idx, 'target': tgt, 'type': ctype, 'keys': keys}
+                if user is not None:
+                    # (index: which of the user data's values, x = 0 and y = 1 of a Vec2)
+                    c['user'] = user
+                curves.append(c)
+        return {'name': name, 'kind': Animation.TARGETS[target], 'curves': curves}

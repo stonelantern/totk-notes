@@ -377,6 +377,23 @@ class GameData:
             return None
         return d['entries'] + d['names'][h] * d['stride'] + d['value']
 
+    def get_unsaved(self, typ, h):
+        """The live value of a field the game does not save (its GameDataList entry's SaveFileIndex is -1:
+        savefields.UNSAVED), or None. The game keeps no second copy of these: the word after the value holds the
+        field's default (PlayerStatus.Stamina read 3000.0 there, then 1000.0, its default, with Link at rest, and
+        Energy 48000.0 then 3000.0; 2026-12-18), so get()'s agreement of the two copies, which guards a saved field
+        read between the game's two writes, refused every value but the default: that is why the stamina was taken
+        for no field at all before (docs/RESEARCH.md "Link's stamina"). Scalars only: a word of 4 bytes or less is
+        read whole."""
+        a = self.address(typ, h)
+        if a is None:
+            return None
+        d = self.types[typ]
+        if _vec(d['fmt']):
+            raise ValueError(f'{typ}: get_unsaved reads one scalar word')
+        b = self.p.read(a, d['size'])
+        return struct.unpack(d['fmt'], b)[0] if b else None
+
     def get(self, typ, h):
         """The field's live value (a number, or a tuple for a vector), or None if it cannot be read."""
         a = self.address(typ, h)
