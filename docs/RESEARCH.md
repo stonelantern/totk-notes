@@ -1686,10 +1686,11 @@ before keeping to the texels a ring covers), about 1% of a core while the stamin
 
 **Keys for Claude's own tests.** Keys sent to the game (SendInput, scan codes or virtual keys) move Link (W), open the
 map (M) and the inventory (Tab), and act as B and X in the menus (Left Shift closed the map, Space toggled Hero's Path),
-but in the field Link neither jumped (Space) nor sprinted (Left Shift held while W was) on 2026-12-18. The likely
-reason, seen later the same day on the game's own controls screen (System, Basic Controls): this player's game has Jump
-on B (Left Shift) and Put Away on X (Space), not the default X and B, so the jump was sent to the wrong button and the
-sprint key jumped instead; not yet tried that way.
+but in the field Link neither jumped (Space) nor sprinted (Left Shift held while W was) on 2026-12-18. The reason, seen
+later the same day on the game's own controls screen (System, Basic Controls): this player's game has Jump on B (Left
+Shift) and Put Away on X (Space), not the default X and B. Tried that way the same day: Left Shift jumped, and Space held
+while W was held sprinted, 7.7 to 8.1 units a second, the stamina falling about 300 a second (as measured for the dash
+above): Claude can drive a sprint, and so drain the stamina, without the player.
 
 #### The map's view cone, settled from the game's own frame
 
