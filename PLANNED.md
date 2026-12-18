@@ -32,8 +32,8 @@ important first:
    GitHub to 1.0.0. That is the first check of the real API, its `digest` field and the download's redirect, and of
    the packaged program's own half (the click, closing its window, ending) that every installed 1.0.0 will run;
    the packaged program ignores the test address, so nothing else can check it. Then the player's checklist row ui3.
-   Not recorded as run: the real API's answer was checked with 1.1.0 (Released, in the roadmap), the packaged
-   program's own half against the real GitHub was not (open in the roadmap).
+   DONE 2026-11-30: a packaged 0.9.9 updated itself to 1.0.0 from the real GitHub (the app's log in its data folder,
+   16:45:05, "update: 0.9.9 -> 1.0.0, the new program started; closing", and 1.0.0 started 5 s later).
    When the build moves into GitHub Actions (4.), the workflow should stop a release whose tag is not `v` + `RELEASE`.
    DONE 2026-11-24: build.yml's "Check the tag against updates.RELEASE".
 2. **A first-start tour.** A few short tips on the first start, over the real panel: Follow Link, the Find tab and
@@ -129,8 +129,7 @@ player adds fixes and features.
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: VirusTotal, the SignPath Foundation application, a run on another PC (a clean Windows user,
-the recomp in another folder: item 6 of the first release's list), and the packaged program updating itself from the
-real GitHub by its Update button (that list's gate on release day: not recorded as run). Open, in no release yet: the
+the recomp in another folder: item 6 of the first release's list). Open, in no release yet: the
 server reads the game 250 times a second while a page is open (Performance, at the end of this file). Parked: the Korok effects as they move, the
 Daily Bonus.
 
