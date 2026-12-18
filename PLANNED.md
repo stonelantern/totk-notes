@@ -67,10 +67,21 @@ important first:
      data; the player left it to Claude, 2026-12-17). Looked up by SHA-256 on 2026-12-17: VirusTotal had never seen
      the 1.2.0 zip (d8c78a92...4b00, equal to GitHub's digest) nor the four files the project builds itself (the
      program, `armwatch.dll`, `astc.dll` and `mc_decode.exe`; the two DLLs equal the committed ones). Windows Defender
-     (signatures 1.467.51.0, 2026-12-17) finds nothing in the zip. The upload is the player's: the browser pane cannot
-     reach VirusTotal's upload control (its page is all shadow DOM) and takes files of 10 MB at most. Waiting on the
-     player. If a scanner flags it, the next step is building PyInstaller's loader from source in the workflow (a
-     fresh loader is not in the scanners' lists of known PyInstaller loaders), then Nuitka.
+     (signatures 1.467.51.0, 2026-12-17) finds nothing in the zip. The player uploaded it on 2026-12-18 (the browser
+     pane cannot reach VirusTotal's upload control, its page being all shadow DOM, and takes files of 10 MB at most).
+     Results:
+     - The zip: 0 of 65. That count does not show the files inside it: VirusTotal scans those apart, and their own
+       reports (looked up by SHA-256) say more.
+     - The program, `TotK Notes.exe` (73b47fc6...3777): 3 of 69. Microsoft `Trojan:Win32/Wacatac.B!ml` (a
+       machine-learning verdict, the best-known false alarm on PyInstaller programs), SecureAge "Malicious", Skyhigh
+       `BehavesLike.Win64.Backdoor.wc`.
+     - `armwatch.dll`: 1 of 68 (Cynet, "score 100"). `astc.dll`: 0 of 68. `mc_decode.exe`: 0 of 69.
+     - Windows Defender on this PC (1.467.51.0, cloud protection on) passes all four unpacked, and its detection
+       history is empty.
+     Next, before the app is promoted (the roadmap): PyInstaller's loader built from source in the workflow (a fresh
+     loader is not in the scanners' lists of known PyInstaller loaders), then Nuitka if that is not enough. Also the
+     player's if wanted: the program sent to Microsoft as a false positive (Microsoft's file submission page). It
+     would clear only this build: each new build has a new fingerprint.
    - Code signing is parked (the player, 2026-12-17): the SignPath Foundation application asks for things this project
      cannot meet (its form, read in the session of 2026-11-30), and the other ways to sign cost money (a code-signing
      certificate or a paid signing service). The program ships unsigned, and README.txt tells players how to pass
@@ -114,7 +125,9 @@ player adds fixes and features.
   it, CLAUDE.md "Where things stand" lists it, and nothing the release closed is still called left, untested or next
   anywhere (CLAUDE.md, "Notes never go stale"; `spike/check_notes.py` fails until the first two are done).
 - VirusTotal: the zip's SHA-256 looked up (only the hash is sent). An upload, which the player makes, before the app
-  is promoted and whenever the packaging changes (PyInstaller, its loader, build.py's options).
+  is promoted and whenever the packaging changes (PyInstaller, its loader, build.py's options). Then the files inside
+  looked up by their own SHA-256 (the program, `armwatch.dll`, `astc.dll`, `mc_decode.exe`): the zip's count of
+  2026-12-18 was 0 while the program inside it was flagged by 3.
 - After: the release's zip downloaded once and its checksum compared with the `.sha256`; the installed copy here
   (`dist` or the player's) offered the update.
 
@@ -138,10 +151,11 @@ player adds fixes and features.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
-Alongside, the player's: the VirusTotal upload of the 1.2.0 zip (its lookup and a local scan were done 2026-12-17:
-item 4 of the first release's list), and a run on another PC (a clean Windows user, the recomp in another folder:
-item 6). Code signing is parked (the player, 2026-12-17: no free way the project qualifies for). Open, in no release yet (the stack review of
-2026-12-17 below): the server reads every value 250 times a second while a page is open (7.7% of a core on 2026-11-17:
+Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first
+release's list). Code signing is parked (the player, 2026-12-17: no free way the project qualifies for). Before the
+app is promoted: PyInstaller's loader built from source and the program checked on VirusTotal again (2026-12-18:
+Microsoft's machine learning flags the 1.2.0 program, 3 of 69; item 4 of the first release's list). Open, in no
+release yet (the stack review of 2026-12-17 below): the server reads every value 250 times a second while a page is open (7.7% of a core on 2026-11-17:
 read only what changes each frame that often, measured before and after on the game); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
 first full build (55 to 75 s) before any change to it. Parked: the Korok effects as they move, the
@@ -207,7 +221,8 @@ asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answe
   - The reader stays above about 3% of a core after its rework: then a native sampler, as `armwatch.dll` is.
   - A native part grows past a small leaf function: then Rust for that part, as a DLL.
   - Scanners flag the program: first PyInstaller's loader built from source in the workflow, then Nuitka (the
-    audit's note). That changes the packaging, not the language.
+    audit's note). That changes the packaging, not the language. It happened on 2026-12-18 (3 of 69, Microsoft's
+    machine learning among them): the roadmap's open list.
   - The app leaves Windows.
 The follow-ups are in the roadmap's open list.
 
