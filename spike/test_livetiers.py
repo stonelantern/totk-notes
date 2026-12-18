@@ -1,0 +1,362 @@
+"""Checks the live sampler's two paces (livedata.live_sample) on a made-up game, on a made-up clock: what the page's
+timed features use is read at every reading (Link's position and facing, the camera, the warp word, the loading
+screen, the map's name); what changes at moments (the places, the game's layer and the ground's, the horse, the
+riding word, the map area) at most every 1/30 s, its last value sent in between and read again at once for another
+run of the game, another layout (the riding words a worked-out layout switches to) and a clock gone back; and a failure
+is still kept under the reading's own name (the status rows' keys: 'riding' for the horse and the riding word, 'layer'
+for both layers). That live_done works its strings out again only when something they come from changed (a Bool or an
+Enum read, the per-object flags, the save, the slot, the game data, the map tiles' data), while the scalars it sends
+(rupees) are read at every refresh. And that Link's position is the first copy another agrees with (Live.agreeing).
+
+  test_livetiers.py         runs every check; exit code 1 if one fails
+"""
+import collections
+import contextlib
+import time
+
+from testkit import check, done, patched
+import server  # noqa: F401  (puts app/ on the path)
+import appstate  # noqa: E402
+import applog  # noqa: E402
+import health  # noqa: E402
+import livedata  # noqa: E402
+import livegame  # noqa: E402
+import mapmarks  # noqa: E402
+import savefields  # noqa: E402
+
+# The pace of the readings that change at moments, from its rule (the page's default 30 frames a second), not taken
+# from the code's constant.
+MOMENT = 1 / 30
+STEP = 0.004            # the feed's own pace, a reading every 4 ms
+EVERY_READING = ('position', 'facing', 'camera', 'warping', 'loading_screen', 'map_name')
+AT_MOMENTS = ('place_now', 'link_layer', 'horse_now', 'riding', 'layer_now', 'area_now')
+
+
+class Clock:
+    def __init__(self, t):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+class Game:
+    """A made-up running game whose readings count their calls; a reading named in fail raises."""
+
+    def __init__(self):
+        self.calls = collections.Counter()
+        self.proc, self.pid, self.blocked, self.denied, self.auto = object(), 1, None, False, None
+        self.prof = {}          # the layout in use (livegame.Live.prof: made anew when it changes)
+        self.ride, self.fail = False, set()
+
+    def _got(self, name, value):
+        self.calls[name] += 1
+        if name in self.fail:
+            raise OSError(f'{name} could not be read')
+        return value
+
+    def position(self):
+        return self._got('position', [1.0, 2.0, 3.0])
+
+    def facing(self, pos):
+        return self._got('facing', [0.0, 1.0])
+
+    def camera(self, pos):
+        return self._got('camera', [1.0, 0.0])
+
+    def warping(self):
+        return self._got('warping', False)
+
+    def loading_screen(self):
+        return self._got('loading_screen', {'on': False})
+
+    def map_name(self):
+        return self._got('map_name', 'MainField')
+
+    def place_now(self):
+        return self._got('place_now', {'here': 7, 'name': 'Lookout Landing', 'baseName': None,
+                                       'places': [{'key': 'Lookout', 'name': 'Lookout Landing'}]})
+
+    def horse_now(self, pos):
+        return self._got('horse_now', ([5.0, 0.0, 5.0], False))
+
+    def riding(self):
+        return self._got('riding', self.ride)
+
+    def area_now(self, pos, layer):
+        return self._got('area_now', 'Hyrule Field')
+
+    def tracked_quest(self):
+        return None
+
+    def horse_out(self):
+        return None
+
+    def field_array(self, typ, h):
+        return None
+
+    def support(self):
+        return 'same'
+
+
+@contextlib.contextmanager
+def sampler(game, clock):
+    """live_sample on the made-up game: the readings that keep their own once-a-second pace and the status list
+    left out, the clock made up, and the caches empty."""
+    with contextlib.ExitStack() as s:
+        s.enter_context(patched(livegame, LIVE=game))
+        s.enter_context(patched(livedata, _SLOW={},
+                                link_layer=lambda pos: game._got('link_layer', 'sky'),
+                                layer_now=lambda pos, layer: game._got('layer_now', layer or 'by ground'),
+                                live_values=lambda: None, live_seen=lambda: None, live_done=lambda: None,
+                                pictures_check=lambda: None, played_check=lambda: None, live_spots=lambda: None))
+        s.enter_context(patched(health, _FAILED={}, _LOGGED={}, health_note=lambda sample: None, live_health=lambda: None))
+        s.enter_context(patched(applog, note=lambda what, err: None))
+        s.enter_context(patched(appstate, STATE=None))
+        s.enter_context(patched(mapmarks, medallion_spots=lambda a, b: []))
+        s.enter_context(patched(time, time=clock))
+        yield
+
+
+def by_rule(times):
+    """How many readings at moments the rule allows over these times: one, then one each time MOMENT has passed."""
+    n, last = 0, None
+    for t in times:
+        if last is None or t - last >= MOMENT:
+            n, last = n + 1, t
+    return n
+
+
+def check_paces():
+    game, clock = Game(), Clock(1000.0)
+    times = [1000.0 + k * STEP for k in range(100)]
+    samples = []
+    with sampler(game, clock):
+        for k, t in enumerate(times):
+            clock.t = t
+            if k == 50:
+                game.ride = True
+            samples.append(livedata.live_sample())
+        for name in EVERY_READING:
+            check(f'{name}: read at every one of 100 readings', game.calls[name] == 100, game.calls[name])
+        want = by_rule(times)
+        for name in AT_MOMENTS:
+            check(f'{name}: read {want} times in 0.4 s (at most every 1/30 s)', game.calls[name] == want,
+                  game.calls[name])
+        check('between its readings, each sample carries the last values',
+              all(s['place'] and s['place']['name'] == 'Lookout Landing' and s['horse'] == [5.0, 0.0, 5.0]
+                  and s['area'] == 'Hyrule Field' and s['layer'] == 'sky' and s['riding'] is not None for s in samples),
+              [(s['place'], s['horse'], s['area'], s['layer'], s['riding']) for s in samples if not s['area']][:2])
+        first = next(k for k in range(50, 100) if samples[k]['riding'])
+        check('a change shows within 1/30 s and one reading', (first - 50) * STEP <= MOMENT + STEP + 1e-9, first)
+        check('... and not before it was read', not any(s['riding'] for s in samples[:50]))
+        # Another run of the game (its pid) within the period: everything is read again at once.
+        before = dict(game.calls)
+        game.pid = 2
+        clock.t = times[-1] + STEP
+        livedata.live_sample()
+        for name in AT_MOMENTS:
+            check(f'{name}: read again at once for another run of the game', game.calls[name] == before[name] + 1,
+                  (before[name], game.calls[name]))
+        # Another layout within the period (a worked-out one taking the other riding words, health_note): the old
+        # words' last value must not answer for the new ones.
+        before = dict(game.calls)
+        game.prof = dict(game.prof, RIDING='the other words')
+        clock.t += STEP
+        livedata.live_sample()
+        check('another layout: read again at once', all(game.calls[n] == before[n] + 1 for n in AT_MOMENTS),
+              [(n, before[n], game.calls[n]) for n in AT_MOMENTS])
+        # The clock going back (Windows setting its time): read again, not held until it catches up.
+        before = dict(game.calls)
+        clock.t -= 10.0
+        livedata.live_sample()
+        check('the clock gone back: read again at once', all(game.calls[n] == before[n] + 1 for n in AT_MOMENTS),
+              [(n, before[n], game.calls[n]) for n in AT_MOMENTS])
+
+
+def check_failures():
+    game, clock = Game(), Clock(2000.0)
+    with sampler(game, clock):
+        game.fail = {'riding'}
+        s = livedata.live_sample()
+        check("the riding word failing: kept under 'riding'", 'riding' in health._FAILED and s['riding'] is None,
+              sorted(health._FAILED))
+        game.fail = {'horse_now'}
+        health._FAILED.clear()
+        clock.t += 0.05
+        s = livedata.live_sample()
+        check("the horse failing: kept under 'riding' too", 'riding' in health._FAILED and s['horse'] is None,
+              sorted(health._FAILED))
+        game.fail = {'link_layer'}
+        health._FAILED.clear()
+        clock.t += 0.05
+        livedata.live_sample()
+        check("the game's layer failing: kept under 'layer'", 'layer' in health._FAILED, sorted(health._FAILED))
+        game.fail = {'map_name'}
+        health._FAILED.clear()
+        clock.t += 0.001
+        livedata.live_sample()
+        check("the map's name (every reading) failing: kept under 'map'", 'map' in health._FAILED,
+              sorted(health._FAILED))
+
+
+# ---- live_done: worked out again only when something it comes from changed
+
+BOOLS = [savefields.h(f'TestFlag{i:02}') for i in range(60)]
+ENUMS = [savefields.h(f'TestEnum{i:02}') for i in range(60)]
+ENUM_NOT, ENUM_DONE = savefields.h('NotReady'), savefields.h('Complete')
+RUPEES = savefields.h('PlayerStatus.CurrentRupee')
+
+
+class Save:
+    """A save of 60 Bools, all off, and 60 Enums, all NotReady (live_done takes the game for the save's only where
+    both kinds agree, 98 in a hundred)."""
+
+    def __init__(self):
+        self.raw = {'Bool': {f: 0 for f in BOOLS}, 'Enum': {f: ENUM_NOT for f in ENUMS}}
+
+    def get(self, typ, f):
+        return self.raw.get(typ, {}).get(f)
+
+
+class Table:
+    """The running game's Bools (or Enums): read_many as gamedata.GameData's, object_flags from a set."""
+
+    def __init__(self, values):
+        self.values, self.objects = values, set()
+
+    def read_many(self, typ, hashes):
+        return {f: self.values[f] for f in hashes if f in self.values}
+
+    def object_flags(self, saved):
+        return None if self.objects is None else set(self.objects)
+
+
+class State:
+    """A shown slot with four markers: three done by the first three Bools, a shrine by the first Enum's Complete."""
+
+    def __init__(self, sv):
+        self.base = {'path': 'slot_00', 'sv': sv, 'flags': set()}
+        self.markers = [{'type': 'korok', 'done': {'bool': f}} for f in BOOLS[:3]] + [
+            {'type': 'shrine', 'done': {'enum': ENUMS[0], 'is': ENUM_DONE}}]
+        self.quest_fields = self.book_fields = self.visit_fields = []
+        self.tile_exp, self.enum_values = None, {}
+
+    def live_refs(self):
+        return BOOLS[:3], ENUMS[:1]
+
+    def test_done(self, expr, bo, en, flags=None):
+        return en(expr['enum']) == expr['is'] if 'enum' in expr else bool(bo(expr['bool']))
+
+    def test_state(self, expr, bo, en):
+        return '0'
+
+    def quest_off(self, quests, mixed):
+        return {}
+
+    def shown(self, mixed):
+        return {}
+
+    def travel_open(self, bo, en, flags):
+        return {}
+
+
+def check_done():
+    bools, enums = Table({f: 0 for f in BOOLS}), Table({f: ENUM_NOT for f in ENUMS})
+    scal = {RUPEES: 100}
+    game = type('Game', (), {})()
+    game.proc, game.pid = object(), 1
+    game._gamedata = lambda typ: bools if typ == 'Bool' else enums
+    game.field = lambda typ, h: scal.get(h)
+    worked = []
+    real = livedata._done_from
+
+    def counted(m, sv, flags):
+        worked.append(1)
+        return real(m, sv, flags)
+    clock = Clock(5000.0)
+    fresh = {'t': 0.0, 'ver': None, 'bits': None, 'states': None, 'merged': {}, 'checked': (0.0, None, False),
+             'cost': 0.0}
+
+    class Tiles:
+        def choose(self, evaluate):
+            return {'a': 1}
+    with patched(livegame, LIVE=game), patched(appstate, STATE=State(Save()), TILES=None), \
+            patched(livedata, _DONE=fresh, _done_from=counted, live_heropath=lambda: False), \
+            patched(time, time=clock):
+
+        def refresh():
+            clock.t += 1.5          # (live_done reads at most once a second)
+            return livedata.live_done()
+        v1 = refresh()
+        check('the first refresh works the strings out',
+              worked == [1] and v1 == 1 and livedata._DONE['bits'] == '0000', (worked, v1, livedata._DONE['bits']))
+        v2 = refresh()
+        check('nothing changed: not worked out again, the same version', worked == [1] and v2 == v1, (worked, v2))
+        bools.values[BOOLS[1]] = 1
+        v3 = refresh()
+        check('a Bool it reads changed: worked out again, a new version, the marker done',
+              len(worked) == 2 and v3 == v1 + 1 and livedata._DONE['bits'] == '0100',
+              (worked, v3, livedata._DONE['bits']))
+        enums.values[ENUMS[0]] = ENUM_DONE
+        v4 = refresh()
+        check('an Enum it reads changed (a shrine Complete): worked out again, a new version, the shrine done',
+              len(worked) == 3 and v4 == v3 + 1 and livedata._DONE['bits'] == '0101',
+              (worked, v4, livedata._DONE['bits']))
+        scal[RUPEES] = 250
+        v5 = refresh()
+        check('only the rupees changed: not worked out again, but read and a new version',
+              len(worked) == 3 and v5 == v4 + 1 and livedata._DONE['stats'].get('rupees') == 250,
+              (worked, v5, livedata._DONE['stats'].get('rupees')))
+        bools.objects = {12345}
+        refresh()
+        check('the per-object flags changed: worked out again', len(worked) == 4, worked)
+        refresh()
+        check('... and then not again', len(worked) == 4, worked)
+        bools.objects = None
+        refresh()
+        check('the per-object flags unreadable (the last good ones stand): not worked out again', len(worked) == 4,
+              worked)
+        appstate.TILES = Tiles()
+        refresh()
+        check('other map tiles data: worked out again, its tiles taken',
+              len(worked) == 5 and livedata._DONE.get('tiles') == {'a': 1}, (worked, livedata._DONE.get('tiles')))
+        appstate.STATE = State(appstate.STATE.base['sv'])
+        refresh()
+        check('other game data (another SaveState): worked out again', len(worked) == 6, worked)
+        appstate.STATE.base['sv'] = Save()
+        refresh()
+        check('another save (the shown slot read again): worked out again', len(worked) == 7, worked)
+        bools.objects = {12345}         # (readable again, as before: only the slot differs)
+        appstate.STATE.base['path'] = 'slot_01'
+        refresh()
+        check('another slot: worked out again', len(worked) == 8, worked)
+
+
+def check_agreement():
+    """Link's position is the first copy another copy agrees with, within the given units in each of x, y and z."""
+    a, b, far = (10.0, 2.0, -5.0), (11.5, 2.4, -4.0), (500.0, 2.0, -5.0)
+    agree = livegame.Live.agreeing
+    check('two copies within the units: the first', agree([a, b], 2.0) == list(a), agree([a, b], 2.0))
+    check('a far copy first: the first one another agrees with', agree([far, b, a], 2.0) == list(b),
+          agree([far, b, a], 2.0))
+    check('one copy alone: no position', agree([a], 2.0) is None, agree([a], 2.0))
+    check('none: no position', agree([], 2.0) is None)
+    check('apart in one of the three alone: no position', agree([a, (10.0, 2.0, -7.5)], 2.0) is None,
+          agree([a, (10.0, 2.0, -7.5)], 2.0))
+    check('exactly the units apart: agreement', agree([a, (12.0, 2.0, -5.0)], 2.0) == list(a))
+    check('the same copy twice (two chains to one object): agreement', agree([far, a, a], 2.0) == list(a),
+          agree([far, a, a], 2.0))
+    check('far copies only: no position', agree([far, (900.0, 0.0, 0.0)], 2.0) is None)
+
+
+def main():
+    check_paces()
+    check_failures()
+    check_done()
+    check_agreement()
+    done()
+
+
+if __name__ == '__main__':
+    main()

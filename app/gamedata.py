@@ -273,17 +273,21 @@ class GameData:
         if not block or len(block) < d['count'] * d['stride']:
             return None
         size, fmt, stride, off = d['size'], d['fmt'], d['stride'], d['value']
+        # (the format's unpacker and whether it is a vector worked out once, not for each of the thousands of fields:
+        # _vec looked at the format's every character for each, most of the live done refresh's time; a call of the
+        # refresh's took 7.8 ms before and 3.0 after under the profiler, spike/liveprof.py cprof, 2026-12-18)
+        unpack, vec, names = struct.Struct(fmt).unpack, _vec(fmt), d['names']
         out = {}
         for h in hashes:
-            i = d['names'].get(h)
+            i = names.get(h)
             if i is None:
                 continue
             a = i * stride + off
             v, copy = block[a:a + size], block[a + size:a + 2 * size]
             if v != copy:
                 continue
-            v = struct.unpack(fmt, v)
-            out[h] = v if _vec(fmt) else v[0]
+            v = unpack(v)
+            out[h] = v if vec else v[0]
         return out
 
     def object_flags(self, saved):

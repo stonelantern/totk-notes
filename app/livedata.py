@@ -762,14 +762,43 @@ def live_done():
     if m.get('path') != base['path']:
         m.clear()
         m['path'] = base['path']
-    m.update({('b', f): v for f, v in lb.items()})
-    m.update({('e', f): v for f, v in le.items()})
     # The per-object flags (chests, Addison signs, Old map spots) from the game's own table; the save's set if it cannot
     # be read, and the last good reading if one fails.
     flags = gb.object_flags(base['flags'])
     if flags is None:
         flags = m.get('flags', base['flags'])
-    m['flags'] = flags
+    # What the strings, the tiles and the sums are worked out from: the flags just read (over the last good ones and the
+    # save's) and the per-object flags, for this save and this game data. When none of it changed since the last
+    # refresh, that refresh's results stand: working them out again for every marker was most of the refresh, once a
+    # second while nothing changed, inside the live readings' lock (the 250-a-second feed stood still meanwhile). The
+    # refresh took 2.0% of a core before and 0.84% with this and gamedata.read_many's change (95 us and 39 spread over
+    # each reading; spike/liveprof.py prof, 2026-12-18, Link standing still).
+    memo = _DONE.get('memo')
+    if not (memo and memo[0] is appstate.STATE and memo[1] is appstate.TILES and memo[2] is sv
+            and memo[3] == base['path'] and memo[4] == lb and memo[5] == le and memo[6] == flags):
+        m.update({('b', f): v for f, v in lb.items()})
+        m.update({('e', f): v for f, v in le.items()})
+        m['flags'] = flags
+        memo = _DONE['memo'] = (appstate.STATE, appstate.TILES, sv, base['path'], lb, le, flags,
+                                _done_from(m, sv, flags))
+    bits, states, quests, qoff, shown, travel, tiles, book, sums = memo[7]
+    # The scalars are read by name through the game's own data at every refresh (play time ticks, and none of them is
+    # a flag).
+    stats = dict(sums, **savefields.story_counts(livegame.LIVE.field))
+    for key, typ, name, scale in (('playtime', 'UInt', savefields.PLAYTIME, 1), ('playtime_total', 'UInt', savefields.PLAYTIME_TOTAL, 1),
+                                  ('max_hearts', 'Int', 'PlayerStatus.MaxLife', 4),
+                                  ('stamina', 'Float', 'PlayerStatus.MaxStamina', 1000),
+                                  ('rupees', 'Int', 'PlayerStatus.CurrentRupee', 1)):
+        v = livegame.LIVE.field(typ, name if isinstance(name, int) else savefields.h(name))
+        if v is not None:
+            stats[key] = v / scale if scale != 1 else v
+    return _done_version(now, t0, bits, states, quests, qoff, tiles, shown, travel, book, stats)
+
+
+def _done_from(m, sv, flags):
+    """What live_done works out from the flags m (the live ones over the save's, by ('b' or 'e', hash)), sv the shown
+    slot's save and the per-object flags: (bits, states, quests, qoff, shown, travel, tiles, book, sums), sums being the
+    stats list's numbers that come from the flags (the counts by kind, Korok seeds, places visited, the Compendium)."""
     bits = ''.join('1' if appstate.STATE.test_done(
         x['done'], lambda f: bool(m[('b', f)]) if ('b', f) in m else sv.get('Bool', f),
         lambda f: m[('e', f)] if ('e', f) in m else sv.get('Enum', f), flags) else '0' for x in appstate.STATE.markers)
@@ -802,25 +831,22 @@ def live_done():
     tiles = appstate.TILES.choose(lambda name: boolexp.evaluate(savefields.h(name), appstate.STATE.tile_exp, Mixed, appstate.STATE.enum_values)) if appstate.TILES else None
     book = ''.join(appstate.STATE.test_state({'enum': f}, bo, en) for f in appstate.STATE.book_fields)
     # The numbers the stats list and cards show (the same sums as SaveState.evaluate), from the live flags; the
-    # scalars are read by name through the game's own data too. A value that cannot be read is left out (the page
-    # keeps the save's).
+    # scalars are read by name through the game's own data too (live_done). A value that cannot be read is left out
+    # (the page keeps the save's).
     counts = {}
     for mk, b in zip(appstate.STATE.markers, bits):
         n, d = counts.get(mk['type'], (0, 0))
         counts[mk['type']] = (n + 1, d + (b == '1'))
     k_n, k_d = counts.get('korok', (0, 0))
     c_n, c_d = counts.get('korok_carry', (0, 0))
-    stats = {'counts': counts, 'korok_seeds': [k_d + 2 * c_d, k_n + 2 * c_n],
-             'places': [sum(bo(f) for f in appstate.STATE.visit_fields), len(appstate.STATE.visit_fields)],
-             'compendium': [sum(c != '0' for c in book), len(book)],
-             **savefields.story_counts(livegame.LIVE.field)}
-    for key, typ, name, scale in (('playtime', 'UInt', savefields.PLAYTIME, 1), ('playtime_total', 'UInt', savefields.PLAYTIME_TOTAL, 1),
-                                  ('max_hearts', 'Int', 'PlayerStatus.MaxLife', 4),
-                                  ('stamina', 'Float', 'PlayerStatus.MaxStamina', 1000),
-                                  ('rupees', 'Int', 'PlayerStatus.CurrentRupee', 1)):
-        v = livegame.LIVE.field(typ, name if isinstance(name, int) else savefields.h(name))
-        if v is not None:
-            stats[key] = v / scale if scale != 1 else v
+    sums = {'counts': counts, 'korok_seeds': [k_d + 2 * c_d, k_n + 2 * c_n],
+            'places': [sum(bo(f) for f in appstate.STATE.visit_fields), len(appstate.STATE.visit_fields)],
+            'compendium': [sum(c != '0' for c in book), len(book)]}
+    return bits, states, quests, qoff, shown, travel, tiles, book, sums
+
+
+def _done_version(now, t0, bits, states, quests, qoff, tiles, shown, travel, book, stats):
+    """live_done's last step: a new version when anything the page is sent changed (or Hero's Path grew)."""
     hp_changed = live_heropath()
     if tiles != _DONE.get('tiles'):
         _DONE['tiles_load'] = now - _DONE.get('jump_t', -99.0) < 3
@@ -969,22 +995,49 @@ def live_spots():
     return out
 
 
-_SLOW = {}           # name -> (pid, when, value): the readings live_sample takes once a second (_slow)
+_SLOW = {}           # key -> (pid, layout, when, value): the readings live_sample takes less often than every reading (_slow)
 
 
 SLOW_PERIOD = 1.0    # seconds between readings of what changes rarely
 
 
-def _slow(name, fn, default=None):
-    '''_try(name, fn) at most once every SLOW_PERIOD seconds for this run of the game, else its last value. For what
-    changes rarely (the medallions, R.I.P. and Last Location, the tracked quest, the horse out, the save files): read at
-    every one of the 250 samples a second they were most of a sample's 1.2 ms (the medallions alone two array reads and a
-    height lookup each: profiled 2026-11-17, audit P-1).'''
-    now, last = time.time(), _SLOW.get(name)
-    if last and last[0] == livegame.LIVE.pid and now - last[1] < SLOW_PERIOD:
-        return last[2]
+# Seconds between readings of what changes at moments, not with every frame the game draws: the places Link is in, his
+# layer (the game's and the ground's) and map area, the horse and the riding word. 1/30 s: the page draws 30 frames a
+# second by default (frames.js, the frame rate setting), so such a change reaches the page at most 1/30 s and one
+# reading later than at every reading, about one drawn frame. What shows them has no timing of its own: the card's
+# place line and region; the map's layer (main.js puts it on the position; travel.js's test for the travel's jump goes
+# by the distance); the temple map (its switch at a travel's black, dungeonArrive, takes the last reading's places and
+# keeps following the next); the riding mark; and the horse's icon, which the page does not interpolate: at the Unlocked
+# frame rate it now moves 30 times a second, a horse cantering at 12 units a second (health.py BESIDE_PACE's note) 0.4
+# units at a time. A fast travel on the game (2026-12-18, two, the player's) had the layer and the map area follow the
+# position's jump within 8 to 20 ms. What the timed features use stays at every reading: Link's position and facing,
+# the camera, the warp word, the loading screen's frames and the map's name (travel.js compares the warp word, the map
+# and the position of one reading; noteLoad starts the travel's animations from the frame the game is at). At every one
+# of 209 readings a second these took 0.14 ms of a reading's 0.41 (profiled 2026-12-18 on the running game: places
+# 34 us, the game's layer 21, the ground's 21, the horse 20, riding 20, the map area 26); together with live_done's
+# results kept (below), memprobe's kept buffers and read_many, the reader went from 12.4% to 7.2% of a core with Link
+# standing still and from 13.2% to 9.0% with him moving (spike/liveprof.py, docs/RESEARCH.md "The live readings' two
+# paces").
+MOMENT_PERIOD = 1 / 30
+
+
+def _slow(name, fn, default=None, period=None, key=None):
+    '''_try(name, fn) at most once every period seconds (SLOW_PERIOD unless given) for this run of the game, else its
+    last value. For what changes rarely (the medallions, R.I.P. and Last Location, the tracked quest, the horse out, the
+    save files): read at every one of the 250 samples a second they were most of a sample's 1.2 ms (the medallions alone
+    two array reads and a height lookup each: profiled 2026-11-17, audit P-1); and for what changes at moments
+    (MOMENT_PERIOD). key: where the value is kept, when two readings share the name their failures are kept under (the
+    status rows' keys: 'riding' is the horse and the riding word, 'layer' the game's layer and the ground's). Read again
+    at once for another run of the game, another layout (LIVE.prof, made anew at each change: a worked-out layout taking
+    the other riding words, health_note, must not be answered by the old words' last value; review 2026-12-18), and a
+    clock that went back.'''
+    key = key or name
+    now, last, prof = time.time(), _SLOW.get(key), getattr(livegame.LIVE, 'prof', None)
+    if (last and last[0] == livegame.LIVE.pid and last[1] is prof
+            and 0 <= now - last[2] < (SLOW_PERIOD if period is None else period)):
+        return last[3]
     v = health._try(name, fn, default)
-    _SLOW[name] = (livegame.LIVE.pid, now, v)
+    _SLOW[key] = (livegame.LIVE.pid, prof, now, v)
     return v
 
 
@@ -1039,17 +1092,18 @@ def live_sample():
         # ('here', with its text) and all of them, in the list's order; 'base' is the area of his last arrival. 'keys':
         # the places' own names (LargeDungeonThunder, LargeDungeonThunder_2F: the dungeon map and its floor he is on,
         # web/dungeon.js).
-        spot = health._try('place', livegame.LIVE.place_now) if livegame.LIVE.proc is not None else None
+        spot = _slow('place', livegame.LIVE.place_now, None, MOMENT_PERIOD) if livegame.LIVE.proc is not None else None
         place = None if spot is None else {'here': spot['here'], 'name': spot['name'], 'base': spot['baseName'],
                                            'all': [p['name'] or p['key'] for p in spot['places']],
                                            'keys': [p['key'] for p in spot['places']]}
-        # The map area he is in, from the game's own area grid (areagrid.py): exact, with no delay.
-        layer = health._try('layer', lambda: link_layer(pos)) if pos else None
-        where =health._try('map', livegame.LIVE.map_name) if pos else None
+        # (the places, the layers, the horse and riding at most MOMENT_PERIOD apart; the map's name at every reading)
+        layer = _slow('layer', lambda: link_layer(pos), None, MOMENT_PERIOD, 'layer: game') if pos else None
+        where = health._try('map', livegame.LIVE.map_name) if pos else None
         quest = _slow('quest', livegame.LIVE.tracked_quest) if pos else None
-        horse, horse_gone = health._try('riding', lambda: livegame.LIVE.horse_now(pos), (None, False)) if pos else (None, False)
+        horse, horse_gone = _slow('riding', lambda: livegame.LIVE.horse_now(pos), (None, False), MOMENT_PERIOD,
+                                  'riding: horse') if pos else (None, False)
         horse_out = _slow('horse out', livegame.LIVE.horse_out) if pos else None
-        riding = health._try('riding', livegame.LIVE.riding) if pos else None
+        riding = _slow('riding', livegame.LIVE.riding, None, MOMENT_PERIOD, 'riding: word') if pos else None
         medallions = _slow('medallions', lambda: mapmarks.medallion_spots(livegame.LIVE.field_array('Vector3Array', savefields.MEDALLIONS),
                                                                  livegame.LIVE.field_array('IntArray', savefields.MEDALLION_SET))) if pos else None
         spots = _slow('spots', live_spots) if pos else None
@@ -1078,7 +1132,7 @@ def live_sample():
                       travel=bool(h and any(r['key'] == 'travel' and r['state'] == 'ok' for r in h['rows'])))
     if pos:
         # (from the game's files, not its memory: after the lock) His layer where the game does not say it, and the
-        # map area he is in on it, from the game's own area grid (areagrid.py): exact, with no delay.
-        layer = sample['layer'] = health._try('layer', lambda: layer_now(pos, layer), layer)
-        sample['area'] = health._try('area', lambda: livegame.LIVE.area_now(pos, layer))
+        # map area he is in on it, from the game's own area grid (areagrid.py): exact, at most MOMENT_PERIOD apart.
+        layer = sample['layer'] = _slow('layer', lambda: layer_now(pos, layer), layer, MOMENT_PERIOD, 'layer: ground')
+        sample['area'] = _slow('area', lambda: livegame.LIVE.area_now(pos, layer), None, MOMENT_PERIOD)
     return sample

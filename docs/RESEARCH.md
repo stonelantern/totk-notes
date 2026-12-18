@@ -1673,6 +1673,67 @@ Another game folder, another `VERSION` or a build that stopped still builds ever
 
 (2026-11-17, audit step 6, profiled on the running game). The server at rest: 1,016 MB to 255 MB, its peak 1,637 MB to 379 MB. numpy's OpenBLAS with one thread (`OPENBLAS_NUM_THREADS`, set before numpy is imported): 24 threads committed 792 MB at import and were slower (50 inverses of 300 x 300: 4.2 s against 0.11 s). One `RomFS` per game folder (`RomFS.shared`), one read of the game's code shared by the searches at attach (`gamecode.text_of`, kept 60 s), `gamecode.sites` a million instructions at a time, the pin search in 16 MB pieces (a region read whole took the peak to 2.8 GB) and in a thread outside the pins' lock. CPU: the horse calculators' vtable learning no longer runs on 1.4.3, where it took about 20 s of a core a minute, and searches again after a doubling wait elsewhere; horse scans that find none back off to `HORSE_BACKOFF` (they ran every half second); no horse scan at all while the horse is far from Link (the game has not loaded it; each scan reads all of its memory, 7 s of a core, and ran every 30 s), the found calculators are looked through `HORSE_LOOK` times a second (1.7 ms of every sample before); the medallions, R.I.P. and Last Location, the tracked quest, the horse out and the save check are read once a second (`_slow`). A sample's median went from 0.84 to 0.31 ms, and the server reading the game 250 times a second takes 7.7% of a core steady (60 s, the game running; it was 13-15% with spikes to 75-79% every 30 s, and 30.7% before the horse scans were stopped while the horse is far). The page: a fixed port (`APP_PORT` 47231, else any free one) so the window's cache and storage last; every file with an ETag and `no-cache` (a 304 when unchanged), tiles `no-store` (they are on disk already), gzip for JSON and text (markers 567 KB to 91 KB); `prefs.js` removes settings the server no longer has. The legend's icons are drawn once (`legendCanvases`: a rebuild went from 64 ms to 0.3 ms), tiles are decoded before their upload (`img.decode`, at most `DECODE_WAIT`).
 
+#### The live readings' two paces
+
+(2026-12-18, on the running game: the main recomp 0.5.2 with game 1.4.3, Link standing in the Depths; a test server
+with one page's stream open, measured by `spike/liveprof.py`.) The sampler had grown to 12.4% of a core since the
+audit's 7.7% (the places, the map area, the game's layer and fast travel's readings were added since): 208 readings a
+second, 0.42 ms each (median), and once a second one of about 50 ms, `live_done` working its strings out over every
+marker inside the live readings' lock while the feed stood still.
+
+What each reading cost, at every reading (`liveprof.py ... prof`, the time of each `health._try` and `_slow` called
+from `live_sample`): the position 95 us; what is found 95 (its once-a-second refresh, spread over the readings); the
+places 34; the map area 26; the game's layer and the ground's 21 each; the horse 20; the riding word 20; the camera 19;
+the facing 18; the loading screen 16; the map's name 16; the warp word 11. The same calls take about twice as long in
+the server as in a tight loop (`position()` 43 us there, quiet): the sampler wakes every 4 ms onto a cold core.
+
+What changed:
+- Two paces (`livedata.MOMENT_PERIOD`, its comment says why 1/30 s): what the page's timed features use stays at every
+  reading (the position, facing, camera, warp word, loading screen and map's name: travel.js compares the warp word,
+  the map and the position of one reading, and `noteLoad` starts the travel's animations from the loading screen's
+  own frame); what changes at moments (the places, the game's layer and the ground's, the map area, the horse, the
+  riding word) is read at most every 1/30 s through `_slow`'s period, the last value sent in between, again at once for
+  another run of the game. Two readings that share the name their failures are kept under (the status rows' keys:
+  'riding', 'layer') keep their values under keys of their own.
+- `live_done` keeps what it worked out while nothing it comes from changed (the flags read, the per-object flags, the
+  save and the game data, by identity): only its reads are left each second, the working out comes back when a flag
+  changes. The scalars it sends (rupees, play time, the temples) are still read at every refresh.
+- `gamedata.read_many` works out its unpacker and whether the type is a vector once per call: `_vec` looked at the
+  format's every character for each of the thousands of fields, most of the refresh's time (profiled).
+- `memprobe.Proc.read` keeps a buffer for each size in each thread for reads of up to 4 KB: 2.9 us a read of 8 bytes
+  instead of 3.8 (40,000 reads), the same bytes (`spike/test_memread.py`, with three threads at once).
+- `Live.position`'s agreement of the copies stops at the first pair that agree instead of counting for every copy:
+  the same answer on 200,000 made-up sets of copies (with duplicates, near and far ones).
+
+Measured as `liveprof.py` says (the code before and after alternately, from a checkout of the earlier commit beside
+this one, three runs each, 40 s of steady state after 20 s): the server's CPU 12.4% of a core (12.2 to 12.6) to 7.2%
+(6.9 to 7.3); a reading 0.42 ms to 0.26 (median), 0.57 to 0.47 (95th percentile); the longest 50 to 52 ms to 22 to 23
+(the save's agreement check every 20 s, which reads all of the game's Bools and Enums, is now the longest); 208 to 216
+readings a second (each takes less time, at the same sleep). Link standing still: the stream sent about one reading a
+second in both.
+
+Link moving (the player walking him for four minutes): the before and after servers side by side over the same 60 s
+(`liveprof.py` with `LIVEPROF_PORT` and `LIVEPROF_AT`), 13.2% of a core to 9.0%, the sampler alone 11.4% to 6.8%; both
+streams sent about 100 readings a second (the game drew about 100 frames a second), 1.3 KB each. The rest of the after
+figure, about 2% of a core, is making and sending those, which this did not change: sending only what changed in a
+reading would be the next gain there. Then two fast travels of the player's, recorded from the stream of a third test
+server: the loading screen's frames came with every reading (1,506 readings, 9 ms apart, 14.5 at the 95th
+percentile), the position jumped about 2 s after each screen opened, and the layer and the map area followed the jump
+within 8 to 20 ms (the Depths to the surface and Hebra Mountains; then Hyrule Field).
+
+The review of 2026-12-18 found that a value kept for 1/30 s could outlive the layout it was read with: a worked-out
+layout switching to the other riding words (`health_note`, `Live.auto_other`) takes 'riding' out of what has been read
+so that the new words prove themselves, and the old words' kept value put it back 4 ms later. `_slow` now keeps the
+layout with each value (`LIVE.prof`, a new dict at every change) and reads again for another one, and for a clock that
+went back. `spike/test_livetiers.py` covers the paces, those resets, the failures' names, the memo's every input and
+the copies' agreement; twelve bugs planted one at a time each failed it.
+
+What is left (`liveprof.py ... prof` after): the readings the timed features need, 4.3% of a core at every reading (the
+position alone 2.3; the facing, camera, loading screen, map's name and warp word 0.3 to 0.5 each); what is found, once
+a second, 1.1; the readings at moments 0.7 together; the rest of the once-a-second ones and the status rows 0.6. Below
+the stack review's 3% (PLANNED.md "The stack, reviewed again") only a native sampler would go: the every-reading set
+in C, as `armwatch.dll` arms fast travel, at the reads' own cost (2.1 us each as a bare call, about 20 a reading).
+
 #### What is written into the game (pins, stamps, an Autobuild) on a build other than 1.4.3
 
 (2026-11-12). On 1.4.3

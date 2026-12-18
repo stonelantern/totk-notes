@@ -7,6 +7,16 @@ import ctypes
 import ctypes.wintypes as wt
 import struct
 import sys
+import threading
+
+# Reads of a few bytes (a pointer, a position, a matrix: most of the live readings, 250 a second) go through a buffer
+# kept for each size in each thread (Proc.read), not one made for every read: 2.9 us a read of 8 bytes instead of 3.8
+# on the running game (40,000 reads, measured 2026-12-18). The bytes are copied out before the read returns, so the
+# buffer is free again at once. Larger reads (the memory searches' chunks) make their own, and so does a size past the
+# first KEEP_SIZES a thread has read (the live readings use a handful: 4, 8, 12, 32, 48, 160 and the loading screen's
+# table of 728 bytes), so a thread that reads many lengths keeps no more than 128 KB.
+KEEP_UP_TO, KEEP_SIZES = 4096, 32
+_KEPT = threading.local()
 
 MAIN_BASE = 0x7000000000
 GUEST_LIMIT = 1 << 39
@@ -144,11 +154,21 @@ class Proc:
         self.close()
 
     def read(self, addr, size):
-        buf = ctypes.create_string_buffer(size)
-        n = ctypes.c_size_t()
+        if size <= KEEP_UP_TO:
+            bufs = getattr(_KEPT, 'bufs', None)
+            if bufs is None:
+                bufs = _KEPT.bufs = {}
+            kept = bufs.get(size)
+            if kept is None:
+                kept = (ctypes.create_string_buffer(size), ctypes.c_size_t())
+                if len(bufs) < KEEP_SIZES:
+                    bufs[size] = kept
+            buf, n = kept
+        else:
+            buf, n = ctypes.create_string_buffer(size), ctypes.c_size_t()
         if not k32.ReadProcessMemory(self.h, addr, buf, size, ctypes.byref(n)):
             return None
-        return buf.raw[:n.value]
+        return buf.raw if n.value == size else buf.raw[:n.value]
 
     def u64(self, addr):
         b = self.read(addr, 8)

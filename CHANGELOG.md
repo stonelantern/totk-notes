@@ -3,6 +3,15 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## Unreleased
+
+- **Lighter on the computer while you play:** the app reads only what changes with every frame (Link's position
+  and facing, the camera, the map's name and a fast travel's warp and loading screen) 250 times a second, what changes
+  at moments (the place he is in, his layer and map area, the horse, riding) 30 times a second, and works out what you
+  have found only when something changed. With the game running, the app's reading of the game went from 12.4% to
+  7.2% of one processor core with Link standing still and from 13.2% to 9.0% with him moving, and the short pause it
+  made once a second went from about 50 ms to about 22. Everything on the map follows the game as before.
+
 ## 1.2.0 (2026-12-07)
 
 - **Fast travel from the map:** a Travel button on the card of every place the game's own map offers Travel on, by

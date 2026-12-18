@@ -146,9 +146,10 @@ player adds fixes and features.
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
 3. **1.2.0, released 2026-12-07:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). The release build's Travel was pressed by the player the same day (a lightroot, through in 14.5 ms, 13 s after the program attached), and the update from a 1.1.1 build passed `update_e2e.py`. All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07), as were every icon kind, the medallions and the timing. Nothing is left.
 4. **1.3.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
-   First the reader's rework (the open list below; decided 2026-12-18): both change `livedata.live_sample`, and 1.3.0's
-   new live values (quest count, weapon level, chest contents, stamina) go into the rework's split between what is
-   read every frame and what is read once a second. Both are measured on the game with the player, before and after.
+   The reader's rework came first (done 2026-12-18, docs/RESEARCH.md "The live readings' two paces"): 1.3.0's new live
+   values (quest count, weapon level, chest contents, stamina) go into its paces, every reading only for what a timed
+   feature needs, else at moments (`livedata.MOMENT_PERIOD`) or once a second, measured on the game with the player,
+   before and after (`spike/liveprof.py`).
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -160,8 +161,9 @@ app is promoted: PyInstaller's loader built from source and the program checked 
 Microsoft's machine learning flags the 1.2.0 program, 3 of 69; item 4 of the first release's list); should Microsoft
 still flag the build to be promoted, the player sends it to Microsoft as a false positive (Microsoft's file
 submission page; it clears only that build, as each build has its own fingerprint). Open, in no
-release yet (the stack review of 2026-12-17 below): the server reads every value 250 times a second while a page is open (7.7% of a core on 2026-11-17:
-read only what changes each frame that often, measured before and after on the game); the offline checks run by
+release yet (the stack review of 2026-12-17 below): a native sampler for the readings made at every reading (the
+review's rule, met: the reader is 7.2% of a core after its rework of 2026-12-18, 4.3 of it that set; in C, as
+`armwatch.dll`, about 1%); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
 first full build (55 to 75 s) before any change to it. Parked: the Korok effects as they move, the
 Daily Bonus.
@@ -216,8 +218,8 @@ asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answe
   - Download: about 8 to 12 MB instead of 27.4 MB.
   - Server memory: about 50 to 100 MB instead of 255 MB at rest (2026-11-17).
   - Server start: about 0.1 to 0.2 s instead of 0.9 s. The window's start is mostly WebView2 and the page.
-  - Reader: about 2% of a core instead of 7.7% (2026-11-17). The floor is a sample's 31 reads at 2.1 µs each as bare
-    Windows calls: 1.6% of a core at 250 a second.
+  - Reader: about 2% of a core instead of 7.7% (2026-11-17; 7.2% after the rework of 2026-12-18). The floor is a
+    sample's 31 reads at 2.1 µs each as bare Windows calls: 1.6% of a core at 250 a second.
   - First full build: perhaps a third of its 55 to 75 s (the app's log).
   - Perhaps fewer antivirus flags than PyInstaller's loader. Signing would be the real answer either way (parked: no
     free way, 2026-12-17), and the app writes into another process in any language.
@@ -227,7 +229,8 @@ asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answe
     and a rewrite of 22,000 lines.
   - C# or Qt: the same rewrite, with no gain over Rust.
 - Reopen when any of these happens:
-  - The reader stays above about 3% of a core after its rework: then a native sampler, as `armwatch.dll` is.
+  - The reader stays above about 3% of a core after its rework: then a native sampler, as `armwatch.dll` is. It did
+    (2026-12-18: 7.2%, docs/RESEARCH.md "The live readings' two paces"): the roadmap's open list.
   - A native part grows past a small leaf function: then Rust for that part, as a DLL.
   - Scanners flag the program: first PyInstaller's loader built from source in the workflow, then Nuitka (the
     audit's note). That changes the packaging, not the language. It happened on 2026-12-18 (3 of 69, Microsoft's
@@ -1483,5 +1486,7 @@ Then: toScreen no longer reads the canvas's size (a layout read, 15 times slower
 marker's look is kept between frames; the dragons' bones are posed without making arrays (3.4 ms to 0.15 with all
 four on screen); one reader of the game for every open page; the large tiles kept are three screens' worth (at least
 40) instead of 140. A frame of the map: 4-6 ms before, about 1 ms after (zoomed out with the four dragons, 1.3 ms).
-Left: the server still reads every value 250 times a second while a page is open (about 3% of a core then; 7.7% on
-2026-11-17, after the audit's step 6, with the readings added since; not measured since fast travel). In the roadmap.
+Then (2026-12-18, docs/RESEARCH.md "The live readings' two paces"): the server read every value 250 times a second
+while a page was open (about 3% of a core then; 7.7% on 2026-11-17; 12.4% on 2026-12-18 with the readings added
+since). Now only what the timed features need is read that often, the rest at moments or once a second: 7.2%, Link
+standing still. The native sampler for the rest is in the roadmap.

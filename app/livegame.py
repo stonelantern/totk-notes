@@ -953,13 +953,7 @@ class Live:
             if place(m) and any(place(v) and max(abs(a - b) for a, b in zip(m, v)) <= self.AGREE for v in chains):
                 pos = list(m)
         else:
-            good = [v for v in chains + mats if place(v)]
-            # The chains reach different objects that each keep a copy of the position, updated at different moments
-            # of a frame: while Link moves they differ by a fraction of a unit. Two within AGREE units is agreement.
-            for v in good:
-                if sum(1 for w in good if max(abs(a - b) for a, b in zip(v, w)) <= self.AGREE) >= 2:
-                    pos = list(v)
-                    break
+            pos = self.agreeing([v for v in chains + mats if place(v)], self.AGREE)
         pos = self._ahead(pos, now, place)
         if pos:
             self.seen = now
@@ -969,6 +963,19 @@ class Live:
             except (OSError, TypeError, struct.error):
                 pass
         return pos
+
+    @staticmethod
+    def agreeing(copies, agree):
+        """The position the copies agree on, as a list, or None: the first copy another one is within agree units of
+        in each of x, y and z. The chains reach different objects that each keep a copy of the position, updated at
+        different moments of a frame: while Link moves they differ by a fraction of a unit. (Pair by pair, stopping at
+        the first that agree: it counted the copies within agree of each one, nine comparisons where one or two decide,
+        at 250 readings a second; the same answer on 200,000 made-up sets of copies, 2026-12-18.)"""
+        for i, v in enumerate(copies):
+            if any(j != i and abs(v[0] - w[0]) <= agree and abs(v[1] - w[1]) <= agree and abs(v[2] - w[2]) <= agree
+                   for j, w in enumerate(copies)):
+                return list(v)
+        return None
 
     def _ahead(self, pos, now, place):
         """pos, or where the game is taking Link once a fast travel's loading screen has begun (see AHEAD)."""
