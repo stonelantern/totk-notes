@@ -73,15 +73,15 @@ important first:
      - The zip: 0 of 65. That count does not show the files inside it: VirusTotal scans those apart, and their own
        reports (looked up by SHA-256) say more.
      - The program, `TotK Notes.exe` (73b47fc6...3777): 3 of 69. Microsoft `Trojan:Win32/Wacatac.B!ml` (a
-       machine-learning verdict, the best-known false alarm on PyInstaller programs), SecureAge "Malicious", Skyhigh
-       `BehavesLike.Win64.Backdoor.wc`.
+       machine-learning verdict, commonly reported on PyInstaller programs), SecureAge "Malicious", Skyhigh
+       `BehavesLike.Win64.Backdoor.wc`. VirusTotal's sandboxes (CAPE, Zenbox, its own Jujubox and Observer) found no
+       detection, no network traffic and no dropped file, and tagged it idle: the three verdicts come from the file,
+       not from anything it did, so a rebuilt loader can change them (not certain).
      - `armwatch.dll`: 1 of 68 (Cynet, "score 100"). `astc.dll`: 0 of 68. `mc_decode.exe`: 0 of 69.
      - Windows Defender on this PC (1.467.51.0, cloud protection on) passes all four unpacked, and its detection
        history is empty.
      Next, before the app is promoted (the roadmap): PyInstaller's loader built from source in the workflow (a fresh
-     loader is not in the scanners' lists of known PyInstaller loaders), then Nuitka if that is not enough. Also the
-     player's if wanted: the program sent to Microsoft as a false positive (Microsoft's file submission page). It
-     would clear only this build: each new build has a new fingerprint.
+     loader is not in the scanners' lists of known PyInstaller loaders), then Nuitka if that is not enough.
    - Code signing is parked (the player, 2026-12-17): the SignPath Foundation application asks for things this project
      cannot meet (its form, read in the session of 2026-11-30), and the other ways to sign cost money (a code-signing
      certificate or a paid signing service). The program ships unsigned, and README.txt tells players how to pass
@@ -146,6 +146,9 @@ player adds fixes and features.
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
 3. **1.2.0, released 2026-12-07:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). The release build's Travel was pressed by the player the same day (a lightroot, through in 14.5 ms, 13 s after the program attached), and the update from a 1.1.1 build passed `update_e2e.py`. All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07), as were every icon kind, the medallions and the timing. Nothing is left.
 4. **1.3.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
+   First the reader's rework (the open list below; decided 2026-12-18): both change `livedata.live_sample`, and 1.3.0's
+   new live values (quest count, weapon level, chest contents, stamina) go into the rework's split between what is
+   read every frame and what is read once a second. Both are measured on the game with the player, before and after.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -154,7 +157,9 @@ player adds fixes and features.
 Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first
 release's list). Code signing is parked (the player, 2026-12-17: no free way the project qualifies for). Before the
 app is promoted: PyInstaller's loader built from source and the program checked on VirusTotal again (2026-12-18:
-Microsoft's machine learning flags the 1.2.0 program, 3 of 69; item 4 of the first release's list). Open, in no
+Microsoft's machine learning flags the 1.2.0 program, 3 of 69; item 4 of the first release's list); should Microsoft
+still flag the build to be promoted, the player sends it to Microsoft as a false positive (Microsoft's file
+submission page; it clears only that build, as each build has its own fingerprint). Open, in no
 release yet (the stack review of 2026-12-17 below): the server reads every value 250 times a second while a page is open (7.7% of a core on 2026-11-17:
 read only what changes each frame that often, measured before and after on the game); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
@@ -190,7 +195,11 @@ asks for native code (`astc.dll`, `armwatch.dll`). The audit of 2026-11-17 answe
 - The update contract is frozen (`updates.py`). Any new program must still be `TotK-Notes.zip` / `TotK Notes/` /
   `TotK Notes.exe` with its `.sha256`, take `--finish-update <pid> <folder>`, write `update/result.json`, and read
   prefs.json, config.json, layouts.json, guide.json and the notes. A rewrite can keep all that, re-proven both ways with
-  `update_e2e.py`.
+  `update_e2e.py`. Before the app is promoted this weighs little: each release had 1 to 4 downloads (2026-12-17), our
+  own checks, so a switch now would strand nobody (the player's point). The other reasons stand on their own.
+- VirusTotal (2026-12-18): the native code that writes into the game (`armwatch.dll`) is flagged by 1 of 68, the
+  PyInstaller-packed program by 3 of 69. What the scanners react to is the packaging, which the loader fix addresses.
+  That is the one place a native program would likely do better.
 - The research is Python (`spike/`, 10,283 non-blank lines that import `app/`). With a Rust core, every finding would
   be made in Python and then ported, for as long as new game builds keep coming.
 - The evidence would start over. Every in-game check made with the player holds for this code, not for a port: fast
