@@ -333,6 +333,46 @@ def check_done():
         check('another slot: worked out again', len(worked) == 8, worked)
 
 
+def check_load():
+    """The game loading another save (its play time jumps) turns the live strings off at the next refresh, not at the
+    next 20-second check, and on again once the shown slot is that save."""
+    a, b = Save(), Save()
+    for f in BOOLS:
+        b.raw['Bool'][f] = 1                # (another playthrough: every flag differs from a's)
+    bools, enums = Table({f: 0 for f in BOOLS}), Table({f: ENUM_NOT for f in ENUMS})
+    play = savefields.PLAYTIME
+    scal = {play: 1000}
+    game = type('Game', (), {})()
+    game.proc, game.pid = object(), 1
+    game._gamedata = lambda typ: bools if typ == 'Bool' else enums
+    game.field = lambda typ, h: scal.get(h)
+    clock = Clock(9000.0)
+    fresh = {'t': 0.0, 'ver': None, 'bits': None, 'states': None, 'merged': {}, 'checked': (0.0, None, False),
+             'cost': 0.0}
+    with patched(livegame, LIVE=game), patched(appstate, STATE=State(a), TILES=None), \
+            patched(livedata, _DONE=fresh, live_heropath=lambda: False), patched(time, time=clock):
+
+        def refresh(seconds=1.5):
+            clock.t += seconds
+            scal[play] += int(seconds)      # (play time runs with the clock)
+            return livedata.live_done()
+        check('the game playing the shown save: live', refresh() is not None)
+        check('... and still a few seconds on', refresh() is not None)
+        # Another save loaded: its flags in the game's data, its play time far from the last.
+        for f in BOOLS:
+            bools.values[f] = 1
+        scal[play] = 250000
+        got = refresh()
+        check('another save loaded: off at the next refresh (it was on for up to 20 s)', got is None, got)
+        appstate.STATE.base = {'path': 'slot_01', 'sv': b, 'flags': set()}
+        got = refresh()
+        check('the shown slot that save: on again', got is not None, got)
+        # The same save loaded again (its play time jumps back): checked again, and on, as its data agrees.
+        scal[play] = 1000
+        got = refresh()
+        check('the same save loaded again: still on', got is not None, got)
+
+
 def check_agreement():
     """Link's position is the first copy another copy agrees with, within the given units in each of x, y and z."""
     a, b, far = (10.0, 2.0, -5.0), (11.5, 2.4, -4.0), (500.0, 2.0, -5.0)
@@ -354,6 +394,7 @@ def main():
     check_paces()
     check_failures()
     check_done()
+    check_load()
     check_agreement()
     done()
 

@@ -16,9 +16,24 @@ async function pollMarks() {
 }
 
 // mine: the reply to the app's own change (POST /api/marks), not a reading of the game: it judges no note.
+// Not read: while the game runs (a save loading, the title screen) the last ones read stay; once it does not run, the
+// save's (main.js pollProgress), pins too (none showed without the game before: the player's list of 2026-11-30, 11).
 function applyMarks(r, mine = false) {
-  marksLive.on = !!(r && r.live);
-  if (!marksLive.on) { if (typeof marksLost === 'function') marksLost(); return; }
+  if (!(r && r.live)) {
+    if (marksLive.on && state.running) return;
+    const was = marksLive.on;
+    marksLive.on = false;
+    if (typeof marksLost === 'function') marksLost();
+    if (!was) return;
+    state.stamps = state.stampsSaved || [];
+    state.pins = state.pinsSaved || [];
+    marksLive.sig = '';
+    updateQuestMarkers();
+    renderFilters();
+    draw();
+    return;
+  }
+  marksLive.on = true;
   // (every reading, the same or not: a removed mark's note goes once it has stayed gone a few readings, focus.js)
   // (Link in the world, out of any loading screen the game's frames show: travel.js loadClock)
   const inWorld = !!state.live && !(typeof loadClock !== 'undefined' && loadClock.on);

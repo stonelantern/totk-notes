@@ -61,8 +61,11 @@ async function pollProgress() {
       state.loot = res.loot || {};
       state.dragonBook = res.dragon_book || {};
       state.pver = res.pver || [];
-      // The save's stamps, unless the game's own are being read live (stamps.js, pollMarks).
-      if (!(typeof marksLive !== 'undefined' && marksLive.on)) state.stamps = res.stamps || [];
+      // The save's stamps and pins, unless the game's own are being read live (stamps.js applyMarks, which goes back to
+      // these once the game stops).
+      state.stampsSaved = res.stamps || [];
+      state.pinsSaved = res.pins || [];
+      if (!(typeof marksLive !== 'undefined' && marksLive.on)) { state.stamps = state.stampsSaved; state.pins = state.pinsSaved; }
       // The save's R.I.P. and Last Location, unless the game's own are being read live (noteSpots).
       state.ripSaved = res.rip || null;
       state.lastLocationSaved = res.last_location || null;
@@ -188,11 +191,14 @@ function noteHorse(res) {
   }
 }
 
-// The Travel Medallions (server: MEDALLIONS), live: shown the moment one is placed or moved. While they cannot be
-// read live, the last save's.
+// The Travel Medallions (server: MEDALLIONS), live: shown the moment one is placed or moved. The last save's only while
+// the game does not run, or before they were first read: while it runs and they cannot be read for a moment (a loading
+// screen, a save loading: the server reads them only with Link in the world), the last ones read stay. They fell back
+// to the save's at every loading screen before (the player's list of 2026-11-30, 11).
 const medallionsLive = { shown: null };
 function noteMedallions(res) {
   const list = res.medallions != null ? res.medallions : null;
+  if (list == null && res.running && medallionsLive.shown != null) return;
   const key = list ? JSON.stringify(list) : null;
   if (key === medallionsLive.shown) return;
   medallionsLive.shown = key;
@@ -202,9 +208,11 @@ function noteMedallions(res) {
 }
 
 // The Last Location flag and the R.I.P. mark (server: live_spots), live: the flag follows the game as it moves it, not
-// only when the game saves. While they cannot be read live, the last save's.
+// only when the game saves. The last save's only while the game does not run or before they were first read; a moment
+// they cannot be read keeps the last ones (as the medallions).
 const spotsLive = { on: false, shown: null };
 function noteSpots(res) {
+  if (!res.spots && res.running && spotsLive.on) return;
   const s = res.spots || null, key = JSON.stringify(s);
   if (key === spotsLive.shown) return;
   spotsLive.shown = key;
@@ -215,10 +223,12 @@ function noteSpots(res) {
   draw();
 }
 
-// Dispensers' items read live from the game (server.py live_seen); the save's until then.
+// Dispensers' items read live from the game (server.py live_seen); the save's until then, and again once the game stops
+// (a moment they cannot be read while it runs keeps the last ones, as the medallions).
 let liveSeen = false, savedSeen = {};
 function noteSeen(res) {
   const on = !!res.seen;
+  if (!on && res.running && liveSeen) return;
   if (on) {
     // Only when it differs, so the map and the lists are not made again for nothing.
     if (JSON.stringify(res.seen) !== JSON.stringify(state.seen)) { state.seen = res.seen; draw(); }

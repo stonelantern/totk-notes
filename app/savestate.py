@@ -257,7 +257,7 @@ class SaveState:
         tracked = sv.get('UInt', savefields.TRACKED_QUEST)
         tracked = next((i for i, q in enumerate(self.adventure['quests']) if savefields.h(q['id']) == tracked), -1)
         return {'loot': self.chest_loot(level), 'done': bits, 'states': states, 'seen': seen, 'shown': shown, 'travel': travel, 'stats': stats, 'tiles': tiles_, 'compendium': book, 'tracked': tracked,
-                'quests': quests, 'qoff': qoff, 'profiles': profiles, 'pver': pver, 'dragon_book': self.dragon_book, 'stamps': self.stamps(sv),
+                'quests': quests, 'qoff': qoff, 'profiles': profiles, 'pver': pver, 'dragon_book': self.dragon_book, 'stamps': self.stamps(sv), 'pins': self.pins(sv),
                 'last_location': self.spot(sv.get('Vector3', savefields.FRONTIER_POS), path),
                 'medallions': mapmarks.medallion_spots(sv.get('Vector3Array', savefields.MEDALLIONS), sv.get('IntArray', savefields.MEDALLION_SET)),
                 'horse': {'out': (sv.get('Int', savefields.HORSE_OUT) if sv.get('Int', savefields.HORSE_OUT) is not None else -1) >= 0,
@@ -543,4 +543,21 @@ class SaveState:
             layer = names(savefields.STAMP_LAYER)[hashes(savefields.STAMP_LAYER).index(l)] if l in hashes(savefields.STAMP_LAYER) else ''
             if k > 0 and layer in savefields.STAMP_LAYERS:
                 out.append({'pos': [round(p[0], 1), round(p[1], 1)], 'layer': savefields.STAMP_LAYERS[layer], 'symbol': k - 1})
+        return out
+
+    def pins(self, sv):
+        """The six pins placed on the map, as mapmarks.marks_sample gives the game's own: [{pos [x, z], y, layer, colour
+        (0 Red ... 5 LightBlue)}], with no slot (a pin is removed in the game, not in a save), the layer worked out as
+        the live one's (mapmarks.pin_layer). Before 2026-12-18 no pin showed without the game (the player's list of
+        2026-11-30, 11)."""
+        pos = sv.get('Vector3Array', savefields.PIN_POS)
+        col = sv.get('EnumArray', savefields.PIN_ENUM)
+        if not (isinstance(pos, list) and isinstance(col, list)):
+            return []
+        values = (self.enum_array.get(savefields.PIN_ENUM) or {}).get('Values') or []
+        out = []
+        for p, c in zip(pos, col):
+            k = values.index(c) if c in values else 0
+            if k > 0:                       # (the first value is Invalid: no pin in that place)
+                out.append({'pos': [p[0], p[2]], 'y': p[1], 'layer': mapmarks.pin_layer(p[1], p[0], p[2]), 'colour': k - 1})
         return out

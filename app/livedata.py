@@ -143,8 +143,12 @@ def live_seen():
 # Enums) instead of the save file, so a pickup shows the moment the game has it, not when it saves. The per-object
 # flags (most chests, Addison signs, Old map spots: Bool64bitKey) are the game's own table of them (gamedata.py object_flags).
 # Only used while the game's data agrees with the shown slot's save on 98% of its Bools and all its Enums (checked
-# every 20 s: loading another slot, or another game's data, turns it off), and a value caught mid-write keeps its last.
+# every 20 s, and right after the game loads a save: loading another slot, or another game's data, turns it off), and a
+# value caught mid-write keeps its last.
 LIVE_DONE_AGREE = 0.98
+# Seconds after the game loads a save (play_jump) in which the agreement is checked at every refresh: played_check's
+# own wait for the loaded data to settle before it matches the slots (five checks a second apart).
+LOAD_SETTLE = 5.0
 
 
 _DONE = {'t': 0.0, 'ver': None, 'bits': None, 'states': None, 'merged': {}, 'checked': (0.0, None, False),
@@ -742,9 +746,12 @@ def live_done():
     if lb is None or le is None:
         _DONE['ver'] = None
         return None
-    # Agreement with the shown slot's save, over every Bool and Enum it has (every 20 s, and when the slot changes).
+    # Agreement with the shown slot's save, over every Bool and Enum it has (every 20 s, and when the slot changes); and
+    # at every refresh for LOAD_SETTLE seconds after the game loaded a save (play_jump): before, the loaded save's flags
+    # were laid over the shown slot's for up to 20 s when it was another one (the player's list of 2026-11-30, 11), and a
+    # single check at the load can catch the loaded data before it has settled (played_check waits as long).
     when, key, ok = _DONE['checked']
-    if key != (id(gb), base['path']) or now - when > 20:
+    if key != (id(gb), base['path']) or now - when > 20 or now - _DONE.get('jump_t', -99.0) <= LOAD_SETTLE:
         hs = list(sv.raw.get('Bool', {}))
         allb = gb.read_many('Bool', hs) or {}
         agree = sum(1 for f in hs if f in allb and allb[f] == int(bool(sv.get('Bool', f))))
