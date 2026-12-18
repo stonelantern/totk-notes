@@ -143,9 +143,13 @@ class SaveState:
             # Whether the game is playing it is part of the version, so the page hears of it.
             return {**result, 'played': played, 'version': f'{pick["slot"]}:{pick["mtime"]}:{int(played)}'}
 
-    def match_slot(self):
-        """The slot whose save the running game's data matches best (fewest Bools and Enums that differ, ties to the
-        newest), if within LIVE_DONE_AGREE of it; else None. Right after a save is loaded, it matches exactly."""
+    def match_slot(self, play=None):
+        """The slot whose save the running game's data matches best (fewest Bools and Enums that differ), if within
+        LIVE_DONE_AGREE of it; else None. Right after a save is loaded, it matches exactly. Saves of one playthrough
+        often share every flag (on the game, 2026-12-18: the save just loaded, play time 395,964 s, tied with an
+        autosave written later from an older one, 393,267 s, and the newer, the wrong one, was taken): among those
+        that tie, the one whose saved play time is the nearest at or below the game's own (play: the live PLAYTIME,
+        which counts on from the loaded save's), then the newest."""
         gb, ge = livegame.LIVE._gamedata('Bool'), livegame.LIVE._gamedata('Enum')
         if not gb or not ge:
             return None
@@ -172,9 +176,15 @@ class SaveState:
         for s, sv in saves:
             off = (sum(1 for f in hs if f in allb and allb[f] != int(bool(sv.get('Bool', f)))) +
                    sum(1 for f in es if f in alle and alle[f] != sv.get('Enum', f)))
-            if off <= (1 - livedata.LIVE_DONE_AGREE) * (len(hs) + len(es)) and (
-                    best is None or (off, -s['mtime']) < (best[0], -best[1]['mtime'])):
-                best = (off, s)
+            if off > (1 - livedata.LIVE_DONE_AGREE) * (len(hs) + len(es)):
+                continue
+            # (a save the game's play time has not reached yet cannot be the one loaded: no gap; 2 s for the moment
+            # between a save being written and its play time being read)
+            saved = sv.get('UInt', savefields.PLAYTIME)
+            gap = play - saved if play is not None and saved is not None and saved <= play + 2 else float('inf')
+            key = (off, gap, -s['mtime'])
+            if best is None or key < best[0]:
+                best = (key, s)
         return best[1]['slot'] if best else None
 
     def evaluate(self, path):

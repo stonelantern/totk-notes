@@ -965,8 +965,9 @@ def pictures_check():
 # The page shows the save the running game plays (asked 2026-11-10: no slot picker). It is found by matching, not by
 # any field naming a slot: when a save is loaded (the play time counter jumps back or ahead of the clock, or first
 # appears) the game's Bools and Enums are compared with every slot's save (SaveState.match_slot), and the loaded one
-# matches exactly (checked on the 6 slots of this PC: 0 differences against 7 to 17 for the others, two slots saved
-# at the same spot tied at 0, the newer taken). The choice then holds while he plays, since other slots of the same
+# matches exactly (checked on the 6 slots of this PC: 0 differences against 7 to 17 for the others; slots that tie are
+# told apart by the play time, the loaded one's being the nearest at or below the game's, 2026-12-18: the newer of
+# two that tied had been taken, the wrong one). The choice then holds while he plays, since other slots of the same
 # playthrough also differ by only a few flags; a save the game writes takes over (it is the game as it is now).
 # Without the game, the newest save.
 _PLAYED = {'t': 0.0, 'play': None, 'at': 0.0, 'mtimes': None, 'repick': 0}
@@ -997,7 +998,7 @@ def played_check():
             _PLAYED['repick'] = 0
     _PLAYED['mtimes'] = mt
     if _PLAYED['repick'] and play:
-        best = appstate.STATE.match_slot()
+        best = appstate.STATE.match_slot(play)
         if best is not None:
             appstate.STATE.played = best
         _PLAYED['repick'] -= 1
