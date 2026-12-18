@@ -163,7 +163,9 @@ still flag the build to be promoted, the player sends it to Microsoft as a false
 submission page; it clears only that build, as each build has its own fingerprint). Open, in no
 release yet (the stack review of 2026-12-17 below): a native sampler for the readings made at every reading (the
 review's rule, met: the reader is 7.2% of a core after its rework of 2026-12-18, 4.3 of it that set; in C, as
-`armwatch.dll`, about 1%); the offline checks run by
+`armwatch.dll`, that set about 1%, the reader about 3% with Link standing still and 5% with him moving, as the rest
+stays in Python: docs/RESEARCH.md "The live readings' two paces"); the stream sending only what changed in a reading
+(about 2% of a core with Link moving: 100 readings a second of 1.3 KB, every value each time); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
 first full build (55 to 75 s) before any change to it. Parked: the Korok effects as they move, the
 Daily Bonus.

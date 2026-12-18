@@ -1010,7 +1010,7 @@ SLOW_PERIOD = 1.0    # seconds between readings of what changes rarely
 # keeps following the next); the riding mark; and the horse's icon, which the page does not interpolate: at the Unlocked
 # frame rate it now moves 30 times a second, a horse cantering at 12 units a second (health.py BESIDE_PACE's note) 0.4
 # units at a time. A fast travel on the game (2026-12-18, two, the player's) had the layer and the map area follow the
-# position's jump within 8 to 20 ms. What the timed features use stays at every reading: Link's position and facing,
+# position's jump within 4 to 20 ms. What the timed features use stays at every reading: Link's position and facing,
 # the camera, the warp word, the loading screen's frames and the map's name (travel.js compares the warp word, the map
 # and the position of one reading; noteLoad starts the travel's animations from the frame the game is at). At every one
 # of 209 readings a second these took 0.14 ms of a reading's 0.41 (profiled 2026-12-18 on the running game: places

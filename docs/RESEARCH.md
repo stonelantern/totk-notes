@@ -1715,11 +1715,12 @@ second in both.
 Link moving (the player walking him for four minutes): the before and after servers side by side over the same 60 s
 (`liveprof.py` with `LIVEPROF_PORT` and `LIVEPROF_AT`), 13.2% of a core to 9.0%, the sampler alone 11.4% to 6.8%; both
 streams sent about 100 readings a second (the game drew about 100 frames a second), 1.3 KB each. The rest of the after
-figure, about 2% of a core, is making and sending those, which this did not change: sending only what changed in a
-reading would be the next gain there. Then two fast travels of the player's, recorded from the stream of a third test
-server: the loading screen's frames came with every reading (1,506 readings, 9 ms apart, 14.5 at the 95th
-percentile), the position jumped about 2 s after each screen opened, and the layer and the map area followed the jump
-within 8 to 20 ms (the Depths to the surface and Hebra Mountains; then Hyrule Field).
+figure, about 2% of a core, is making and sending those, which this did not change (sending only what changed in a
+reading: PLANNED.md's roadmap). The code as committed, measured once more the same way: 7.23%, Link standing still.
+Then two fast travels of the player's, recorded from the stream of a third test server: the loading screen's frames
+came with every reading (1,506 readings, 9 ms apart, 14.5 at the 95th percentile), the position jumped about 2 s after
+each screen opened, and the layer and the map area followed the jump within 20 ms and 4 ms (the Depths to the surface
+and Hebra Mountains; then Hyrule Field).
 
 The review of 2026-12-18 found that a value kept for 1/30 s could outlive the layout it was read with: a worked-out
 layout switching to the other riding words (`health_note`, `Live.auto_other`) takes 'riding' out of what has been read
@@ -1730,9 +1731,11 @@ the copies' agreement; twelve bugs planted one at a time each failed it.
 
 What is left (`liveprof.py ... prof` after): the readings the timed features need, 4.3% of a core at every reading (the
 position alone 2.3; the facing, camera, loading screen, map's name and warp word 0.3 to 0.5 each); what is found, once
-a second, 1.1; the readings at moments 0.7 together; the rest of the once-a-second ones and the status rows 0.6. Below
-the stack review's 3% (PLANNED.md "The stack, reviewed again") only a native sampler would go: the every-reading set
-in C, as `armwatch.dll` arms fast travel, at the reads' own cost (2.1 us each as a bare call, about 20 a reading).
+a second, 1.1 (0.84 with read_many's change); the readings at moments 0.7 together; the rest of the once-a-second ones
+and the status rows 0.6. Under the stack review's 3% (PLANNED.md "The stack, reviewed again") only a native sampler
+would go: the every-reading set in C, as `armwatch.dll` arms fast travel, at the reads' own cost (2.1 us each as a bare
+call, about 20 a reading), about 1% of a core instead of 4.3. The rest stays in Python, so the reader would be about
+3% of a core with Link standing still and about 5% with him moving (the stream's 2%).
 
 #### What is written into the game (pins, stamps, an Autobuild) on a build other than 1.4.3
 
