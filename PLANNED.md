@@ -145,11 +145,15 @@ player adds fixes and features.
 2. **1.1.x:** fixes from the player's checklist pass on the rows of 1.1.0 (fairy1, pin12, pin13, pin15, pin16, pn3,
    chasm1, dmap3, map9, map20, live44, start12, start13, card1), released as they come.
 3. **1.2.0, released 2026-12-07:** fast travel from the map (route A), moved ahead of live-first by the player (2026-12-07). The release build's Travel was pressed by the player the same day (a lightroot, through in 14.5 ms, 13 s after the program attached), and the update from a 1.1.1 build passed `update_e2e.py`. All six gates passed 2026-12-01, the last two watched by the player: the app made the game fast travel. The app's side is built and audited (2026-12-02); the map-close, `assume_focus = 0` and the game brought forward by Travel were run on the game with the player (2026-12-07), as were every icon kind, the medallions and the timing. Nothing is left.
-4. **1.3.0:** live first, save fallback (the 2026-11-30 list, 11); the Stamp Box's button colours from the game's files.
-   The reader's rework came first (done 2026-12-18, docs/RESEARCH.md "The live readings' two paces"): 1.3.0's new live
-   values (quest count, weapon level, chest contents, stamina) go into its paces, every reading only for what a timed
-   feature needs, else at moments (`livedata.MOMENT_PERIOD`) or once a second, measured on the game with the player,
-   before and after (`spike/liveprof.py`).
+4. **1.3.0, released 2026-12-18:** live first, save fallback (the 2026-11-30 list, 11: every gap closed, "Live first,
+   save fallback" below), the Stamp Box's buttons from the game's own part (with its look for a pin colour already
+   placed), Link's stamina on the Link card (the game's own wheel, docs/RESEARCH.md "Link's stamina"), and the reader's
+   rework first (docs/RESEARCH.md "The live readings' two paces": 12.4% of a core to 7.2% with Link still, 13.2% to 9.0%
+   moving). Checked on the game by Claude (the player's leave, 2026-12-18): another save loaded while the game ran (its
+   slot shown 5.1 s after Load, after a fix of the slot matching), stamps and pins held through a fast travel's loading
+   screen, pins from the save with the game closed, the stamina wheel against a frame of the game's own HUD and the
+   HUD's arcs during a refill, the Stamp Box's placed look against the game's box. On the player's checklist: live63 to
+   live68, sbox1.
 5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 6. **2.1.0:** the Autobuild share card; builds imported from another save.
 7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -170,8 +174,8 @@ GitHub Actions on every push (the checks that need the game's files skip when `c
 first full build (55 to 75 s) before any change to it; the stamina wheel's red sprint stretch, flash when full and the
 extra stamina's wheel (docs/RESEARCH.md "Link's stamina": the first is set by the game's code, the HUD's own
 animation frames would give it); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
-them now): keys reach the menus and move Link, but in the field Link neither jumps nor sprints from them, so the
-recomp's input script (`TOTK_INPUT_SCRIPT`) or test pad (`TOTK_TEST_PAD`) is next. Parked: the Korok effects as they
+them now): keys reach the menus and move Link; jump and sprint did not answer, likely because this game has Jump on
+B (Left Shift) and Put Away on X (Space), to try that way first (docs/RESEARCH.md "Link's stamina"). Parked: the Korok effects as they
 move, the Daily Bonus.
 
 **Released:**
@@ -187,6 +191,9 @@ move, the Daily Bonus.
 - 1.2.0 (2026-12-07), commit 262e305 on main: fast travel from the map. Checked by run_tests.py, pyflakes, the
   reviews of 2026-12-02, update_e2e.py from a 1.1.1 build, the GitHub Actions build of the tag, and the player
   pressing Travel in the release build (a lightroot, through in 14.5 ms).
+- 1.3.0 (2026-12-18), from main at the tag v1.3.0: live first, the stamina wheel, the Stamp Box's own buttons, the
+  lighter reader. Checked by run_tests.py, pyflakes, the reviewer (its findings fixed), update_e2e.py from a 1.2.0 build
+  (built from its tag), the GitHub Actions build of the tag, and Claude's own checks on the running game.
 
 ## The stack, reviewed again (2026-12-17)
 

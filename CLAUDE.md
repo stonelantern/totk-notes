@@ -257,9 +257,10 @@ build) before and after the user's in-game action, diff, and look the hashes up 
 Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
 `spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
 
-## Where things stand (2026-12-17)
-- Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1 and 1.2.0 (2026-12-07, fast travel from the map). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.3.0, live first). The audit (`AUDIT 2026-11-17.md`) is
+## Where things stand (2026-12-18)
+- Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map) and 1.3.0 (2026-12-18, live
+  first, the stamina wheel). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: 2.0.0,
+  the map on a phone or tablet). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

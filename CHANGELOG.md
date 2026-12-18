@@ -3,7 +3,7 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased
+## 1.3.0 (2026-12-18)
 
 - **Link's stamina on the Link card:** the game's own stamina wheel beside the hearts, read live from the game 30
   times a second and drawn the way the game draws its own (the wheel's rings, colours and animations from the game's

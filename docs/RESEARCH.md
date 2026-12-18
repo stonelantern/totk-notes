@@ -1670,7 +1670,11 @@ dump's constant buffers hold only their first 16 values per draw group, so the s
 in it. On the running game with Link at rest, the stamina set to 1,000 in his object (a data write, for the test) and
 left to refill, the HUD's arcs, measured on screen captures of the wheel's region (`hud_track`, 343 in 2.4 s), matched
 the named field from 1,000 to 3,000 within 5 to 20 (a frame of refill, and the capture's detector stopping short of
-the soft edge); the HUD hides the wheel once full (the card keeps showing it, as it does the hearts). The card's wheel
+the soft edge); the HUD hides the wheel once full (the card keeps showing it, as it does the hearts). (A first
+try held the stamina at 1,800 by writing it every few milliseconds while the game refilled it: the HUD showed 0.91 of
+the second wheel against the field's 1,820 at the capture. Python's 2 ms sleep lasts about 15 ms on Windows, so the
+value sawed between the write and the refill and the HUD's frame did not follow it down at once; the refill left alone
+is the measurement above.) The card's wheel
 is the shader's arithmetic per texel at the pictures' own 82 x 82, put together in linear light and shrunk to 20 pixels
 (`spike/test_stamina.js` checks it against the dumped frame's arcs and the shader's rules).
 
@@ -1680,11 +1684,12 @@ s) 6.93% against 7.60%, the stream sending 20.8 readings a second against 1.2 (e
 sends every frame anyway). The page draws the wheel only when what it shows changes: 0.40 ms in the app's page (0.49
 before keeping to the texels a ring covers), about 1% of a core while the stamina moves.
 
-**Not found.** Keys sent to the game (SendInput, scan codes or virtual keys) move Link (W), open the map (M) and the
-inventory (Tab), and act as B and X in the menus (Left Shift closed the map, Space toggled Hero's Path), but in the
-field Link neither jumped (Space) nor sprinted (Left Shift held while W was) on 2026-12-18, standing in open grass;
-why is not known (the recomp's own input script, `TOTK_INPUT_SCRIPT`, and its test pad, `TOTK_TEST_PAD`, are the next
-ways to try).
+**Keys for Claude's own tests.** Keys sent to the game (SendInput, scan codes or virtual keys) move Link (W), open the
+map (M) and the inventory (Tab), and act as B and X in the menus (Left Shift closed the map, Space toggled Hero's Path),
+but in the field Link neither jumped (Space) nor sprinted (Left Shift held while W was) on 2026-12-18. The likely
+reason, seen later the same day on the game's own controls screen (System, Basic Controls): this player's game has Jump
+on B (Left Shift) and Put Away on X (Space), not the default X and B, so the jump was sent to the wrong button and the
+sprint key jumped instead; not yet tried that way.
 
 #### The map's view cone, settled from the game's own frame
 
@@ -2006,7 +2011,9 @@ the box before and after; an earlier answer of the player's that it looked the s
 The game puts the glyph over the button in linear light, where 16/255 of it shows as a dull glyph; a canvas over the
 page is put together in sRGB, where it all but vanishes, so the app puts that look over its button's own colour in
 linear light and makes the pixels opaque (fitted where the usual look sits: the 16/255 glyph alone is below the fit's
-threshold). It replaced a dimmed copy of the usual look (opacity 0.45, invented).
+threshold). It replaced a dimmed copy of the usual look (opacity 0.45, invented). Seen in passing, not looked into:
+while the player was in the game's Stamp Box, the live pins read by the app went between none and one within a second
+and changed colour (red, yellow, blue), likely the game's preview of the pin under the box's cursor in its pin arrays.
 
 ## Fast travel from the app (route A) (2026-12-01)
 
