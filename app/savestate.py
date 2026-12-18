@@ -251,8 +251,7 @@ class SaveState:
             keys = [v['key'] for v in p['versions']]
             return keys.index(key) if key in keys else len(keys) - 1
         pver = [version(p) for p in self.adventure['profiles']]
-        stats['quests'] = [sum(1 for q, i in zip(self.adventure['quests'], quests) if i == len(q['values']) - 1),
-                           len(quests)]
+        stats['quests'] = self.quests_done(quests)
         qoff = self.quest_off(quests, sv)
         tracked = sv.get('UInt', savefields.TRACKED_QUEST)
         tracked = next((i for i, q in enumerate(self.adventure['quests']) if savefields.h(q['id']) == tracked), -1)
@@ -263,6 +262,20 @@ class SaveState:
                 'horse': {'out': (sv.get('Int', savefields.HORSE_OUT) if sv.get('Int', savefields.HORSE_OUT) is not None else -1) >= 0,
                           'pos': list(sv.get('Vector3', savefields.HORSE_POS) or ())},
                 'rip': self.spot(self.footprint_value('Vector3', savefields.DEAD_POS, path), path)}
+
+    def quests_done(self, quests):
+        """[cleared, all] of the quests and adventures, from each one's step index (quests, as evaluate gives them): a
+        quest is cleared at its last value (Complete). The Achievements' Quest Challenger counts these (book.js)."""
+        return [sum(1 for q, i in zip(self.adventure['quests'], quests) if i == len(q['values']) - 1), len(quests)]
+
+    def sensor_fields(self):
+        """The GameData Ints the weapon level is summed from (levelsensor.points: each enemy's defeats and the four
+        bonus counters), in a fixed order; [] without the level sensor's table."""
+        if not self.sensor:
+            return []
+        if getattr(self, '_sensor_fields', None) is None:
+            self._sensor_fields = sorted({h for row in self.sensor['points'] for h in row[:5]})
+        return self._sensor_fields
 
     def chest_loot(self, level):
         """{marker index: [what it holds, its icons]} for each chest whose weapon the game turns into another, or gives

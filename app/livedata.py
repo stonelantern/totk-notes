@@ -13,6 +13,7 @@ import boolexp                      # noqa: E402
 import appstate  # noqa: E402
 import gameassets  # noqa: E402
 import health  # noqa: E402
+import levelsensor  # noqa: E402
 import livegame  # noqa: E402
 import mapmarks  # noqa: E402
 import savefields  # noqa: E402
@@ -799,7 +800,22 @@ def live_done():
         v = livegame.LIVE.field(typ, name if isinstance(name, int) else savefields.h(name))
         if v is not None:
             stats[key] = v / scale if scale != 1 else v
-    return _done_version(now, t0, bits, states, quests, qoff, tiles, shown, travel, book, stats)
+    # The weapon level, from the game's own counters of the enemies Link defeated (levelsensor.py: 325 Ints, one read
+    # of the game's Int table, 0.6 ms), and what the chests whose weapon the game upgrades hold at it: live, not from
+    # the last save (the player's list of 2026-11-30, 11). A counter that could not be read keeps its last good value,
+    # else the save's, as the flags do; worked out again only when one changed.
+    fields = appstate.STATE.sensor_fields()
+    gi = livegame.LIVE._gamedata('Int') if fields else None
+    ints = gi.read_many('Int', fields) if gi else None
+    if ints:
+        m.update({('i', f): v for f, v in ints.items()})
+    have = tuple(m.get(('i', f), sv.get('Int', f)) for f in fields)
+    lv = _DONE.get('level')
+    if not (lv and lv[0] is appstate.STATE and lv[1] == have):
+        level = levelsensor.weapon_level(appstate.STATE.sensor, lambda f: m.get(('i', f), sv.get('Int', f))) if fields else None
+        lv = _DONE['level'] = (appstate.STATE, have, level, appstate.STATE.chest_loot(level))
+    stats['weapon_level'] = None if lv[2] is None else round(lv[2], 2)
+    return _done_version(now, t0, bits, states, quests, qoff, tiles, shown, travel, book, stats, lv[3])
 
 
 def _done_from(m, sv, flags):
@@ -846,14 +862,19 @@ def _done_from(m, sv, flags):
         counts[mk['type']] = (n + 1, d + (b == '1'))
     k_n, k_d = counts.get('korok', (0, 0))
     c_n, c_d = counts.get('korok_carry', (0, 0))
+    # (the quests cleared too, by the save's own rule: only the save's count showed before, the player's list of
+    # 2026-11-30, 11)
     sums = {'counts': counts, 'korok_seeds': [k_d + 2 * c_d, k_n + 2 * c_n],
             'places': [sum(bo(f) for f in appstate.STATE.visit_fields), len(appstate.STATE.visit_fields)],
-            'compendium': [sum(c != '0' for c in book), len(book)]}
+            'compendium': [sum(c != '0' for c in book), len(book)],
+            'quests': appstate.STATE.quests_done(quests)}
     return bits, states, quests, qoff, shown, travel, tiles, book, sums
 
 
-def _done_version(now, t0, bits, states, quests, qoff, tiles, shown, travel, book, stats):
-    """live_done's last step: a new version when anything the page is sent changed (or Hero's Path grew)."""
+def _done_version(now, t0, bits, states, quests, qoff, tiles, shown, travel, book, stats, loot):
+    """live_done's last step: a new version when anything the page is sent changed (or Hero's Path grew). loot: what
+    the upgraded chests hold, which follows the weapon level in stats (a new level makes a new version)."""
+    _DONE['loot'] = loot
     hp_changed = live_heropath()
     if tiles != _DONE.get('tiles'):
         _DONE['tiles_load'] = now - _DONE.get('jump_t', -99.0) < 3

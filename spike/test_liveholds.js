@@ -64,4 +64,21 @@ check('... and the save\'s stamps', shows(ms.stamps) === shows(ms.stampsSaved), 
 ms.running = true;
 M.applyMarks(marks);
 check('the game read again: its own once more', shows(ms.pins) === shows(marks.pins), ms.pins);
-done();
+
+// What the upgraded chests hold (main.js noteDone): the game's, at its live weapon level, while what is found is read
+// live; the save's again once it is not.
+(async () => {
+  const ds = { loot: { 0: ['saved'] }, stats: null };
+  const reply = { ver: 1, done: '01', states: '00', loot: { 0: ['live'] }, stats: { weapon_level: 3 } };
+  const D = loadParts(['main.js'], ['savedDone', 'savedStats', 'mergedStats', 'liveDone', 'doneChanged', 'noteDone'], {
+    state: ds, renderFilters: () => {}, draw: () => {}, renderStats: () => {},
+    getJSON: () => Promise.resolve(reply),
+  });
+  D.savedDone = '00'; D.savedLoot = { 0: ['saved'] }; D.savedStats = {};
+  D.noteDone({ dv: 1 });
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  check('live: the game\'s chest contents', shows(ds.loot) === shows(reply.loot), ds.loot);
+  D.noteDone({ dv: null });
+  check('live off: the save\'s chest contents again', shows(ds.loot) === shows({ 0: ['saved'] }), ds.loot);
+  done();
+})();

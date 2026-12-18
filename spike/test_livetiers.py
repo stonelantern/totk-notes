@@ -23,6 +23,7 @@ import livedata  # noqa: E402
 import livegame  # noqa: E402
 import mapmarks  # noqa: E402
 import savefields  # noqa: E402
+import savestate  # noqa: E402
 
 # The pace of the readings that change at moments, from its rule (the page's default 30 frames a second), not taken
 # from the code's constant.
@@ -241,6 +242,11 @@ class State:
             {'type': 'shrine', 'done': {'enum': ENUMS[0], 'is': ENUM_DONE}}]
         self.quest_fields = self.book_fields = self.visit_fields = []
         self.tile_exp, self.enum_values = None, {}
+        self.adventure, self.sensor = {'quests': []}, None
+
+    quests_done = savestate.SaveState.quests_done
+    sensor_fields = savestate.SaveState.sensor_fields
+    chest_loot = savestate.SaveState.chest_loot
 
     def live_refs(self):
         return BOOLS[:3], ENUMS[:1]
@@ -373,6 +379,84 @@ def check_load():
         check('the same save loaded again: still on', got is not None, got)
 
 
+def check_level():
+    """The weapon level and what the upgraded chests hold, live: from the game's own defeat counters, worked out again
+    when one changes, a counter that cannot be read keeping its last value; and the quests cleared, live."""
+    import levelsensor
+    n_h, nd_h, gj_h, ja_h, hs_h = (savefields.h(f'TestDefeated{k}') for k in range(5))
+    quest = savefields.h('TestQuestStep')
+    # One enemy kind worth 2 points a defeat, up to 100; the level is the points times WeaponAttackPowerRate (0.5).
+    sensor = {'points': [(n_h, nd_h, gj_h, ja_h, hs_h, 2.0, 100, False)],
+              'rates': {'WeaponAttackPowerRate': 0.5, 'NoDamageDefeatedRate': 0.0, 'HeadShotRate': 0.0,
+                        'GuardJustRate': 0.0, 'BossPlayerSkillPonintRate': 1.0},
+              # A sword series: a chest's Traveler's Sword becomes the Soldier's above level 0 up to 5, the Knight's
+              # (with a bonus) above that (levelsensor.pick).
+              'groups': [[['Sword_1', 0.0, False, "Traveler's Sword", None], ['Sword_2', 5.0, False, "Soldier's Broadsword", None],
+                          ['Sword_3', 20.0, True, "Knight's Broadsword", None]]]}
+
+    class LevelState(State):
+        def __init__(self, sv):
+            super().__init__(sv)
+            self.sensor, self.upgrades = sensor, {0: {'group': 0, 'actor': 'Sword_1', 'rest': ''}}
+            self.adventure = {'quests': [{'values': ['NotReady', 'Ready', 'Complete']}]}
+            self.quest_fields = [quest]
+
+        def live_refs(self):
+            return BOOLS[:3], ENUMS[:1] + [quest]
+
+        def test_state(self, expr, bo, en):
+            if expr and expr.get('enum') == quest:
+                return str([savefields.h(n) for n in ('NotReady', 'Ready', 'Complete')].index(en(quest)))
+            return '0'
+    sv = Save()
+    sv.raw['Enum'][quest] = savefields.h('NotReady')
+    sv.raw['Int'] = {n_h: 0}
+    sv.get = lambda typ, f: sv.raw.get(typ, {}).get(f)
+    enum_values = {f: ENUM_NOT for f in ENUMS}
+    enum_values[quest] = savefields.h('NotReady')
+    bools, enums = Table({f: 0 for f in BOOLS}), Table(enum_values)
+    ints = Table({n_h: 10, nd_h: 0, gj_h: 0, ja_h: 0, hs_h: 0})
+    game = type('Game', (), {})()
+    game.proc, game.pid = object(), 1
+    game._gamedata = lambda typ: {'Bool': bools, 'Enum': enums, 'Int': ints}[typ]
+    game.field = lambda typ, h: None
+    worked = []
+    real = levelsensor.weapon_level
+    clock = Clock(20000.0)
+    fresh = {'t': 0.0, 'ver': None, 'bits': None, 'states': None, 'merged': {}, 'checked': (0.0, None, False),
+             'cost': 0.0}
+    with patched(livegame, LIVE=game), patched(appstate, STATE=LevelState(sv), TILES=None), \
+            patched(livedata, _DONE=fresh, live_heropath=lambda: False), patched(time, time=clock), \
+            patched(levelsensor, weapon_level=lambda t, g: worked.append(1) or real(t, g)):
+
+        def refresh():
+            clock.t += 1.5
+            return livedata.live_done()
+        v1 = refresh()
+        st = livedata._DONE['stats']
+        check('the live weapon level: 10 defeats at 2 points, times 0.5', st.get('weapon_level') == 10.0, st.get('weapon_level'))
+        check('... the chest at it: the Knight\'s Broadsword with a bonus',
+              livedata._DONE.get('loot') == {0: ["Knight's Broadsword with a random bonus", []]}, livedata._DONE.get('loot'))
+        check('the quests cleared, live: none of one', st.get('quests') == [0, 1], st.get('quests'))
+        v2 = refresh()
+        check('no counter changed: the level not worked out again, the same version', len(worked) == 1 and v2 == v1,
+              (worked, v1, v2))
+        ints.values[n_h] = 1
+        v3 = refresh()
+        check('a defeat counter changed: a new level (1.0) and version, the chest the Soldier\'s Broadsword',
+              livedata._DONE['stats'].get('weapon_level') == 1.0 and v3 == v2 + 1
+              and livedata._DONE.get('loot') == {0: ["Soldier's Broadsword", []]},
+              (livedata._DONE['stats'].get('weapon_level'), v3, livedata._DONE.get('loot')))
+        del ints.values[n_h]
+        refresh()
+        check('the counter not read this time: its last value stays (not the save\'s 0)',
+              livedata._DONE['stats'].get('weapon_level') == 1.0, livedata._DONE['stats'].get('weapon_level'))
+        enums.values[quest] = savefields.h('Complete')
+        refresh()
+        check('a quest Complete in the game: one of one cleared, live', livedata._DONE['stats'].get('quests') == [1, 1],
+              livedata._DONE['stats'].get('quests'))
+
+
 def check_agreement():
     """Link's position is the first copy another copy agrees with, within the given units in each of x, y and z."""
     a, b, far = (10.0, 2.0, -5.0), (11.5, 2.4, -4.0), (500.0, 2.0, -5.0)
@@ -395,6 +479,7 @@ def main():
     check_failures()
     check_done()
     check_load()
+    check_level()
     check_agreement()
     done()
 

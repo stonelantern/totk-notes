@@ -57,8 +57,10 @@ async function pollProgress() {
       // The game's own (applyLive) while it runs: the save's is only as new as its last save.
       if (liveTracked == null) state.tracked = res.tracked == null ? -1 : res.tracked;
       state.profiles = res.profiles || '';
-      // What the chests whose weapon the game upgrades give for this save (markers.js lootOf).
-      state.loot = res.loot || {};
+      // What the chests whose weapon the game upgrades give for this save (markers.js lootOf); the game's own, at its
+      // live weapon level, while it runs (noteDone).
+      savedLoot = res.loot || {};
+      if (!liveDone.on) state.loot = savedLoot;
       state.dragonBook = res.dragon_book || {};
       state.pver = res.pver || [];
       // The save's stamps and pins, unless the game's own are being read live (stamps.js applyMarks, which goes back to
@@ -239,7 +241,8 @@ function noteSeen(res) {
 // Every marker's done flag and icon state read live from the game (server.py live_done): a pickup shows as the game
 // has it, not when it saves. state.done / state.states hold the live strings while liveDone.on, the save's (savedDone,
 // savedStates) otherwise.
-let savedDone = '', savedStates = '', savedQuests = [], savedBook = '', savedQoff = {}, savedShown = {}, savedTravel = {};
+let savedDone = '', savedStates = '', savedQuests = [], savedBook = '', savedQoff = {}, savedShown = {}, savedTravel = {},
+  savedLoot = {};
 // The stats the save gives (savedStats) and the game's own over them while live (liveStats: counts, Korok seeds, places,
 // Compendium, hearts, stamina, rupees, play time).
 let savedStats = null, liveStats = null, savedTiles = null, liveTilesSeen = false, liveHp = null;
@@ -257,7 +260,7 @@ function noteDone(res) {
   if (res.dv == null) {
     if (liveDone.on) {
       liveDone.on = false; liveDone.ver = null;
-      if (savedDone) { state.done = savedDone; state.states = savedStates; state.quests = savedQuests; state.compendium = savedBook; state.qoff = savedQoff; state.mapShown = savedShown; state.travelOpen = savedTravel; }
+      if (savedDone) { state.done = savedDone; state.states = savedStates; state.quests = savedQuests; state.compendium = savedBook; state.qoff = savedQoff; state.mapShown = savedShown; state.travelOpen = savedTravel; state.loot = savedLoot; }
       liveStats = null; state.stats = savedStats;
       liveTilesSeen = false;
       if (liveHp != null) { liveHp = null; if (typeof reloadHeroPath === 'function') reloadHeroPath(); }
@@ -277,6 +280,8 @@ function noteDone(res) {
     state.done = d.done; state.states = d.states;
     if (d.shown) state.mapShown = d.shown;
     if (d.travel) state.travelOpen = d.travel;
+    // What the upgraded chests hold at the game's live weapon level (server: live_done, levelsensor.py).
+    if (d.loot) state.loot = d.loot;
     if (d.quests && d.quests.length === savedQuests.length) { state.quests = d.quests; state.qoff = d.qoff || {}; }
     if (d.compendium && d.compendium.length === savedBook.length) state.compendium = d.compendium;
     liveStats = d.stats || null; state.stats = mergedStats();
