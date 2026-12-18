@@ -30,7 +30,7 @@ import savestate  # noqa: E402
 MOMENT = 1 / 30
 STEP = 0.004            # the feed's own pace, a reading every 4 ms
 EVERY_READING = ('position', 'facing', 'camera', 'warping', 'loading_screen', 'map_name')
-AT_MOMENTS = ('place_now', 'link_layer', 'horse_now', 'riding', 'layer_now', 'area_now')
+AT_MOMENTS = ('place_now', 'link_layer', 'horse_now', 'riding', 'layer_now', 'area_now', 'stamina')
 
 
 class Clock:
@@ -83,6 +83,9 @@ class Game:
 
     def riding(self):
         return self._got('riding', self.ride)
+
+    def stamina(self):
+        return self._got('stamina', {'now': 2400, 'tired': False, 'extra': 0})
 
     def area_now(self, pos, layer):
         return self._got('area_now', 'Hyrule Field')
@@ -146,7 +149,8 @@ def check_paces():
                   game.calls[name])
         check('between its readings, each sample carries the last values',
               all(s['place'] and s['place']['name'] == 'Lookout Landing' and s['horse'] == [5.0, 0.0, 5.0]
-                  and s['area'] == 'Hyrule Field' and s['layer'] == 'sky' and s['riding'] is not None for s in samples),
+                  and s['area'] == 'Hyrule Field' and s['layer'] == 'sky' and s['riding'] is not None
+                  and s['stamina'] == {'now': 2400, 'tired': False, 'extra': 0} for s in samples),
               [(s['place'], s['horse'], s['area'], s['layer'], s['riding']) for s in samples if not s['area']][:2])
         first = next(k for k in range(50, 100) if samples[k]['riding'])
         check('a change shows within 1/30 s and one reading', (first - 50) * STEP <= MOMENT + STEP + 1e-9, first)
@@ -474,6 +478,42 @@ def check_agreement():
     check('far copies only: no position', agree([far, (900.0, 0.0, 0.0)], 2.0) is None)
 
 
+def check_stamina():
+    """Live.stamina reads Link's stamina by name: the two fields the game does not save with get_unsaved (one copy:
+    the word after the value holds the default, so get() would refuse them), the extra one food gives with get()."""
+    class GD:
+        def __init__(self, unsaved, saved):
+            self.unsaved, self.saved, self.asked = unsaved, saved, []
+
+        def get_unsaved(self, typ, h):
+            self.asked.append(('unsaved', typ, h))
+            return self.unsaved.get((typ, h))
+
+        def get(self, typ, h):
+            self.asked.append(('saved', typ, h))
+            return self.saved.get((typ, h))
+
+    S, T, X = savefields.STAMINA, savefields.TIRED, savefields.EXTRA_STAMINA
+    live = livegame.Live()
+    gd = GD({('Float', S): 1820.29, ('Bool', T): 1}, {('Float', X): 450.6})
+    with patched(live, _gamedata=lambda typ: gd):
+        check('the stamina, whole units; out of breath; the extra rounded',
+              live.stamina() == {'now': 1820, 'tired': True, 'extra': 451}, live.stamina())
+        check('... the two unsaved fields read whole, the extra one with its copies',
+              ('unsaved', 'Float', S) in gd.asked and ('unsaved', 'Bool', T) in gd.asked and ('saved', 'Float', X) in gd.asked
+              and ('saved', 'Float', S) not in gd.asked, gd.asked)
+        gd.unsaved[('Bool', T)] = 0
+        gd.saved[('Float', X)] = 0.0
+        check('not out of breath, no extra', live.stamina() == {'now': 1820, 'tired': False, 'extra': 0}, live.stamina())
+        del gd.unsaved[('Bool', T)]
+        check('the breath flag unreadable: None, the stamina still shown', live.stamina() == {'now': 1820, 'tired': None, 'extra': 0})
+        for bad in (None, float('nan'), float('inf'), -5.0):
+            gd.unsaved[('Float', S)] = bad
+            check(f'a stamina of {bad}: no reading', live.stamina() is None, live.stamina())
+    with patched(live, _gamedata=lambda typ: None):
+        check('the game\'s data not found: no reading', live.stamina() is None)
+
+
 def main():
     check_paces()
     check_failures()
@@ -481,6 +521,7 @@ def main():
     check_load()
     check_level()
     check_agreement()
+    check_stamina()
     done()
 
 

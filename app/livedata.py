@@ -104,9 +104,12 @@ def live_values():
     life = livegame.LIVE.field('Int', savefields.h('PlayerStatus.Life'))
     max_life = livegame.LIVE.field('Int', savefields.h('PlayerStatus.MaxLife'))
     play = livegame.LIVE.field('UInt', savefields.PLAYTIME)
+    # (the most stamina Link has, 1,000 to a wheel: the card's wheel shows as many, its stamina comes faster: live_sample)
+    max_stamina = livegame.LIVE.field('Float', savefields.MAX_STAMINA)
     _VALS['v'] = None if rupees is None and life is None and play is None else {
         'rupees': rupees, 'hearts': None if life is None else life / 4,
-        'maxHearts': None if max_life is None else max_life / 4, 'playtime': play}
+        'maxHearts': None if max_life is None else max_life / 4, 'playtime': play,
+        'maxStamina': round(max_stamina) if max_stamina is not None and 0 < max_stamina < 1e6 else None}
     return _VALS['v']
 
 
@@ -1132,13 +1135,16 @@ def live_sample():
                                   'riding: horse') if pos else (None, False)
         horse_out = _slow('horse out', livegame.LIVE.horse_out) if pos else None
         riding = _slow('riding', livegame.LIVE.riding, None, MOMENT_PERIOD, 'riding: word') if pos else None
+        # Link's stamina by name (Live.stamina), at most MOMENT_PERIOD apart: it moves every frame while he runs, climbs
+        # or rests (5 a frame down sprinting, 15 up resting, 2026-12-18), and the card's wheel follows it (web/stamina.js).
+        stamina = _slow('stamina', livegame.LIVE.stamina, None, MOMENT_PERIOD) if pos else None
         medallions = _slow('medallions', lambda: mapmarks.medallion_spots(livegame.LIVE.field_array('Vector3Array', savefields.MEDALLIONS),
                                                                  livegame.LIVE.field_array('IntArray', savefields.MEDALLION_SET))) if pos else None
         spots = _slow('spots', live_spots) if pos else None
         blocked_for = time.time() - livegame.LIVE.blocked[1] if livegame.LIVE.blocked and livegame.LIVE.proc is None else 0
         sample = {'running': livegame.LIVE.proc is not None, 'pos': pos, 'layer': layer, 'facing': facing, 'camera': camera, 'warp': warp, 'load': load, 'place': place, 'area': None,
                   'map': where, 'horse': horse, 'horseGone': horse_gone, 'horseOut': horse_out, 'riding': riding,
-                  'medallions': medallions, 'spots': spots, 'vals': vals, 'seen': seen, 'dv': dv,
+                  'stamina': stamina, 'medallions': medallions, 'spots': spots, 'vals': vals, 'seen': seen, 'dv': dv,
                   'tracked': appstate.STATE.quest_index(quest) if quest is not None and appstate.STATE else None,
                   'support': livegame.LIVE.support(), 'blocked': blocked_for > health.BLOCKED_AFTER, 'starting': 0 < blocked_for <= health.BLOCKED_AFTER,
                   'denied': livegame.LIVE.denied and livegame.LIVE.proc is None,

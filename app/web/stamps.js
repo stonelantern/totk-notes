@@ -125,7 +125,7 @@ function openStampBox(sx, sy) {
     <div class="sbrow">${STAMP_NAMES.map((n, i) => `<button data-stamp="${i}" title="${escapeHtml(n)}"></button>`).join('')}
       <span class="sbcount">${300 - stamps} / 300</span></div>
     <div class="sbrow pins">${PIN_NAMES.map((n, i) =>
-      `<button data-pin="${i}" title="${n}${placed.has(i) ? ' (moves it here)' : ''}" class="${placed.has(i) ? 'used' : ''}"></button>`).join('')}
+      `<button data-pin="${i}" title="${n}${placed.has(i) ? ' (moves it here)' : ''}"></button>`).join('')}
       <span class="sbcount">${6 - placed.size} / 6</span></div>
     ${mine ? `<button class="sbremove" data-remove="1">Remove ${escapeHtml(mine.name)}</button>` : ''}
     ${hit && typeof togglePin === 'function' ? `<button class="sbremove" data-pinicon="1">${focus.icons.has(markerKey(hit)) ? 'Unpin' : 'Pin'} ${escapeHtml(placeName(hit))}</button>` : ''}

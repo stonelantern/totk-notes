@@ -20,6 +20,9 @@ never reached), load a save at an un-activated tower, run this, then activate th
                                          frame it really is, up to 2 earlier)
   dumpwatch.py warp OUT.json FRAME       dump when a fast travel's loading screen icon reaches FRAME of its Warp (0-45)
   dumpwatch.py now OUT.json              dump the next whole frame (the screen the player has up)
+  dumpwatch.py stamina OUT.json LO HI    record Link's stamina (by name, his own copy, IsTired) while the player
+                                         sprints until he is out of breath and rests; dump the frame after it is
+                                         between LO and HI on its way down (with the dump armed: the HUD's wheel)
 
 One dump per run of the game (the dump closes its files); logging slowed the game to about 4 frames a second.
 """
@@ -125,6 +128,93 @@ def warp_mode(proc, base, exe, host, pid, a_frames, a_dump, a_fin, out, at):
         json.dump({'events': events}, f)
 
 
+def stamina_mode(host, a_frames, a_dump, a_fin, pid, out, lo, hi, can_dump):
+    """Records Link's stamina while the player sprints until he is out of breath and rests until his wheel is full
+    again (docs/RESEARCH.md "Link's stamina"), at the live feed's pace: the stamina by name (PlayerStatus.Stamina, read
+    as the app reads it: gamedata.GameData.get_unsaved), Link's object's own copy (+ 0xAA4 from the global of
+    livegame.Live.MATRIX, 1.4.3: to see whether the named field follows it every frame), the IsTired entry's last four
+    bytes (its value byte and the one after it), ExtraStamina and TemporaryExtraStamina, and the recomp's present counter.
+    With the dump armed (can_dump), dumps the frame after the stamina is first seen between lo and hi on its way down: the
+    HUD's wheel then shows part of a ring, and the frame's constant buffers give the gauge's shader the values the game
+    sets. Ends 3 s after the wheel is full again with IsTired off, having been on; or after 6 minutes."""
+    import winsound
+    import server
+    import livegame
+    import savefields as sf
+    server.init_data()
+    L = livegame.LIVE
+    temp_h = sf.h('PlayerStatus.TemporaryExtraStamina')
+    print('waiting for Link (load a save)', flush=True)
+    while True:
+        with livegame.LIVE_LOCK:
+            if L.position():
+                break
+        time.sleep(0.5)
+    with livegame.LIVE_LOCK:
+        gd = L._gamedata('Float')
+        gb = L._gamedata('Bool')
+        tired_at = gb.address('Bool', sf.TIRED) if gb else None
+        top = gd.get('Float', sf.MAX_STAMINA) if gd else None
+    print(f'Link found; max stamina {top}, IsTired value at {tired_at and hex(tired_at)}', flush=True)
+    winsound.Beep(1400, 250)
+    rows, events = [], []
+    armed, was_tired, full_since, prev = False, False, None, None
+    t0 = time.perf_counter()
+    last_print = 0.0
+    try:
+        while True:
+            now = time.perf_counter() - t0
+            with livegame.LIVE_LOCK:
+                named = gd.get_unsaved('Float', sf.STAMINA)
+                obj = L._global(0x3AD92B8)
+                b = L.proc.read(obj + 0xAA4, 4) if obj else None
+                own = struct.unpack('<f', b)[0] if b else None
+                tb = L.proc.read(tired_at - 2, 4) if tired_at else None
+                extra = gd.get('Float', sf.EXTRA_STAMINA)
+                temp = gd.get('Float', temp_h)
+            fr = host.u64(a_frames)
+            rows.append([round(now, 4), fr, named, own, tb.hex() if tb else None, extra, temp])
+            tired = tb is not None and tb[2] == 1
+            if can_dump and not armed and named is not None and prev is not None and lo <= named <= hi and named < prev:
+                target = fr + 1
+                ok = write_u64(pid, a_dump, target)
+                armed = True
+                events.append(f'{now:.3f}s DUMP: stamina {named:.1f} (own copy {own}), presents {fr}, dump_frame -> {target} ({ok})')
+                print(events[-1], flush=True)
+                winsound.Beep(1000, 150)
+            if tired and not was_tired:
+                events.append(f'{now:.3f}s tired on at stamina {named}, entry {tb.hex()}')
+                print(events[-1], flush=True)
+            if was_tired and not tired:
+                events.append(f'{now:.3f}s tired off at stamina {named}, entry {tb.hex() if tb else None}')
+                print(events[-1], flush=True)
+            was_tired = was_tired or tired
+            if was_tired and not tired and named is not None and top and named >= top - 0.5:
+                full_since = full_since if full_since is not None else now
+                if now - full_since > 3.0:
+                    break
+            else:
+                full_since = None
+            if now - last_print > 1.0:
+                last_print = now
+                print(f'{now:6.1f}s stamina {named} own {own} tired {tb.hex() if tb else None} extra {extra} temp {temp}', flush=True)
+            if now > 360:
+                events.append('stopped after 6 minutes')
+                break
+            prev = named
+            time.sleep(0.004)
+    finally:
+        with open(out, 'w') as f:
+            json.dump({'events': events, 'max': top, 'rows': rows}, f)
+    winsound.Beep(700, 200)
+    time.sleep(0.1)
+    winsound.Beep(700, 200)
+    if armed:
+        while host.read(a_fin, 1) != b'\x01':
+            time.sleep(0.2)
+        print('dump finished', flush=True)
+
+
 def main():
     mode, out = sys.argv[1], sys.argv[2]
     arm_key, arm_frame = (sys.argv[3], float(sys.argv[4])) if mode == 'arm' else (None, None)
@@ -149,6 +239,10 @@ def main():
         sys.exit('dump_frame is not the far-away value the game was started with: not armed')
     if mode in ('arm', 'files') and host.u64(a_log) != 0:
         sys.exit('log_from is not 0 (no TOTK_DUMP_LOG): its address may be another global in this build; not armed')
+    if mode == 'stamina':
+        # (the dump only where the game was started with it armed; the recording either way)
+        return stamina_mode(host, a_frames, a_dump, a_fin, pid, out, float(sys.argv[3]), float(sys.argv[4]),
+                            bool(dump and dump > f1 + 100000))
     if mode == 'files':
         return files_mode(pid, host, a_frames, a_dump, a_log, a_fin, out, sys.argv[3],
                           float(sys.argv[4]) if len(sys.argv) > 4 else 180.0)

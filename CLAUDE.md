@@ -129,8 +129,11 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   region line, the game's own map area at Link's position from `Ecosystem/FieldMapArea` (app/areas.py); the
   nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
 - `web/route.js` `FOOT`: the on-foot route's speeds, stamina costs and fall are measured on the game (docs/RESEARCH.md "The on-foot
-  route's numbers"; `spike/stamina_find.py`, `onfoot_log.py`, `onfoot_stats.py` redo it for another build): the current
-  stamina is not a GameData field and is found by narrowing; stamina is 1,000 to a wheel.
+  route's numbers"; `spike/stamina_find.py`, `onfoot_log.py`, `onfoot_stats.py` redo it for another build); stamina is
+  1,000 to a wheel. The current stamina is the GameData field `PlayerStatus.Stamina`, which the game does not save: it
+  keeps one copy (the word after it is the default), so it is read with `gamedata.GameData.get_unsaved`, as `IsTired`
+  is (`livegame.Live.stamina`; docs/RESEARCH.md "Link's stamina"). The Link card draws it with the game's own HUD
+  wheel (`web/stamina.js`: `PaStaminaGauge_00` through the game's shader `CircleGaugeThreshold_00`).
 - The map's view cone is its layout material, map x (1 + 0.7843 x the texture's alpha) in linear light (`gl.js` blend
   'light', `images.js` `coneLight`), settled 2026-11-16 from a frame of the game's own GPU work, which overturned a
   screenshot fit (docs/RESEARCH.md "The map's view cone"). For how the game draws something, use the recomp's frame dump, not
@@ -146,7 +149,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   earlier ones declare; a top-level call to a later file's function fails at load). Each opens with what it holds.
   The map (was `app.js`, split 2026-11-23): `core.js` (TYPES, state, helpers) → `images.js` → `tiles.js` → `view.js`
   → `frames.js` (draw, the frame loop, the fps setting) → `travel.js` (fast travel) → `markers.js` (what is drawn,
-  render) → `korok.js` (Korok puzzles: words, lines, the hint at a start; data from `importer.py korok_puzzles`) → `input.js` → `dragons.js` → `panel.js` (Legend) → `main.js` (server calls, live readings, tabs, main()).
+  render) → `korok.js` (Korok puzzles: words, lines, the hint at a start; data from `importer.py korok_puzzles`) → `input.js` → `dragons.js` → `panel.js` (Legend) → `stamina.js` (the Link card's stamina wheel) → `main.js` (server calls, live readings, tabs, main()).
   Then `mapgl.js` + `gl.js` (the WebGL renderer), `dungeon.js` (the temples' maps), `dragon3d.js`, `build3d.js`, and the panel's features (was
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,

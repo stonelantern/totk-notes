@@ -20,6 +20,7 @@ function iconsArrived() {
   if (typeof partCache !== 'undefined') clearPartCache();
   legendCanvases.clear();
   if (typeof stampBoxIcons !== 'undefined') stampBoxIcons.clear();
+  if (typeof staminaPicturesArrived === 'function') staminaPicturesArrived();
   clearTimeout(arrivedTimer);
   arrivedTimer = setTimeout(() => { if (state.markers.length && typeof renderFilters === 'function') renderFilters(); }, 150);
   draw();

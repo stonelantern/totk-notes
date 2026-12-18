@@ -48,6 +48,17 @@ MEDALLION_ROT = 0x91DF205D
 HORSE_OUT, HORSE_POS = 0x8843D8D7, 0x3E8BF898
 
 
+# Link's stamina, members of the GameDataList's PlayerStatus struct (its Stamina, MaxStamina, ExtraStamina and
+# IsTired members' values are these fields' hashes, 2026-12-18): Floats, 1,000 to a wheel (the HUD's wheel shows
+# a hundredth of one per frame of its Gauge animation, PaStaminaGauge_00), and the Bool that is on while Link is out
+# of breath. Stamina and IsTired are not saved (the GameDataList gives them SaveFileIndex -1), and the game keeps one
+# copy of them: read with gamedata.GameData.get_unsaved. The word the narrowing recorded in no known object while the
+# player sprinted and rested (2026-12-18) was Stamina's value; Link's own object holds the four hashes in this order
+# (+ 0xAAC from the global of livegame.Live.MATRIX, 1.4.3), beside his own copy of the stamina (+ 0xAA4).
+STAMINA, MAX_STAMINA, EXTRA_STAMINA, TIRED = 0x6EECEA3A, 0xF9212C74, 0x21044752, 0x19176D73
+UNSAVED = frozenset({STAMINA, TIRED})
+
+
 def story_counts(get):
     """The temples cleared and the Dragon's Tears found, for the Achievements page; get(type, hash) reads a field
     (the save's or the running game's). Temples: NumOfSageClear counts the four regional sages' temples, and the

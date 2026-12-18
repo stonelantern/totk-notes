@@ -5,6 +5,21 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 
 ## Unreleased
 
+- **Link's stamina on the Link card:** the game's own stamina wheel beside the hearts, read live from the game 30
+  times a second and drawn the way the game draws its own (the wheel's rings, colours and animations from the game's
+  files, through the game's own shader for them): as many rings as Link has, green, red when it is nearly empty, and
+  dark red and pulsing while he is out of breath, with the wheels as a number (1.8/3). Not drawn yet: the red stretch
+  the game adds at the end of the wheel while Link sprints, the flash when it fills, and the extra stamina some food
+  gives (a wheel of its own in the game).
+- **The game's data first, the save when the game is closed:** after you load another save, what the map shows as
+  found and the card's values follow it within seconds (the first save's could stay for up to 20 seconds); the Travel
+  Medallions, R.I.P., the Last Location, the Device Dispensers' items, stamps and pins stay as the game had them
+  through loading screens (they went back to the save's at each one); your pins show from the save while the game
+  is closed (none did); and the number of quests done, the weapon level (which decides what upgraded chests hold)
+  and so what those chests hold follow the game as you play (they were the save's).
+- **The Stamp Box's buttons are the game's own:** each button's picture and colours come from the game's button
+  part (the pins' colours had been measured off the game's screen). A pin colour you have placed no longer looks
+  dimmed: the game's own box shows it unchanged.
 - **Lighter on the computer while you play:** the app reads only what changes with every frame (Link's position
   and facing, the camera, the map's name and a fast travel's warp and loading screen) 250 times a second, what changes
   at moments (the place he is in, his layer and map area, the horse, riding) 30 times a second, and works out what you

@@ -74,13 +74,31 @@ PARTS = {
     # The game's Stamp Box's buttons (PaAppMapStampBox_00 holds ten of it for the stamps and six for the pins): its
     # TexPattern gives each its picture and material colours (frames 0 to 9 the stamps in their symbols' order, 10 to 15
     # the pins red to light blue; the stamps' yellow is the material's), Invalid its other look (the pins without their
-    # glow and shadow, deeper colours). Only its pictures are exported (pic1 panes): the page's own button is its frame.
+    # glow and shadow, deeper colours: not a pin already placed, whose button the game's own box shows unchanged, the
+    # player's check of 2026-12-18). Only its pictures are exported (pic1 panes): the page's own button is its frame.
     'PaAppMapStampListBtn_00': ['TexPattern', 'Invalid'],
+    # The HUD's stamina wheel (web/stamina.js, the Link card): IsRecovering (1 while Link is out of breath) as a state;
+    # Gauge, GaugeMax and GaugeCharge as curves (CURVES); its Loop is the out-of-breath rings' pulse.
+    'PaStaminaGauge_00': ['IsRecovering'],
 }
 # States kept only up to a frame: after it nothing of what they show is drawn. The pin's Sp runs 300 frames, but its
 # group N_Sp_00 is at alpha 0 from frame 90 on (its curve), so the frames after are the same nothing (346 kB of the
 # part's 400 kB); the page stays on the last frame kept.
 STATE_ENDS = {('PaAppMapPinBtn_00', 'Sp'): 90}
+# Shaders of the game's own (layout.py: a material's 'shader') that the page draws: the HUD's ring gauges
+# (web/stamina.js circleGauge, from the game's bgsh/CircleGaugeThreshold_00.glsl). A part with another is refused, as
+# an unknown blend is.
+SHADERS = {'CircleGaugeThreshold_00'}
+# Animations exported as curves that the page evaluates at any frame, where states (one per whole frame) would not do:
+# the stamina wheel's Gauge is set to the stamina / 10 and GaugeMax to the most / 10, a fraction of a frame at a time,
+# and GaugeCharge at its last frame is the wheel at rest (docs/RESEARCH.md "Link's stamina").
+#   curves: {anim: {length, layers: {layer: {channel: keys}}, panes: {pane: {vis: steps, alpha: keys}}}}
+#   channels: user:<user data>:<value> (the shader's parameters: __CUS_Vec2_0's x is user:__CUS_Vec2_0:0), color0..3,
+#   black0..3; steps are [frame, value] (FLVI), hermite keys [frame, value, slope].
+CURVES = {'PaStaminaGauge_00': ['Gauge', 'GaugeMax', 'GaugeCharge']}
+# A part of which only the pictures under these panes are exported: the stamina wheel's rings (its base, its gauge
+# and its charge), not the effects its Born and Dead animations play over it (their pictures start transparent).
+PANES = {'PaStaminaGauge_00': ('N_Base_00', 'N_Gauge_00', 'N_GaugeCharge_00')}
 LOOPS = {'PaMapIconDungeon_00': 'Loop', 'PaMapIconTower_00': 'Loop', 'PaMapIconDungeonCheckPoint_00': 'Loop',
          'PaMapIconDungeonCheckPointLight_00': 'Loop', 'PaMapIconPlayer_00': 'Loop',
          'PaMapIconImportantShop_00': 'Loop', 'PaMapIconFairyFountain_00': 'Loop', 'PaMapIconDragonTears_00': 'Loop',
@@ -88,7 +106,7 @@ LOOPS = {'PaMapIconDungeon_00': 'Loop', 'PaMapIconTower_00': 'Loop', 'PaMapIconD
          'PaMapIconStartPoint_00': 'Loop', 'PaMapIconTargetTreasure_00': 'Loop', 'PaMapIconChallenge_00': 'Loop', 'PaMapIconTargetArmor_00': 'Loop',
          'PaMapIconPlayerDLC_00': 'Loop', 'PaMapIconWarpMarker_00': 'Loop', 'PaMapIconHorse_00': 'HorseLoop',
          # (40 s, started at a frame of its own for each pin so that they do not pulse together: markers.js pinPhase)
-         'PaAppMapPinBtn_00': 'LoopRandom'}
+         'PaAppMapPinBtn_00': 'LoopRandom', 'PaStaminaGauge_00': 'Loop'}
 
 
 def value_at(keys, frame):
@@ -167,6 +185,8 @@ def export_part(files, part, anims):
         if p['kind'] != 'pic1':
             continue
         panes = list(chain(p))
+        if part in PANES and not any(q['name'] in PANES[part] for q in panes):
+            continue
         m = ly.materials[p['material']]
         # The picture's own alpha times that of each parent whose alpha reaches its children (layout.py 'influenced');
         # the cone's faint second picture P_Light_01 hangs under P_Light_00, which has it clear: 8/255, not x 0.7843.
@@ -194,6 +214,14 @@ def export_part(files, part, anims):
                         'uv': [[round(v, 4) for uv in tc for v in uv] for tc in p.get('texcoords', [])]}
         if m.get('threshold'):
             layer['mat']['thr'] = 1
+        if m.get('shader'):
+            # Drawn by the game's own shader, with the parameters the picture's user data gives it (its __CUS_ values,
+            # which animations change: CURVES' user channels).
+            if m['shader'] not in SHADERS:
+                raise ValueError(f'shader {m["shader"]} of {m["name"]} has no drawing yet')
+            layer['mat']['shader'] = m['shader']
+            layer['user'] = {k: [round(v, 4) for v in vals] for k, vals in p.get('user', {}).items()
+                             if k.startswith('__CUS_') and isinstance(vals, list)}
         if len(m['textures']) > 1 and m['tev']:
             color_mode, alpha_mode = m['tev'][0]
             layer['noise'] = {'tex': m['textures'][1].replace('^', '~'),
@@ -306,7 +334,34 @@ def export_part(files, part, anims):
                 targets = [e['name']] if e['name'] in names else [l['name'] for l in layers if e['name'] in l['panes']]
                 for tname in targets:
                     loop['curves'].setdefault(tname, {})[channel] = keys
-    return {'layers': layers, 'states': states, 'loop': loop}
+    out = {'layers': layers, 'states': states, 'loop': loop}
+    if part in CURVES:
+        out['curves'] = {an: anim_curves(files, part, an, {l['name'] for l in layers}) for an in CURVES[part]}
+    return out
+
+
+def anim_curves(files, part, an, names):
+    """One animation as curves (CURVES): the user data, colour, visibility and pane alpha curves of the exported
+    pictures and of the panes above them, with their keys as the file has them."""
+    a = L.Animation(files[f'anim/{part}_{an}.bflan'])
+    out = {'length': a.frames, 'layers': {}, 'panes': {}}
+    for e in a.entries:
+        for c in e['curves']:
+            if c['type'] == 1:
+                keys = [[round(k[0], 3), k[1]] for k in c['keys']]          # steps: [frame, value]
+            else:
+                keys = [[round(k[0], 3), round(k[1], 4), round(k[2], 5)] for k in c['keys']]
+            if e['kind'] == 'user' and e['name'] in names:
+                out['layers'].setdefault(e['name'], {})[f"user:{c['user']}:{c['index']}"] = keys
+            elif e['kind'] == 'material' and c['tag'] == 'FLMC' and e['name'] in names:
+                channel = f"color{c['target'] - 4}" if c['target'] >= 4 else f"black{c['target']}"
+                out['layers'].setdefault(e['name'], {})[channel] = keys
+            elif e['kind'] == 'pane' and c['tag'] == 'FLVI':
+                out['panes'].setdefault(e['name'], {})['vis'] = keys
+            elif e['kind'] == 'pane' and c['tag'] == 'FLVC' and c['target'] == 16:
+                out['panes'].setdefault(e['name'], {})['alpha'] = [[k[0], round(k[1] / 255, 5), round(k[2] / 255, 6)]
+                                                                   for k in keys]
+    return out
 
 
 def main(out_dir):

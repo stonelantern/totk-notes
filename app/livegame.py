@@ -266,6 +266,27 @@ class Live:
         except (OSError, struct.error, LookupError, ValueError, TypeError):
             return None
 
+    def field_unsaved(self, typ, hsh):
+        """A field the game does not save, by name (savefields.UNSAVED: gamedata.GameData.get_unsaved), or None."""
+        try:
+            gd = self._gamedata(typ)
+            return gd.get_unsaved(typ, hsh) if gd else None
+        except (OSError, struct.error, LookupError, ValueError, TypeError):
+            return None
+
+    def stamina(self):
+        """Link's stamina by name, from the game's own data (savefields.STAMINA, 1,000 to a wheel): {'now': stamina,
+        'tired': whether he is out of breath (the HUD's wheel then shows its recovering look), 'extra': the stamina food
+        gave beyond the most he has, its own wheel}, or None if the stamina cannot be read. Whole units: the HUD's
+        wheel moves a hundredth of a wheel a frame of its animation, ten of these."""
+        now = self.field_unsaved('Float', savefields.STAMINA)
+        if now is None or not math.isfinite(now) or now < 0:
+            return None
+        tired = self.field_unsaved('Bool', savefields.TIRED)
+        extra = self.field('Float', savefields.EXTRA_STAMINA)
+        return {'now': round(now), 'tired': None if tired is None else bool(tired),
+                'extra': round(extra) if extra is not None and math.isfinite(extra) and extra > 0 else 0}
+
     def field_array(self, typ, hsh):
         """An array field's live elements, by name (as field()), or None."""
         try:

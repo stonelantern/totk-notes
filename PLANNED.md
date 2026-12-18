@@ -399,9 +399,13 @@ Still to do, in this order:
   game's words), what the app knows (contents, puzzle, devices), From Link, the coordinates, the note, and Pin, Note,
   Route and Remove (own stamps and pins). None for R.I.P., Last Location, the horse, place names (medallions got one 2026-12-07); a temple
   still opens its map. `spike/test_card.js`; checked in the page. To check: row card1.
-- Later: live first, save fallback (11: the Link card's values skip
-  the agreement check, pins have no save fallback, medallions and R.I.P. fall back during loading screens, quest count,
-  weapon level and chest contents only from the save, stamina not tracked, up to 20 s of the old save's live values).
+- Live first, save fallback (11) DONE 2026-12-18 for 1.3.0, gap by gap: up to 20 s of the old save's live values
+  (re-checked at every refresh for 5 s after a load, `livedata.LOAD_SETTLE`), medallions, R.I.P., the Last Location,
+  the dispensers' items, stamps and pins falling back at loading screens (held while the game runs, `web/main.js`
+  noteMedallions and the like), pins without a save fallback (`SaveState.pins`), the quest count, weapon level and
+  chest contents only from the save (live in `live_done`), stamina not tracked (the Link card's wheel, `web/stamina.js`,
+  docs/RESEARCH.md "Link's stamina"). Kept by decision: the Link card's values skip the agreement check (they are the
+  game's own fields by name, shown live while it runs).
 - Answered, no change: the Blood Moon resets no chest (12: all 1,566 chests' flags are saved permanently).
 
 ## To look into (the player, 2026-11-24)

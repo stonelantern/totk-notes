@@ -1132,6 +1132,9 @@ UI_ICONS = re.compile(r'^(LoadingGrid|MapIcon|MapPin|MapPlayer|MapCursor|MapTab|
                       # The side panel's own pieces (2026-11-14): the vitals' heart, rupee and clock, the swirl strip, the ripple
                       # pattern, the underline of the place names, the shield of the shield-surfing goal.
                       r'Nt_HeartNew_00|Nt_RupeeIconNew_00|Nt_ClockIcon_00|AppLine_00\^|DecoPatternRipplesL800|LocationDeco_01|IconShield_72x72|'
+                      # The HUD stamina wheel's three rings and their glows (PaStaminaGauge_00: the Link card's wheel,
+                      # web/stamina.js; the page loads every picture of a part it has).
+                      r'Stamina(?:Glow)?_0[0-2]\^|'
                       r'MapStartPoint|Sd_MoveIconDLC|Ofx_Line|G_Beam|Ohtasan_Elec|Sd_MapWarpDLC|DLC_WarpMarkerMapVer|Beam_114|'
                       # The map pin's line under the cursor (PaAppMapPinBtn_00 GradationFire_00: its picture and noise).
                       r'nishikawa_Alpha_007|Abstract04_1|'

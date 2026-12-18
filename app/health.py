@@ -557,7 +557,7 @@ def live_health():
     # game's data is not the save's yet, and the first second after attaching nothing has been looked for).
     gd = livegame.LIVE.gd
     types = gd.types if gd is not None and gd.p is livegame.LIVE.proc else None
-    labels = (('data', 'Rupees, hearts, horse, quest, medallions'), ('done', 'What is found, as it happens'),
+    labels = (('data', 'Rupees, hearts, stamina, horse, quest, medallions'), ('done', 'What is found, as it happens'),
               ('flags', 'Chests and signs, as they happen'))
     found_for = hs['since'] is not None and now - hs['since'] > DATA_SETTLE
     rows_before = len(rows)
@@ -568,8 +568,8 @@ def live_health():
         for key, label in labels:
             row(key, label, 'off', "The game's own save data was not found")
     else:
-        lost = any(k in types and not types[k] for k in ('Int', 'UInt', 'Vector3', 'Vector3Array', 'IntArray'))
-        row('data', 'Rupees, hearts, horse, quest, medallions',
+        lost = any(k in types and not types[k] for k in ('Int', 'UInt', 'Float', 'Vector3', 'Vector3Array', 'IntArray'))
+        row('data', 'Rupees, hearts, stamina, horse, quest, medallions',
             *(('off', "Not found in this game's memory") if lost
               else ('ok', "Read by name from the game's own save data") if sample['vals'] else ('wait', 'Nothing read yet')),
             reading='vals')

@@ -768,6 +768,8 @@ function applyLive(res) {
   const vt = v ? [v.hearts != null ? `<div title="Hearts"><i class="gi heart"></i>${v.hearts}${v.maxHearts != null ? `<small>/${v.maxHearts}</small>` : ''}</div>` : '',
     v.rupees != null ? `<div title="Rupees"><i class="gi rupee"></i>${v.rupees.toLocaleString()}</div>` : ''].join('') : '';
   if ($('livevals').dataset.html !== vt) { $('livevals').dataset.html = vt; $('livevals').innerHTML = vt; }
+  // Link's stamina: the game's own wheel after the heart (stamina.js), read 30 times a second.
+  if (typeof noteStamina === 'function') noteStamina($('livevals'), v && res.stamina, v && v.maxStamina);
   const pt = v && v.playtime != null ? `<i class="gi clock"></i>${hms(v.playtime)}` : '';
   if ($('liveplay').dataset.html !== pt) { $('liveplay').dataset.html = pt; $('liveplay').innerHTML = pt; $('liveplay').hidden = !pt; }
   if (!res.pos) draw();
