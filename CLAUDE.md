@@ -330,6 +330,13 @@ on the same change unless the risk justifies it.
   the tokens) to see layout or state, and at full scale only to judge the game's own looks (colours, icons, a frame
   dump's PNG), where the detail is the point.
 - Big files (docs/RESEARCH.md, logs, `passes.txt`): Grep for the section, then read only that range.
+- Effort: sessions run at medium (Opus 5.5's default; 2026-12-19). Effort mostly moves output and thinking (16% of the
+  cost) and how many steps a task takes. At the start of a hard task (finding a field or an offset, a cause not yet
+  known, a design with no precedent here), propose high in one line with the reason and let the player switch it; a
+  mechanical task (notes, docs, a known edit) stays at medium. Propose it when the task starts, best in a fresh
+  session: a change in a long chat can cost re-writing the cached chat. Never lower it on this project's code.
+- `reviewer` costs about $1.45 a run (47 runs, $68, 4% of the month, 2026-12-18) and has found real defects every
+  time it was used (Lessons, above): keep it once per substantial change. `audit` costs $0.03 a run.
 
 ### Workflow execution
 
