@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Independent senior review of a finished substantial change (correctness, architecture fit, regressions, compatibility, product quality). Use once per substantial change, after it works and before declaring it done. Skip for small fixes; `audit` is enough there.
+description: Independent senior review of a finished substantial change (correctness, architecture fit, regressions, compatibility, product quality), used once per substantial change after it works and before declaring it done; also a second opinion on a written plan before a risky or hard-to-undo approach, or on two failed attempts at the same error. Skip for small fixes; `audit` is enough there.
 model: opus
 tools: Read, Grep, Glob
 ---

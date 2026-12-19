@@ -271,14 +271,14 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
 ## Multi-model workflow
 
 ### The main chat — primary developer and coordinator (Opus 5.5; 2026-12-19)
-- The main chat runs on Opus 5.5 (the player's sessions, 2026-12; Sonnet main with an Opus advisor was tried). Opus
-  costs exactly twice Sonnet at every rate, but this project's work is judgment all the way through (offsets,
-  signatures, "exact or experimental"), and an advisor call costs about 20 ordinary calls in a long chat, so a cheaper
-  main model with frequent advice saves less than it seems. The larger, risk-free saving is keeping chats short.
+- The main chat runs on Opus 5.5, one strong model (the player's sessions, 2026-12; Sonnet main with an Opus advisor
+  was tried, and the advisor tool ends on 2027-01-05, Claude Code recommending a single strong model). Opus costs
+  exactly twice Sonnet at every rate, but this project's work is judgment all the way through (offsets, signatures,
+  "exact or experimental"). The larger, risk-free saving is keeping chats short.
 - The main chat owns requirements, planning, implementation, debugging, integration, and final verification, and every
   implementation decision.
 - It must understand the existing architecture before proposing changes. Prefer extending established patterns over introducing unnecessary abstractions or duplicate systems.
-- It integrates feedback from the subagents and the advisor, resolves disagreements, and ensures the finished implementation meets the user's requirements.
+- It integrates feedback from the subagents and the reviewer, resolves disagreements, and ensures the finished implementation meets the user's requirements.
 
 ### Haiku — Specialized subagents
 Use the subagents in `.claude/agents/` for focused tasks:
@@ -304,13 +304,11 @@ on the same change unless the risk justifies it.
 
 - The main chat keeps ownership: weigh each finding against the code, fix the confirmed defects, ignore preferences that are not
   justified, and avoid refactors unrelated to the task.
-- Architecture questions before building, and the same error twice, go to the advisor (below), not to a second reviewer.
-
-### Advisor
-
-Call the `advisor` tool (whichever model backs it) before committing to an approach on a task longer than a few steps, when the
-same error comes back twice, and before declaring a task done. Skip it for short reactive tasks. This names no model, so
-changing or dropping the advisor model needs no edit here; to remove the rule, delete this section.
+- A second opinion before building (a risky design, an approach that would be costly to undo) or when the same error
+  comes back twice: write the plan or the two failed attempts down and give that, with the files, to `reviewer`. It
+  starts fresh and reads only what it is given and the code, so it costs a fraction of the old advisor tool, which
+  re-read the whole chat uncached (336k tokens a call on average, measured 2026-12-18; the tool ends 2027-01-05).
+  Skip it for short or reversible work.
 
 ### Token use (2026-12-18, measured over the sessions still on disk, a month of work)
 
@@ -318,12 +316,10 @@ changing or dropping the advisor model needs no edit here; to remove the rule, d
   it into the cache (a cold return, over an hour away, re-writes the whole chat), 16% output; 72% comes from calls made
   with more than 300k tokens in the chat. File reads, screenshots and subagents are each a few percent. So the one big
   lever is the chat's length, not trimming what a tool returns.
-- An advisor call re-reads the whole chat with no cache (measured: 336k tokens a call on average, about 20 ordinary
-  calls' worth); the 123 calls on disk cost about a tenth of everything. Call it where the rule above says (before an
-  approach, the same error twice, before done), not more, and prefer it early in a chat.
 - A long chat moving on to work that does not need its details: finish the piece in hand and start that work in a
   fresh session with a complete brief (a "Context guard" note in a prompt says when; CLAUDE.local.md has where it
-  comes from).
+  comes from). The notes above and `PLANNED.md` are kept current so a new session needs no history (that is
+  what "Notes never go stale" is for).
 - Fewer calls: every call re-reads the whole chat, so independent tool calls go in one message, and a check that needs
   several commands runs as one script.
 - The agents above carry their own model; the built-in ones (`general-purpose`, `Explore`, `Plan`, `web-fetch`) run on
@@ -334,8 +330,6 @@ changing or dropping the advisor model needs no edit here; to remove the rule, d
   the tokens) to see layout or state, and at full scale only to judge the game's own looks (colours, icons, a frame
   dump's PNG), where the detail is the point.
 - Big files (docs/RESEARCH.md, logs, `passes.txt`): Grep for the section, then read only that range.
-- A long session that moves on to unrelated work starts a fresh session instead: the notes above and `PLANNED.md` are
-  kept current so a new session needs no history (that is what "Notes never go stale" is for).
 
 ### Workflow execution
 
@@ -344,7 +338,7 @@ For substantial tasks:
 1. Understand the requirements and existing implementation.
 2. Explore relevant files and dependencies.
 3. Develop an implementation plan.
-4. Ask the advisor about the approach when the task is longer than a few steps.
+4. For a risky or hard-to-undo approach, have `reviewer` read the written plan first.
 5. Implement in the main chat.
 6. Run relevant tests and verification.
 7. Use Haiku for focused testing or independent audits when beneficial.
