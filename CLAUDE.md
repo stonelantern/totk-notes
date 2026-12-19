@@ -270,11 +270,15 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
 
 ## Multi-model workflow
 
-### Sonnet — Primary developer and coordinator
-- Sonnet is the main developer and owns requirements, planning, implementation, debugging, integration, and final verification.
-- Sonnet remains responsible for every implementation decision.
-- Sonnet must understand the existing architecture before proposing changes. Prefer extending established patterns over introducing unnecessary abstractions or duplicate systems.
-- Sonnet is responsible for integrating feedback from Haiku and Opus, resolving disagreements, and ensuring the finished implementation meets the user's requirements.
+### The main chat — primary developer and coordinator (Opus 5.5; 2026-12-19)
+- The main chat runs on Opus 5.5 (the player's sessions, 2026-12; Sonnet main with an Opus advisor was tried). Opus
+  costs exactly twice Sonnet at every rate, but this project's work is judgment all the way through (offsets,
+  signatures, "exact or experimental"), and an advisor call costs about 20 ordinary calls in a long chat, so a cheaper
+  main model with frequent advice saves less than it seems. The larger, risk-free saving is keeping chats short.
+- The main chat owns requirements, planning, implementation, debugging, integration, and final verification, and every
+  implementation decision.
+- It must understand the existing architecture before proposing changes. Prefer extending established patterns over introducing unnecessary abstractions or duplicate systems.
+- It integrates feedback from the subagents and the advisor, resolves disagreements, and ensures the finished implementation meets the user's requirements.
 
 ### Haiku — Specialized subagents
 Use the subagents in `.claude/agents/` for focused tasks:
@@ -298,7 +302,7 @@ Give it the changed files and the intent; it reads the real code and returns fin
 compatibility, architecture fit, product quality). Skip it for small fixes (Haiku's `audit` is enough) and do not run both
 on the same change unless the risk justifies it.
 
-- Sonnet keeps ownership: weigh each finding against the code, fix the confirmed defects, ignore preferences that are not
+- The main chat keeps ownership: weigh each finding against the code, fix the confirmed defects, ignore preferences that are not
   justified, and avoid refactors unrelated to the task.
 - Architecture questions before building, and the same error twice, go to the advisor (below), not to a second reviewer.
 
@@ -310,10 +314,13 @@ changing or dropping the advisor model needs no edit here; to remove the rule, d
 
 ### Token use (2026-12-18, measured over the sessions still on disk, a month of work)
 
-- Where it goes (token weights within a model, not prices): 76% is re-reading the chat on every call (cache reads), and
-  72% comes from calls made with more than 300k tokens in the chat; a cold return (over an hour away) re-writes the
-  whole chat at twice the input price. File reads, screenshots and subagents are each a few percent. So the one big
+- Where it goes (priced at each model's API rates): 61% is re-reading the chat on every call (cache reads), 21% writing
+  it into the cache (a cold return, over an hour away, re-writes the whole chat), 16% output; 72% comes from calls made
+  with more than 300k tokens in the chat. File reads, screenshots and subagents are each a few percent. So the one big
   lever is the chat's length, not trimming what a tool returns.
+- An advisor call re-reads the whole chat with no cache (measured: 336k tokens a call on average, about 20 ordinary
+  calls' worth); the 123 calls on disk cost about a tenth of everything. Call it where the rule above says (before an
+  approach, the same error twice, before done), not more, and prefer it early in a chat.
 - A long chat moving on to work that does not need its details: finish the piece in hand and start that work in a
   fresh session with a complete brief (a "Context guard" note in a prompt says when; CLAUDE.local.md has where it
   comes from).
@@ -338,7 +345,7 @@ For substantial tasks:
 2. Explore relevant files and dependencies.
 3. Develop an implementation plan.
 4. Ask the advisor about the approach when the task is longer than a few steps.
-5. Implement using Sonnet.
+5. Implement in the main chat.
 6. Run relevant tests and verification.
 7. Use Haiku for focused testing or independent audits when beneficial.
 8. Run the `reviewer` agent (Opus) once on the finished change.
