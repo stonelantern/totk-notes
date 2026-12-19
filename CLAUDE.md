@@ -308,6 +308,19 @@ Call the `advisor` tool (whichever model backs it) before committing to an appro
 same error comes back twice, and before declaring a task done. Skip it for short reactive tasks. This names no model, so
 changing or dropping the advisor model needs no edit here; to remove the rule, delete this section.
 
+### Token use (2026-12-18, from a review of token-saving tips)
+
+- The agents above carry their own model; the built-in ones (`general-purpose`, `Explore`, `Plan`, `web-fetch`) run on
+  the main chat's model unless the call names one. Pass `model: "haiku"` for fetching a page or a wide search,
+  `"sonnet"` for ordinary multi-step work; leave Opus to `reviewer` and to work where a missed detail costs a wrong
+  result. A subagent's summary is not the source for an offset, a hash or a measured value: read those yourself.
+- Browser pane: read pages with `get_page_text` / `read_page` / `find`; take screenshots with `scale: 0.5` (a quarter of
+  the tokens) to see layout or state, and at full scale only to judge the game's own looks (colours, icons, a frame
+  dump's PNG), where the detail is the point.
+- Big files (docs/RESEARCH.md, logs, `passes.txt`): Grep for the section, then read only that range.
+- A long session that moves on to unrelated work starts a fresh session instead: the notes above and `PLANNED.md` are
+  kept current so a new session needs no history (that is what "Notes never go stale" is for).
+
 ### Workflow execution
 
 For substantial tasks:
