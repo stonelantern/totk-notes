@@ -26,11 +26,11 @@ const S = loadScript('stamina.js', { curveAt, toSRGB: (l) => enc(Math.min(1, Mat
 
 // The test's copy, and the real export where this PC has the game's files built (cache/icon_parts.json).
 const parts = [['copy', PART]];
-const real = path.join(__dirname, '..', 'cache', 'icon_parts.json');
-if (fs.existsSync(real)) {
-  const P = JSON.parse(fs.readFileSync(real, 'utf8')).PaStaminaGauge_00;
-  if (P) parts.push(['cache', P]);
-}
+// (the app's data folder: TOTK_NOTES_DATA as totkfmt.DATA takes it, else cache/)
+const real = path.join(process.env.TOTK_NOTES_DATA || path.join(__dirname, '..', 'cache'), 'icon_parts.json');
+const realPart = fs.existsSync(real) && JSON.parse(fs.readFileSync(real, 'utf8')).PaStaminaGauge_00;
+if (realPart) parts.push(['cache', realPart]);
+else console.log(`SKIP  the real export (${real} not built here)`);
 const shows = (L, f) => L.visible && S.gaugeAt(L.arc, f) > 0.5;
 const colour = (L, rgb) => L.color.slice(0, 3).every((c, i) => Math.round(c) === rgb[i]);
 

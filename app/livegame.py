@@ -12,6 +12,7 @@ import builds                   # noqa: E402
 import save as S           # noqa: E402
 import loadingfade                  # noqa: E402
 import places                       # noqa: E402
+import frametime                    # noqa: E402
 import areagrid                     # noqa: E402
 import autolayout                   # noqa: E402
 import appstate  # noqa: E402
@@ -159,6 +160,8 @@ class Live:
         self.loading = None        # loadingfade.Screen: the fast travel's loading screen, by its own frame counters
         self.places = None         # places.Places: the places Link is in, from the game's own location manager
         self.areagrid = None       # areagrid.AreaGrid: the game's map area at Link's position, from its own area grid
+        self.frametime = None      # frametime.FrameTime: the game's frame length, for the stamina wheel's red stretch
+        self.stamina_hist = []     # the stamina's last readings, (time read, stamina, extra stamina): Live.stamina
 
     def _k(self, name):
         """A layout constant of this build: the known build's (builds.py), else the class's (TotK 1.4.3's)."""
@@ -277,15 +280,36 @@ class Live:
     def stamina(self):
         """Link's stamina by name, from the game's own data (savefields.STAMINA, 1,000 to a wheel): {'now': stamina,
         'tired': whether he is out of breath (the HUD's wheel then shows its recovering look), 'extra': the stamina food
-        gave beyond the most he has, its own wheel}, or None if the stamina cannot be read. Whole units: the HUD's
-        wheel moves a hundredth of a wheel a frame of its animation, ten of these."""
+        gave beyond the most he has, its own wheel (PlayerStatus.ExtraStamina: 200 after an Enduring Elixir, 2026-12-19),
+        'fall' and 'extraFall': how fast each falls, per second (stamina_fall; the extra as far as the HUD shows it,
+        EXTRA_SHOWN), 'scale': the game's frame length (frametime.py) while either falls, else None, 'max': the most
+        stamina, read at the same pace (a stamina vessel taken below full must not pass for the stamina reaching the old
+        most: web/stamina.js plays the flash then)}, or None if the stamina cannot be read. The HUD's wheels show a
+        red stretch at the end of a falling arc, as long as the fall times the frame length gives (web/stamina.js
+        gaugeSpeed); the frame length is sent only while something falls, so that a still reading stays the same and
+        is not sent again (livedata.LiveFeed). Whole units: the HUD's wheel moves a hundredth of a wheel a frame of its
+        animation, ten of these."""
         now = self.field_unsaved('Float', savefields.STAMINA)
         if now is None or not math.isfinite(now) or now < 0:
             return None
         tired = self.field_unsaved('Bool', savefields.TIRED)
         extra = self.field('Float', savefields.EXTRA_STAMINA)
-        return {'now': round(now), 'tired': None if tired is None else bool(tired),
-                'extra': round(extra) if extra is not None and math.isfinite(extra) and extra > 0 else 0}
+        if extra is None and self.stamina_hist:
+            # (a saved field caught between the game's two writes of it is refused: the last one read, not none, so that
+            # the yellow wheels do not blink and their fall goes on)
+            extra = self.stamina_hist[-1][2]
+        extra = extra if extra is not None and math.isfinite(extra) and extra > 0 else 0.0
+        most = self.field('Float', savefields.MAX_STAMINA)
+        t = time.perf_counter()
+        hist = self.stamina_hist = [r for r in self.stamina_hist if 0 <= t - r[0] <= FALL_WINDOW]
+        hist.append((t, now, extra))
+        fall = stamina_fall([(r[0], r[1]) for r in hist])
+        extra_fall = stamina_fall([(r[0], min(r[2], EXTRA_SHOWN)) for r in hist])
+        scale = self.frametime.scale() if (fall or extra_fall) and self.frametime is not None else None
+        return {'now': round(now), 'tired': None if tired is None else bool(tired), 'extra': round(extra),
+                'fall': round(fall), 'extraFall': round(extra_fall),
+                'scale': None if scale is None else round(scale, 4),
+                'max': round(most) if most is not None and math.isfinite(most) and 0 < most < 1e6 else None}
 
     def field_array(self, typ, hsh):
         """An array field's live elements, by name (as field()), or None."""
@@ -602,6 +626,9 @@ class Live:
         self.loading = loadingfade.Screen(proc, base, self.folder)
         # The place Link is in, from the game's own location manager (found the same way: places.py).
         self.places = places.Places(proc, base, self.folder)
+        # and the game's frame length, which the HUD's stamina wheel times its red stretch with (frametime.py)
+        self.frametime = frametime.FrameTime(proc, base)
+        self.stamina_hist = []
         # and the map area he is in, from the game's own area grid (areagrid.py)
         self.areagrid = areagrid.AreaGrid(self.folder)
         if self.folder and self.folder != appstate._LAST_GAME['folder']:
@@ -1079,3 +1106,47 @@ LIVE_LOCK = threading.RLock()
 
 
 LIVE_PERIOD = 0.004     # 250 reads a second; the game draws at most 240 frames a second
+
+# The stamina's fall (Live.stamina), from the reader's own readings of it (at most 30 a second, livedata.MOMENT_PERIOD),
+# each with the moment it was read. The game's HUD takes the fall of each frame it makes (100 to 144 a second on this PC,
+# each a different length: 88 to 127 a second within a second and a half of a sprint, 2026-12-19), which no reading at
+# 30 a second can see; what the readings give is the fall per second, over the readings of the last FALL_WINDOW seconds
+# in which the
+# stamina only fell. A reading falls in the middle of a frame or at its end, so the fall over two readings is off by up to
+# a frame's length over their distance: a quarter over 33 ms at 110 frames a second (a sprint's 300 a second read as 195
+# to 376 two readings apart), 5% or less over the window (measured on a sprint read 20 times a second, 2026-12-19).
+FALL_WINDOW = 0.2
+# A stamina that has not moved for this long has stopped falling (the HUD's stretch goes the first frame without a fall;
+# two readings within one frame show no change while it still falls, at 30 frames a second one in three).
+FALL_STOPPED = 0.05
+# A fall of this much between two readings is one drop, not a run: the HUD's code (0x2129aa0 in 1.4.3) shows no stretch
+# for a fall of 10 of its frames, 100 stamina, within one frame (unless its caller's flag is set, when it shows the
+# longest for that one frame); a sprint takes 10 in a reading. A smaller drop at once (60) is a stretch of 10 on the
+# HUD for that frame, and here for the FALL_STOPPED after it: the one place the card shows a stretch longer than the HUD.
+FALL_DROP = 100.0
+# The extra stamina the HUD's wheels show: two of 1,000 (its code sets their Gauge to min(extra, 2,000) / 10, 0x20eab54
+# in 1.4.3), so a fall above it moves no wheel and shows no stretch.
+EXTRA_SHOWN = 2000.0
+
+
+def stamina_fall(hist):
+    """How fast a stamina falls, per second, from readings [(time read, value)], oldest first: over the newest readings
+    (at most FALL_WINDOW back) in which it only fell, each step less than FALL_DROP; 0 while it rises, holds, or has
+    not moved for FALL_STOPPED seconds."""
+    if len(hist) < 2:
+        return 0.0
+    t_new, v_new = hist[-1]
+    start = len(hist) - 1
+    for i in range(len(hist) - 2, -1, -1):
+        step = hist[i][1] - hist[i + 1][1]
+        if t_new - hist[i][0] > FALL_WINDOW or step < 0 or step >= FALL_DROP:
+            break
+        start = i
+    # (the first reading of the newest value: the fall's end, unless the value has held since for FALL_STOPPED)
+    end = len(hist) - 1
+    while end > start and hist[end - 1][1] == v_new:
+        end -= 1
+    t0, v0 = hist[start]
+    if v0 <= v_new or t_new - hist[end][0] >= FALL_STOPPED or hist[end][0] <= t0:
+        return 0.0
+    return (v0 - v_new) / (hist[end][0] - t0)

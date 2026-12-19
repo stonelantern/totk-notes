@@ -11,6 +11,11 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   the app's over a Depths black area was taken for a surface pin).
 - **Pins only where the game takes them:** the app's Stamp Box no longer places a pin where the game's own map would
   refuse one, on the Depths' black areas or over the sky's open air, and says why (it placed them at a made-up height).
+- **The stamina wheel's yellow extra wheels, red stretch and flash, as in the game:** the Link card's wheel now shows the
+  extra stamina Enduring food and elixirs give as the game's own yellow wheels beside it (two at most), the red stretch
+  at the end of the arc while Link sprints, climbs or swims (as long as the game's own, which follows the frame rate),
+  and the white flash when the wheel fills. All from the game's own HUD parts and code (the stretch from the game's frame
+  time, read live).
 
 ## 1.3.0 (2026-12-18)
 

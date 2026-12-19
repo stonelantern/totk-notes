@@ -112,12 +112,14 @@ STEPS = [('Reading the game data list', gdl), ('Collecting the map\'s actors', a
 # it writes. The times are those of a whole build on 1.4.3 (2026-11-30, 64 s in all): gdl 1 s, actors 11 s, markers
 # 12 s, dungeon_maps 10 s, ui 19 s, compendium 5 s, adventure 1 s, dragons 5 s, regions 0 s. (Since then dungeon_maps
 # about 3.5 s, ui about 10 s: the PNG level and the fonts, docs/RESEARCH.md 'Map tiles'.)
-STEP_VERSIONS = {'gdl': 1, 'actors': 1, 'markers': 6, 'dungeon_maps': 1, 'ui': 5, 'compendium': 1, 'adventure': 1,
+STEP_VERSIONS = {'gdl': 1, 'actors': 1, 'markers': 6, 'dungeon_maps': 1, 'ui': 6, 'compendium': 1, 'adventure': 1,
                  'dragons': 1, 'regions': 1}
 # (ui 2, 2026-11-30: the map pin's part, PaAppMapPinBtn_00, and its line's two textures)
 # (ui 3, 2026-11-30: the fonts kept to the characters the app shows, importer.font_chars)
 # (ui 4, 2026-12-18: the Stamp Box's button part, PaAppMapStampListBtn_00, iconparts.PARTS)
 # (ui 5, 2026-12-18: the HUD's stamina wheel, PaStaminaGauge_00 with its curves and its rings' pictures Stamina_00 to 02)
+# (ui 6, 2026-12-19: the stamina wheel's GaugeSpeed and GaugeFull, and the extra stamina's wheels, PaExtraStaminaGauge_00
+# with its place in the HUD and its pictures StaminaiEx_00 and StaminaiExGlow_00)
 # (markers 2, 2026-12-02: the Room of Awakening at its own fast-travel point, importer.Import.own_warp)
 # (markers 3, 2026-12-07: each travel point's test, importer.Import.add_travel)
 # (markers 4, 2026-12-07: the game's own Travel rule per icon, its destination name, and the Room, lab and Central

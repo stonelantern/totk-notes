@@ -87,8 +87,8 @@ def attach(proc):
     return proc, None
 
 
-# text_of's last reading, shared: at attach three searches ask for the code at once (the signatures, the places, the
-# loading screen; about 60 MB each), and each read and joined its own, 600 MB at the peak (2026-11-17, measured). One
+# text_of's last reading, shared: at attach four searches ask for the code at once (the signatures, the places, the
+# loading screen, the frame time; about 60 MB each), and each read and joined its own, 600 MB at the peak (2026-11-17, measured). One
 # reads it, the others wait for it and take the same array, and it is let go TEXT_KEEP seconds after it was last asked for.
 _TEXT = {'key': None, 'ins': None, 'used': 0.0}
 _TEXT_LOCK = __import__('threading').Lock()

@@ -138,11 +138,19 @@ def note_failure(name, e):
         applog.note(f'reading {name!r} failed: {text}', e)
 
 
-def stamina_state(got, types, settled):
+def stamina_state(got, types, settled, frame=None):
     """The status row of Link's stamina: (state, note). got: it was read in this run of the game; types: the game data
     types found (gamedata.GameData.types; a type looked for and not found is None there); settled: the data has had
-    its time (DATA_SETTLE) since Link was first read."""
+    its time (DATA_SETTLE) since Link was first read; frame: the game's frame length's finder (frametime.FrameTime),
+    which the wheel's red sprint stretch needs: one not found leaves the row read, not ok, and says why."""
     if got:
+        if frame is not None and frame.state == 'missing':
+            return 'read', ("Read by name from the game's own data (the Link card's wheel); the red stretch the HUD shows "
+                            f"while Link sprints is not drawn: the game's frame length was not found ({frame.why})")
+        if frame is not None and frame.state == 'found' and not frame.checked and frame.rejected:
+            return 'read', ("Read by name from the game's own data (the Link card's wheel); the red stretch the HUD shows "
+                            "while Link sprints is not drawn: what the game's frame length was found at did not pass its "
+                            f"checks ({frame.rejected} readings refused)")
         return 'ok', "Read by name from the game's own data (the Link card's wheel)"
     if types is not None and 'Float' in types and not types['Float']:
         return 'off', "The game's own Float fields were not found, so the Link card shows no stamina"
@@ -613,7 +621,7 @@ def live_health():
     # Link's stamina, read by name (livegame.Live.stamina: PlayerStatus.Stamina, a field the game does not save, read
     # with gamedata.get_unsaved): the Link card's wheel. A stamina read once in this run of the game counts (a reading
     # is empty by design while Link is not in the world); one never read is missing once the data has had its time.
-    needs_link('stamina', "Link's stamina", *stamina_state('stamina' in got, types, found_for))
+    needs_link('stamina', "Link's stamina", *stamina_state('stamina' in got, types, found_for, livegame.LIVE.frametime))
     if 'dragons' in livegame.LIVE.missing:
         row('dragons', 'Dragons', 'off', livegame.LIVE.missing['dragons'])
     elif hs['dragons'][0] == livegame.LIVE.pid:

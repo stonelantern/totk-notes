@@ -128,6 +128,11 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   900 units after the area grid's borders and is shown nowhere: docs/RESEARCH.md), not used. `app/areagrid.py`: the card's
   region line, the game's own map area at Link's position from `Ecosystem/FieldMapArea` (app/areas.py); the
   nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
+- `app/frametime.py`: the game's frame-time object, whose scaled frame length the HUD's stamina wheel times its red
+  sprint stretch with (`web/stamina.js gaugeSpeed`, docs/RESEARCH.md "The rest of the HUD's wheel"): found in any build by
+  eight masked loads of its global (`spike/frametime_sigs.py` remakes them from `cache/work/main.bin`), checked at each
+  reading by the object's own arithmetic; the stamina's fall per second is `livegame.stamina_fall`, from the reader's own
+  timed readings. `spike/test_frametime.py`, `spike/test_staminafx.js`.
 - `web/route.js` `FOOT`: the on-foot route's speeds, stamina costs and fall are measured on the game (docs/RESEARCH.md "The on-foot
   route's numbers"; `spike/stamina_find.py`, `onfoot_log.py`, `onfoot_stats.py` redo it for another build); stamina is
   1,000 to a wheel. The current stamina is the GameData field `PlayerStatus.Stamina`, which the game does not save: it

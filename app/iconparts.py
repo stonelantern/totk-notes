@@ -78,8 +78,12 @@ PARTS = {
     # game 2026-12-18). Only its pictures are exported (pic1 panes): the page's own button is its frame.
     'PaAppMapStampListBtn_00': ['TexPattern', 'Invalid'],
     # The HUD's stamina wheel (web/stamina.js, the Link card): IsRecovering (1 while Link is out of breath) as a state;
-    # Gauge, GaugeMax and GaugeCharge as curves (CURVES); its Loop is the out-of-breath rings' pulse.
+    # Gauge, GaugeMax, GaugeCharge, GaugeSpeed and GaugeFull as curves (CURVES); its Loop is the out-of-breath rings'
+    # pulse and the sprint stretch's.
     'PaStaminaGauge_00': ['IsRecovering'],
+    # The extra stamina's wheels beside it (Enduring food and elixirs): Pattern (0 or 1) is the side the second wheel
+    # takes; Gauge, GaugeCharge and GaugeSpeed as curves.
+    'PaExtraStaminaGauge_00': ['Pattern'],
 }
 # States kept only up to a frame: after it nothing of what they show is drawn. The pin's Sp runs 300 frames, but its
 # group N_Sp_00 is at alpha 0 from frame 90 on (its curve), so the frames after are the same nothing (346 kB of the
@@ -91,14 +95,31 @@ STATE_ENDS = {('PaAppMapPinBtn_00', 'Sp'): 90}
 SHADERS = {'CircleGaugeThreshold_00'}
 # Animations exported as curves that the page evaluates at any frame, where states (one per whole frame) would not do:
 # the stamina wheel's Gauge is set to the stamina / 10 and GaugeMax to the most / 10, a fraction of a frame at a time,
-# and GaugeCharge at its last frame is the wheel at rest (docs/RESEARCH.md "Link's stamina").
+# and GaugeCharge at its last frame is the wheel at rest; GaugeSpeed's frame is the red stretch a falling stamina shows
+# and GaugeFull plays the flash when the wheel fills (docs/RESEARCH.md "Link's stamina"). The extra stamina's wheels
+# take Gauge at the extra / 10 the same way.
 #   curves: {anim: {length, layers: {layer: {channel: keys}}, panes: {pane: {vis: steps, alpha: keys}}}}
 #   channels: user:<user data>:<value> (the shader's parameters: __CUS_Vec2_0's x is user:__CUS_Vec2_0:0), color0..3,
-#   black0..3; steps are [frame, value] (FLVI), hermite keys [frame, value, slope].
-CURVES = {'PaStaminaGauge_00': ['Gauge', 'GaugeMax', 'GaugeCharge']}
-# A part of which only the pictures under these panes are exported: the stamina wheel's rings (its base, its gauge
-# and its charge), not the effects its Born and Dead animations play over it (their pictures start transparent).
-PANES = {'PaStaminaGauge_00': ('N_Base_00', 'N_Gauge_00', 'N_GaugeCharge_00')}
+#   black0..3, dx / dy (the picture moved from its layout place: the extra's first wheel steps aside when a second one
+#   comes); steps are [frame, value] (FLVI), hermite keys [frame, value, slope].
+# Each picture of such a part also carries `reach`, its pane and the parents whose alpha reaches it, each with its
+# layout alpha (0-1): an animation's pane alpha (GaugeFull's flash, N_Glow_00 from 1 to 0) replaces that pane's.
+CURVES = {'PaStaminaGauge_00': ['Gauge', 'GaugeMax', 'GaugeCharge', 'GaugeSpeed', 'GaugeFull'],
+          'PaExtraStaminaGauge_00': ['Gauge', 'GaugeCharge', 'GaugeSpeed']}
+# A part of which only the pictures under these panes are exported: the stamina wheels' rings (their base, their gauge,
+# their charge and the sprint's stretch), not the effects the main wheel's Born and Dead animations play over it (their
+# pictures start transparent).
+PANES = {'PaStaminaGauge_00': ('N_Base_00', 'N_Gauge_00', 'N_GaugeCharge_00'),
+         'PaExtraStaminaGauge_00': ('N_Base_00', 'N_Gauge_00', 'N_GaugeCharge_00', 'N_GaugeSpeed_00')}
+# A part the HUD places beside another, by a pane of the HUD's own layout (the part's `at`: where its centre sits from
+# the other part's, in layout pixels, y up): the extra stamina's wheels at N_ExtraStaminaTarget_00 of
+# PlayerStatus3D_00, 60 to the left of the main wheel's centre while that wheel shows (the game's code keeps the
+# target's place for the part, 0xba781c in 1.4.3; while the main wheel hides, full, the part goes to
+# N_ExtraStaminaTarget_01 at the top left, which the Link card, whose wheel always shows, does not use).
+PLACED = {'PaExtraStaminaGauge_00': ('PlayerStatus3D_00', 'Pa_StaminaGauge_00', 'N_ExtraStaminaTarget_00')}
+# Animations of which only the length is exported (the part's `lengths`, in frames): the main wheel's Born, which plays
+# when the most stamina grows and keeps GaugeFull's flash from playing meanwhile (the game's code, 0x2129bc0 in 1.4.3).
+LENGTHS = {'PaStaminaGauge_00': ['Born']}
 LOOPS = {'PaMapIconDungeon_00': 'Loop', 'PaMapIconTower_00': 'Loop', 'PaMapIconDungeonCheckPoint_00': 'Loop',
          'PaMapIconDungeonCheckPointLight_00': 'Loop', 'PaMapIconPlayer_00': 'Loop',
          'PaMapIconImportantShop_00': 'Loop', 'PaMapIconFairyFountain_00': 'Loop', 'PaMapIconDragonTears_00': 'Loop',
@@ -106,7 +127,7 @@ LOOPS = {'PaMapIconDungeon_00': 'Loop', 'PaMapIconTower_00': 'Loop', 'PaMapIconD
          'PaMapIconStartPoint_00': 'Loop', 'PaMapIconTargetTreasure_00': 'Loop', 'PaMapIconChallenge_00': 'Loop', 'PaMapIconTargetArmor_00': 'Loop',
          'PaMapIconPlayerDLC_00': 'Loop', 'PaMapIconWarpMarker_00': 'Loop', 'PaMapIconHorse_00': 'HorseLoop',
          # (40 s, started at a frame of its own for each pin so that they do not pulse together: markers.js pinPhase)
-         'PaAppMapPinBtn_00': 'LoopRandom', 'PaStaminaGauge_00': 'Loop'}
+         'PaAppMapPinBtn_00': 'LoopRandom', 'PaStaminaGauge_00': 'Loop', 'PaExtraStaminaGauge_00': 'Loop'}
 
 
 def value_at(keys, frame):
@@ -214,6 +235,8 @@ def export_part(files, part, anims):
                         'uv': [[round(v, 4) for uv in tc for v in uv] for tc in p.get('texcoords', [])]}
         if m.get('threshold'):
             layer['mat']['thr'] = 1
+        if part in CURVES:
+            layer['reach'] = [[q['name'], round(q['alpha'] / 255, 4)] for q in reaching(panes)]
         if m.get('shader'):
             # Drawn by the game's own shader, with the parameters the picture's user data gives it (its __CUS_ values,
             # which animations change: CURVES' user channels).
@@ -336,13 +359,45 @@ def export_part(files, part, anims):
                     loop['curves'].setdefault(tname, {})[channel] = keys
     out = {'layers': layers, 'states': states, 'loop': loop}
     if part in CURVES:
-        out['curves'] = {an: anim_curves(files, part, an, {l['name'] for l in layers}) for an in CURVES[part]}
+        out['curves'] = {an: anim_curves(files, part, an, {l['name']: by_name[l['name']] for l in layers})
+                         for an in CURVES[part]}
+    if part in PLACED:
+        out['at'] = placed_at(files, *PLACED[part])
+    if part in LENGTHS:
+        out['lengths'] = {an: L.Animation(files[f'anim/{part}_{an}.bflan']).frames for an in LENGTHS[part]}
     return out
 
 
-def anim_curves(files, part, an, names):
-    """One animation as curves (CURVES): the user data, colour, visibility and pane alpha curves of the exported
-    pictures and of the panes above them, with their keys as the file has them."""
+def placed_at(files, hud, beside, target):
+    """Where a pane of the layout `hud` sits from another pane of it (layout pixels, y up): each one's place from the
+    root, its translation scaled by its parents' scales."""
+    ly = L.Layout(files[f'blyt/{hud}.bflyt'])
+    by_name = {p['name']: p for p in ly.panes}
+
+    def root_xy(name):
+        chain = []
+        p = by_name[name]
+        while p:
+            chain.append(p)
+            p = by_name.get(p['parent'])
+        x = y = 0.0
+        sx = sy = 1.0
+        for q in reversed(chain):
+            x += q['translate'][0] * sx
+            y += q['translate'][1] * sy
+            sx *= q['scale'][0]
+            sy *= q['scale'][1]
+        return x, y
+    (bx, by), (tx, ty) = root_xy(beside), root_xy(target)
+    return [round(tx - bx, 2), round(ty - by, 2)]
+
+
+def anim_curves(files, part, an, pictures):
+    """One animation as curves (CURVES): the user data, colour, visibility, pane alpha and picture place curves of the
+    exported pictures (pictures: name -> its pane) and of the panes above them, with their keys as the file has them.
+    A picture's place is given as dx / dy, its move from the layout's place (no pane above these pictures moves, nor is
+    scaled)."""
+    names = set(pictures)
     a = L.Animation(files[f'anim/{part}_{an}.bflan'])
     out = {'length': a.frames, 'layers': {}, 'panes': {}}
     for e in a.entries:
@@ -351,7 +406,11 @@ def anim_curves(files, part, an, names):
                 keys = [[round(k[0], 3), k[1]] for k in c['keys']]          # steps: [frame, value]
             else:
                 keys = [[round(k[0], 3), round(k[1], 4), round(k[2], 5)] for k in c['keys']]
-            if e['kind'] == 'user' and e['name'] in names:
+            if e['kind'] == 'pane' and c['tag'] == 'FLPA' and c['target'] in (0, 1) and e['name'] in names:
+                base = pictures[e['name']]['translate'][c['target']]
+                out['layers'].setdefault(e['name'], {})['dx' if c['target'] == 0 else 'dy'] = \
+                    [[k[0], round(k[1] - base, 4)] + k[2:] for k in keys]
+            elif e['kind'] == 'user' and e['name'] in names:
                 out['layers'].setdefault(e['name'], {})[f"user:{c['user']}:{c['index']}"] = keys
             elif e['kind'] == 'material' and c['tag'] == 'FLMC' and e['name'] in names:
                 channel = f"color{c['target'] - 4}" if c['target'] >= 4 else f"black{c['target']}"

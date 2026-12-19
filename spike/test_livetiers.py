@@ -498,15 +498,16 @@ def check_stamina():
     gd = GD({('Float', S): 1820.29, ('Bool', T): 1}, {('Float', X): 450.6})
     with patched(live, _gamedata=lambda typ: gd):
         check('the stamina, whole units; out of breath; the extra rounded',
-              live.stamina() == {'now': 1820, 'tired': True, 'extra': 451}, live.stamina())
+              live.stamina() == {'now': 1820, 'tired': True, 'extra': 451, 'fall': 0, 'extraFall': 0, 'scale': None, 'max': None}, live.stamina())
         check('... the two unsaved fields read whole, the extra one with its copies',
               ('unsaved', 'Float', S) in gd.asked and ('unsaved', 'Bool', T) in gd.asked and ('saved', 'Float', X) in gd.asked
               and ('saved', 'Float', S) not in gd.asked, gd.asked)
         gd.unsaved[('Bool', T)] = 0
         gd.saved[('Float', X)] = 0.0
-        check('not out of breath, no extra', live.stamina() == {'now': 1820, 'tired': False, 'extra': 0}, live.stamina())
+        check('not out of breath, no extra', live.stamina() == {'now': 1820, 'tired': False, 'extra': 0, 'fall': 0, 'extraFall': 0, 'scale': None, 'max': None},
+              live.stamina())
         del gd.unsaved[('Bool', T)]
-        check('the breath flag unreadable: None, the stamina still shown', live.stamina() == {'now': 1820, 'tired': None, 'extra': 0})
+        check('the breath flag unreadable: None, the stamina still shown', live.stamina() == {'now': 1820, 'tired': None, 'extra': 0, 'fall': 0, 'extraFall': 0, 'scale': None, 'max': None})
         for bad in (None, float('nan'), float('inf'), -5.0):
             gd.unsaved[('Float', S)] = bad
             check(f'a stamina of {bad}: no reading', live.stamina() is None, live.stamina())

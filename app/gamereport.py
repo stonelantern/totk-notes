@@ -104,6 +104,8 @@ def game_report():
         lines += livegame.LIVE.places.report()
     if livegame.LIVE.areagrid is not None:
         lines += livegame.LIVE.areagrid.report()
+    if livegame.LIVE.frametime is not None:
+        lines += livegame.LIVE.frametime.report()
     auto = livegame.LIVE.auto
     if auto:
         # The layout the app worked out for a build it has no table for: what a row of builds.py would hold.

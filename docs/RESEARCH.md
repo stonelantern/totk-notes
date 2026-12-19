@@ -1665,7 +1665,8 @@ the green red below frame 11.
 first stamina between 1,200 and 1,800 on the way down: 1,800.0) showed the first wheel full, the second's arc from 12
 o'clock counter-clockwise to 0.81 of a turn (0.80 and its soft edge), the third only dark, no charge rings and no cap:
 `Gauge` at the stamina / 10, `GaugeMax` at the most / 10, `GaugeCharge` at its last frame. The sprint's red stretch ran
-from 0.70 to 0.80: `GaugeSpeed` at frame 10, which the game's code sets (not drawn by the app: no field gives it). The
+from 0.70 to 0.80: `GaugeSpeed` at frame 10, which the game's code sets (from the stamina's fall and the frame's
+length: "The rest of the HUD's wheel" below, drawn since 1.4.0). The
 dump's constant buffers hold only their first 16 values per draw group, so the shader's parameters themselves were not
 in it. On the running game with Link at rest, the stamina set to 1,000 in his object (a data write, for the test) and
 left to refill, the HUD's arcs, measured on screen captures of the wheel's region (`hud_track`, 343 in 2.4 s), matched
@@ -1691,6 +1692,80 @@ later the same day on the game's own controls screen (System, Basic Controls): t
 Shift) and Put Away on X (Space), not the default X and B. Tried that way the same day: Left Shift jumped, and Space held
 while W was held sprinted, 7.7 to 8.1 units a second, the stamina falling about 300 a second (as measured for the dash
 above): Claude can drive a sprint, and so drain the stamina, without the player.
+
+**The rest of the HUD's wheel** (2026-12-19, 1.4.0; `web/stamina.js`, `app/frametime.py`, `livegame.stamina_fall`).
+Found in the game's code (1.4.3's main, `spike/xref.py` and a capstone disassembler) and the layout archive, and
+checked on the running game the same day.
+- *The extra stamina's wheels* (`PaExtraStaminaGauge_00`): yellow (240, 240, 12) rings of 38 layout pixels
+  (`StaminaiEx_00`, 38 x 38), each drawn by the same shader over a dark ring that is a plain picture (no shader: shown
+  whole, black at 200 over white at 4). The game's code (the extra gauge's update, 0x20eab54) sets their `Gauge` to
+  min(ExtraStamina, 2,000) / 2,000 x 200 (0x44fa0000 = 2,000.0, 0x43480000 = 200.0): the extra / 10, two wheels of 1,000
+  at most, the second shown from frame 100.01. `PlayerStatus.ExtraStamina` read 200.0 after an Enduring Elixir
+  (`TemporaryExtraStamina` stayed 0 and the HUD's code does not read it). Where the HUD puts them: its layout
+  `PlayerStatus3D_00` holds `Pa_StaminaGauge_00` and the pane `N_ExtraStaminaTarget_00` 60 to its left, under one
+  parent (the code at 0xba781c keeps that target's place for the extra part, screen + 0x1d0); while the main wheel is
+  hidden (full), at `N_ExtraStaminaTarget_01` near the screen's top left (seen on the game: the yellow wheel there
+  after the elixir, at 0.2 of a turn; while Link sprinted it sat just left of the main wheel). The card's wheel always
+  shows, so the card keeps them at the first place (the part's exported `at`, read from that layout). With two wheels
+  the part's `Pattern` says which way they grow: in pattern 1 the first wheel's pictures move 38 to the left past `Gauge`
+  frame 100 (FLPA keys, exported as `dx`) and the second takes the place; pattern 0 grows to the right. Seen on the game
+  the same day (the extra stamina set to 1,500 in the game's memory, with the player's leave): beside the main wheel the
+  game uses pattern 1 (the yellow measured from -117 to -60 layout units from the main wheel's centre in three captures
+  while Link sprinted, the full first wheel at -98 and the half second at the place; one wheel at 500 gave -76 to -59;
+  pattern 0 would have given -79 to -22, over the main wheel's rings), and at the top left pattern 0 (the first wheel
+  stays, the second grows to its right). Which code sets the pattern was not found (the extra class never touches its
+  +0x30); the placement decides it as far as seen. The extra update never plays its `GaugeFull`.
+  *Setting the extra stamina for a test:* every GameData read goes first through the frame's pending writes (the Float
+  table object at manager + 0x188, its getter 0x6e0860: entries (value, hash, mode) of 12 bytes at + 0x30, the count
+  [+ 0x38] & 0xfffff, newest first; mode 0 sets, 1 adds) and only then through the table the app reads (entries at +
+  0x10, 0x28 bytes, the value at + 0x1c; 0x6e06d8 inlines that step at 0x6e07d0). The player's stamina object adds
+  "ExtraStamina = its own value" every frame, so a write into the app's table is undone within a frame (1.2 million
+  writes over 30 s drew no yellow). Its own copy: that object holds the four flat hashes in a row (Stamina 0x6EECEA3A,
+  MaxStamina 0xF9212C74, ExtraStamina 0x21044752, IsTired 0x19176D73, handed over by 0xd910d4), the float 3,000 at the
+  ExtraStamina hash + 0x8 and the extra stamina at + 0xc: setting + 0xc is copied into GameData by the game and the HUD
+  follows (found by scanning the game's writable memory for that run of hashes: one hit in 2.9 GiB). A write into the
+  game's memory needs the player's leave each time.
+- *The red stretch* (`GaugeSpeed`, the main wheel's per-frame update 0x2129604, its GaugeSpeed part 0x212994c): s =
+  (the `Gauge` frame before this frame - the new one) x k, k = the frame-time object's +0x10 / its +0x0 (stored at the
+  end of each update, +0xac, for the next). s at or below 0: frame 0 (hidden: `GaugeSpeed`'s FLVI shows the stretch from
+  frame 1). Above it: 30 s kept between 1.4 (0x2d01ffc) and 10, except a fall of s >= 10 (100 stamina in one frame)
+  while the update's flag (its second argument; one caller passes 1) is clear, or bit 22 of [[[main+0x395ea40]]+0x658]
+  set: frame 0 (0x2129aa0). The frame-time object ([main+0x3ada848], loaded by 178 places in the code): floats +0x0 the
+  frame's length in frames of a 30-a-second clock (0.208 at 144 frames a second), +0x4 its inverse, +0x8 the length in
+  seconds, +0xC the frames a second, +0x10 to +0x18 the first three scaled by the game's speed (equal at the normal
+  speed; read every 50 ms on the game: 0.236 to 0.342 within a second and a half of a sprint, the frame rate of this
+  PC moving between 88 and 127). With the stamina's fall per second D, the frame lasting +0x0 / 30 s: the frame is D x [+0x10] / 10. A sprint
+  falls 300 a second (measured again: 3,000 to 2,537 in 1.5 s), so 7.5 at 120 frames a second and the cap of 10 at 30
+  or 60. Measured on the HUD (4K captures while Link sprinted, the arc's span read from the pixels): 0.0792 and 0.0736 of
+  a turn, frames 7.5 and 7.0 (a span is g / 100 + 0.004) at 110 to 130 frames a second; the rule gives 7.5 and 6.9. Its
+  colour pulses with the Loop: (255, 34, 9) at frame 0, (242, 73, 73) at 5, every 10 frames (the extra's (255, 34, 9)
+  and (241, 120, 6)). The app reads the object's +0x10 with the stamina (`frametime.FrameTime`, found in any build by
+  eight of those loads and checked by its own arithmetic at each reading) and the fall per second from its own readings
+  (`stamina_fall`): the readings come at most 30 a second while the HUD takes each frame's fall, so the fall is the run
+  of the last 0.2 s in which the stamina only fell (a pair of readings is off by up to a frame's length: the sprint's 300
+  read as 195 to 376 two readings 50 ms apart, within 5% over the window); a drop of 100 or more between two readings is
+  not a run (the code's own threshold), and a stamina unchanged for 50 ms has stopped. Not modelled: the caller's flag
+  and bit 22 (a stretch the HUD shows for one frame or hides): a single smaller drop (60 at once) shows the longest
+  stretch on the HUD for its one frame and on the card for 50 ms.
+- *The flash when full* (`GaugeFull`, 0x2129bc0): when the stamina is at the most and the `Gauge` frame rose this frame,
+  and `Born` (70 frames, the most growing) does not play, the update plays it from its start: `N_Glow_00`'s alpha from
+  255 to 0 over 10 frames (a third of a second), its pictures `P_GaugeGlow_00` to `02` (`StaminaGlow_00` to `02`, 120 x
+  120 against the rings' 82, white, normal blend) showing the rings' arcs. Seen on the game: a burst of captures after a
+  sprint caught two frames where the wheel's box turned white (18,795 then 10,081 near-white pixels, no green), then
+  green again; the HUD hides the wheel a little later. The card plays it from the reading where the stamina reached the
+  most (within a reading, 33 ms, of the game's frame) and draws it at the UI's pace until it ends, as no reading comes
+  while the stamina stays full.
+- The objects (for another build): the main gauge object 0xb8 bytes (constructor 0xba7e44, vtable 0x37217b0) at screen +
+  0x1b0, its animations (0xba7f2c) Gauge +0x30, GaugeMax +0x38, GaugeFull +0x40, GaugeCharge +0x48, GaugeSpeed +0x50,
+  IsRecovering +0x58, ChargeColor +0x60, LoopCharge +0x68, DecideCharge +0x70, Born +0x78, Dead +0x80; the extra's 0x90
+  bytes (0xba7d60, vtable 0x371cc90) at screen + 0x1c0, its (0xba7bd4) Pattern +0x30, Gauge +0x38, GaugeFull +0x40,
+  GaugeCharge +0x48, GaugeSpeed +0x50, ChargeColor +0x58, LoopCharge +0x60, DecideCharge +0x68. A controller's vtable
+  +0xd0 sets its frame, +0xc0 plays it; its frame is the float at +0x20.
+- The card: the extra wheels and the main one are put together on one grid of texels in linear light (the extra drawn
+  after the main, as the HUD's layout orders them), at the main rings' 20 pixels for 82; the line makes room for the
+  extra wheels, and the flash's glow reaches 19 layout pixels past the rings on each side for its third of a second
+  without moving the line (negative margins). Not drawn: the charge look (a jump's cost on the wheel while the stamina
+  cannot pay it), `Born` and `Dead`.
 
 #### The map's view cone, settled from the game's own frame
 
