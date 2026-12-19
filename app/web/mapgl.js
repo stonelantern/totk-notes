@@ -738,8 +738,10 @@ function drawLabelsGL(w, h) {
 // time is set again each frame, for the animations.
 let specGen = 0;
 function markerLook(m, done, st, k, time) {
-  // (a pin being placed changes look each frame: its In and Sp frames, markers.js pinFrames)
-  const sig = `${specGen}|${done ? 1 : 0}|${st}|${k}` + (TYPES[m.type].pinPart ? `|${m.pin}` + (pinPlaced.size ? JSON.stringify(pinFrames(m)) : '') : '');
+  // (a pin being placed changes look each frame: its In and Sp frames, markers.js pinFrames; a kind shown on every
+  // layer changes with the layer shown: otherLayer)
+  const sig = `${specGen}|${done ? 1 : 0}|${st}|${k}|${otherLayer(m) ? 1 : 0}` +
+              (TYPES[m.type].pinPart ? `|${m.pin}` + (pinPlaced.size ? JSON.stringify(pinFrames(m)) : '') : '');
   let c = m._look;
   if (!c || c.sig !== sig) {
     const spec = markerSpec(m, done, st, k, time);

@@ -3,6 +3,15 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## Unreleased
+
+- **Your pins on every layer, as on the game's map:** a pin now shows on the Sky, Surface and Depths maps alike, at
+  full size with its beam on its own layer and as the game's smaller pin on the others (it showed only on one). Stamps
+  stay on their own layer, as in the game. A pin in the Depths below the surface's level is the Depths' (an old pin of
+  the app's over a Depths black area was taken for a surface pin).
+- **Pins only where the game takes them:** the app's Stamp Box no longer places a pin where the game's own map would
+  refuse one, on the Depths' black areas or over the sky's open air, and says why (it placed them at a made-up height).
+
 ## 1.3.0 (2026-12-18)
 
 - **Link's stamina on the Link card:** the game's own stamina wheel beside the hearts, read live from the game 30

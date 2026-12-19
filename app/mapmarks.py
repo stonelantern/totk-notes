@@ -22,8 +22,20 @@ import savefields  # noqa: E402
 # layer: a 16-byte header (100, 100, 0, 0), then 100 x 100 (height, ground) float pairs, rows by z, one per 10 x 10
 # units, ground 1 where there is ground and 0 where not, as over the sky's open air): the height of the cell the pin
 # falls in, as is. Checked on a pin set on the game's map (120.0828 at -881.01, -730.32, the cell's value to every
-# digit). Where a cell has no ground, PIN_HEIGHT (the scope instead puts a pin where Link's view meets the world).
-PIN_HEIGHT = {'sky': 1500.0, 'surface': 300.0, 'depths': -500.0}
+# digit). The scope instead puts a pin where Link's view meets the world.
+#
+# Where the game's map takes a pin (its code, game 1.4.3, read 2026-12-19: the map screen at main+0x215ad5c, docs/
+# RESEARCH.md "Where a pin can go"): it reads the shown layer's height map cell under the map's cursor, and the cursor's
+# spot takes a pin only if the cell has ground and the game's own layer of that point (the cell's height there:
+# main+0x401ad0) is the layer shown. So no pin goes on the Depths' black areas (no ground: 47% of the Depths' cells) nor
+# over the sky's open air (98% of the sky's), which the player saw refused (2026-12-19). That layer function counts a
+# point in the Depths when (A - y) / B > 0.5, with A and B the game's own -40 and 50 (read on the running game,
+# 2026-12-19): below DEPTHS_BELOW. Between the surface and the sky it compares y with a height grid the game builds
+# at run time (main+0x402180: the surface when y < H - 90, H the larger of a 500-unit grid and 150 + a 100-unit
+# grid of the place's heights), which the app does not read yet: there a pin's layer is the nearest ground
+# (pin_layer), exact for every pin the game's map sets (on its own layer's ground), and pin_spot checks only the Depths
+# half: a pin the app sets on sky ground the game gives to the surface (below H - 90) is not refused yet.
+DEPTHS_BELOW = -65.0
 
 
 # The game takes a pin away once Link has reached it: within 20 m of him across (a cylinder: the radius is the same at
@@ -48,12 +60,6 @@ HEIGHT_LAYER = {'surface': 'G', 'sky': 'S', 'depths': 'U'}
 MAP_X0, MAP_Z0, MAP_SECTION, MAP_COLS, MAP_ROWS = -6000.0, -5000.0, 1000.0, 12, 10
 
 
-# The lowest and highest ground of the game's map (its 360 height maps, all three layers: Depths -3000.0 to -162.6,
-# surface -3000.0 to 993.5, sky 422.6 to 3103.2; measured 2026-11-17). A pin's height the page sends (Link's own,
-# where the map has no ground under the spot) is only used inside it; the game puts a pin on the ground under it.
-PIN_Y = (-3000.0, 3103.2)
-
-
 _MARKS = None
 
 
@@ -61,7 +67,7 @@ _HEIGHTS = {}
 
 
 def map_height(layer, x, z, romfs=None):
-    """The ground's height under (x, z) on a layer as the game's map has it (see PIN_HEIGHT), or None. romfs: the game's
+    """The ground's height under (x, z) on a layer as the game's map has it (see DEPTHS_BELOW), or None. romfs: the game's
     files where the caller has them listed (a new listing takes 0.7 s: the first run's importer passes its own)."""
     if not (math.isfinite(x) and math.isfinite(z)):
         return None
@@ -196,13 +202,33 @@ def marks():
 
 
 def pin_layer(y, x=None, z=None):
-    """The layer a pin at height y is on: the one whose ground (the map's height maps) lies nearest to it under (x, z),
-    as the layers' heights overlap (a low sky island at 423, a surface peak at 993); else by height alone."""
+    """The layer a pin at height y is on, as the game's map shows it (the pin at full size on that layer, smaller on
+    the others: web/markers.js EVERY_LAYER). Below DEPTHS_BELOW the Depths, by the game's own rule; above, the surface
+    or the sky whose ground lies nearest to it under (x, z) (the layers' heights overlap: a low sky island at 423, a
+    surface peak at 993), which is the layer it was set on for every pin the game's map sets; else by
+    height alone. Seen on the game (2026-12-19): a pin at -500 over a Depths black area (an old pin of the app's) is
+    the Depths' there, where the nearest ground had made it the surface's. Not yet exact: one at 1500 over the sky's
+    open air is the sky's in the game and the surface's here (the game's grids are not read yet: DEPTHS_BELOW's
+    comment)."""
+    if y < DEPTHS_BELOW:
+        return 'depths'
     if x is not None:
-        near = [(abs(y - g), layer) for layer in HEIGHT_LAYER if (g := map_height(layer, x, z)) is not None]
+        near = [(abs(y - g), layer) for layer in ('surface', 'sky') if (g := map_height(layer, x, z)) is not None]
         if near:
             return min(near)[1]
-    return 'depths' if y < -150 else 'sky' if y >= 950 else 'surface'
+    return 'sky' if y >= 950 else 'surface'
+
+
+def pin_spot(layer, x, z):
+    """(the height a pin set on layer at (x, z) gets, '') where the game's map takes one there, else (None, why): the
+    shown layer's ground under the spot, and the game's layer of that point is the layer (DEPTHS_BELOW)."""
+    y = map_height(layer, x, z)
+    if y is None:
+        where = {'depths': "the Depths' black areas", 'sky': "the sky's open air"}.get(layer, 'places without ground')
+        return None, f"The game's map takes no pin there: it has no ground under that spot ({where})."
+    if (y < DEPTHS_BELOW) != (layer == 'depths'):
+        return None, "The game's map takes no pin there: it counts that spot as another layer."
+    return y, ''
 
 
 # Nothing is written into a game at places that were neither measured in it nor proved against the player's save
@@ -397,14 +423,12 @@ def marks_check(req, symbols, colours):
         return 'That is not one of the map\'s layers.'
     if act == 'stamp':
         return None if _whole(req.get('symbol')) and 0 <= req['symbol'] < symbols else 'That is not one of the game\'s stamps.'
-    if req.get('y') is not None and not _number(req['y']):
-        return 'That is not a height.'
     return None if _whole(req.get('colour')) and 0 <= req['colour'] < colours else 'That is not one of the game\'s pin colours.'
 
 
 def marks_change(req):
-    """POST /api/marks: {action: 'stamp', pos [x, z], layer, symbol 0-9} | {action: 'pin', pos, layer, colour 0-5,
-    y?} | {action: 'remove', kind: 'stamp', slot, pos [x, z], symbol} | {action: 'remove', kind: 'pin', slot,
+    """POST /api/marks: {action: 'stamp', pos [x, z], layer, symbol 0-9} | {action: 'pin', pos, layer, colour 0-5}
+    | {action: 'remove', kind: 'stamp', slot, pos [x, z], symbol} | {action: 'remove', kind: 'pin', slot,
     pos [x, y, z], colour}: a removal names the mark as the page showed it, and nothing is removed if that slot no
     longer holds it (the game may have changed its marks since)."""
     # The proof first: it attaches to the game, and marks() picks the measured or the by-name reader by what it found.
@@ -427,10 +451,9 @@ def marks_change(req):
             if act == 'stamp':
                 ok = m.place_stamp(x, z, savefields.LAYER_ENUM_NAMES.index(layer), req['symbol'] + 1) is not None
             else:
-                y = map_height(layer, x, z)
+                y, why = pin_spot(layer, x, z)
                 if y is None:
-                    y = req.get('y')
-                    y = float(y) if y is not None and PIN_Y[0] <= y <= PIN_Y[1] and pin_layer(float(y), x, z) == layer else PIN_HEIGHT[layer]
+                    return {'ok': False, 'error': why, **marks_sample()}
                 with livegame.LIVE_LOCK:
                     link = livegame.LIVE.position()
                     # (In a shrine his position is the shrine's own, around the world's origin: not where he is on the map.)

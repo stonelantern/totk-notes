@@ -232,7 +232,7 @@ function zoomToPin(now) {
     pinZoom.pin = null;
     let best = Infinity;
     for (const [m, done] of visibleMarkers()) {
-      if (!isFocused(m, done)) continue;
+      if (!isFocused(m, done) || otherLayer(m)) continue;        // (a pin on another layer is not zoomed to here)
       const d = Math.hypot(m.pos[0] - s.x, m.pos[2] - s.z);
       if (d < best) { best = d; pinZoom.pin = m; }
     }

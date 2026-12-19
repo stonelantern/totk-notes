@@ -159,9 +159,17 @@ player adds fixes and features.
    the save-slot fix first planned as 1.3.1. One release, as each piece adds something the app did not do (Claude,
    2026-12-19). Every rule is found in the game's own files or code, then confirmed on the running game:
    a. Layers: the coloured pins show on every layer (Sky, Surface, Depths), stamps only on their own; a pin's placing
-      animation also shows on another layer when the player switches layers while it plays.
+      animation also shows on another layer when the player switches layers while it plays. DONE 2026-12-19 (seen on
+      the game's map on each layer; docs/RESEARCH.md "Pins on every layer"), but for one gap: a pin's own layer between
+      the surface and the sky is the nearest ground, exact for pins the game's map sets, not for a scope pin
+      or an old app pin over the sky's open air; exact once the game's two height grids are read live (main+0x402180,
+      main+0x401ad0; found by signature for other builds).
    b. Where a pin can go: the game refuses a coloured pin on the Depths' black areas (under the surface's rivers). Its
-      rule, and every other place on any layer where it refuses a pin or a stamp, in the app's own placing.
+      rule, and every other place on any layer where it refuses a pin or a stamp, in the app's own placing. DONE for
+      pins 2026-12-19 (the game's code: ground under the spot on the shown layer, and the game's layer of it the shown
+      one; the app's Stamp Box refuses the rest, but for sky ground the game gives to the surface, which needs the same
+      grids as a). Left: whether the game refuses a stamp anywhere (a stamp went on Depths
+      ground from the game's box; drive its box to a black area and the sky's open air with another key).
    c. Stamina buffs: the yellow extra stamina wheels of Enduring food and elixirs, drawn as the game's HUD draws them
       (its part, likely `PaExtraStaminaGauge_00`, through the game's own shader, as `web/stamina.js` draws
       `PaStaminaGauge_00`); what `Live.stamina`'s `extra` holds; and every other stamina effect the HUD shows (the red

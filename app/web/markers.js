@@ -224,6 +224,19 @@ function togglesShow(m, kind, done, st, i) {
   return m.type === 'location' ? (m.gate ? state.mapShown[i] === '1' : done) : discovered(m, done, st, i);
 }
 
+// The kinds the game's map shows on every layer, not only their own: the player's pins. On another layer it draws one
+// with its part's IsCurrentLayer frame 0 (N_IsNotCurrent_00: a smaller pin, no beam), on its own layer frame 1; the
+// map screen's pin icons look that animation up by name (main+0x96f3b0, its names Select, AlphaOut, Pattern, Sp,
+// IsCurrentLayer at main+0x371ed38, game 1.4.3). A stamp's part has no such state, and the game shows a stamp only on
+// its own layer (seen on the game, docs/RESEARCH.md "The map's pins").
+const EVERY_LAYER = new Set(['pin']);
+// Whether m is one of those seen from another layer of the world's map: drawn with that look, and left out of what
+// works on the layer shown (the route's stops, the pins' auto-zoom: focus.js drawRoute, input.js). The Legend's own
+// pin has no layer: its usual look.
+function otherLayer(m) {
+  return EVERY_LAYER.has(m.type) && m.layer != null && !state.dungeon && m.layer !== state.layer;
+}
+
 // One marker that is not a place (state.markers[i]) as visibleMarkers takes it: [m, done, state, i] if the map shows
 // it now, else null. Also used alone for the few markers a feature follows each frame (korok.js, the puzzle lines).
 // A pinned icon shows whether or not its kind is on in the Legend: pinning asks for it (the treasure chests are off by
@@ -232,8 +245,9 @@ function togglesShow(m, kind, done, st, i) {
 function markerShown(i) {
   const m = state.markers[i], t = TYPES[m.type], solo = state.solo;
   if (t.text) return null;
-  // (a dungeon's map: what is on its floor on view, whatever layer the importer gave it; the world's: its layer's)
-  if (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer) return null;
+  // (a dungeon's map: what is on its floor on view, whatever layer the importer gave it; the world's: its layer's,
+  // and the kinds the game's map shows on every layer: EVERY_LAYER)
+  if (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer && !EVERY_LAYER.has(m.type)) return null;
   const done = state.done[i] === '1', st = m.stamp != null ? m.stamp : +(state.states[i] || 0);
   if (m.type === 'entrypin' && !focusActive()) return null;            // (pins hidden by the Legend's None)
   if (solo ? solo !== m.type : !state.enabled[m.type] && !pinnedHere(m, done)) return null;
@@ -303,15 +317,18 @@ function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
   if (t.part) {
     const name = partOf(m.type, st), part = PARTS && PARTS[name];
     const own = part && part.states.Select;
-    // (a pin: its colour and placing frames, its loop from its own phase: pinFrames, pinPhase)
+    // (a pin: its colour and placing frames, its loop from its own phase: pinFrames, pinPhase; a kind shown on every
+    // layer: its look for another layer there, EVERY_LAYER)
     const frames = Object.assign(t.frames ? t.frames(st, done) : {}, own ? { Select: selected ? 1 : 0 } : {},
-                                 t.pinPart ? pinFrames(m) : {});
+                                 t.pinPart ? pinFrames(m) : {},
+                                 otherLayer(m) ? { IsCurrentLayer: 0 } : {});
     const phase = t.pinPart ? pinPhase(m) : 0;
     const px = t.scale * k * (selected && !own ? HOVER_GROW : 1);
     const spec = { part: name, px, check: t.checkDone && done ? checkSpec(t.size * px, alphaMul) : null, phase,
                    opts: { frames, tex: t.tex, plain: t.plain, alpha, time: time + phase,
                            hide: [...(t.hide || []), ...(t.checkUnlessDone && !done ? t.checkUnlessDone : [])] },
-                   key: `${m.type}|${st}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` + (t.pinPart ? `|${JSON.stringify(frames)}` : '') };
+                   key: `${m.type}|${st}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` +
+                        (t.pinPart || EVERY_LAYER.has(m.type) ? `|${JSON.stringify(frames)}` : '') };
     if (t.crisp) {
       // The canvas picture of the part (its normal run), as a sprite snapped to whole pixels. Not drawn yet: asked again.
       const q = [];

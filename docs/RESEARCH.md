@@ -1951,7 +1951,8 @@ then 100 x 100 (height, ground) float pairs, rows by z, 10 units a cell), the va
 (two pins set on the game's map matched it to every digit, 120.0828 and 169.2402). Where the cell has no ground (the
 sky's open air), Link's height if he is on that layer, else 300 on the surface, 1500 in the sky, -500 in the Depths.
 A pin read back is on the layer whose ground lies nearest its height there (the layers overlap: sky ground from 423,
-surface up to 993). Pins set with the scope are where Link's view meets the world instead, and only those get the
+surface up to 993). (Both until 2026-12-19: since then the app sets no pin where the game's map takes none, and the
+Depths are told by the game's own rule: "Pins on every layer, and where a pin can go" below.) Pins set with the scope are where Link's view meets the world instead, and only those get the
 beam of light the game plays when one is placed through the scope: an effect its own code starts at that moment, not
 something the pin's data makes, so a pin set from the app (or on the game's map) shows no beam.
 The game takes a pin away once Link has reached it (measured on the running 1.4.3 game, 2026-11-13, with pins
@@ -1980,7 +1981,7 @@ record is which dragon is told by the rail it is nearest; one more than 120 unit
 The player's pins are drawn with the game's own part for them, `PaAppMapPinBtn_00` in the Common layout archive (the
 map's Pin icon group); until then the app tinted the pin textures with colours measured on screenshots. The part has
 two sets of layers, the pin on the map's current layer (`N_IsCurrent_00`) and a smaller one for another layer
-(`N_IsNotCurrent_00`, unused: the app shows pins on their own layer), each as a resting pin (`N_Btn_00`: shadow, the
+(`N_IsNotCurrent_00`, shown on every other layer since 2026-12-19: "Pins on every layer" below), each as a resting pin (`N_Btn_00`: shadow, the
 glyph, the darkening pulse `P_IconLoop_00`, the glow) and a large one under the cursor (`N_BtnL_00`, with a flash),
 switched by Select; above them a vertical beam (`GradationFire_00`, scaled 1.75 under the cursor). Its animations:
 Pattern (6 frames: the colour, 0 red, 1 blue, 2 yellow, 3 green, 4 purple, 5 light blue, each with its own textures and
@@ -1996,6 +1997,44 @@ An exporter rule changed with it: a picture whose layout alpha is 0 got an absol
 any pane above it, so the pin's In (which fades the whole part) put the Sp beam back to 0 after Sp had lit it; such a
 state now gives a factor unless it animates the transparent panes themselves. Every combination of every state's frames
 of the 29 other parts gives the same final alpha and visibility as before (checked by running both exporters).
+
+#### Pins on every layer, and where a pin can go
+
+(2026-12-19, game 1.4.3, the main recomp 0.5.2: `web/markers.js` EVERY_LAYER, `mapmarks.pin_layer` / `pin_spot`,
+`spike/test_everylayer.js`, `spike/test_marks.py`.) **Every layer.** The game's map shows the player's pins on every
+layer: on the layer it counts the pin on, at full size with its beam (the part's IsCurrentLayer frame 1); on the others
+as the smaller pin of `N_IsNotCurrent_00` without a beam (frame 0, which also hides `GradationFire_00`). The map
+screen's pin icons look that animation up by name from a table in the program's data, main+0x371ed38 (Select,
+AlphaOut, Pattern, Sp, IsCurrentLayer; read at main+0x96f3b0 for the screen's pin icons, its array at +0x4c8). The
+stamp's part has no such state, and a stamp shows only on its layer. Seen on the game the same day (pins written by
+the app around Jojon Shrine, the game's map captured on each layer): a surface pin, a Depths pin, a pin on a low sky
+island (489) and two old ones of the app's (-500 over a Depths black area, 1500 over the sky's open air) all showed
+on every layer, each at full size on one; a stamp in the Depths showed only there. Placing plays the part's In and Sp
+whatever layer is shown, so the rings show on another layer too, as the player saw.
+
+**A pin's layer.** A pin keeps no layer, only a height. The game's "layer of a position" is main+0x401ad0 (pos, flag):
+it reads `MapData.IsOpenGround` and `IsOpenUnderGround`, and returns 2 (the Depths) when (A - y) / B > 0.5 with A, B
+the floats at +0x104 and +0x108 of an object of the environment manager (`[main+0x395dc20]` + 0xb8, + 0x28, + 0x150),
+read live as -40 and 50: below y = -65; else 1 (the surface) when main+0x402180 gives under 0.4, that is y < H - 90 with
+H the larger of two height grids the game keeps in memory (`+0x218` of the same manager object: 20 x 16 cells of 500
+units from (-5000, -4000), and 150 + 100 x 80 cells of 100 units, both u16, each sampled between neighbours toward one
+side); else 0 (the sky). The grids are in no file of the game's (searched by their bytes) and are not the map's height
+maps (the 100-unit one is the surface's highest ground per cell to within 10 in half of the cells, up to 130 above in
+5%). The app follows the Depths rule exactly and keeps the nearest ground between the surface and the sky, which is the
+layer every pin the game's map sets sits on; the 1500 pin above showed it is not exact for others (the sky in
+the game, the surface in the app) until the grids are read.
+
+**Where a pin can go.** The map screen reads the shown layer's height map tile under its cursor (main+0x215ad5c: the
+cursor at +0x2d0 and +0x2d4, 1000-unit tiles of 100 x 100 cells, one tile loaded at a time at +0x3e0): the spot takes a
+pin only if its cell has ground and main+0x401ad0 puts (x, the cell's height, z) on the shown layer; it writes the spot
+(`Pos`, with the cell's height: the pin's height) and that Bool (hash 0xA625469C, a name in no file found) after setting
+`Type` to `Invalid`. So no pin on the Depths' black areas (no ground in 47% of the Depths' cells) nor over the sky's open
+air (98% of the sky's), and none on ground the layer function gives to another layer (surface ground below -65). The app's
+Stamp Box refuses those (`pin_spot`; of the layer test only the Depths half, so a pin on sky ground the game gives to the
+surface is not refused yet: the same grids), and its pins no longer get a made-up height (1500, 300, -500 where there was no
+ground). Stamps keep no height and the code above sets none for them; on the game a stamp went on Depths ground from the
+game's own box (the box's selection could not be moved by key to try a pin on a black area: W, S and the d-pad did not
+move it), so whether the game refuses a stamp anywhere is not known yet.
 
 #### The Stamp Box's buttons
 

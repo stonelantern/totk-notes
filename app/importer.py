@@ -25,14 +25,14 @@ import korokfx  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = t.DATA
 SKY_Y = 950.0   # surface actors above this height are on sky islands
-SKY_LOWEST, SURFACE_HIGHEST = 422.6, 993.5     # the sky's lowest ground and the surface's highest (mapmarks.PIN_Y)
+SKY_LOWEST, SURFACE_HIGHEST = 422.6, 993.5     # the sky's lowest ground and the surface's highest (the map's 360 height maps, measured 2026-11-17)
 
 
 def map_layer(m, f, pos, romfs=None):
     """The map layer of a thing placed in map m's file f at pos (the markers' and the Compendium's places' rule, the
     one place it is written). The game's files keep the sky islands' things in their own folder (Sky/): those are on
     the sky, whatever their height (a low island at 423). Anything else on MainField at a height where both layers
-    have ground (the sky's lowest, 422.6, to the surface's highest, 993.5: mapmarks.PIN_Y's measurement) is on the
+    have ground (the sky's lowest, 422.6, to the surface's highest, 993.5: measured on the map's height maps, 2026-11-17) is on the
     layer whose ground under it is nearest (mapmarks.ground_layer): 6 Device Dispensers, placed by their own table
     with no file, stand on sky islands at 522 to 933 and were put on the surface by height alone (found 2026-11-24).
     romfs: the game's files, listed once by the caller (mapmarks.map_height)."""

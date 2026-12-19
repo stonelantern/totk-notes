@@ -209,7 +209,7 @@ function drawRoute() {
   // The stops still to do: pinned, not collected (the save) and not stood on (this session).
   const marks = []; let doneN = 0;
   for (const [m, done] of visibleMarkers()) {
-    if (!isFocused(m, done)) continue;
+    if (!isFocused(m, done) || otherLayer(m)) continue;          // (the stops on this layer only)
     const k = markerKey(m);
     if (link && !done && Math.hypot(m.pos[0] - link[0], m.pos[2] - link[1]) < VISITED) routeVisited.add(k);
     if (done || routeVisited.has(k)) doneN++; else marks.push(m);

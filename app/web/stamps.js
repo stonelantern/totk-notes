@@ -184,9 +184,8 @@ function openStampBox(sx, sy) {
     b.onclick = () => send({ action: 'stamp', pos: [wx, wz], layer, symbol: +b.dataset.stamp });
   }
   for (const b of box.querySelectorAll('[data-pin]')) {
-    // Link's own height when he is on this layer: the game places a pin at the height of the ground under it.
-    const y = state.live && layerOf(state.live) === layer ? state.live[1] : null;
-    b.onclick = () => send({ action: 'pin', pos: [wx, wz], layer, colour: +b.dataset.pin, y });
+    // (the server puts it on the ground under the spot, or says why the game's map takes no pin there: mapmarks.pin_spot)
+    b.onclick = () => send({ action: 'pin', pos: [wx, wz], layer, colour: +b.dataset.pin });
   }
   const pinb = box.querySelector('[data-pinicon]');
   if (pinb) pinb.onclick = () => { togglePin(hit); closeStampBox(); };

@@ -90,7 +90,7 @@ def test_marks_check():
     import server
     import mapmarks  # noqa: E402
     good = {'stamp': {'action': 'stamp', 'pos': [100.0, -200.5], 'layer': 'surface', 'symbol': 3},
-            'pin': {'action': 'pin', 'pos': [100.0, -200.5], 'layer': 'sky', 'colour': 5, 'y': 1500.0},
+            'pin': {'action': 'pin', 'pos': [100.0, -200.5], 'layer': 'sky', 'colour': 5},
             'rm': {'action': 'remove', 'kind': 'stamp', 'slot': 4, 'pos': [1.5, 2.5], 'symbol': 0},
             'rmpin': {'action': 'remove', 'kind': 'pin', 'slot': 0, 'pos': [1.5, 2.0, 2.5], 'colour': 5}}
     for k, req in good.items():
@@ -102,7 +102,6 @@ def test_marks_check():
            ('an unknown layer', {**good['stamp'], 'layer': 'moon'}), ('symbol 10 of 10', {**good['stamp'], 'symbol': 10}),
            ('symbol -1', {**good['stamp'], 'symbol': -1}), ('symbol 1.0', {**good['stamp'], 'symbol': 1.0}),
            ('symbol True', {**good['stamp'], 'symbol': True}), ('colour 6 of 6', {**good['pin'], 'colour': 6}),
-           ('a height of infinity', {**good['pin'], 'y': float('inf')}), ('a height as text', {**good['pin'], 'y': '3'}),
            ('a removal of an unknown kind', {**good['rm'], 'kind': 'stmp'}), ('a removal without a slot', {k: v for k, v in good['rm'].items() if k != 'slot'}),
            ('a removal without the mark', {k: v for k, v in good['rm'].items() if k != 'pos'}),
            ('a pin removal with a stamp\'s position', {**good['rmpin'], 'pos': [1.0, 2.0]}),

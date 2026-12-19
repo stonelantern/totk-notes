@@ -179,7 +179,7 @@ function renderCard(force = false) {
   const where = el.querySelector('.cwhere'), w = cardWhere(m);
   if (where && where.textContent !== w) where.textContent = w;
   // (the picture drawn again only when its state changes)
-  const sig = `${card.key}|${done ? 1 : 0}|${st}`;
+  const sig = `${card.key}|${done ? 1 : 0}|${st}|${otherLayer(m) ? 1 : 0}`;
   if (!card.icon || card.icon.sig !== sig) card.icon = { sig, c: cardIcon(m, done, st) };
   const slot = el.querySelector('.cicon');
   if (slot && slot.firstChild !== card.icon.c) slot.replaceChildren(card.icon.c);

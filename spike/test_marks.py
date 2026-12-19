@@ -267,6 +267,24 @@ def test_measured():
         ls.LiveMarks.FIND_CHUNK = chunk
 
 
+def test_pin_layer():
+    """A pin's layer as the game's map shows it (mapmarks.pin_layer): below -65 the Depths by the game's own rule
+    (main+0x401ad0, its -40 and 50 read on the running game, 2026-12-19), whatever ground lies nearest; above, the
+    nearest of the surface's and the sky's ground. Seen on the game: a pin at -500 over a Depths black area is the
+    Depths'."""
+    grounds = {'surface': 115.0, 'sky': None, 'depths': None}           # (a Depths black area, open sky)
+    with patched(mapmarks, map_height=lambda layer, x, z: grounds[layer]):
+        check('-500 over a Depths black area: the Depths (the nearest ground is the surface)', mapmarks.pin_layer(-500.0, 1.0, 1.0) == 'depths')
+        check('-66: the Depths', mapmarks.pin_layer(-66.0, 1.0, 1.0) == 'depths')
+        check('-64: not the Depths', mapmarks.pin_layer(-64.0, 1.0, 1.0) == 'surface')
+        grounds.update(sky=489.0, depths=-435.5)
+        check('489 on a low sky island over ground at 115: the sky', mapmarks.pin_layer(489.0, 1.0, 1.0) == 'sky')
+        check('120 there: the surface', mapmarks.pin_layer(120.0, 1.0, 1.0) == 'surface')
+        check('-435.5 on Depths ground: the Depths', mapmarks.pin_layer(-435.5, 1.0, 1.0) == 'depths')
+    check('no place given: by height', mapmarks.pin_layer(-100.0) == 'depths' and mapmarks.pin_layer(1000.0) == 'sky'
+          and mapmarks.pin_layer(500.0) == 'surface')
+
+
 def test_proof():
     """mapmarks.write_proof: writing only once what the names lead to has equalled a save, with Link in the world."""
     import server
@@ -328,13 +346,24 @@ def _test_proof(server, sv, p, where, lv):
         mapmarks.map_height = lambda layer, x, z, g=ground: g
         r = mapmarks.marks_change({'action': 'pin', 'pos': [110.0, 100.0], 'layer': 'surface', 'colour': 0})
         check(what, r['ok'] is written, r)
-    # A height the page sends is used only inside the map's own ground (mapmarks.PIN_Y): 1e30 (and 1e39, which a 32-bit
-    # float cannot hold) put the pin at the layer's own height instead of being written or failing the request.
+    # The game's map takes no pin where the shown layer has no ground under the spot (the Depths' black areas, the sky's
+    # open air: its code, docs/RESEARCH.md "Where a pin can go"), whatever height a request carries; nor where the
+    # game's own layer of that ground is another (below -65 the Depths, read from the game 2026-12-19).
     mapmarks.map_height = lambda layer, x, z: None
-    for y in (1e30, 1e39):
-        r = mapmarks.marks_change({'action': 'pin', 'pos': [300.0, 300.0], 'layer': 'surface', 'colour': 1, 'y': y})
-        got = [p['y'] for p in r.get('pins', []) if p['colour'] == 1]
-        check(f'a pin height of {y:g}: the layer\'s own height instead', r['ok'] and got == [mapmarks.PIN_HEIGHT['surface']], r)
+    for layer in ('depths', 'sky', 'surface'):
+        r = mapmarks.marks_change({'action': 'pin', 'pos': [300.0, 300.0], 'layer': layer, 'colour': 1, 'y': 100.0})
+        check(f'no ground under the spot ({layer}): no pin, and the reason says why',
+              not r['ok'] and 'no ground' in r.get('error', '') and not [p for p in r['pins'] if p['colour'] == 1], r)
+    for ground, layer, written, what in ((-64.0, 'depths', False, 'Depths ground at -64: the game counts it as the surface'),
+                                         (-66.0, 'depths', True, 'Depths ground at -66 takes one'),
+                                         (-66.0, 'surface', False, 'surface ground at -66: the game counts it as the Depths'),
+                                         (-64.0, 'surface', True, 'surface ground at -64 takes one')):
+        mapmarks.map_height = lambda l, x, z, g=ground: g
+        r = mapmarks.marks_change({'action': 'pin', 'pos': [300.0, 300.0], 'layer': layer, 'colour': 1})
+        check(what, r['ok'] is written and ('another layer' in r.get('error', '') or written), r)
+        if written:
+            mapmarks.marks_change({'action': 'remove', 'kind': 'pin', 'slot': r['pins'][-1]['slot'],
+                                   'pos': [300.0, ground, 300.0], 'colour': 1})
     lv.position = lambda: None
     lv.proc = game(sv)[0]               # the game started again: what it is read through is another object
     check('another run of the game: proved again from nothing', mapmarks._named()['proof'] == set() and not mapmarks._proved('marks', lv.proc))
@@ -358,5 +387,6 @@ if __name__ == '__main__':
         test_marks(*args)
         test_autobuild(*args)
         test_measured()
+        test_pin_layer()
         test_proof()
     done()
