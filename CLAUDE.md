@@ -259,8 +259,8 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
 
 ## Where things stand (2026-12-18)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map) and 1.3.0 (2026-12-18, live
-  first, the stamina wheel). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: 2.0.0,
-  the map on a phone or tablet). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  first, the stamina wheel). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.4.0,
+  the pins and the stamina as the game's own; then 2.0.0, the map on a phone or tablet). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

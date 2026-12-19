@@ -151,17 +151,34 @@ player adds fixes and features.
    rework first (docs/RESEARCH.md "The live readings' two paces": 12.4% of a core to 7.2% with Link still, 13.2% to 9.0%
    moving). Checked on the game by Claude (the player's leave, 2026-12-18): another save loaded from the game's menu and
    from the title, the app showing it within seconds (after a fix: saves that tie on every flag, three of them here, were
-   told apart by the newest file, the wrong one; now by the play time, right at the load; see 1.3.1), nothing dropped
+   told apart by the newest file, the wrong one; now by the play time, right at the load; see 1.4.0 f), nothing dropped
    from the page's stamps and pins through a fast travel's loading screen, pins from the save with the game closed, the
    stamina wheel against a frame of the game's own HUD and the HUD's arcs during a refill, the stamina's status row and
    report line, the Stamp Box's placed look against the game's box. On the player's checklist: live63 to live68, sbox1.
-4b. **1.3.1:** the save the game loaded when the app attaches after the load: the play time picks the loaded slot at
-   the load, but once the game has played past a later save of the same playthrough (an autosave a minute after it, all
-   flags alike) an app started then takes that one; the game may keep the loaded slot's name or number in its data (look
-   with snapdiff around loading two slots), else the status row says which slot was a guess.
-5. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
-6. **2.1.0:** the Autobuild share card; builds imported from another save.
-7. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+5. **1.4.0:** the map's pins and the Link card's stamina as the game's own (the player's notes of 2026-12-19), with
+   the save-slot fix first planned as 1.3.1. One release, as each piece adds something the app did not do (Claude,
+   2026-12-19). Every rule is found in the game's own files or code, then confirmed on the running game:
+   a. Layers: the coloured pins show on every layer (Sky, Surface, Depths), stamps only on their own; a pin's placing
+      animation also shows on another layer when the player switches layers while it plays.
+   b. Where a pin can go: the game refuses a coloured pin on the Depths' black areas (under the surface's rivers). Its
+      rule, and every other place on any layer where it refuses a pin or a stamp, in the app's own placing.
+   c. Stamina buffs: the yellow extra stamina wheels of Enduring food and elixirs, drawn as the game's HUD draws them
+      (its part, likely `PaExtraStaminaGauge_00`, through the game's own shader, as `web/stamina.js` draws
+      `PaStaminaGauge_00`); what `Live.stamina`'s `extra` holds; and every other stamina effect the HUD shows (the red
+      sprint stretch and the flash when full were listed open below). Tested with the save's Enduring Elixir, the game
+      left without saving.
+   d. Pin speed: a pin placed or removed in the game reached the app's map one or two seconds later (the app's own at
+      once). As near instant as the reading allows, the delay and the reader's CPU measured before and after, keeping
+      1.3.0's 7.2% of a core with Link still.
+   e. Pin icons: the coloured pins showed a one-pixel yellow outline outside the icon's own. Every map icon as the
+      game's, compared against a frame dump of the game's map.
+   f. The save the game loaded when the app attaches after the load (was 1.3.1): the play time picks the loaded slot
+      at the load, but once the game has played past a later save of the same playthrough (an autosave a minute after
+      it, all flags alike) an app started then takes that one; the game may keep the loaded slot's name or number in
+      its data (look with snapdiff around loading two slots), else the status row says which slot was a guess.
+6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
+7. **2.1.0:** the Autobuild share card; builds imported from another save.
+8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first
@@ -178,7 +195,7 @@ stays in Python: docs/RESEARCH.md "The live readings' two paces"); the stream se
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
 first full build (55 to 75 s) before any change to it; the stamina wheel's red sprint stretch, flash when full and the
 extra stamina's wheel (docs/RESEARCH.md "Link's stamina": the first is set by the game's code, the HUD's own
-animation frames would give it); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
+animation frames would give it; in 1.4.0 c); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
 sprints; menus by W A S D, E (A) and Left Shift (B), R for the next menu tab (docs/RESEARCH.md "Link's stamina"). Parked: the Korok effects as they
 move, the Daily Bonus.
@@ -199,7 +216,7 @@ move, the Daily Bonus.
 - 1.3.0 (2026-12-18), from main at the tag v1.3.0: live first, the stamina wheel, the Stamp Box's own buttons, the
   lighter reader. Checked by run_tests.py, pyflakes, the reviewer (its findings fixed), update_e2e.py from a 1.2.0 build
   (built from its tag), the GitHub Actions build of the tag, and Claude's own checks on the running game (the save loaded
-  while the app attaches later is 1.3.1).
+  while the app attaches later is 1.4.0 f).
 
 ## The stack, reviewed again (2026-12-17)
 
@@ -779,7 +796,7 @@ service that the recomp would have to provide.
       matching its Bools and Enums with every slot when a save is loaded (the play time counter jumps), and a slot
       the game writes takes over; the newest save without the game. On this PC the loaded save matched exactly
       (0 differences; others 7 to 17; slots that tie on every flag told apart by the play time since 2026-12-18, the
-      newer having been taken: 1.3.1 for an app that attaches after the load).
+      newer having been taken: 1.4.0 f for an app that attaches after the load).
    j. DONE 2026-11-10 (totkfmt.GAMES; server.py game_root, save_root; gamecode.main_base). UltraTears 0.3.1 is the
       same TotK 1.4.3 (its main the same size, the same romfs files and index format), so the map's data serves both;
       its folders (data/romfs, userdata/save, userdata/cache) and program (UltraTears.exe) are known by layout, and
