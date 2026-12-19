@@ -308,15 +308,15 @@ Call the `advisor` tool (whichever model backs it) before committing to an appro
 same error comes back twice, and before declaring a task done. Skip it for short reactive tasks. This names no model, so
 changing or dropping the advisor model needs no edit here; to remove the rule, delete this section.
 
-### Token use (2026-12-18, measured over every session of this project)
+### Token use (2026-12-18, measured over the sessions still on disk, a month of work)
 
-- Where it goes: 76% of the cost is re-reading the chat on every call (cache reads), and 72% comes from calls made with
-  more than 300k tokens in the chat; a cold return (over an hour away) re-writes the whole chat at twice the input price.
-  File reads, screenshots and subagents are each a few percent. So the one big lever is the chat's length, not trimming
-  what a tool returns. `~/.claude/tools/token_report.py <project transcripts folder>` redoes the measurement.
-- A user-level hook (`~/.claude/hooks/context-guard.ps1`) adds a "Context guard" note to a prompt when the chat passes
-  300k tokens (again every 150k more) or comes back cold at 150k or more. Act on it: finish the piece in hand, and move
-  work that does not need this conversation's details to a fresh session with a complete brief.
+- Where it goes (token weights within a model, not prices): 76% is re-reading the chat on every call (cache reads), and
+  72% comes from calls made with more than 300k tokens in the chat; a cold return (over an hour away) re-writes the
+  whole chat at twice the input price. File reads, screenshots and subagents are each a few percent. So the one big
+  lever is the chat's length, not trimming what a tool returns.
+- A long chat moving on to work that does not need its details: finish the piece in hand and start that work in a
+  fresh session with a complete brief (a "Context guard" note in a prompt says when; CLAUDE.local.md has where it
+  comes from).
 - Fewer calls: every call re-reads the whole chat, so independent tool calls go in one message, and a check that needs
   several commands runs as one script.
 - The agents above carry their own model; the built-in ones (`general-purpose`, `Explore`, `Plan`, `web-fetch`) run on
