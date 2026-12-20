@@ -7,6 +7,7 @@ import os
 import struct
 import threading
 import time
+import zlib
 import totkfmt as t        # noqa: E402
 import save as S           # noqa: E402
 import livestamps                   # noqa: E402
@@ -287,6 +288,17 @@ def write_proof(feature):
                    'against your save, and they differ from every save right now.')
 
 
+def marks_version():
+    """A number that changes whenever the running game's stamps or pins do: the CRC-32 of their five arrays' bytes
+    (LiveMarks.peek), or None while they are not read. The live readings carry it (livedata.live_sample, 30 times a
+    second), and the page asks for the marks at once when it changes (web/stamps.js noteMarks). The game writes a mark
+    about a frame after the key that makes it (89 to 146 ms after the key went down, measured on its map with the Stamp
+    Box, 2026-12-19), where the page asked once a second before: 0.42 s later on average and up to a second. Two sets
+    of marks with the same CRC (one in four billion) would only leave the change to that once-a-second asking."""
+    raw = marks().peek()
+    return None if raw is None else zlib.crc32(b''.join(raw))
+
+
 def marks_sample():
     """The stamps and pins on the game's map right now, in /api/progress's stamp form; live false if the game is not
     found. Read on any build (by the fields' names where the build is not 1.4.3)."""
@@ -295,11 +307,15 @@ def marks_sample():
             livegame.LIVE.position()
         if livegame.LIVE.proc is None:
             return {'live': False}
+        # (a save loaded shows in 'loaded' at once: the page asks for the marks within 1/30 s of the game changing them,
+        # sooner than live_done's once-a-second look at the play time, and took a loaded save's pins for pins just
+        # placed: review of 1.4.0 d)
+        livedata.play_jump(time.time())
     r = marks().read()
     if r is None:
         return {'live': False}
     # loaded: when the game last loaded a save (livedata's play time jump), for the page's notes on marks (focus.js
-    # pruneMarkNotes: a mark gone with a save loaded is not a mark removed).
+    # pruneMarkNotes: a mark gone with a save loaded is not a mark removed) and its pins' placing (markers.js notePins).
     return {'live': True, 'loaded': livedata._DONE.get('jump_t'),
             'stamps': [{'pos': s['pos'], 'layer': savefields.LAYER_ENUM_NAMES[s['layer']], 'symbol': s['symbol'] - 1,
                         'slot': s['slot']} for s in r['stamps']],

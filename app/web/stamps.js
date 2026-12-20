@@ -2,17 +2,48 @@
 // (Part of what was extras.js until 2026-11-23, split by feature for readers: audit step 9.)
 // ---- the game's stamps and pins, live (server /api/marks, app/livestamps.py)
 
-// While the game runs, its map's stamps and pins are read from it every second, so one set there shows here at once
-// (the save's copy is used otherwise). A right click on the map opens the game's Stamp Box: a stamp or pin chosen
-// there is written into the game, where its map shows it the next time it is opened; a right click on one of yours
-// offers to remove it.
-const marksLive = { on: false, sig: '' };
+// While the game runs, its map's stamps and pins are read from it (the save's copy is used otherwise). The live
+// readings carry a number that changes whenever they do (`marks`: the server looks at the game's arrays 30 times a
+// second, mapmarks.marks_version), and a change asks for them at once (noteMarks): one set in the game shows here a
+// frame or two after the game has it (1.4.0 d; asked only every second before, they came 0.42 s later on average and up
+// to a second, measured on the game's own map, 2026-12-19). They are still asked for every second: what judges a mark's
+// note gone counts those readings (focus.js pruneMarkNotes), and a stream that carries no number (the arrays not found
+// yet) has nothing else. A right click on the map opens the game's Stamp Box: a stamp or pin chosen there is written
+// into the game, where its map shows it the next time it is opened; a right click on one of yours offers to remove it.
+// seen: the live readings' last number; asking: a request under way; again: another asked for meanwhile; epoch: counts
+// the app's own changes.
+const marksLive = { on: false, sig: '', seen: undefined, asking: false, again: false, epoch: 0 };
+
+// One request for the marks at a time, and one more once it is answered if they were asked for meanwhile, so the
+// newest reading is always the last taken. A reply to a request made before one of the app's own changes was taken
+// up (postMarks) is dropped: it may not have that change yet, and would show the map without it until the next.
+async function askMarks() {
+  if (marksLive.asking) { marksLive.again = true; return; }
+  marksLive.asking = true;
+  try {
+    do {
+      marksLive.again = false;
+      const epoch = marksLive.epoch;
+      try {
+        const r = await getJSON('/api/marks');
+        // (dropped, it is asked again: the game may have changed them since the app's change was read)
+        if (epoch === marksLive.epoch) applyMarks(r); else marksLive.again = true;
+      } catch (e) { /* server restarting */ }
+    } while (marksLive.again);
+  } finally { marksLive.asking = false; }
+}
 
 async function pollMarks() {
-  try {
-    applyMarks(await getJSON('/api/marks'));
-  } catch (e) { /* server restarting */ }
+  await askMarks();
   setTimeout(pollMarks, document.hidden ? 5000 : 1000);
+}
+
+// A live reading (main.js applyLive): its number for the marks changed (another set, or none read now) asks for them.
+function noteMarks(res) {
+  const v = res.marks == null ? null : res.marks;
+  if (v === marksLive.seen) return;
+  marksLive.seen = v;
+  askMarks();
 }
 
 // mine: the reply to the app's own change (POST /api/marks), not a reading of the game: it judges no note.
@@ -114,6 +145,7 @@ async function postMarks(body) {
                                           body: JSON.stringify(body) }).then((x) => x.json());
     if (!r.ok) return r.error || (r.live === false ? 'The game is not running.' : 'Could not place it.');
     marksLive.sig = '';
+    marksLive.epoch++;
     applyMarks(r, true);
     return '';
   } catch (e) { return 'Server not reachable.'; }

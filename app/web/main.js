@@ -726,6 +726,8 @@ function applyLive(res) {
   noteHorse(res);
   noteMedallions(res);
   noteSpots(res);
+  // (the map's stamps and pins: asked for at once when the reading's number for them changes, stamps.js)
+  if (typeof noteMarks === 'function') noteMarks(res);
   liveTracked = res.tracked == null ? null : res.tracked;
   if (liveTracked != null && liveTracked !== state.tracked) {
     state.tracked = liveTracked;

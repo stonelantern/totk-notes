@@ -73,6 +73,8 @@ class LiveMarks:
         self.searching = False      # a search for the arrays runs (_search, in a thread of its own)
         self.pid_source = None      # the game's process, as the server follows it (else the first program by name)
         self.may_write = None       # asked before every change with what the game is read through (mapmarks.write_proof)
+        self._peeked = None         # the bytes peek last found to be the arrays
+        self._peek_retry = 0.0      # when peek may try to find the arrays again (time.time())
 
     def _where(self, what, copy=0, addr=None):
         a = self.addr if addr is None else addr
@@ -176,8 +178,54 @@ class LiveMarks:
         lay = self._u32(self._where('layer', 0, addr), COUNT, proc)
         sym = self._u32(self._where('symbol', 0, addr), COUNT, proc)
         pin = self._u32(self._where('pin', 0, addr), PINS, proc)
+        return self._values_ok(lay, sym, pin)
+
+    def _values_ok(self, lay, sym, pin):
+        """Whether the layers, symbols and pin colours read (u32 arrays, None where a read failed) are every one a value
+        of its enum: what tells the arrays from other memory."""
         return (lay is not None and sym is not None and pin is not None and np.isin(lay, self.layers).all()
                 and np.isin(sym, self.symbols).all() and np.isin(pin, self.pins).all())
+
+    def _known(self):
+        """Whether where the arrays are is known (called under self.lock)."""
+        return self.proc is not None and self.addr is not None
+
+    PEEK_RETRY = 1.0         # seconds between peek's attempts to find the arrays while they are not found
+
+    def peek(self):
+        """The five arrays' first copies as bytes, in COPY's order, read without waiting: None while the game or its
+        arrays are not found, a search for them runs, or a read fails. Whatever the game does to its stamps and pins
+        changes them (mapmarks.marks_version, which the live readings carry 30 times a second, so that the page asks for
+        the marks the moment they change: PLANNED.md 1.4.0 d). Only bytes that differ from the last ones are checked to
+        be the arrays (_values_ok), and where they are not the arrays are looked for again (_attach): on the running
+        game (1.4.3, 2026-12-19) the five reads took 19 us and the check 72 more (141 by the fields' names), which at
+        every look would have been most of its cost."""
+        with self.lock:
+            if not self._known():
+                self._peeked = None
+                # (by the fields' names an attempt asks the game data for five entries under LIVE_LOCK: not more than
+                # once every PEEK_RETRY while they lead to no arrays, as read() is asked once a second: review of 1.4.0 d)
+                if time.time() < self._peek_retry:
+                    return None
+                if not self._attach():
+                    self._peek_retry = time.time() + self.PEEK_RETRY
+                    return None
+            for attempt in (0, 1):
+                got = tuple(self.proc.read(self._where(what, 0), size) for what, size in COPY.items())
+                if any(b is None or len(b) != size for b, size in zip(got, COPY.values())):
+                    break
+                if got == self._peeked:
+                    return got
+                u32 = lambda b: np.frombuffer(b, '<u4')
+                if self._values_ok(u32(got[0]), u32(got[1]), u32(got[3])):
+                    self._peeked = got
+                    return got
+                # (not the arrays any more: the game made them again elsewhere, or it is another run of it)
+                self._peeked = None
+                if attempt or not self._attach():
+                    break
+            self._peeked = None
+            return None
 
     def raw(self):
         """The five arrays as the game holds them, {'layer', 'symbol', 'pos', 'pin', 'pin_pos': bytes}, or None if the
@@ -332,6 +380,9 @@ class NamedMarks(LiveMarks):
 
     def _where(self, what, copy=0, addr=None):
         return self.at[what][copy]
+
+    def _known(self):
+        return self.proc is not None and self.at is not None
 
     def _attach(self):
         # Read through the server's own reader (not this object's to close); the game may have been started again

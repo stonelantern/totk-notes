@@ -1,8 +1,10 @@
 """Checks the live sampler's two paces (livedata.live_sample) on a made-up game, on a made-up clock: what the page's
 timed features use is read at every reading (Link's position and facing, the camera, the warp word, the loading
 screen, the map's name); what changes at moments (the places, the game's layer and the ground's, the horse, the
-riding word, the map area) at most every 1/30 s, its last value sent in between and read again at once for another
-run of the game, another layout (the riding words a worked-out layout switches to) and a clock gone back; and a failure
+riding word, the map area, the number of the map's stamps and pins) at most every 1/30 s, its last value sent in
+between and read again at once for another run of the game, another layout (the riding words a worked-out layout
+switches to) and a clock gone back; the marks' number read outside LIVE_LOCK (their reader takes its own lock first,
+then LIVE_LOCK, as /api/marks does), and not while the game does not run; and a failure
 is still kept under the reading's own name (the status rows' keys: 'riding' for the horse and the riding word, 'layer'
 for both layers). That live_done works its strings out again only when something they come from changed (a Bool or an
 Enum read, the per-object flags, the save, the slot, the game data, the map tiles' data), while the scalars it sends
@@ -30,7 +32,7 @@ import savestate  # noqa: E402
 MOMENT = 1 / 30
 STEP = 0.004            # the feed's own pace, a reading every 4 ms
 EVERY_READING = ('position', 'facing', 'camera', 'warping', 'loading_screen', 'map_name')
-AT_MOMENTS = ('place_now', 'link_layer', 'horse_now', 'riding', 'layer_now', 'area_now', 'stamina')
+AT_MOMENTS = ('place_now', 'link_layer', 'horse_now', 'riding', 'layer_now', 'area_now', 'stamina', 'marks_version')
 
 
 class Clock:
@@ -49,6 +51,7 @@ class Game:
         self.proc, self.pid, self.blocked, self.denied, self.auto = object(), 1, None, False, None
         self.prof = {}          # the layout in use (livegame.Live.prof: made anew when it changes)
         self.ride, self.fail = False, set()
+        self.marks_locked = []
 
     def _got(self, name, value):
         self.calls[name] += 1
@@ -102,6 +105,12 @@ class Game:
     def support(self):
         return 'same'
 
+    def marks_version(self):
+        # (whether LIVE_LOCK is held at the call: the marks' reader takes its own lock and then LIVE_LOCK, and the
+        # sampler holding LIVE_LOCK while it waits for the reader's lock would deadlock against /api/marks)
+        self.marks_locked.append(livegame.LIVE_LOCK._is_owned())
+        return self._got('marks_version', 0x1234ABCD)
+
 
 @contextlib.contextmanager
 def sampler(game, clock):
@@ -117,7 +126,7 @@ def sampler(game, clock):
         s.enter_context(patched(health, _FAILED={}, _LOGGED={}, health_note=lambda sample: None, live_health=lambda: None))
         s.enter_context(patched(applog, note=lambda what, err: None))
         s.enter_context(patched(appstate, STATE=None))
-        s.enter_context(patched(mapmarks, medallion_spots=lambda a, b: []))
+        s.enter_context(patched(mapmarks, medallion_spots=lambda a, b: [], marks_version=game.marks_version))
         s.enter_context(patched(time, time=clock))
         yield
 
@@ -155,6 +164,8 @@ def check_paces():
         first = next(k for k in range(50, 100) if samples[k]['riding'])
         check('a change shows within 1/30 s and one reading', (first - 50) * STEP <= MOMENT + STEP + 1e-9, first)
         check('... and not before it was read', not any(s['riding'] for s in samples[:50]))
+        check("the marks' number in every sample", all(s['marks'] == 0x1234ABCD for s in samples), [s['marks'] for s in samples[:3]])
+        check("... read without LIVE_LOCK held, every time", game.marks_locked and not any(game.marks_locked), game.marks_locked[:5])
         # Another run of the game (its pid) within the period: everything is read again at once.
         before = dict(game.calls)
         game.pid = 2
@@ -177,6 +188,18 @@ def check_paces():
         livedata.live_sample()
         check('the clock gone back: read again at once', all(game.calls[n] == before[n] + 1 for n in AT_MOMENTS),
               [(n, before[n], game.calls[n]) for n in AT_MOMENTS])
+
+
+def check_marks_off():
+    game, clock = Game(), Clock(3000.0)
+    with sampler(game, clock):
+        game.proc = None
+        s = livedata.live_sample()
+        check("the game not running: no marks' number, and their reader not asked", s['marks'] is None and game.calls['marks_version'] == 0,
+              (s['marks'], game.calls['marks_version']))
+        game.proc = object()
+        clock.t += 0.001
+        check('... running again: read at once', livedata.live_sample()['marks'] == 0x1234ABCD and game.calls['marks_version'] == 1)
 
 
 def check_failures():
@@ -525,6 +548,7 @@ def check_stamina():
 
 def main():
     check_paces()
+    check_marks_off()
     check_failures()
     check_done()
     check_load()

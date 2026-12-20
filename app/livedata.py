@@ -1170,4 +1170,8 @@ def live_sample():
         # map area he is in on it, from the game's own area grid (areagrid.py): exact, at most MOMENT_PERIOD apart.
         layer = sample['layer'] = _slow('layer', lambda: layer_now(pos, layer), layer, MOMENT_PERIOD, 'layer: ground')
         sample['area'] = _slow('area', lambda: livegame.LIVE.area_now(pos, layer), None, MOMENT_PERIOD)
+    # The map's stamps and pins: a number that changes whenever they do (mapmarks.marks_version), at most MOMENT_PERIOD
+    # apart, on which the page asks for them at once (web/stamps.js noteMarks). After LIVE_LOCK: the marks' reader takes
+    # its own lock and then LIVE_LOCK (by the fields' names, mapmarks.named_marks), as /api/marks does.
+    sample['marks'] = _slow('marks', mapmarks.marks_version, None, MOMENT_PERIOD) if sample['running'] else None
     return sample

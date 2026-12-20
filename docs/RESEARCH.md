@@ -98,8 +98,9 @@ each attack.
   animation per level (scale 1.08 nearer, 1.28 farthest, so 178 and 150 layout pixels across), in the pane's colour
   (255, 252, 198) at 80/255, shown at the two farthest levels.
 - Misko's Treasure (the location table's `ArmorOfLambda` places), with the game's icon.
-- Your stamps and pins from the game's map, live while the game runs (read from its memory every second, so one you
-  set there shows here at once; the save's copy otherwise), see "Live memory". A right click on the map opens the
+- Your stamps and pins from the game's map, live while the game runs (looked at in its memory 30 times a second, so
+  one you set there shows here within a frame or two: "How soon a mark set in the game shows"; the save's copy
+  otherwise), see "Live memory". A right click on the map opens the
   game's Stamp Box: a stamp or one of the six coloured pins chosen there is written into the game, whose map shows it
   the next time it is opened (and it is saved with the game); a right click on one of yours removes it.
 - Hero's Path: where Link has been, from the slot's `footprint.sav` (and live, see below), drawn and played back as the game's code does it
@@ -2141,9 +2142,47 @@ the box before and after; an earlier answer of the player's that it looked the s
 The game puts the glyph over the button in linear light, where 16/255 of it shows as a dull glyph; a canvas over the
 page is put together in sRGB, where it all but vanishes, so the app puts that look over its button's own colour in
 linear light and makes the pixels opaque (fitted where the usual look sits: the 16/255 glyph alone is below the fit's
-threshold). It replaced a dimmed copy of the usual look (opacity 0.45, invented). Seen in passing, not looked into:
-while the player was in the game's Stamp Box, the live pins read by the app went between none and one within a second
-and changed colour (red, yellow, blue), likely the game's preview of the pin under the box's cursor in its pin arrays.
+threshold). It replaced a dimmed copy of the usual look (opacity 0.45, invented). Seen in passing then: while the
+player was in the game's Stamp Box, the live pins read by the app went between none and one within a second and
+changed colour (red, yellow, blue): the game's preview of the box's choice, written into its arrays (next section).
+
+#### How soon a mark set in the game shows
+
+(2026-12-19, game 1.4.3, the main recomp 0.5.2: `livestamps.LiveMarks.peek`, `mapmarks.marks_version`, the live
+readings' `marks`, `web/stamps.js` noteMarks / askMarks; `spike/test_marks.py`, `test_livetiers.py`,
+`test_marksnow.js`.) Driven through the game's own map by key (`spike/gamectl.py`), with a script reading the five
+arrays every millisecond: the game writes a change about a frame after the key that makes it, while its map is open,
+not when the map closes. Deleting a stamp from its menu (Delete stamp) wrote it 89 to 98 ms after the key went down.
+The Stamp Box writes a preview of its choice at the map's cursor: opening it wrote a stamp of the chosen symbol 130 to
+146 ms after its key; moving the choice rewrote it (another symbol), and onto a pin colour swapped it for a pin of that
+colour; cancelling (B) removed it, about 90 ms after each key; confirming (A) wrote nothing more. The game's own map
+draws that preview at the cursor ("Stamp · Set" with the stamp, "Pin · Set" with the pin and its beam). Whether it
+plays the pin's In and Sp (the rings) for the preview or only once it is confirmed was not seen (one capture each): the
+app, which sees only the arrays, plays them as the preview pin appears. A save loaded from the game's menu (Spirit
+Temple, its System tab's Load) emptied the arrays and then wrote the save's, 100 ms apart, each time with the play time
+changing in the same reading (the page's two readings after it each carried that moment as `loaded`).
+
+The page asked for the marks once a second (`pollMarks`), so a change came up to a second later: 16 changes made as
+above, with a stand-in for the page asking as it did (the same request, a second after each reply), came 55 to 773 ms
+after the game's write, 418 on average (a request takes about 2 ms). Now the live readings carry a number for the
+marks, the CRC-32 of the five arrays' first copies (`marks_version`; two sets with the same CRC would leave the change
+to the once-a-second asking), read at the readings' moment pace (`MOMENT_PERIOD`, 1/30 s) and outside `LIVE_LOCK`
+(the marks' reader takes its own lock and then `LIVE_LOCK`, by the fields' names, as /api/marks does), and the page
+asks for the marks the moment the number changes, one request at a time. The once-a-second asking stays: what judges a
+mark's note gone counts its readings (focus.js pruneMarkNotes). The same 16 changes with a stand-in asking so came 1 to
+38 ms after the game's write, 17 on average; the page itself, in the browser pane, took six 5 to 28 ms after. A look
+reads the five arrays (19 us on the running game) and checks them (every value one of its enum's: 72 us more, 141 by the
+fields' names, which also asks the game data where they are) only when their bytes changed; where they are no longer
+the arrays it looks for them again, at most once a second. The reader's CPU with Link standing still on the surface
+(`spike/liveprof.py ... cpu 40 25`, three runs each, alternately): the sampler's own time 6.0% of a core for 1.3.0 and
+5.9% just before this change (1.4.0 c), 6.0 to 6.2% after it, so the looks add about 0.2 points; the whole server's
+runs scattered between 5.9 and 8.4% for all three (medians 6.8 for 1.3.0, 6.4 before, 6.5 and 7.4 after), too much to
+tell that apart. 1.3.0's 7.2% was measured with Link in the Depths.
+
+The review of the change found that `loaded`, the moment the game last loaded a save, trailed a load by up to a second
+(live_done's once-a-second look at the play time): asked within 1/30 s of the game changing its marks, a loaded save's
+pins would have come with the old `loaded` and played their placing. `marks_sample` now looks at the play time itself,
+as above.
 
 ## Fast travel from the app (route A) (2026-12-01)
 

@@ -16,6 +16,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   at the end of the arc while Link sprints, climbs or swims (as long as the game's own, which follows the frame rate),
   and the white flash when the wheel fills. All from the game's own HUD parts and code (the stretch from the game's frame
   time, read live).
+- **Pins and stamps from the game at once:** a stamp or pin set or removed on the game's map shows on the app's map a
+  frame or two after the game has it, about 20 ms (it came up to a second later, 0.4 s on average). The app now looks
+  at them 30 times a second, which costs about 0.2% of a core.
 
 ## 1.3.0 (2026-12-18)
 

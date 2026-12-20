@@ -1,5 +1,6 @@
 """Checks the stamps, pins and Autobuild history read and written by their fields' names (gamedata.field_places,
-livestamps.NamedMarks, autobuild.NamedLive, mapmarks.write_proof), on a made-up game: no game has to run.
+livestamps.NamedMarks, autobuild.NamedLive, mapmarks.write_proof), on a made-up game: no game has to run; and the
+quick look at the stamps and pins the live readings take (LiveMarks.peek, mapmarks.marks_version).
 
 The made-up game is a game data manager as game 1.2.1 has it (2026-11-12): one (count, entries, names) descriptor per
 type, entries that begin with a vtable and hold (count, pointer) pairs to an array and its second copy (a
@@ -267,6 +268,142 @@ def test_measured():
         ls.LiveMarks.FIND_CHUNK = chunk
 
 
+def test_peek():
+    """LiveMarks.peek and mapmarks.marks_version (1.4.0 d): the five arrays' first copies read without waiting for a
+    search, a number that changes with any one of them and is the same again for the same marks, the arrays checked
+    again only when their bytes change (the check was most of a look's cost on the running game), looked for again where
+    they no longer are the arrays (by the names: the source asked again, and read at the arrays' new place), and no
+    bytes where a read fails."""
+    p = FakeProc()
+    p.mem[HEAP] = bytearray(0x400000)
+    a = HEAP + 0x3000
+    for c in (0, 1):
+        p.put(a + 1200 * c, struct.pack('<300I', *[12] * 300))
+        p.put(a + ls.LAYER_TO_SYMBOL + 1200 * c, struct.pack('<300I', *[22] + [20] * 299))
+        p.put(a + ls.PIN_COLOUR + 24 * c, struct.pack('<6I', *[30] * 6))
+    m = ls.LiveMarks(LAYERS, SYMBOLS, PINS)
+    m.proc, m.addr = p, a
+    checked = [0]
+    real_ok = m._values_ok
+    m._values_ok = lambda *v: (checked.__setitem__(0, checked[0] + 1), real_ok(*v))[1]
+    # (the places from the game's layout as livestamps' docstring gives it, not from COPY)
+    want = (p.read(a, 4 * 300), p.read(a + 0x970, 4 * 300), p.read(a + 0x20370, 8 * 300), p.read(a - 0x50, 4 * 6),
+            p.read(a + 0x235D0, 12 * 6))
+    check("peek: the five arrays' first copies (layers, symbols, places, pin colours, pin places)", m.peek() == want)
+    n = checked[0]
+    for _ in range(5):
+        m.peek()
+    check('the same bytes again: not checked again', n == 1 and checked[0] == n, (n, checked[0]))
+    with patched(mapmarks, marks=lambda: m):
+        v0 = mapmarks.marks_version()
+        seen = {}
+        # (one value of each array changed in its first copy: a layer, a symbol and a pin colour to another value of
+        # their enums, a stamp's and a pin's place to 1.0)
+        for what, off, new in (('layer', 4 * 7, struct.pack('<I', 13)), ('symbol', 0x970 + 4 * 8, struct.pack('<I', 21)),
+                               ('pos', 0x20370 + 8 * 9 + 4, struct.pack('<f', 1.0)), ('pin', -0x50 + 4 * 5, struct.pack('<I', 31)),
+                               ('pin_pos', 0x235D0 + 12 * 5 + 8, struct.pack('<f', 1.0))):
+            old = p.read(a + off, 4)
+            p.put(a + off, new)
+            seen[what] = mapmarks.marks_version()
+            p.put(a + off, old)
+        check('the number changes with each of the five arrays', len(set(seen.values()) | {v0}) == 6 and None not in seen.values(), seen)
+        check('... and checks the new bytes each time', checked[0] == n + 5, checked[0] - n)
+        check('... and is the same again for the same marks', mapmarks.marks_version() == v0)
+        # The arrays gone from there (the game made them again elsewhere, or another run): a search starts, nothing
+        # is waited for, and once it has found them they are read at their new place.
+        b = HEAP + 0x80000
+        moved = FakeProc()
+        moved.mem[HEAP] = bytearray(0x400000)
+        for c in (0, 1):
+            moved.put(b + 1200 * c, struct.pack('<300I', *[11] * 300))
+            moved.put(b + ls.LAYER_TO_SYMBOL + 1200 * c, struct.pack('<300I', *[23] * 2 + [20] * 298))
+            moved.put(b + ls.PIN_COLOUR + 24 * c, struct.pack('<6I', *[33] + [30] * 5))
+        m.pid_source, m._open = (lambda: 7), (lambda pid: moved)
+        p.put(a + 4 * 3, struct.pack('<I', 999))
+        t0 = time.time()
+        check('values that are not the enum\'s: no number, without waiting for the search', mapmarks.marks_version() is None
+              and time.time() - t0 < 0.5)
+        deadline = time.time() + 5
+        while m.searching and time.time() < deadline:
+            time.sleep(0.01)
+        got = m.peek()
+        check('... found again by the search: read at the new place', m.addr == b and got is not None
+              and got[0] == moved.read(b, 1200) and got[3] == moved.read(b - 0x50, 24), m.addr and hex(m.addr))
+        moved.mem.clear()
+        check('a read failing: no number, no error', mapmarks.marks_version() is None)
+
+    # By the fields' names (any other build): the source (five entries of the game data read each time) is not asked
+    # while the bytes stay the same; where they are no longer the arrays it is asked again, and the arrays read where it
+    # now leads.
+    sv = FakeSave()
+    g, where = game(sv)
+    at = {'now': {k: where[k] for k in FIELDS}}
+    asked = [0]
+
+    def source():
+        asked[0] += 1
+        return g, 7, at['now']
+    nm = ls.NamedMarks(LAYERS, SYMBOLS, PINS, source)
+    first = nm.peek()
+    n = asked[0]
+    for _ in range(5):
+        nm.peek()
+    check('by the names: the five arrays read', first is not None and first[1] == g.read(where['symbol'][0], 1200))
+    check('... and the source not asked again while the bytes stay the same', n == 1 and asked[0] == n, (n, asked[0]))
+    elsewhere = {}
+    spare = HEAP + 0x300000
+    for k, (x, y) in at['now'].items():
+        size = ls.COPY[k]
+        elsewhere[k] = (spare, spare + 0x1000)
+        g.put(spare, g.read(x, size))
+        g.put(spare + 0x1000, g.read(y, size))
+        spare += 0x2000
+    g.put(elsewhere['symbol'][0], struct.pack('<I', 21))                    # (so the bytes there differ from the old)
+    at['now'] = elsewhere
+    g.put(where['layer'][0], struct.pack('<I', 999))
+    got = nm.peek()
+    check('... asked again where they are no longer the arrays, and read at their new place', got is not None
+          and got[1] == g.read(elsewhere['symbol'][0], 1200) and asked[0] == n + 1, asked[0])
+    # Names that lead to no arrays (the game data not ready, another build's layout): asked at most once a second,
+    # not at every look (30 a second), and again once the second has passed.
+    at['now'] = None
+    clock = [5000.0]
+    with patched(time, time=lambda: clock[0]):
+        nm2 = ls.NamedMarks(LAYERS, SYMBOLS, PINS, lambda: (asked.__setitem__(0, asked[0] + 1), at['now'] and (g, 7, at['now']))[1])
+        asked[0] = 0
+        for k in range(30):
+            clock[0] += 1 / 30 * (k > 0)
+            nm2.peek()
+        check('names that lead to nothing: asked once in the second, not at every look', asked[0] == 1, asked[0])
+        at['now'] = elsewhere
+        clock[0] += 0.05
+        got = nm2.peek()
+        check('... and again once the second has passed: read', asked[0] == 2 and got is not None, asked[0])
+
+
+def test_loaded():
+    """mapmarks.marks_sample's 'loaded' (when the game last loaded a save) follows a play time jump at the very reading
+    that brings the loaded save's marks, not at live_done's next once-a-second look (the page asks for the marks within
+    1/30 s of a change, and took a loaded save's pins for pins just placed: review of 1.4.0 d)."""
+    import livedata
+    play = [100]
+    lv = types.SimpleNamespace(proc=object(), pid=7, found='same', position=lambda: None,
+                               field=lambda typ, h: play[0] if h == savefields.PLAYTIME else None)
+    reader = types.SimpleNamespace(read=lambda: {'stamps': [], 'pins': []})
+    clock = [1000.0]
+    with patched(livegame, LIVE=lv), patched(mapmarks, marks=lambda: reader), patched(livedata, _DONE={'t': 0.0}), \
+            patched(time, time=lambda: clock[0]):
+        first = mapmarks.marks_sample()
+        clock[0] += 1.0
+        play[0] = 101
+        same = mapmarks.marks_sample()
+        check('the play time going on: no load', first['loaded'] is None and same['loaded'] is None, (first['loaded'], same['loaded']))
+        clock[0] += 0.03
+        play[0] = 50000
+        r = mapmarks.marks_sample()
+        check('the play time jumping (a save loaded): seen at that very reading', r['loaded'] == clock[0], r['loaded'])
+
+
 def test_pin_layer():
     """A pin's layer as the game's map shows it (mapmarks.pin_layer): below -65 the Depths by the game's own rule
     (main+0x401ad0, its -40 and 50 read on the running game, 2026-12-19), whatever ground lies nearest; above, the
@@ -387,6 +524,8 @@ if __name__ == '__main__':
         test_marks(*args)
         test_autobuild(*args)
         test_measured()
+        test_peek()
+        test_loaded()
         test_pin_layer()
         test_proof()
     done()

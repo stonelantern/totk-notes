@@ -352,7 +352,8 @@ function setPinNote(m, text) {
 function saveNotes() {
   try { localStorage.setItem('totknotes.pinnotes', JSON.stringify(pinNotes)); } catch (e) { /* not kept */ }
 }
-// The stamps' and pins' notes go with their marks (stamps.js applyMarks gives every live reading, a second apart). Judged
+// The stamps' and pins' notes go with their marks (stamps.js applyMarks gives every live reading: one a second, and one
+// at once when the game changes its marks). Judged
 // only on live readings (the save's copy is not the game's map now, and the pins have none), when one mark went and
 // nothing else changed but perhaps one put elsewhere (a pin moved: its note goes too), as the game removes marks one at
 // a time, and only once the mark has stayed gone for MARK_GONE_READS readings in a row with Link in the world and no

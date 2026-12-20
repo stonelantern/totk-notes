@@ -188,7 +188,14 @@ player adds fixes and features.
       stretch grew over a sprint's first 0.2 s (`livegame.stamina_fall` counted the still readings before the fall).
    d. Pin speed: a pin placed or removed in the game reached the app's map one or two seconds later (the app's own at
       once). As near instant as the reading allows, the delay and the reader's CPU measured before and after, keeping
-      1.3.0's 7.2% of a core with Link still.
+      1.3.0's 7.2% of a core with Link still. DONE 2026-12-19 (docs/RESEARCH.md "How soon a mark set in the game
+      shows"): the live readings carry a number that changes with the marks (their arrays looked at 30 times a second)
+      and the page asks for them at once. Measured on the game's own map from the game's write: 55 to 773 ms (418 on
+      average) before, 1 to 38 ms (17) after; the reader's CPU with Link still, the sampler's own time, 6.0% of a core
+      for 1.3.0, 5.9% before, 6.0 to 6.2% after. A save loaded from the game's menu checked on the game (its marks and
+      play time change together). Left, small (judge with a and b's leftovers): the game writes the Stamp Box's choice
+      into its arrays as a preview, which the app now shows within 20 ms and for whose pin it plays the placing rings;
+      whether the game's own map plays them at the preview or only at the confirm is not seen yet.
    e. Pin icons: the coloured pins showed a one-pixel yellow outline outside the icon's own. Every map icon as the
       game's, compared against a frame dump of the game's map.
    f. The save the game loaded when the app attaches after the load (was 1.3.1): the play time picks the loaded slot
