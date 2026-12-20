@@ -118,7 +118,7 @@ function extraFrames(part, extra, pattern, speed) {
 // shows, its alpha, its material colours (0..255, linear values), the arc it shows (null: a picture without the shader,
 // shown whole) and its centre (x, y: layout pixels from the part's centre, y up; an animation may move it). loopFrame:
 // the frame of the part's Loop (the pulses), any count (taken modulo its length).
-function partLooks(part, fr, loopFrame) {
+function gaugeLooks(part, fr, loopFrame) {
   const vis = {}, paneAlpha = {};
   for (const [an, f] of Object.entries(fr.curves)) {
     for (const [pane, ch] of Object.entries(part.curves[an].panes)) {
@@ -166,7 +166,7 @@ function partLooks(part, fr, loopFrame) {
 
 // The main wheel's pictures for a stamina, the most, out of breath or not, the Loop's frame and fx (staminaFrames).
 function staminaLooks(part, now, max, tired, loopFrame, fx) {
-  return partLooks(part, staminaFrames(part, now, max, tired, fx), loopFrame);
+  return gaugeLooks(part, staminaFrames(part, now, max, tired, fx), loopFrame);
 }
 
 // Each texel's turn fraction, as the shader works it out from the texture coordinates: atan(x, y) of uv x 2 - 1, from
@@ -206,7 +206,7 @@ function coveredTexels(name, tex) {
 
 // Pictures put together as the game's UI target has them: each over the ones before it in linear light (colour =
 // lerp(black, white, k), alpha = min(k, texel alpha) x the picture's alpha, k the arc, 1 for a picture without the
-// shader), on one grid of texels (its sums kept in one buffer, made larger when needed). pictures: [{look (partLooks), ox, oy: the part's centre in layout pixels, room: whether
+// shader), on one grid of texels (its sums kept in one buffer, made larger when needed). pictures: [{look (gaugeLooks), ox, oy: the part's centre in layout pixels, room: whether
 // it takes room on the card}] in drawing order. The grid is the first drawn picture's texels (one a layout pixel on
 // 1.4.3, the rings and the glows alike); a picture of another density is left out (the extra wheels' glows, 50 pixels of
 // 60 texels, which the game keeps transparent anyway), as are added ones ('add': none of them shows). alphaOf(texture name) gives the
@@ -277,7 +277,7 @@ function staminaPixels(part, alphaOf, now, max, tired, loopFrame, more = {}) {
   const ex = more.extra;
   if (ex && ex.part && ex.part.curves && ex.value > 0) {
     const at = ex.part.at || [0, 0];
-    for (const look of partLooks(ex.part, extraFrames(ex.part, ex.value, ex.pattern, ex.speed), loopFrame)) {
+    for (const look of gaugeLooks(ex.part, extraFrames(ex.part, ex.value, ex.pattern, ex.speed), loopFrame)) {
       pictures.push({ look, ox: at[0], oy: at[1], room: true });
     }
   }

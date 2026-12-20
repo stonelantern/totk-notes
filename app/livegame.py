@@ -301,7 +301,7 @@ class Live:
         extra = extra if extra is not None and math.isfinite(extra) and extra > 0 else 0.0
         most = self.field('Float', savefields.MAX_STAMINA)
         t = time.perf_counter()
-        hist = self.stamina_hist = [r for r in self.stamina_hist if 0 <= t - r[0] <= FALL_WINDOW]
+        hist = self.stamina_hist = [r for r in self.stamina_hist if 0 <= t - r[0] <= FALL_KEPT]
         hist.append((t, now, extra))
         fall = stamina_fall([(r[0], r[1]) for r in hist])
         extra_fall = stamina_fall([(r[0], min(r[2], EXTRA_SHOWN)) for r in hist])
@@ -1111,11 +1111,13 @@ LIVE_PERIOD = 0.004     # 250 reads a second; the game draws at most 240 frames 
 # each with the moment it was read. The game's HUD takes the fall of each frame it makes (100 to 144 a second on this PC,
 # each a different length: 88 to 127 a second within a second and a half of a sprint, 2026-12-19), which no reading at
 # 30 a second can see; what the readings give is the fall per second, over the readings of the last FALL_WINDOW seconds
-# in which the
-# stamina only fell. A reading falls in the middle of a frame or at its end, so the fall over two readings is off by up to
-# a frame's length over their distance: a quarter over 33 ms at 110 frames a second (a sprint's 300 a second read as 195
-# to 376 two readings apart), 5% or less over the window (measured on a sprint read 20 times a second, 2026-12-19).
+# in which the stamina only fell. A reading falls in the middle of a frame or at its end, so the fall over two readings
+# is off by up to a frame's length over their distance: a quarter over 33 ms at 110 frames a second (a sprint's 300 a
+# second read as 195 to 376 two readings apart), 5% or less over the window (measured on a sprint read 20 times a second,
+# 2026-12-19).
 FALL_WINDOW = 0.2
+# The readings kept for it: twice the window, so that a value held still before a fall is seen as held (stamina_fall).
+FALL_KEPT = 2 * FALL_WINDOW
 # A stamina that has not moved for this long has stopped falling (the HUD's stretch goes the first frame without a fall;
 # two readings within one frame show no change while it still falls, at 30 frames a second one in three).
 FALL_STOPPED = 0.05
@@ -1131,8 +1133,13 @@ EXTRA_SHOWN = 2000.0
 
 def stamina_fall(hist):
     """How fast a stamina falls, per second, from readings [(time read, value)], oldest first: over the newest readings
-    (at most FALL_WINDOW back) in which it only fell, each step less than FALL_DROP; 0 while it rises, holds, or has
-    not moved for FALL_STOPPED seconds."""
+    (at most FALL_WINDOW back) in which it only fell, each step less than FALL_DROP, from the first reading of its oldest
+    value to the first reading of its newest; 0 while it rises, holds, or has not moved for FALL_STOPPED seconds. A value
+    the stamina held for FALL_STOPPED or more is where a fall began, not part of it (from the next value's first reading;
+    from its own last reading when no other comes before the newest): counted as falling time, its readings made a
+    sprint's red stretch grow over the sprint's first 0.2 s, while the HUD shows it whole from the first frames (seen on
+    the game, 2026-12-19). hist may reach further back than FALL_WINDOW (Live keeps FALL_KEPT), so that such a hold is
+    still seen when only its last reading is inside the window."""
     if len(hist) < 2:
         return 0.0
     t_new, v_new = hist[-1]
@@ -1146,6 +1153,14 @@ def stamina_fall(hist):
     end = len(hist) - 1
     while end > start and hist[end - 1][1] == v_new:
         end -= 1
+    # (the oldest value's readings, back past the window: held that long, the fall starts at the next value's first reading)
+    first = last = start
+    while first > 0 and hist[first - 1][1] == hist[start][1]:
+        first -= 1
+    while last < end and hist[last + 1][1] == hist[start][1]:
+        last += 1
+    if hist[last][0] - hist[first][0] >= FALL_STOPPED:
+        start = last + 1 if last + 1 < end else last
     t0, v0 = hist[start]
     if v0 <= v_new or t_new - hist[end][0] >= FALL_STOPPED or hist[end][0] <= t0:
         return 0.0

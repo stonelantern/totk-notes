@@ -152,6 +152,28 @@ def check_fall():
     check('a long sprint: from the last 0.2 s only (still 300)', abs(fall(long) - 300) < 1e-6, fall(long))
     slowing = [(i * step, 3000 - (20 if i < 10 else 5) * i) for i in range(10)] + [(i * step, 3000 - 200 - 5 * (i - 10)) for i in range(10, 17)]
     check('... a fall that slowed from 600 to 150 a second 0.2 s ago: 150', abs(fall(slowing) - 150) < 1e-6, fall(slowing))
+    # A sprint from rest, as the game was read (2026-12-19): the stamina held at 3,000, then fell 300 a second from 10 ms
+    # before a reading. The HUD shows the whole stretch from the first frames; the still readings are not falling time.
+    began = 6 * step - 0.01
+    at = lambda t: 3000 if t < began else 3000 - 300 * (t - began)  # noqa: E731
+    rest = [(i * step, at(i * step)) for i in range(6)]
+    run = rest + [(i * step, at(i * step)) for i in range(6, 8)]
+    check('a sprint from rest, at its second falling reading: 300 (the still readings before it not counted)',
+          abs(fall(run) - 300) < 1e-6, fall(run))
+    first = rest + [(6 * step, at(6 * step))]
+    check('... at its first: the fall since the last still reading (3 in 1/30 s, 90)', abs(fall(first) - 90) < 1e-6, fall(first))
+    # (read every 0.03 s from the last still reading: 0.18 s on, that reading is the window's oldest, the hold before it
+    # only in the readings past the window)
+    edge = rest + [(5 * step + 0.03 * k, at(5 * step + 0.03 * k)) for k in range(1, 7)]
+    check('... 0.18 s on, the hold reaching back past the window: still 300', abs(fall(edge) - 300) < 1e-6, fall(edge))
+    frame = 1 / 30      # the game at 30 frames a second, read twice within its first frame
+    shown = lambda t: 3000 - 10 * int(t / frame)  # noqa: E731
+    twice = [(t, shown(t)) for t in (0.005, 0.025, 0.04, 0.07, 0.1, 0.135)]
+    check('two readings of one frame (20 ms apart) are no hold: from the first of them',
+          abs(fall(twice) - 40 / 0.13) < 1e-6, fall(twice))
+    refilled = [(0.0, 500), (step, 520), (2 * step, 520), (3 * step, 520), (4 * step, 510), (5 * step, 500)]
+    check('a value held after a rise (a refill that stopped, then a sprint): from the next value, 300',
+          abs(fall(refilled) - 300) < 1e-6, fall(refilled))
 
 
 def check_stamina_reading():
@@ -219,6 +241,18 @@ def check_stamina_reading():
             gd.extra -= 10
             r = live.stamina()
         check('... falling through 2,000 (2,010 to 1,980): only the part below it, 20 in 0.1 s: 200', r['extraFall'] == 200, r)
+        # At rest for a second (read 30 times a second), then a sprint from 10 ms before a reading, read every 0.03 s:
+        # 0.18 s on, the last still reading is the window's oldest, and the hold before it must still be among the
+        # kept readings, or the fall would count the time from that reading (51 in 0.18 s, 283 a second).
+        gd.v[('Float', savefields.STAMINA)], gd.extra = 3000.0, 0.0
+        for i in range(30):
+            clock[0] += 1 / 30
+            live.stamina()
+        for i in range(6):
+            clock[0] += 0.03
+            gd.v[('Float', savefields.STAMINA)] = 3000 - 300 * (0.02 + 0.03 * i)
+            r = live.stamina()
+        check('a sprint from rest, read for 0.18 s: 300 (the hold before it kept)', r['fall'] == 300, r)
     with patched(live, _gamedata=lambda typ: gd, frametime=None):
         clock2 = [5.0]
         with patched(livegame.time, perf_counter=lambda: clock2[0]):

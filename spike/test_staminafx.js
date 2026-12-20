@@ -50,7 +50,7 @@ for (const [which, P] of sets) {
   const M = P.PaStaminaGauge_00, X = P.PaExtraStaminaGauge_00;
   const t = (name) => `${which}: ${name}`;
   const main = (now, max, fx, loop = 0) => byName(S.staminaLooks(M, now, max, false, loop, fx));
-  const extra = (value, pattern, speed = 0, loop = 0) => byName(S.partLooks(X, S.extraFrames(X, value, pattern, speed), loop));
+  const extra = (value, pattern, speed = 0, loop = 0) => byName(S.gaugeLooks(X, S.extraFrames(X, value, pattern, speed), loop));
 
   // The red stretch on the main wheel: 1,800 of 3,000 falling, GaugeSpeed 7.5.
   let w = main(1800, 3000, { speed: 7.5 });

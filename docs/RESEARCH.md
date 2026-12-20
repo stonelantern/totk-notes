@@ -1744,7 +1744,12 @@ checked on the running game the same day.
   (`stamina_fall`): the readings come at most 30 a second while the HUD takes each frame's fall, so the fall is the run
   of the last 0.2 s in which the stamina only fell (a pair of readings is off by up to a frame's length: the sprint's 300
   read as 195 to 376 two readings 50 ms apart, within 5% over the window); a drop of 100 or more between two readings is
-  not a run (the code's own threshold), and a stamina unchanged for 50 ms has stopped. Not modelled: the caller's flag
+  not a run (the code's own threshold), and a stamina unchanged for 50 ms has stopped. A value held for 50 ms or more
+  is where a fall began, not part of it: the run starts at the next value's first reading (seen on the game, 2026-12-19:
+  counted as falling time, the still readings before a sprint made the card's fall read 15, 78, 123, 185, 251 and 297 a
+  second over the sprint's first 0.2 s, its stretch growing while the HUD's was whole; after, 153 at the first falling
+  reading and 306 at the second, 34 ms in). At the end the card's stretch outlasts the HUD's by one or two readings (40
+  to 75 ms: the 50 ms a value must hold, at the readings' pace). Not modelled: the caller's flag
   and bit 22 (a stretch the HUD shows for one frame or hides): a single smaller drop (60 at once) shows the longest
   stretch on the HUD for its one frame and on the card for 50 ms.
 - *The flash when full* (`GaugeFull`, 0x2129bc0): when the stamina is at the most and the `Gauge` frame rose this frame,
@@ -1766,6 +1771,16 @@ checked on the running game the same day.
   extra wheels, and the flash's glow reaches 19 layout pixels past the rings on each side for its third of a second
   without moving the line (negative margins). Not drawn: the charge look (a jump's cost on the wheel while the stamina
   cannot pay it), `Born` and `Dead`.
+- Checked on the running game (2026-12-19, later; the save's Enduring Elixir drunk, the game left without saving): a
+  sprint captured whole every 0.3 s beside the page's readings. The HUD's stretch measured (outer ring, red against
+  green by angle) 0.0806 and 0.0778 of a turn, g 7.7 and 7.4; that measure loses the arc's soft edges, and on the
+  card's own drawing it reads g 8.0 as 7.4 and 8.5 as 7.7, while the card's readings at those moments gave 8.1 and 8.6:
+  alike within a frame's jitter (the game's frame length read 0.27 to 0.36 frames of 30 within the sprint). The flash:
+  the HUD's wheel white in the capture taken 1.0 to 1.04 s after the sprint ended, light green 0.14 s later, green
+  again by 1.35 s; the card's from 0.97 to 1.27 s, its glow and fade alike. The elixir: `extra` 200, the HUD's yellow
+  wheel at the top left from 12 o'clock to 0.2 of a turn over its dark ring, the card's the same left of its wheel;
+  sprinting in a circle, the green reached 0 and the yellow fell from 200 to 0 in 0.65 s, `extraFall` up to 316 a
+  second and its stretch up to 10, then Link out of breath.
 
 #### The map's view cone, settled from the game's own frame
 

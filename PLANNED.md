@@ -179,7 +179,13 @@ player adds fixes and features.
       (`GaugeSpeed` = fall x the game's frame length / 10 between 1.4 and 10; the frame length read live, `frametime.py`)
       and the flash (`GaugeFull`); checked offline (`test_staminafx.js`, `test_frametime.py`) and in the page with made-up
       readings; the second extra wheel's side seen on the game the same day (Pattern 1 beside the main wheel, as the card
-      draws it). Left: the card checked against the running game (sprint, a refill to full, the Enduring Elixir).
+      draws it). DONE 2026-12-19, checked against the running game by Claude: the red stretch as long as the HUD's
+      (the HUD measured g 7.7 and 7.4, which the same measure reads on the card's own drawing at 8.5 and 8.0; the card's
+      readings at those moments gave 8.1 and 8.6), at the arc's end and pulsing; the flash when full at the HUD's moment (within a capture, 0.15 s) and
+      look; the save's Enduring Elixir's yellow wheel at 0.2 of a turn, and its drain with its own stretch once the green
+      was empty; the status row and the report's frame length line. Fixed by that check: the page's map renderer did not
+      load (stamina.js declared a name mapgl.js declares: `spike/test_globals.js` now fails on any such clash), and the
+      stretch grew over a sprint's first 0.2 s (`livegame.stamina_fall` counted the still readings before the fall).
    d. Pin speed: a pin placed or removed in the game reached the app's map one or two seconds later (the app's own at
       once). As near instant as the reading allows, the delay and the reader's CPU measured before and after, keeping
       1.3.0's 7.2% of a core with Link still.
@@ -207,7 +213,7 @@ stays in Python: docs/RESEARCH.md "The live readings' two paces"); the stream se
 (about 2% of a core with Link moving: 100 readings a second of 1.3 KB, every value each time); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
 first full build (55 to 75 s) before any change to it; the stamina wheel's red sprint stretch, flash when full and the
-extra stamina's wheel (BUILT in 1.4.0 c, its check on the game left there); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
+extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
 sprints; menus by W A S D, E (A) and Left Shift (B), R for the next menu tab (docs/RESEARCH.md "Link's stamina"). Parked: the Korok effects as they
 move, the Daily Bonus.
