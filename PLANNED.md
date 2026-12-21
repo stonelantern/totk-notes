@@ -196,8 +196,16 @@ player adds fixes and features.
       play time change together). Left, small (judge with a and b's leftovers): the game writes the Stamp Box's choice
       into its arrays as a preview, which the app now shows within 20 ms and for whose pin it plays the placing rings;
       whether the game's own map plays them at the preview or only at the confirm is not seen yet.
-   e. Pin icons: the coloured pins showed a one-pixel yellow outline outside the icon's own. Every map icon as the
-      game's, compared against a frame dump of the game's map.
+   e. Pin icons: the stamps (the sword and the other symbols; the player, 2026-12-20: not the coloured pins) showed a
+      one-pixel yellow outline outside the icon's own. Every map icon as the game's, compared against the game's map.
+      DONE 2026-12-21 (docs/RESEARCH.md "Icon textures' smaller levels"): every texture of the game's layout bank has
+      one level, which the game samples bilinearly; the map, drawing icons smaller than the game does at 4K, used the
+      browser's own smaller levels, which average colours alone and brought in the white the stamps' textures keep in
+      their transparent texels two texels out. Its levels are now made as the game's picture shrunk (alpha-weighted, in
+      linear light; gl.js glIconLevels). Checked: the app's stamp edge at the game's own scale equals the game's 4K
+      screen within two levels; no rim pixel left from 2 down to 1 device pixel per layout unit (538 over the ten
+      stamps at 1 pixel a unit before); `spike/test_iconlevels.js` (7 planted bugs caught). The reviewer's odd-size
+      defect (29 to 14 read past the level) fixed and checked over every size to 130.
    f. The save the game loaded when the app attaches after the load (was 1.3.1): the play time picks the loaded slot
       at the load, but once the game has played past a later save of the same playthrough (an autosave a minute after
       it, all flags alike) an app started then takes that one; the game may keep the loaded slot's name or number in

@@ -32,6 +32,110 @@ const GL_FULLSCREEN_VS = `#version 300 es
 const GL_SRGB_ENCODE = `
   vec3 srgbEncode(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`;
 
+// The smaller levels of an icon texture (w x h, rgba: its bytes, unpremultiplied; srgb: a colour '~w' texture, whose
+// bytes are sRGB), down to 1 x 1: [{w, h, data}] for levels 1, 2 ... Every texture of the game's layout bank has one
+// level (all 1,236 of them, read from its BNTX headers 2026-12-20) and the game's sampler reads it bilinearly; at 4K it
+// draws the stamps larger than that level (76 pixels from 72). The map here draws them smaller (a window lower), so it needs
+// the levels below, and they must be what the game shows, shrunk: each texel the area average of the ones it covers,
+// colour weighted by alpha (a texel counts as much as it shows; every icon material that varies in colour has a black
+// alpha of 0, so its texture's alpha is the weight of each texel in what is drawn), in linear light for an sRGB texture,
+// as the GPU averages them. The browser's own generateMipmap averages the colours alone: the stamps' textures hold
+// white in their transparent texels from two texels out (black next to the symbol; the game's bilinear reach is one
+// texel, so it never shows them), and that white came through the stamp's material as a yellow rim outside its dark
+// outline (the player's note of 2026-12-19, 1.4.0 e; docs/RESEARCH.md "Icon textures' smaller levels"). A texel left
+// fully transparent takes its visible neighbours' colour, so that bilinear sampling within a level mixes in no colour
+// that is not there.
+function glIconLevels(w, h, rgba, srgb) {
+  const toLin = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const s = i / 255;
+    toLin[i] = !srgb ? s : s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }
+  // (linear light to an sRGB byte through a table of 65,536 steps, built once: within a fifth of a level at the darkest
+  // end, where the curve is steepest)
+  if (srgb && !glIconLevels.srgb) {
+    const t = glIconLevels.srgb = new Uint8Array(65536);
+    for (let i = 0; i < 65536; i++) {
+      const v = i / 65535;
+      t[i] = Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+    }
+  }
+  const table = glIconLevels.srgb;
+  const enc = srgb ? (l) => table[Math.round(Math.min(1, Math.max(0, l)) * 65535)]
+                   : (l) => Math.round(255 * Math.min(1, Math.max(0, l)));
+  // alpha, and colour x alpha (linear), per texel
+  let a = new Float32Array(w * h), p = new Float32Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) {
+    const al = rgba[4 * i + 3] / 255;
+    a[i] = al;
+    for (let k = 0; k < 3; k++) p[3 * i + k] = toLin[rgba[4 * i + k]] * al;
+  }
+  const out = [];
+  while (w > 1 || h > 1) {
+    const w2 = Math.max(1, w >> 1), h2 = Math.max(1, h >> 1), fx = w / w2, fy = h / h2;
+    const a2 = new Float32Array(w2 * h2), p2 = new Float32Array(w2 * h2 * 3);
+    // (an even size, the usual case, halves exactly: four texels each; the general sum below alone made all 232 textures'
+    // levels in 143 ms, this in 93)
+    for (let y = 0; fx === 2 && fy === 2 && y < h2; y++) {
+      for (let x = 0; x < w2; x++) {
+        const j = 2 * y * w + 2 * x, k = j + w, i = y * w2 + x;
+        a2[i] = (a[j] + a[j + 1] + a[k] + a[k + 1]) / 4;
+        for (let c = 0; c < 3; c++) p2[3 * i + c] = (p[3 * j + c] + p[3 * j + 3 + c] + p[3 * k + c] + p[3 * k + 3 + c]) / 4;
+      }
+    }
+    for (let y = 0; !(fx === 2 && fy === 2) && y < h2; y++) {
+      // (the last texel ends at the edge exactly: y0 + fy came out a hair past it for some sizes, 29 to 14 among them,
+      // and the sum read beyond the level, which left its last row empty)
+      const y0 = y * fy, y1 = y + 1 === h2 ? h : y0 + fy;
+      for (let x = 0; x < w2; x++) {
+        const x0 = x * fx, x1 = x + 1 === w2 ? w : x0 + fx;
+        let sw = 0, sa = 0, s0 = 0, s1 = 0, s2 = 0;
+        // (an odd size: a texel covers part of the ones at its edges, each weighted by how much of it is covered)
+        for (let yy = Math.floor(y0); yy < Math.min(h, Math.ceil(y1)); yy++) {
+          const wy = Math.min(y1, yy + 1) - Math.max(y0, yy);
+          for (let xx = Math.floor(x0); xx < Math.min(w, Math.ceil(x1)); xx++) {
+            const wt = wy * (Math.min(x1, xx + 1) - Math.max(x0, xx)), j = yy * w + xx;
+            sw += wt; sa += wt * a[j]; s0 += wt * p[3 * j]; s1 += wt * p[3 * j + 1]; s2 += wt * p[3 * j + 2];
+          }
+        }
+        const i = y * w2 + x;
+        a2[i] = sa / sw; p2[3 * i] = s0 / sw; p2[3 * i + 1] = s1 / sw; p2[3 * i + 2] = s2 / sw;
+      }
+    }
+    const data = new Uint8Array(w2 * h2 * 4);
+    for (let y = 0; y < h2; y++) {
+      for (let x = 0; x < w2; x++) {
+        const i = y * w2 + x;
+        let al = a2[i], c0 = p2[3 * i], c1 = p2[3 * i + 1], c2 = p2[3 * i + 2];
+        if (!(al > 0)) {
+          // the visible neighbours' colour (alpha-weighted), else black
+          al = 0; c0 = c1 = c2 = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const xx = x + dx, yy = y + dy;
+              if (xx < 0 || yy < 0 || xx >= w2 || yy >= h2) continue;
+              const j = yy * w2 + xx;
+              al += a2[j]; c0 += p2[3 * j]; c1 += p2[3 * j + 1]; c2 += p2[3 * j + 2];
+            }
+          }
+          data[4 * i] = al > 0 ? enc(c0 / al) : 0;
+          data[4 * i + 1] = al > 0 ? enc(c1 / al) : 0;
+          data[4 * i + 2] = al > 0 ? enc(c2 / al) : 0;
+          data[4 * i + 3] = 0;
+          continue;
+        }
+        data[4 * i] = enc(c0 / al);
+        data[4 * i + 1] = enc(c1 / al);
+        data[4 * i + 2] = enc(c2 / al);
+        data[4 * i + 3] = Math.round(255 * Math.min(1, al));
+      }
+    }
+    out.push({ w: w2, h: h2, data });
+    a = a2; p = p2; w = w2; h = h2;
+  }
+  return out;
+}
+
 const GLR = (() => {
   let gl = null, canvas = null, prog = null, present = null;
   let fbo = null, fboTex = null, fboW = 0, fboH = 0, fboFormat = 0;
@@ -195,22 +299,47 @@ const GLR = (() => {
     return true;
   }
 
-  function upload(src, srgb) {
+  // own: a texture of the game's layout bank, whose smaller levels are made as the game's picture shrunk
+  // (glIconLevels) instead of by the browser.
+  let levelScratch = null;
+  function upload(src, srgb, own = false) {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    const fmt = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+    gl.texImage2D(gl.TEXTURE_2D, 0, fmt, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    if (!own) { gl.generateMipmap(gl.TEXTURE_2D); return t; }
+    // (its bytes read back through a 2D canvas, which keeps them premultiplied: the colour of a texel with no alpha is
+    // lost there, and none is needed, as the levels weight each colour by its alpha)
+    if (!levelScratch) levelScratch = document.createElement('canvas');
+    const c = levelScratch;
+    c.width = src.width;
+    c.height = src.height;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(src, 0, 0);
+    const levels = glIconLevels(c.width, c.height, g.getImageData(0, 0, c.width, c.height).data, srgb);
+    levels.forEach((l, i) => gl.texImage2D(gl.TEXTURE_2D, i + 1, fmt, l.w, l.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, l.data));
     return t;
   }
 
   // A texture for an icon by name ('~w' textures are sRGB, '~s' plain data), from the image cache images.js keeps.
+  // Its smaller levels are made here (glIconLevels) unless the browser's are the same: a '~s' or '~d' texture is white in
+  // every texel and a '~r' one opaque, by the channel selector the game gives them (every one of the layout bank's
+  // 896, 33 and 15, read 2026-12-20), so averaging the colours alone gives what weighting them by alpha would. Leaving
+  // them to the browser is also needed: glIconLevels makes the transparent texels far from any colour black, and the
+  // view cone (Nt_MapFovy_00~s, blend 'light') multiplies the map by its texture's colour even where the alpha is 0.
+  // (Measured on the map's first view, 232 textures: making the levels of all of them took 90 to 120 ms; of the 97 left
+  // to it, 950,000 texels, 25 to 34 ms and 4 to 5 ms of reading back, five runs, once per texture as it is first drawn.)
   function iconTexture(name) {
     const img = icon(name);
     if (!img) return null;
     let e = canvasTex.get(img);
-    if (!e) { e = { tex: upload(img, name.endsWith('~w')), w: img.width, h: img.height }; canvasTex.set(img, e); }
+    if (!e) {
+      e = { tex: upload(img, name.endsWith('~w'), !/~[sdr]$/.test(name)), w: img.width, h: img.height };
+      canvasTex.set(img, e);
+    }
     return e;
   }
   // A texture for a picture (an <img> or a canvas, sRGB unless srgb is false: a texture of plain data, as a '~s' one);

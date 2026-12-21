@@ -246,8 +246,11 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   before its load-time calls. A server reply can arrive between two scripts loading; a callback reaching a name from
   a later file throws, and a `.catch(() => {})` hides it (the book's views had landed in heropath.js after their
   users: moved to book.js, 2026-11-24). The final review compared the split against the pre-split copy, file by file.
-- Shared WebGL pieces live at the top of `gl.js` (loaded first): `glProgram`, `GL_FULLSCREEN_VS`, `GL_SRGB_ENCODE`. Use
-  them in a new shader instead of another copy.
+- Shared WebGL pieces live at the top of `gl.js` (loaded first): `glProgram`, `GL_FULLSCREEN_VS`, `GL_SRGB_ENCODE`,
+  `glIconLevels`. Use them in a new shader instead of another copy. A texture whose transparent texels hold other colours
+  than its visible ones (the game's `~w` and `~t` icons) never gets the browser's `generateMipmap` where it is drawn
+  smaller: that averages colours alone and brought the stamps' hidden white in as a yellow rim (1.4.0 e; the game's
+  layout textures have one level, read bilinearly). The `~s`, `~d` and `~r` ones keep it (white everywhere, or opaque).
 - Checking the packaged program (`dist/TotK Notes/TotK Notes.exe`): it holds a single-instance mutex, so with the
   user's app running it only brings that window to the front (do it only when theirs is closed, and say a window
   will open). A version bump makes it rebuild its data first (about 45 s, in its `log.txt`); a PrintWindow capture

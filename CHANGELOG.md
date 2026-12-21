@@ -19,6 +19,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Pins and stamps from the game at once:** a stamp or pin set or removed on the game's map shows on the app's map a
   frame or two after the game has it, about 20 ms (it came up to a second later, 0.4 s on average). The app now looks
   at them 30 times a second, which costs about 0.2% of a core.
+- **Stamps without the yellow rim:** the sword, heart and the other stamps showed a thin yellow line outside their dark
+  outline when the map draws them smaller than the game does (any window lower than the game's at 4K). The icons'
+  smaller sizes are now made from the game's picture the way the game's own would shrink, so a stamp's edge is its
+  dark outline, as on the game's map; at the game's own size it matches the game's screen within a level or two.
 
 ## 1.3.0 (2026-12-18)
 

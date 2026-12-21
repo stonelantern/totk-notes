@@ -692,6 +692,51 @@ Coordinates are shown as the game shows them: x, then -z (north), both truncated
 sea: rounded above it, rounded towards zero below it); four digits each. Checked against the game at two heights on
 the surface and one in the Depths (y -374.14 shows -0479).
 
+### Icon textures' smaller levels (`web/gl.js` glIconLevels, 2026-12-21)
+
+The player saw a one-pixel yellow line outside the stamps' dark outline (the sword and the other symbols; 1.4.0 e).
+What the game does, from its files and a frame of its own map:
+- Every texture of the layout bank (`timg/__Combined.bntx` in `Common.Product.140.Nin_NX_NVN.blarc`) has one mip
+  level: all 1,236, read from their BRTI headers (the u16 at +0x16). The recomp's frame dump shows the map's UI samplers
+  as "mag L min L_mipN" with "levels 1": the game reads the full-size texture bilinearly, whatever the size drawn. At
+  4K it draws the 38-unit stamp 76 pixels across from its 72 x 72 texture, so it never shrinks one.
+- The stamps' textures (`MapIcon*_72x72^w`, ASTC 4x4 sRGB, channels R G B A) keep colour in their transparent texels:
+  black in the ring next to the symbol, white from two texels out (the mean of each of the 10 stamps' transparent
+  texels by distance from the symbol: 0 at one texel, 74 to 211 at two, 109 to 231 at three). Bilinear sampling
+  reaches one texel, so the game never mixes that white into what it draws. Measured on the game's 4K screen (a skull
+  stamp's left edge, outside in): map (56, 43, 7), one pixel (77, 63, 4), the outline (96, 79, 1) x 3, one pixel
+  (133, 124, 35), the symbol (246, 246, 95). The outline is the material's black (30, 20, 0) as linear light;
+  (77, 63, 4) is the map and the outline half and half. No yellow.
+- The app draws icons at the game's proportions in a lower window (`iconScale`: the window's height / 1080), so
+  usually smaller than the game's 4K, and WebGL then samples the texture's smaller levels. Those were the browser's
+  `generateMipmap`, which averages the colours alone: a texel half covered by the outline and half by the hidden white
+  came out grey at half alpha, and the stamp's material (yellow for white) made it a yellow rim; on the second level the
+  white came in through bilinear sampling of the fully transparent texel beside the edge, from the third in the visible
+  texels' own average too.
+- Now the levels of a layout texture are made as the game's picture would shrink: each texel the area average of the
+  ones it covers, colour weighted by alpha, in linear light for an sRGB texture, a fully transparent texel taking its
+  visible neighbours' colour (so bilinear sampling within a level mixes in no colour that is not there), odd sizes by
+  each texel's covered share. Weighting by the texture's alpha is the composite's own weight because no icon material
+  that varies in colour has a black alpha above 0 (checked over every layer and state in `icon_parts.json`). The
+  first level stays the game's own bytes.
+- Not needed where the browser's levels are the same: the bank's `^s` (896) and `^d` (33) textures have the channel
+  selector (1, 1, 1, R), white in every texel, and its `^r` (15) are (R, R, R, 1), opaque.
+- Checked in the page on the game's map brown: at 2 device pixels per layout unit (the game's 4K) the skull's edge row
+  is (59, 46, 6) (77, 62, 4) (96, 79, 0) x 2 (97, 80, 1) (133, 124, 35) (246, 246, 95), the game's within two levels;
+  pixels bordering the background lighter than the outline, over the 10 stamps at 4 sub-pixel places each, before and
+  after: at 1.5 device pixels a unit 75 and 0, at 1.25 196 and 0, at 1.0 538 and 0 (up to G 109 against the outline's
+  79); at 0.9 a handful remain at G 82 to 83, where the outline is narrower than a pixel and an edge pixel holds some
+  of the symbol. Cost: the first view's 232 textures, of which 97 (950,000 texels) get levels made here: 25 to 34 ms
+  and 4 to 5 ms of reading back, once per texture as it is first drawn (90 to 120 ms for all 232).
+  `spike/test_iconlevels.js` checks the rules on made-up textures and on the stamp's own (7 planted bugs caught).
+- Trilinear filtering still mixes the first level's colours unweighted with the second's, and the first level keeps
+  the game's hidden white. Measured whether that leaves a fringe: the stamp drawn at 5 device pixels a unit (the game's
+  way, the first level magnified) and averaged 4 x 4 in linear light, against the map's own drawing at 1.25 (and at
+  1.5, 1.0): in the ring outside the outline the drawing is within 0.6 to 1.5 levels of that on average; with the
+  hidden texels made dark (a copy of the textures through a canvas) the same within 0.2, the worst pixels unchanged
+  (those sit on the outline, where filtering blurs in some of the symbol's yellow, either way). Not worth changing the
+  first level for.
+
 ## Dragon models (`app/dragonmodel.py`, `app/bfres.py`, `tools/mc_decode`)
 
 The full-detail models: `Enemy_Dragon` for the elemental dragons (24,788 triangles; their actors name its distant
