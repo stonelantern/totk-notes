@@ -210,6 +210,17 @@ player adds fixes and features.
       at the load, but once the game has played past a later save of the same playthrough (an autosave a minute after
       it, all flags alike) an app started then takes that one; the game may keep the loaded slot's name or number in
       its data (look with snapdiff around loading two slots), else the status row says which slot was a guess.
+      DONE 2026-12-21 (docs/RESEARCH.md "Which save the game is playing"): the game names the slot of its last load from
+      its own list (`CaptionData.SelectedSavePathIndex`, found in its code and seen on the game: set at the list's
+      decide, -1 when the list opens or its prompt is cancelled, kept through the load and the game's own saves); a save
+      written in this run of the game since that load takes over (exact when its time proves it came after the load);
+      the game's Hero's Path rules out other branches; otherwise a guess, shown in the header and the status row "The
+      save the game plays", with the evidence in the report. Checked on the game: first sight with slot 1 loaded 678 s
+      of play before and a later save of that playthrough nearer in play time (slot 1, "the game loaded it"), after a
+      manual save ("saved it last"), a load watched by a test server, and a load through the title's Continue (the same
+      list). `spike/test_slotmatch.py` (60 checks; 34 planted bugs caught over two rounds). The reviewer's findings fixed:
+      a death's reload (not checked on the game; it leaves the game's word as it was) now makes the slot a guess when
+      the game's path goes on further than from the named one; a first sight is matched again when the word changes.
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles

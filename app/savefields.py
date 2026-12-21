@@ -56,7 +56,17 @@ HORSE_OUT, HORSE_POS = 0x8843D8D7, 0x3E8BF898
 # player sprinted and rested (2026-12-18) was Stamina's value; Link's own object holds the four hashes in this order
 # (+ 0xAAC from the global of livegame.Live.MATRIX, 1.4.3), beside his own copy of the stamina (+ 0xAA4).
 STAMINA, MAX_STAMINA, EXTRA_STAMINA, TIRED = 0x6EECEA3A, 0xF9212C74, 0x21044752, 0x19176D73
-UNSAVED = frozenset({STAMINA, TIRED})
+
+
+# The slot the game last loaded from its own save list: CaptionData.SelectedSavePathIndex, an Int the game does not save
+# (SaveFileIndex -1, default -1). The list's decide (main+0xb49178 on 1.4.3) sets it to the chosen entry's slot (the
+# entry's word +4: slot_0N), and main+0xcdaa3c sets it back to -1 when the list opens and when its "Load save data?" is
+# cancelled; a load keeps it, and so do the game's own saves after it (on the game, 2026-12-21: slot 4 loaded, then a
+# manual save into slot 0, and it still said 4). So it names the slot of the last load from the list, or -1 once the
+# list was opened since without loading. Only the list's code writes it, so a load made otherwise (a death's reload: not
+# checked on the game) leaves it as it was (docs/RESEARCH.md "Which save the game is playing").
+SAVE_SLOT = 0x2834256B
+UNSAVED = frozenset({STAMINA, TIRED, SAVE_SLOT})
 
 
 def story_counts(get):

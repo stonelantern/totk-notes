@@ -962,15 +962,21 @@ def pictures_check():
 
 # ---- the save the game is playing
 #
-# The page shows the save the running game plays (asked 2026-11-10: no slot picker). It is found by matching, not by
-# any field naming a slot: when a save is loaded (the play time counter jumps back or ahead of the clock, or first
-# appears) the game's Bools and Enums are compared with every slot's save (SaveState.match_slot), and the loaded one
-# matches exactly (checked on the 6 slots of this PC: 0 differences against 7 to 17 for the others; slots that tie are
-# told apart by the play time, the loaded one's being the nearest at or below the game's, 2026-12-18: the newer of
-# two that tied had been taken, the wrong one). The choice then holds while he plays, since other slots of the same
-# playthrough also differ by only a few flags; a save the game writes takes over (it is the game as it is now).
-# Without the game, the newest save.
-_PLAYED = {'t': 0.0, 'play': None, 'at': 0.0, 'mtimes': None, 'repick': 0}
+# The page shows the save the running game plays (asked 2026-11-10: no slot picker). When a save is loaded (the play
+# time counter jumps back or ahead of the clock, or first appears) the game's Bools and Enums are compared with every
+# slot's save, and the slot is picked among those that match (SaveState.match_slot, savestate.pick_slot): the one the
+# game names as loaded from its save list (savefields.SAVE_SLOT, 1.4.0 f), checked against the play time at a load the
+# app sees and against the saves the game wrote since at its first sight of a game; the game's own Hero's Path rules out
+# the saves of other branches. The loaded one matches exactly (checked on the 6 slots of this PC: 0 differences against
+# 7 to 17 for the others). The choice then holds while he plays, since other slots of the same playthrough also differ
+# by only a few flags; a save the game writes takes over (it is the game as it is now). Without the game, the newest
+# save. 'jump': when the load was seen, None at the first sight of a game that had a save loaded already; 'empty': the
+# game was seen with no save loaded (its title screen), so the next play time is a load seen; 'named': the slot the game
+# named at the last check; 'first': the slot shown came from a first sight (no load or save seen since), so a change of
+# the game's word for it is matched again (the word is set as a save is chosen in the game's list, before its "Load save
+# data?" is answered, and goes back to -1 at a Cancel: an app that came in between would keep a slot never loaded).
+_PLAYED = {'t': 0.0, 'play': None, 'at': 0.0, 'mtimes': None, 'repick': 0, 'jump': None, 'empty': False,
+           'named': None, 'first': False}
 
 
 def played_check():
@@ -979,8 +985,8 @@ def played_check():
         return
     _PLAYED['t'] = now
     if livegame.LIVE.proc is None:
-        appstate.STATE.played = None
-        _PLAYED.update(play=None, mtimes=None, repick=0)
+        appstate.STATE.played = appstate.STATE.played_how = appstate.STATE.match_info = None
+        _PLAYED.update(play=None, mtimes=None, repick=0, jump=None, empty=False, named=None, first=False)
         return
     mt = {s['slot']: s['mtime'] for s in appstate.STATE.slots()}
     play = livegame.LIVE.field('UInt', savefields.PLAYTIME)
@@ -989,18 +995,27 @@ def played_check():
         # Play time never runs ahead of the clock (it stops in menus) and never goes back, but on loading a save.
         if last is None or play < last - 2 or play > last + (now - at) + 10:
             _PLAYED['repick'] = 5       # matched over the next seconds, while the loaded data settles
+            _PLAYED['jump'] = now if last is not None or _PLAYED['empty'] else None
         _PLAYED['play'], _PLAYED['at'] = play, now
+    elif play is not None:
+        _PLAYED['empty'] = True
+    named = livegame.LIVE.field_unsaved('Int', savefields.SAVE_SLOT)
+    if named != _PLAYED['named'] and _PLAYED['first'] and not _PLAYED['repick']:
+        _PLAYED['repick'], _PLAYED['jump'] = 1, None
+    _PLAYED['named'] = named
     old = _PLAYED['mtimes']
     if old is not None:
         written = [s for s in mt if mt[s] != old.get(s)]
         if written:
             appstate.STATE.played = max(written, key=lambda s: mt[s])
-            _PLAYED['repick'] = 0
+            appstate.STATE.played_how = 'wrote'
+            _PLAYED['repick'], _PLAYED['first'] = 0, False
     _PLAYED['mtimes'] = mt
     if _PLAYED['repick'] and play:
-        best = appstate.STATE.match_slot(play)
-        if best is not None:
-            appstate.STATE.played = best
+        got = appstate.STATE.match_slot(play, None if _PLAYED['jump'] is None else now - _PLAYED['jump'])
+        if got is not None:
+            appstate.STATE.played, appstate.STATE.played_how = got
+        _PLAYED['first'] = _PLAYED['jump'] is None
         _PLAYED['repick'] -= 1
 
 

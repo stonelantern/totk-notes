@@ -1361,6 +1361,58 @@ memory confirmed each.
 - The page's settings: `prefs.json` in the data folder (`server.py` prefs, `web/prefs.js`), because the window's own
   storage is tied to the server's port, which changes at every start.
 
+## Which save the game is playing (1.4.0 f, 2026-12-21)
+
+The app shows the save the running game loaded or last wrote (`livedata.played_check`, `savestate.match_slot`,
+`savestate.pick_slot`). Until 1.3.0 it was found by matching the game's Bools and Enums with every slot's save, ties
+broken by the play time nearest at or below the game's; an app started after the game had played past a later save of
+the same playthrough (all flags alike) took that later one. Read on 1.4.3 (the main recomp) by Claude, driving the game:
+- **The game's own word: `CaptionData.SelectedSavePathIndex`** (an Int of the GameDataList's CaptionData struct,
+  hash 0x2834256B, SaveFileIndex -1: never saved, default -1; one copy, read with `get_unsaved`). The code: main+0xb49178
+  (called from 0xb4904c, the save list's decide) sets it to the chosen list entry's slot and `SelectedSaveDataListBtnIndex`
+  to the button's index; the list object is `[[main+0x3967728]]` (count +8, items +0x10; each entry's byte 0 is 5 and its
+  word +4 the slot, newest first: 0, 4, 3, 2, 1, 5 matched the files' dates). main+0xcdaa3c sets it to -1. Its readers
+  (0x3ecc68, 0xaa3900 `MapPartsScreen::AreaPane::CaptionMode`, 0xb453cc, 0xba3a68, 0xd3a96c) look the entry up for the
+  caption shown beside the list.
+- On the game: opening System > Load set it to -1; moving the cursor did not change it; selecting an entry (the "Load
+  save data?" prompt) set that slot (4, then 3, 1); Cancel set -1 again; Load kept it, and the play time jumped to the
+  save's own at once (slot 4: 400,577; slot 1: 395,964). A manual save into slot 0 after loading slot 4 left it at 4. So
+  it names the slot of the last load from the game's list, or -1 once the list was opened since without loading. The
+  title screen's Continue opens the same list ("Select save data to load.", then the same prompt): loading slot 3 from
+  it set 3. Only the list's code writes the field, so a load made otherwise (a death's reload: not checked on the game)
+  leaves it as it was.
+- **The caption fields** (`CaptionData.Date.*`, `IsAutoSave`, `LocationName`: SaveFileIndex 2, caption.sav) in the live
+  data change only when the game writes a save (the manual save's took the Save prompt's moment, 15:28:27, the file
+  15:28:43) and at boot (they held slot 5's caption, the last the title read). Opening the list, its prompt and loads do
+  not touch them, so they cannot tell a load from a write. `CaptionData.SerialNumber` is 0 in every caption.sav. The
+  second play time counter (`PLAYTIME_TOTAL`) is per save too: a load sets it back.
+- **Hero's Path**: after a load the live array is the loaded save's (slot 1: its 80,318 points), and the game adds a
+  point every few seconds of play even with Link standing still (80,333 a minute later). A save whose last points the
+  game's do not continue is another branch (slots 2 and 4 after loading slot 1). With Link standing still the points
+  added are those a save made later at the same spot holds: after loading slot 4, the old slot 0 (made 24 s of play
+  later, at the same spot) matched the live path. The path rules saves out; it cannot name the loaded one. The game
+  wrote footprint.sav only when its contents had changed (a save whose path was the file's left it, mtime and hard links
+  and all; the next, after loading another branch, wrote it).
+- **The rule built** (`pick_slot`): candidates are the saves within LIVE_DONE_AGREE of the game's flags, not past its
+  play time, and not ruled out by its path. At a load the app sees: the named slot if its play time is the game's (the
+  seconds since the load, plus 3), else the one save whose play time is. At its first sight of a game: the named slot,
+  unless a save written in this run of the game (its file's time after the process started, `livedata.game_start_time`)
+  with a play time at or past the named one's is on the path: the newest of those, exact if written after the latest
+  moment the load can have been (play time counts no faster than the clock: now - (game's play - named's play), 2 s for
+  whole seconds), else a guess (a save written in this run before the slot was loaded again can share its flags and,
+  with Link standing still, its path). The named slot itself written in this run is "saved it last". A save the game's
+  path goes on from further than from the named slot's makes it a guess, that save shown: the game may have reloaded it
+  without the list (a death's reload), or Link stood still where it was made (the old slot 0 above). Nothing named: the
+  only save on the path, else 1.3.0's rule, a guess. A first sight is matched again when the game's word changes (it is
+  set at the prompt, before Load is answered, and -1 again at Cancel). A guess says so in the header ("(a guess)") and
+  in the status row "The save the game plays" with its reason; the report lists each candidate with what was weighed
+  (`gamereport.played_report`). The reviewer's run (2026-12-21) found the death's reload, the prompt and the own-slot
+  label; all three are handled as said.
+- Checked on the game the same day with the new code: the app's first sight with slot 1 loaded 678 s of play before
+  (slot 2, a later save of that playthrough, nearer in play time): slot 1, "the game loaded it"; after a manual save into
+  slot 0: "the game saved it last"; a test server watching slot 3 loaded from the list: "the game loaded it"; the game
+  started again and slot 3 loaded through the title's Continue, then the app's first sight: "the game loaded it".
+
 ## Live memory
 
 Guest addresses are host addresses in the recomp; the main module is at `0x7000000000` (else found as the first

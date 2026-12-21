@@ -356,6 +356,32 @@ def _guide_steps(by, build):
     return out
 
 
+def played_note(played, how, info):
+    """The status row's words for the slot the game plays and how it is known (livedata.played_check), or None while
+    none is known. A guess names the other slots that could be it (match_slot's candidates the game's path does not rule
+    out)."""
+    if played is None or not how:
+        return None
+    if how == 'wrote':
+        return f'Slot {played}: the game saved it last'
+    if how == 'loaded':
+        return f'Slot {played}: the game loaded it'
+    if how == 'path':
+        return f"Slot {played}: the only save the game's own Hero's Path goes on from"
+    info = info or {}
+    why, named, then = info.get('why'), info.get('named'), 'the next save or load in the game settles it'
+    if why == 'later':
+        return (f'Slot {played} is a guess: the game names slot {named} as the save it loaded, and slot {played}, saved '
+                f'in this run of the game, may have come after that load; {then}')
+    if why == 'further':
+        return (f"Slot {played} is a guess: the game names slot {named} as the save it loaded, but its Hero's Path goes "
+                f"on from slot {played}'s, a later point (the game may have loaded it again, or Link stood where it was "
+                f"made); {then}")
+    others = sorted({c['slot'] for c in info.get('cands', []) if c['on'] is not False and c['slot'] != played})
+    alike = f" (slot{'s' if len(others) > 1 else ''} {', '.join(map(str, others))} could be it too)" if others else ''
+    return f'Slot {played} is a guess{alike}: the game has not said which save it plays; {then}'
+
+
 def live_health():
     """{'running', 'problems', 'rows': [{'key', 'label', 'state', 'note'}], 'official', 'guide'}: each live feature's state
     on the running game (see above), made at most once a second; 'problems' counts the off and bad ones; 'guide' the
@@ -618,6 +644,14 @@ def live_health():
         for r in rows[rows_before:]:
             if r['state'] == 'off':
                 r['state'], r['note'] = 'wait', "Still looking for it in the game's data"
+    # The save the game plays (livedata.played_check, savestate.match_slot): the game's word for it, or a guess.
+    st = appstate.STATE
+    how = getattr(st, 'played_how', None)
+    note = played_note(getattr(st, 'played', None), how, getattr(st, 'match_info', None))
+    if note:
+        row('save', 'The save the game plays', 'read' if how == 'guess' else 'ok', note)
+    elif lack is None and settled:
+        row('save', 'The save the game plays', 'wait', 'Not known yet: the newest save is shown')
     # Link's stamina, read by name (livegame.Live.stamina: PlayerStatus.Stamina, a field the game does not save, read
     # with gamedata.get_unsaved): the Link card's wheel. A stamina read once in this run of the game counts (a reading
     # is empty by design while Link is not in the world); one never read is missing once the data has had its time.
@@ -634,6 +668,7 @@ def live_health():
     # ('Fast travel timing' is shown but not counted: a build that cannot be read for it still plays the travel, from
     # Link's jump, which is what the app did before the counters; asked 2026-11-13)
     # ('travel' is not counted either: a game the app does not drive is not a problem with the game's reading.)
+    # ('save' is counted only when the check itself failed: a guessed slot is 'read', not a problem.)
     made = {'running': True, 'problems': sum(r['state'] in ('off', 'bad') and r['key'] not in ('load', 'place', 'area', 'travel') for r in rows), 'rows': rows,
             'official': is_official(), 'guide': guide_of(rows)}
     _HEALTH['rows'] = (now, made)

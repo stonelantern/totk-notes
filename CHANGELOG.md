@@ -23,6 +23,11 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   outline when the map draws them smaller than the game does (any window lower than the game's at 4K). The icons'
   smaller sizes are now made from the game's picture the way the game's own would shrink, so a stamp's edge is its
   dark outline, as on the game's map; at the game's own size it matches the game's screen within a level or two.
+- **The save you loaded, even when the app starts later:** the app now asks the game which slot it loaded from its own
+  save list, and takes a save the game wrote since then. Before, an app started after you had played past a later save
+  of the same playthrough (an autosave a minute after the one you loaded) showed that later save. When the game cannot
+  say for sure (for example, you opened its Load menu since without loading), the header says "(a guess)" and the
+  Status tab's new row "The save the game plays" says why; the next save or load in the game settles it.
 
 ## 1.3.0 (2026-12-18)
 

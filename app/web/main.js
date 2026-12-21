@@ -78,7 +78,7 @@ async function pollProgress() {
       state.horseSaved = res.horse || null;
       renderStats(state.stats);
       if (typeof onProgress === 'function') onProgress();
-      renderSlots(res.slots, res.slot, res.played);
+      renderSlots(res.slots, res.slot, res.played, res.played_how);
       renderFilters();
       draw();
     }

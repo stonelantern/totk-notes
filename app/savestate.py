@@ -4,6 +4,7 @@ import json
 import os
 import struct
 import threading
+import time
 import totkfmt as t        # noqa: E402
 import save as S           # noqa: E402
 import boolexp                      # noqa: E402
@@ -13,6 +14,68 @@ import livedata  # noqa: E402
 import livegame  # noqa: E402
 import mapmarks  # noqa: E402
 import savefields  # noqa: E402
+
+
+# ---- which save the running game plays
+
+# The Hero's Path points before a save's newest that match_slot compares with the game's own (a point every few seconds
+# of play: 16 are about a minute of it).
+PATH_CHECK = 16
+
+
+def pick_slot(cands, play, load_age, named, started, now):
+    """match_slot's decision, on its candidates ({'slot', 'mtime', 'off': the flags that differ, 'play': the saved play
+    time, 'on': whether the game's Hero's Path goes on from the save's, None if not known, 'dist': for a save on it, how
+    many points behind the game's newest the save's newest lies}): (candidate, how, why). play: the game's play time;
+    load_age: seconds since a load the app saw, None at its first sight of the game; named: the slot the game names
+    (savefields.SAVE_SLOT: its last load from its save list, -1 for none); started: when the game's process started (0 if
+    not known); now: the clock. why, for a guess: 'later', 'further' or 'unnamed' (the status row's words: health.played_note).
+    - A save the game's path does not go on from is another branch: left out (all kept if none is left).
+    - A load seen: the named slot if its play time is the game's (within the seconds since), else the one save whose
+      play time is (a death's reload is not made by the list, so it leaves the name as it was): 'loaded'.
+    - Else the named slot, unless the game has saved since loading it: a save written in this run of the game whose play
+      time is at or past the named one's (a save made after a load counts on from it) is the game as it is now, the
+      newest of them. It is 'wrote' if written after the latest moment the load can have been (play time counts no
+      faster than the clock, so the load came at most play - named's play seconds before now: 2 s more for whole seconds
+      on both sides), else a guess ('later'): a save written in this run before the slot was loaded again can share its
+      flags and, with Link standing still, its path. The named slot itself written in this run (a manual save into the
+      slot loaded, an autosave onto it, or a save made before loading it again) is 'wrote': with no later save, it is the
+      last the game made, and the game plays on from it either way.
+    - A save the game's path goes on from further than from the named slot's makes the named slot uncertain: the game
+      may have loaded it without the list (a death's reload, not checked on the game), or Link stood still where it was
+      made after the named one (seen: the old slot 0 after loading slot 4). Its flags and path are the game's either way:
+      it is shown, as a guess ('further').
+    - Nothing named: the only save on the game's path ('path'); else the fewest differing flags, then the play time
+      nearest at or below the game's, then the newest file (1.3.0's rule): a guess ('unnamed')."""
+    on = [c for c in cands if c['on'] is not False] or cands
+    mine = next((c for c in on if named is not None and named >= 0 and c['slot'] == named), None)
+    if load_age is not None and play is not None:
+        def at_load(c):
+            return c['play'] is not None and 0 <= play - c['play'] <= load_age + 3
+        if mine is not None and at_load(mine):
+            return mine, 'loaded', None
+        close = [c for c in on if at_load(c)]
+        if len(close) == 1:
+            return close[0], 'loaded', None
+    if mine is not None:
+        later = [c for c in on if c is not mine and started and c['mtime'] >= started and c['play'] is not None
+                 and mine['play'] is not None and c['play'] >= mine['play']]
+        if later:
+            last = max(later, key=lambda c: c['mtime'])
+            sure = play is not None and last['mtime'] > now - (play - mine['play']) + 2
+            return (last, 'wrote', None) if sure else (last, 'guess', 'later')
+        if mine.get('dist') is not None:
+            further = [c for c in on if c is not mine and c.get('dist') is not None and c['dist'] < mine['dist']]
+            if further:
+                return min(further, key=lambda c: c['dist']), 'guess', 'further'
+        return mine, ('wrote' if started and mine['mtime'] >= started else 'loaded'), None
+    known = [c for c in on if c['on']]
+    if len(known) == 1 and all(c['on'] is not None for c in cands):
+        return known[0], 'path', None
+
+    def gap(c):
+        return play - c['play'] if play is not None and c['play'] is not None else float('inf')
+    return min(on, key=lambda c: (c['off'], gap(c), -c['mtime'])), 'guess', 'unnamed'
 
 
 # ---- save evaluation
@@ -101,7 +164,10 @@ class SaveState:
         self.base = None    # the save last evaluated: {'sv', 'flags', 'path'}
         self.bases = {}     # slot path -> its base, so a cached result puts its own save back as the base
         self.parsed = {}    # slot path -> (mtime, save.Save), for matching the running game (match_slot)
+        self.tails = {}     # footprint.sav path -> (mtime, its Hero's Path's end), for match_slot's path check
         self.played = None  # the slot the running game is playing (played_check), None: the newest save
+        self.played_how = None      # how that slot is known: match_slot's how, or 'wrote' for a save seen written
+        self.match_info = None      # match_slot's last evidence (the status row, the report)
 
     def slots(self):
         out = []
@@ -140,16 +206,26 @@ class SaveState:
                 result.update(slot=pick['slot'], slots=[{'slot': s['slot'], 'mtime': s['mtime']} for s in slots])
                 self.cache[pick['path']] = (pick['mtime'], result)
                 self.bases[pick['path']] = self.base
-            # Whether the game is playing it is part of the version, so the page hears of it.
-            return {**result, 'played': played, 'version': f'{pick["slot"]}:{pick["mtime"]}:{int(played)}'}
+            # Whether the game is playing it, and how that is known (a guess or the game's word: match_slot), are part of
+            # the version, so the page hears of them.
+            how = self.played_how if played else None
+            return {**result, 'played': played, 'played_how': how,
+                    'version': f'{pick["slot"]}:{pick["mtime"]}:{int(played)}:{how or ""}'}
 
-    def match_slot(self, play=None):
-        """The slot whose save the running game's data matches best (fewest Bools and Enums that differ), if within
-        LIVE_DONE_AGREE of it; else None. Right after a save is loaded, it matches exactly. Saves of one playthrough
-        often share every flag (on the game, 2026-12-18: the save just loaded, play time 395,964 s, tied with an
-        autosave written later from an older one, 393,267 s, and the newer, the wrong one, was taken): among those
-        that tie, the one whose saved play time is the nearest at or below the game's own (play: the live PLAYTIME,
-        which counts on from the loaded save's), then the newest."""
+    def match_slot(self, play=None, load_age=None):
+        """Which slot's save the running game plays on from, and how that is known: (slot, how) or None, how being
+        'loaded' (the game loaded it), 'wrote' (the game saved it since loading the slot it names), 'path' (the only
+        save the game's own Hero's Path goes on from) or 'guess' (pick_slot decides). The evidence is kept in
+        self.match_info, for the status row and the report.
+
+        The candidates are the slots whose save the game's Bools and Enums match within LIVE_DONE_AGREE, and whose
+        play time the game's has reached (play: the live PLAYTIME, which counts on from the loaded save's); each is
+        marked with whether the game's Hero's Path goes on from it (_mark_path). load_age: the seconds since the app
+        saw the game load a save (its play time jumping), None at the app's first sight of a game that had one loaded.
+        Saves of one playthrough often share every flag (on the game, 2026-12-18: the save just loaded, play time
+        395,964 s, tied with an autosave written later from an older one, 393,267 s, and the newer was taken), and the
+        play time alone, the rule of 1.3.0, takes a later save of the same playthrough once the game has played past
+        it (1.4.0 f): the game's own word for the slot it loaded (savefields.SAVE_SLOT) settles it."""
         gb, ge = livegame.LIVE._gamedata('Bool'), livegame.LIVE._gamedata('Enum')
         if not gb or not ge:
             return None
@@ -172,20 +248,78 @@ class SaveState:
         allb, alle = gb.read_many('Bool', hs), ge.read_many('Enum', es)
         if not allb or not alle:
             return None
-        best = None
+        cands = []
         for s, sv in saves:
             off = (sum(1 for f in hs if f in allb and allb[f] != int(bool(sv.get('Bool', f)))) +
                    sum(1 for f in es if f in alle and alle[f] != sv.get('Enum', f)))
             if off > (1 - livedata.LIVE_DONE_AGREE) * (len(hs) + len(es)):
                 continue
-            # (a save the game's play time has not reached yet cannot be the one loaded: no gap; 2 s for the moment
-            # between a save being written and its play time being read)
+            # (a save the game's play time has not reached yet cannot be the one loaded; 2 s for the moment between a
+            # save being written and its play time being read)
             saved = sv.get('UInt', savefields.PLAYTIME)
-            gap = play - saved if play is not None and saved is not None and saved <= play + 2 else float('inf')
-            key = (off, gap, -s['mtime'])
-            if best is None or key < best[0]:
-                best = (key, s)
-        return best[1]['slot'] if best else None
+            if play is not None and saved is not None and saved > play + 2:
+                continue
+            cands.append({'slot': s['slot'], 'path': s['path'], 'mtime': s['mtime'], 'off': off, 'play': saved})
+        if not cands:
+            return None
+        named = livegame.LIVE.field_unsaved('Int', savefields.SAVE_SLOT)
+        started = livedata.game_start_time()
+        self._mark_path(cands)
+        now = time.time()
+        pick, how, why = pick_slot(cands, play, load_age, named, started, now)
+        self.match_info = {'slot': pick['slot'], 'how': how, 'why': why, 'named': named, 'started': started,
+                           'play': play, 'load_age': load_age, 'at': now,
+                           'cands': [{k: c[k] for k in ('slot', 'off', 'play', 'mtime', 'on', 'dist')} for c in cands]}
+        return pick['slot'], how
+
+    def _mark_path(self, cands):
+        """Sets each candidate's 'on': True where the game's own Hero's Path goes on from the save's (the save's last
+        PATH_CHECK points before its newest, which the game rewrites as Link moves, equal the game's at the same places,
+        and that newest is not past the game's), False where it does not (another branch of the playthrough: the game
+        cannot be playing on from it), None where either cannot be read. A load gives the game the save's own path,
+        and the game adds a point every few seconds of play even with Link standing still (on the game, 2026-12-21:
+        slot 1 loaded at 80,318 points, 80,333 a minute later), so a save made after the loaded one with Link standing
+        at the same spot can match too: the path rules saves out, it does not name the one loaded."""
+        gd = livegame.LIVE._gamedata('UIntArray')
+        last = livegame.LIVE.field('Int', savefields.FOOTPRINT_LAST)
+        for c in cands:
+            c['on'] = c['dist'] = None
+            tail = self._footprint_tail(c['path']) if gd is not None and last is not None and last >= 0 else None
+            if not tail or not tail[1]:
+                continue
+            end, window = tail
+            got = gd.array_range('UIntArray', savefields.FOOTPRINT, end - len(window), len(window))
+            if not got or not got[0]:
+                continue
+            # (a ring: the save's newest point is past the game's when it lies less than half the ring ahead of it)
+            ahead = (end - last) % got[0]
+            c['on'] = False if 0 < ahead < got[0] // 2 else got[1] == window
+            if c['on']:
+                c['dist'] = (last - end) % got[0]     # how far along the game has gone on from it (pick_slot's 'further')
+
+    def _footprint_tail(self, progress_path):
+        """(index of the newest point, the PATH_CHECK points before it) of the Hero's Path in the footprint.sav beside
+        a slot's progress.sav, or None; kept until the file changes."""
+        path = os.path.join(os.path.dirname(progress_path), 'footprint.sav')
+        try:
+            mtime = os.path.getmtime(path)
+            got = self.tails.get(path)
+            if got and got[0] == mtime:
+                return got[1]
+            with open(path, 'rb') as f:
+                sv = S.Save(f.read())
+            # (only the words wanted are unpacked, not the 153,600 of the array: an array is its length, then its
+            # elements, where its table slot points: save.Save.get)
+            end = sv.get('Int', savefields.FOOTPRINT_LAST)
+            at = sv.raw['UIntArray'].get(savefields.FOOTPRINT)
+            tail = None
+            if end is not None and at is not None and 0 < end <= sv.u32(at):
+                k = min(PATH_CHECK, end)
+                tail = (end, list(struct.unpack_from(f'<{k}I', sv.d, at + 4 + 4 * (end - k))))
+        except (AssertionError, struct.error, IndexError, KeyError, OSError):
+            return None         # (being written: the next check has it)
+        self.tails[path] = (mtime, tail)
+        return tail
 
     def evaluate(self, path):
         try:

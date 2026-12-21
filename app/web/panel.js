@@ -210,10 +210,13 @@ function renderStats(st) {
 $('statsmore').onclick = () => { const short = $('stats').classList.toggle('short'); $('statsmore').textContent = short ? 'Show all' : 'Show fewer'; };
 
 // The save shown is always the one the game plays (server.py played_check), or the newest without the game: there
-// is no slot to pick (asked 2026-11-10). The header says which.
-function renderSlots(slots, current, played) {
+// is no slot to pick (asked 2026-11-10). The header says which, and when the slot is only the app's guess (how:
+// savestate.pick_slot's 'guess', the Status tab's row "The save the game plays" says more).
+function renderSlots(slots, current, played, how) {
   const when = slots.find((s) => s.slot === current);
-  $('saveinfo').textContent = `Slot ${current} · ${played ? 'in the game' : 'newest save'}` +
+  const guess = played && how === 'guess';
+  $('saveinfo').textContent = `Slot ${current} · ${played ? (guess ? 'in the game (a guess)' : 'in the game') : 'newest save'}` +
     (when ? ` · saved ${new Date(when.mtime * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '');
-  $('saveinfo').title = played ? 'The save the running game loaded or last wrote' : 'The game is not running (or its save is not found yet): the newest save';
+  $('saveinfo').title = guess ? 'The game has not told the app for sure which save it plays (the Status tab\'s row "The save the game plays" says why): the next save or load in the game settles it'
+    : played ? 'The save the running game loaded or last wrote' : 'The game is not running (or its save is not found yet): the newest save';
 }

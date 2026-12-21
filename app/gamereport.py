@@ -55,6 +55,33 @@ def game_program(req):
     return {'ok': True, 'extra': t.load_config().get('exes', [])}
 
 
+def played_report(st):
+    """The report's lines on the save the game plays: the slot shown and how it is known, and the evidence of the last
+    match (savestate.SaveState.match_slot): the slot the game names, its play time, and each slot whose flags matched,
+    with what the pick weighed (pick_slot), so that a wrong slot can be told from a report alone."""
+    if st is None or livegame.LIVE.proc is None:
+        return []
+
+    def when(x):
+        return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(x)) if x else 'unknown'
+    out = [f"save the game plays: slot {getattr(st, 'played', None)} ({getattr(st, 'played_how', None) or 'not known'})"]
+    info = getattr(st, 'match_info', None)
+    if info:
+        out.append(f"  last match at {when(info['at'])}: slot {info['slot']} ({info['how']}"
+                   + (f", {info['why']}" if info.get('why') else '') + "); the game names slot "
+                   f"{info['named']}; its play time {info['play']}; "
+                   + ('at the first sight of the game' if info['load_age'] is None else f"{info['load_age']:.0f} s after a load")
+                   + f"; the game started {when(info['started'])}")
+        for c in info['cands']:
+            mine = ', by this run of the game' if info['started'] and c['mtime'] >= info['started'] else ''
+            path = {True: 'goes on from it', False: 'another branch'}.get(c['on'], 'not known')
+            if c.get('dist') is not None:
+                path += f" ({c['dist']} points on)"
+            out.append(f"  slot {c['slot']}: {c['off']} flags differ, play time {c['play']}, written {when(c['mtime'])}"
+                       f"{mine}; Hero's Path: {path}")
+    return out
+
+
 def game_report():
     '''A text for the player to send when the app cannot read their game: what the app knows of it and of the running
     program (no paths outside the game's folders, no names of the player's).'''
@@ -127,6 +154,7 @@ def game_report():
                   for s in h['guide']]
     for r in (h or {}).get('rows', []):
         lines.append(f"  {r['state']:5} {r['label']}: {r['note']}")
+    lines += played_report(appstate.STATE)
     # Fast travel the app made itself (fasttravel.py): whether it is on offer and every attempt of this run, which
     # is what a problem with it has to be findable from (docs/RESEARCH.md).
     try:
