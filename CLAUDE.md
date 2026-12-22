@@ -1,6 +1,6 @@
 # TotK Notes: working notes for Claude
 
-A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.5.2 since 2026-12-05 (its totk.exe dated 2026-11-01, `assume_focus` 1 by default; fast travel run on it with the player 2026-12-07; before, 0.4.0 since 2026-11-10, every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
+A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.5.3 since 2026-12-14, 0.5.2 since 2026-12-05: the folder's `VERSION`, its kit for building the game's program; the program, totk.exe, is still the build of 2026-11-01, the same file under both, so every check since ran on one program (docs/RESEARCH.md "Game versions", end); `assume_focus` 1 by default since 0.5.2; fast travel run on it with the player 2026-12-07; before, 0.4.0 since 2026-11-10, every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
 spirit of Nintendo's Zelda Notes. It also works with UltraTears (its own folder, `UltraTears.exe`,
 main at 0x800000000): `app/totkfmt.py` GAMES holds both folder layouts; saves and live data follow the one running. Read this first; read `docs/RESEARCH.md` (the full technical record: formats, offsets,
 how each thing was found) only for the section you need, and `PLANNED.md` for the backlog and measured performance.

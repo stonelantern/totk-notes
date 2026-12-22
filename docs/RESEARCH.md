@@ -2403,6 +2403,16 @@ read as pointers, set or null (`Live._pointer_set`); the offsets in the rows and
 Replayed through `Live` with the 1.0.0 row, the SkyboundTOTK recording gives the ride from 63.7 s to 74.4 s and the
 travel's phases at 14.6 to 21.2 s and 37.5 to 42.6 s, both confirmed by the status list's cues.
 
+**The recomp's `VERSION` and the program that runs** (2026-12-22). The main recomp's folder is the kit that builds the
+game's program from the player's own game (`TotK-Setup.exe`: hactool, the translator `bin/totk_xlate.exe`, ninja, its
+LLVM and Python, the runtime's C sources in `runtime/`, a profile per game version in `data/`). Its update to 0.5.3
+(`VERSION` 0.5.3+63570a36, written on 2026-12-14 with the kit's files) did not build `totk.exe` again: it is the build
+dated 2026-11-01, with the SHA-256 recorded under 0.5.2 (657aa4df...7c, "Closing the map the way the game does"), and
+the DLLs beside it (`SDL3.dll`, `libopus-0.dll`) are those of 2026-11-01 too (the kit's newer `SDL3.dll` waits in
+`bin/`). So every check of 0.5.2 and 0.5.3 ran on one program, whether its note says 0.5.2 (those of 2026-12-18 and
+2026-12-19 were written under 0.5.3) or 0.5.3; and `VERSION`, which the status list and the report show
+(`health.recomp_version`), names the kit, not always the program that runs.
+
 ### Every marker's done flag, live (`gamedata.py read_many`, `server.py live_done`, 2026-11-06)
 The game's own copy of its save data also holds the Bools and Enums. Found by the same matching on the player's save
 (`Live._gamedata`): the Bool descriptor is at manager + 0x10, 24-byte entries, the flag one byte at + 22 with its copy at
