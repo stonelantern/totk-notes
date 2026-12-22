@@ -54,6 +54,12 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   than its place at some window sizes (a maximised window at 125% was one), and was stretched to fit, which left it a
   little soft. It is now drawn exactly as large as its place, so every pixel of it shows as drawn. At 100, 150 and 200% it
   already was.
+- **The closest map without its small squares:** zoomed in, the ground, water and trees showed small squares of slightly
+  different colours, left by the way the game's map pictures are compressed. The app now evens them out as it reads the
+  pictures, and about nine in ten of those one could see are gone: a square's colours move only as far as the compression
+  had rounded them, to where they meet the squares beside it, so lines, roads and shores stay as they are and nothing is
+  made up. The two closest zooms have it. A place you look at for the first time takes 0.1 to 0.2 seconds longer to come
+  up sharp; after that nothing is slower.
 
 ## 1.3.0 (2026-12-18)
 

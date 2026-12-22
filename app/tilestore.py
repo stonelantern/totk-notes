@@ -24,6 +24,7 @@ OUT = os.path.join(CACHE, 'vtiles')
 LAYERS = {'surface': 'G', 'sky': 'S', 'depths': 'U'}
 NAME_RE = re.compile(r'UI/Map/MainField/([GSU])_(\d\d)-(\d\d)_(\d\d)((?:_[FT]+)?(?:_[AB])?(?:_[AB])?)\.bntx\.zs$')
 PIECES = 4         # zoom-0 tiles (3000 px) are also served as 4 x 4 pieces of 750 px
+CLEANED = (0, 1)   # the zooms whose compression shows as small squares, decoded without them (tiles.decode_clean)
 DECODES = 3        # game tiles decoded at once (path): a bound on memory, not a timing
 
 
@@ -52,29 +53,63 @@ class TileStore:
 
     def choose(self, flag):
         """{layer: {'cc-rr': suffix}} for a save; flag(name) -> bool. None: every tower open, every part A."""
+        flag = flag or (lambda name: True)
+        return {layer: {f'{col:02}-{row:02}': self.variant(pre, col, row, zoom, flag)
+                        for p, col, row, zoom in self.variants if p == pre and zoom == 0}
+                for layer, pre in LAYERS.items()}
+
+    def told(self, pre, col, row):
+        """What a tile's name tells, in its order: ([its towers' flags], F or T each; [its parts' flags], A or B)."""
+        # The Depths' tiles have one variant: no towers, no parts.
+        rule = self.rules.get(f'{col:02}-{row:02}', {}) if pre != 'U' else {}
+        flags = rule.get('flags', [])
+        # The ground's part first, then the sky's: the sky shows both, the ground its own.
+        parts = [f for f, lay in flags if lay == 'G']
+        if pre == 'S':
+            parts += [f for f, lay in flags if lay == 'S']
+        return [f'IsOpenCannon.{tw}' for tw in rule.get('towers', [])], parts
+
+    def variant(self, pre, col, row, zoom, flag):
+        """The suffix of the tile the game shows where flag(name) -> bool tells what is so."""
+        towers, parts = self.told(pre, col, row)
+        letters = ''.join('T' if flag(f) else 'F' for f in towers)
+        name = '_'.join([letters] + ['A' if flag(f) else 'B' for f in parts]).strip('_')
+        suffixes = self.variants[(pre, col, row, zoom)]
+        if name not in suffixes:
+            # Not the game's own (a tile whose zoom-0 file has fewer letters, G 11-06): its nearest.
+            name = next((s for s in sorted(suffixes, key=len, reverse=True)
+                         if s.split('_')[0] == letters[:len(s.split('_')[0])]), sorted(suffixes)[-1])
+        return name
+
+    def beside(self, pre, col, row, zoom, suffix):
+        """{(-1, -1): romfs path, ...}: the tiles around one, by their way from it, as the game shows them beside this
+        variant: what its name tells holds for them too, and what it does not tell is taken as open and after."""
+        towers, parts = self.told(pre, col, row)
+        letters, *rest = suffix.split('_')
+        so = {f: x == 'T' for f, x in zip(towers, letters)}
+        so.update((f, x == 'A') for f, x in zip(parts, rest))
         out = {}
-        for layer, pre in LAYERS.items():
-            tiles_ = {}
-            for (p, col, row, zoom), suffixes in self.variants.items():
-                if p != pre or zoom != 0:
-                    continue
-                cr = f'{col:02}-{row:02}'
-                # The Depths' tiles have one variant: no towers, no parts.
-                rule = self.rules.get(cr, {}) if pre != 'U' else {}
-                rule = {'towers': rule.get('towers', []), 'flags': rule.get('flags', [])}
-                letters = ''.join('T' if flag is None or flag(f'IsOpenCannon.{tw}') else 'F' for tw in rule['towers'])
-                # The ground's part first, then the sky's: the sky shows both, the ground its own.
-                parts = [f for f, lay in rule['flags'] if lay == 'G']
-                if pre == 'S':
-                    parts += [f for f, lay in rule['flags'] if lay == 'S']
-                name = '_'.join([letters] + ['A' if flag is None or flag(f) else 'B' for f in parts]).strip('_')
-                if name not in suffixes:
-                    # Not the game's own (a tile whose zoom-0 file has fewer letters, G 11-06): its nearest.
-                    name = next((s for s in sorted(suffixes, key=len, reverse=True)
-                                 if s.split('_')[0] == letters[:len(s.split('_')[0])]), sorted(suffixes)[-1])
-                tiles_[cr] = name
-            out[layer] = tiles_
+        for way in ((c, r) for r in (-1, 0, 1) for c in (-1, 0, 1) if c or r):
+            there = (pre, col + way[0], row + way[1], zoom)
+            if there in self.variants:
+                out[way] = self.files[there + (self.variant(*there, lambda f: so.get(f, True)),)]
         return out
+
+    def decode(self, pre, col, row, zoom, suffix):
+        """(width, height, RGBA) of a tile variant."""
+        data = self.r.read(self.files[(pre, col, row, zoom, suffix)])
+        if zoom in CLEANED:
+            around = {}
+            for way, p in self.beside(pre, col, row, zoom, suffix).items():
+                # (a file that cannot be read fails for the tile it is, not for the eight around it: none there then)
+                try:
+                    around[way] = self.r.read(p)
+                except (OSError, t.zstd.ZstdError):
+                    pass
+            cleaned = tiles.decode_clean(data, col, row, around)
+            if cleaned:
+                return cleaned
+        return tiles.decode_bntx(data)
 
     def open_masks(self):
         """{tower: {col, row, w, h, sky: [tiles with a sky flag]}} and {tile: [its towers]}: where each Skyview Tower's
@@ -118,13 +153,13 @@ class TileStore:
         """The PNG of a tile variant (or of piece (i, j) of a zoom-0 tile), decoded from the game's file if not yet
         cached. None if the game has no such tile."""
         pre = LAYERS.get(layer)
-        src = self.files.get((pre, col, row, zoom, suffix))
-        if src is None:
+        if (pre, col, row, zoom, suffix) not in self.files:
             # Not a variant at this zoom (or an old URL): the zoom's default, all surveyed and after.
             options = sorted(self.variants.get((pre, col, row, zoom), ()))
             if not options:
                 return None
-            src = self.files[(pre, col, row, zoom, options[-1])]
+            suffix = options[-1]
+        src = self.files[(pre, col, row, zoom, suffix)]
         name = os.path.basename(src)[:-len('.bntx.zs')]
         out = os.path.join(OUT, name + (f'-{piece[0]}-{piece[1]}' if piece else '') + '.png')
         if os.path.exists(out):
@@ -133,7 +168,8 @@ class TileStore:
         # and compressing (zlib) let other threads run, so different tiles are made side by side; a tile's pieces wait for
         # its one decode. With the PNG level (tiles.FAST) it took 12 cold tiles of 840 px, asked six at a time as the
         # browser does, from 1.25 to about 0.55 s, 32 pieces of 750 px from 1.53 to about 0.66 s and 30 tiles of 300 px
-        # from 0.47 to about 0.20 s (medians of 4 runs, 2026-11-30, the game running: docs/RESEARCH.md "Map tiles").
+        # from 0.47 to about 0.20 s (medians of 4 runs, 2026-11-30, the game running: docs/RESEARCH.md "Map tiles"). Taking
+        # the small squares out (CLEANED) adds 0.1 to 0.2 s to the first two (2026-12-22).
         with self.lock:
             lock = self.locks.setdefault(src, threading.Lock())
         # (the lock only for the decode: a tile's 16 pieces are then compressed side by side, each into a file of its
@@ -147,7 +183,7 @@ class TileStore:
             if img is None:
                 # (at most DECODES at once: each zoom-0 tile is 36 MB decoded, and the 5 kept besides; audit 2026-11-30)
                 with self.decodes:
-                    w, h, px = tiles.decode_bntx(self.r.read(src))
+                    w, h, px = self.decode(pre, col, row, zoom, suffix)
                 img = np.frombuffer(px, np.uint8).reshape(h, w, 4)
                 with self.lock:
                     if len(self.decoded) > 4:

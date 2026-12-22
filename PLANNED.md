@@ -269,6 +269,14 @@ player adds fixes and features.
       and at 175% two in seven, heights alike, had a map a pixel larger or smaller than its place, stretched to fit: 62 to
       76% of its pixels shown as drawn, now all of them at every size tried. Never at 100, 150 and 200%, so never in the
       player's own windows (150%). `spike/test_mapsize.js` (26 planted bugs caught).
+   l. The closest map without the small squares of its compression (the player, 2026-12-22: "is there a way to properly
+      fix that?", "Clean it up" to before-and-after pictures, then "Into 1.4.0"). BUILT 2026-12-22 (docs/RESEARCH.md "The
+      small squares of the closest map"): zooms 0 and 1 are cleaned as they are decoded (`tiles.decode_clean`), each block's
+      colours moved no further than their own rounding, so visible squares go from 1 to 22% of the even edges down to 0.2 to
+      1.4%. The reviewer's findings fixed (a damaged map file took the eight tiles around it with it). The first start
+      clears the tiles decoded before, once (`firstrun.TILES_VERSION` 2). `spike/test_tileclean.py` (34 planted bugs
+      caught). Zooms 2 and 3 are as they were: not asked for, and their tiles are not whole numbers of blocks. Not seen in
+      the app by the player yet (checklist map54).
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles

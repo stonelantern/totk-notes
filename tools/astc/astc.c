@@ -1,21 +1,24 @@
-// ASTC LDR decoder and Tegra block-linear unswizzle for the map tiles (BNTX, ASTC 8x8 / 12x12 sRGB).
+// ASTC LDR decoder and Tegra block-linear unswizzle for the map tiles (BNTX, ASTC 8x8 / 12x12 sRGB), and the closest
+// maps without the squares their compression leaves (astc_decode_clean).
 // Follows the Khronos ASTC specification (Data Format Specification, chapter 23); bit-exact with ARM's astcenc
 // 5.7 (-ds / -dl) on the map tiles. HDR endpoint modes and
 // malformed blocks decode to magenta, as the specification's error color.
 // Build (from the project folder; the app loads app/astc.dll): clang -O2 -shared -o app/astc.dll tools/astc/astc.c
+#include <emmintrin.h>
+#include <math.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define EXPORT __declspec(dllexport)
 
-typedef struct { const uint8_t *b; } Bits;
-
-static inline int bit(const uint8_t *b, int i) { return (b[i >> 3] >> (i & 7)) & 1; }
-
+// n bits (16 at most) of a 16-byte block from bit `start`, the lowest first.
 static inline uint32_t bits(const uint8_t *b, int start, int n) {
-    uint32_t v = 0;
-    for (int i = 0; i < n; i++) v |= (uint32_t)bit(b, start + i) << i;
-    return v;
+    uint64_t v[2];
+    memcpy(v, b, 16);
+    uint64_t at = v[start >> 6] >> (start & 63);
+    if ((start & 63) + n > 64) at |= v[1] << (64 - (start & 63));
+    return (uint32_t)at & ((1u << n) - 1);
 }
 
 // ---- integer sequence encoding
@@ -29,6 +32,10 @@ static const Range RANGES[21] = {
     {1, 0, 3}, {0, 0, 5}, {0, 1, 3}, {1, 0, 4}, {0, 0, 6}, {0, 1, 4}, {1, 0, 5}, {0, 0, 7}, {0, 1, 5}, {1, 0, 6},
     {0, 0, 8},
 };
+
+static int level_count(int range) {
+    return (RANGES[range].trits ? 3 : RANGES[range].quints ? 5 : 1) << RANGES[range].bits;
+}
 
 static int ise_bits(int range, int n) {
     const Range *r = &RANGES[range];
@@ -81,9 +88,7 @@ static void decode_quints(uint32_t Q, int q[3]) {
 // Bits of a sequence: those past its end read as zero (a last group of trits or quints shorter than 5 or 3 values is
 // padded with zeros, not with whatever follows it in the block).
 static inline uint32_t bits_to(const uint8_t *b, int start, int n, int end) {
-    uint32_t v = 0;
-    for (int i = 0; i < n && start + i < end; i++) v |= (uint32_t)bit(b, start + i) << i;
-    return v;
+    return start >= end ? 0 : bits(b, start, start + n > end ? end - start : n);
 }
 #define bits(b, start, n) bits_to(b, start, n, end)
 
@@ -215,7 +220,7 @@ static void set4(int e[4], int r, int g, int b, int a) {
     e[0] = clamp255(r); e[1] = clamp255(g); e[2] = clamp255(b); e[3] = clamp255(a);
 }
 
-// Returns 0 for an HDR mode (the caller writes the error color).
+// Returns 0 for an HDR mode (the caller writes the error color), 2 where the values say to swap the ends, else 1.
 static int decode_endpoints(int cem, const int *v, int e0[4], int e1[4]) {
     int a, b, c, d, f, g, h, i;
     switch (cem) {
@@ -239,6 +244,7 @@ static int decode_endpoints(int cem, const int *v, int e0[4], int e1[4]) {
             set4(e0, v[0], v[2], v[4], a0); set4(e1, v[1], v[3], v[5], a1);
         } else {
             blue_contract(e0, v[1], v[3], v[5], a1); blue_contract(e1, v[0], v[2], v[4], a0);
+            return 2;
         }
         return 1;
     }
@@ -256,6 +262,7 @@ static int decode_endpoints(int cem, const int *v, int e0[4], int e1[4]) {
             blue_contract(t0, b + a, d + c, g + f, i + h);
             blue_contract(t1, b, d, g, i);
             set4(e0, t0[0], t0[1], t0[2], t0[3]); set4(e1, t1[0], t1[1], t1[2], t1[3]);
+            return 2;
         }
         return 1;
     }
@@ -306,6 +313,30 @@ static int select_partition(int seed, int x, int y, int z, int count, int small)
 
 static int g_err, g_dbg[8];
 
+// The next levels of every quantization of colors: [range][level][0 the one below, 1 the one above], -1 past its ends.
+typedef int16_t Levels[21][256][2];
+
+// What the cleaning (at the end of this file) keeps of a block. Its texels hold one color, or a mix of two (its ends)
+// by a mask; a few blocks have up to four such pairs, each for a part of the texels.
+enum { MAX_BLOCK = 12 };                  // texels a side of the largest block cleaned
+typedef __m128 Color;                     // red, green, blue and alpha
+typedef struct {
+    Color half[4][2];                     // how far each end can be from what was meant: half its quantization's step
+    Color mask[4];                        // ... and what the mask's own rounding adds to that
+    Color fix[4][2];                      // how far each end is moved
+    int parts;                            // 0: nothing here (outside the map, or not decodable)
+    int coarse, moves;                    // its ends are fitted to the neighbours; any of its texels may change
+    uint8_t px[MAX_BLOCK * MAX_BLOCK][4]; // the texels as decoded
+    uint8_t w[MAX_BLOCK * MAX_BLOCK][4];  // how much of the second end each holds, by color, of 64
+    uint8_t part[MAX_BLOCK * MAX_BLOCK];
+} Block;
+static void keep_ends(Block *k, int part, int cem, const int *v, const int16_t next[256][2], int weight_levels);
+
+static inline void put_bytes(uint8_t to[4], __m128i v) {
+    int four = _mm_cvtsi128_si32(_mm_packus_epi16(_mm_packs_epi32(v, v), v));
+    memcpy(to, &four, 4);
+}
+
 static void fill_error(uint8_t *out, int stride, int bw, int bh) {
     for (int y = 0; y < bh; y++)
         for (int x = 0; x < bw; x++) {
@@ -314,8 +345,10 @@ static void fill_error(uint8_t *out, int stride, int bw, int bh) {
         }
 }
 
-// Decodes one 16-byte block of bw x bh texels into out (RGBA8, row stride in bytes).
-static void decode_block(const uint8_t *b, int bw, int bh, int srgb, uint8_t *out, int stride) {
+// Decodes one 16-byte block of bw x bh texels into out (RGBA8, row stride in bytes). keep: what the cleaning needs of
+// it (all zeros on entry; levels: next_levels), else NULL.
+static void decode_block(const uint8_t *b, int bw, int bh, int srgb, uint8_t *out, int stride, Block *keep,
+                         const Levels levels) {
     uint32_t mode = bits(b, 0, 11);
     if ((mode & 0x1FF) == 0x1FC) {           // void extent: one color
         if (mode & 0x200) { g_err = 1; fill_error(out, stride, bw, bh); return; }   // HDR
@@ -323,6 +356,7 @@ static void decode_block(const uint8_t *b, int bw, int bh, int srgb, uint8_t *ou
         for (int i = 0; i < 4; i++) c[i] = bits(b, 64 + 16 * i, 16) >> 8;
         for (int y = 0; y < bh; y++)
             for (int x = 0; x < bw; x++) memcpy(out + y * stride + x * 4, c, 4);
+        if (keep) keep->parts = 1;
         return;
     }
     int W, H, R, D = 0, HP = 0;
@@ -401,42 +435,61 @@ static void decode_block(const uint8_t *b, int bw, int bh, int srgb, uint8_t *ou
         if (!decode_endpoints(cems[i], cv + k, ep[i][0], ep[i][1])) { g_err = 8; fill_error(out, stride, bw, bh); return; }
         k += 2 * ((cems[i] >> 2) + 1);
     }
+    if (keep) {
+        keep->parts = parts;
+        for (int i = 0, k = 0; i < parts; k += 2 * ((cems[i++] >> 2) + 1))
+            keep_ends(keep, i, cems[i], cv + k, levels[crange], level_count(wrange));
+    }
 
     // Weights are stored bit-reversed from the top of the block.
-    uint8_t rev[16];
-    for (int i = 0; i < 16; i++) {
-        uint8_t v = b[15 - i], r = 0;
-        for (int j = 0; j < 8; j++) r |= ((v >> j) & 1) << (7 - j);
-        rev[i] = r;
-    }
-    int wv[64 + 4], wl[64 + 4], wt[64 + 4], gw[64];
-    ise_decode(rev, 0, wrange, nw, wv, wl, wt);
+    uint64_t stored[2], turned[2];
+    memcpy(stored, b, 16);
+    turned[0] = __builtin_bitreverse64(stored[1]);
+    turned[1] = __builtin_bitreverse64(stored[0]);
+    // (gw: with a row and a column more than the grid has, zeros: its last ones' texels read them, at weight 0)
+    int wv[64 + 4], wl[64 + 4], wt[64 + 4], gw[64 + 2 * (12 + 2)] = {0};
+    ise_decode((const uint8_t *)turned, 0, wrange, nw, wv, wl, wt);
     for (int i = 0; i < nw; i++) gw[i] = unq_weight(wrange, wl[i], wt[i]);
 
-    int Ds = (1024 + bw / 2) / (bw - 1), Dt = (1024 + bh / 2) / (bh - 1);
+    // The column of the mask's grid each column of texels lies at or after, and how far past it, in 16ths; rows below.
+    int Ds = (1024 + bw / 2) / (bw - 1), Dt = (1024 + bh / 2) / (bh - 1), column[12], past[12];
+    for (int x = 0; x < bw; x++) {
+        int gs = (Ds * x * (W - 1) + 32) >> 6;
+        column[x] = (gs >> 4) * planes;
+        past[x] = gs & 0xF;
+    }
+    // A texel's four values at once. Each is e0 * (64 - w) + e1 * w + 32, of whose 22 bits the top 8 are kept, with an
+    // end of c * 256 + 128 for a color of an sRGB picture, else c * 257: with s = c0 * (64 - w) + c1 * w that is
+    // s * 256 + 128 * 64 + 32, or s * 257 + 32.
+    __m128i ends[4];
+    for (int i = 0; i < parts; i++) {
+        const int *a = ep[i][0], *z = ep[i][1];
+        ends[i] = _mm_setr_epi16(a[0], z[0], a[1], z[1], a[2], z[2], a[3], z[3]);
+    }
+    const __m128i linear = srgb ? _mm_setr_epi32(0, 0, 0, -1) : _mm_set1_epi32(-1);
+    const __m128i more = _mm_add_epi32(_mm_set1_epi32(32), _mm_andnot_si128(linear, _mm_set1_epi32(128 * 64)));
+    const __m128i second = _mm_cmpeq_epi32(_mm_setr_epi32(0, 1, 2, 3), _mm_set1_epi32(ccs));
     int small = bw * bh < 31;
     for (int y = 0; y < bh; y++) {
+        int gt = (Dt * y * (H - 1) + 32) >> 6, ft = gt & 0xF;
+        const int *upper = gw + (gt >> 4) * W * planes, *lower = upper + W * planes;
         for (int x = 0; x < bw; x++) {
-            int cs = Ds * x, ct = Dt * y;
-            int gs = (cs * (W - 1) + 32) >> 6, gt = (ct * (H - 1) + 32) >> 6;
-            int js = gs >> 4, fs = gs & 0xF, jt = gt >> 4, ft = gt & 0xF;
-            int w11 = (fs * ft + 8) >> 4, w10 = ft - w11, w01 = fs - w11, w00 = 16 - fs - ft + w11;
-            int tw[2];
-            for (int p = 0; p < planes; p++) {
-                int v0 = js + jt * W;
-                int i00 = v0, i01 = js + 1 < W ? v0 + 1 : v0, i10 = jt + 1 < H ? v0 + W : v0;
-                int i11 = (js + 1 < W && jt + 1 < H) ? v0 + W + 1 : i00;
-                tw[p] = (gw[i00 * planes + p] * w00 + gw[i01 * planes + p] * w01 +
-                         gw[i10 * planes + p] * w10 + gw[i11 * planes + p] * w11 + 8) >> 4;
+            int fs = past[x], w11 = (fs * ft + 8) >> 4, w10 = ft - w11, w01 = fs - w11, w00 = 16 - fs - ft + w11;
+            const int *u = upper + column[x], *l = lower + column[x];
+            __m128i w = _mm_set1_epi32((u[0] * w00 + u[planes] * w01 + l[0] * w10 + l[planes] * w11 + 8) >> 4);
+            if (D) {
+                int w2 = (u[1] * w00 + u[3] * w01 + l[1] * w10 + l[3] * w11 + 8) >> 4;
+                w = _mm_or_si128(_mm_andnot_si128(second, w), _mm_and_si128(second, _mm_set1_epi32(w2)));
             }
             int part = parts > 1 ? select_partition(part_seed, x, y, 0, parts, small) : 0;
-            uint8_t *px = out + y * stride + x * 4;
-            for (int c = 0; c < 4; c++) {
-                int w = (D && c == ccs) ? tw[1] : tw[0];
-                int c0 = ep[part][0][c], c1 = ep[part][1][c];
-                int e0 = srgb && c < 3 ? (c0 << 8) | 0x80 : (c0 << 8) | c0;
-                int e1 = srgb && c < 3 ? (c1 << 8) | 0x80 : (c1 << 8) | c1;
-                px[c] = (uint8_t)(((e0 * (64 - w) + e1 * w + 32) >> 6) >> 8);
+            // (64 - w and w side by side, as the ends' pairs are)
+            __m128i both = _mm_or_si128(_mm_sub_epi32(_mm_set1_epi32(64), w), _mm_slli_epi32(w, 16));
+            __m128i s = _mm_madd_epi16(ends[part], both);
+            s = _mm_add_epi32(_mm_add_epi32(_mm_slli_epi32(s, 8), _mm_and_si128(s, linear)), more);
+            put_bytes(out + y * stride + x * 4, _mm_srli_epi32(s, 14));
+            if (keep) {
+                put_bytes(keep->w[y * bw + x], w);
+                keep->part[y * bw + x] = part;
             }
         }
     }
@@ -448,7 +501,7 @@ EXPORT const int *astc_debug(void) { return g_dbg; }
 EXPORT int astc_block_error(const uint8_t *b, int bw, int bh) {
     uint8_t tmp[12 * 12 * 4];
     g_err = 0;
-    decode_block(b, bw, bh, 1, tmp, bw * 4);
+    decode_block(b, bw, bh, 1, tmp, bw * 4, NULL, NULL);
     return g_err;
 }
 
@@ -475,7 +528,7 @@ EXPORT int astc_count_errors(const uint8_t *data, size_t len, int width, int hei
             size_t off = gob_offset(bx * 16, by, nx * 16, block_height);
             if (off + 16 > len) return -1;
             g_err = 0;
-            decode_block(data + off, bw, bh, 1, tmp, bw * 4);
+            decode_block(data + off, bw, bh, 1, tmp, bw * 4, NULL, NULL);
             counts[g_err & 15]++;
             n++;
         }
@@ -573,12 +626,234 @@ EXPORT int astc_decode_swizzled(const uint8_t *data, size_t len, int width, int 
         for (int bx = 0; bx < nx; bx++) {
             size_t off = gob_offset(bx * 16, by, nx * 16, block_height);
             if (off + 16 > len) return -1;
-            decode_block(data + off, bw, bh, srgb, tmp, bw * 4);
+            decode_block(data + off, bw, bh, srgb, tmp, bw * 4, NULL, NULL);
             for (int y = 0; y < bh && by * bh + y < height; y++) {
                 int w = (bx * bw + bw <= width ? bw : width - bx * bw) * 4;
                 memcpy(out + ((size_t)(by * bh + y) * width + bx * bw) * 4, tmp + y * bw * 4, w);
             }
         }
     }
+    return 0;
+}
+
+// ---- the closest maps without their squares (docs/RESEARCH.md "The small squares of the closest map")
+//
+// Where a block's mask takes most of its 128 bits, its two ends are rounded hard, and the block shows as a square of a
+// slightly other color. The file says how hard: an end can be half a step of its quantization away from what was meant.
+// So each end is moved, no further than that, to where the block's edges meet its neighbours' (fit_ends), and what is
+// left of a step at an edge is spread over a few texels, no further than both sides' rounding (show_block). What is
+// stored exactly stays as it is.
+//
+// The numbers below were measured on nine pictures whose original is known, compressed as the game's are (2026-12-22):
+// the cleaning takes the mean error from 5.30 levels of 255 to 5.18 (on even ground from 1.92 to 1.42) and the squares
+// one can see from 25.9% of the blocks' edges to 2.4%. Each number halved or doubled gave 5.18 to 5.19: the result does
+// not hang on them.
+enum {
+    SWEEPS = 2,                           // times each block is fitted to its neighbours
+    CLEAN_RIM = 2 * SWEEPS + 1,           // blocks around a tile that its own depend on (astc_decode_clean)
+    REACH = 4,                            // texels that take up what is left of a step at an edge
+};
+static const float SEEN = 0.5f;           // levels of 255 a texel must be able to move by to show (they are whole)
+static const float MASK_SHARE = 0.5f;     // the share of the mask's own half step that a texel may move by
+static const float LINE = 2;              // levels past both sides' rounding from which a step is the picture's own
+static const float EVEN = 3;              // levels between two texels that still count as the same ground
+static const float SLOPE = 8;             // how much less an edge says where the picture changes on the way to it
+
+// The four values of a color are worked on at once. The alpha goes along and never moves: these maps have none, and
+// nothing is kept of its rounding.
+static inline Color size_of(Color v) { return _mm_andnot_ps(_mm_set1_ps(-0.f), v); }
+static inline Color within(Color v, Color m) { return _mm_max_ps(_mm_min_ps(v, m), -m); }
+static inline int any_over(Color v, Color m) { return _mm_movemask_ps(_mm_cmpgt_ps(v, m)) != 0; }
+static inline float largest(Color v) {
+    v = _mm_max_ps(v, _mm_movehl_ps(v, v));
+    return _mm_cvtss_f32(_mm_max_ss(v, _mm_shuffle_ps(v, v, 1)));
+}
+static inline Color load(const uint8_t from[4]) {
+    int four;
+    memcpy(&four, from, 4);
+    const __m128i zero = _mm_setzero_si128();
+    return _mm_cvtepi32_ps(_mm_unpacklo_epi16(_mm_unpacklo_epi8(_mm_cvtsi32_si128(four), zero), zero));
+}
+
+static void next_levels(Levels next) {
+    for (int r = 0; r < 21; r++) {
+        uint8_t is[256] = {0};
+        int bits = RANGES[r].bits;
+        for (int i = 0; bits && i < level_count(r); i++) is[unq_color(r, i & ((1 << bits) - 1), i >> bits)] = 1;
+        for (int v = 0, last = -1; v < 256; v++) { next[r][v][0] = last; if (is[v]) last = v; }
+        for (int v = 255, last = -1; v >= 0; v--) { next[r][v][1] = last; if (is[v]) last = v; }
+    }
+}
+
+// How far a part's two ends can be from what was meant, by color: half the way to the next level of each stored value
+// (v, of endpoint mode cem), summed over the values.
+static void keep_ends(Block *k, int part, int cem, const int *v, const int16_t next[256][2], int weight_levels) {
+    int n = 2 * ((cem >> 2) + 1), u[8], a[2][4], b[2][4];
+    const int order = decode_endpoints(cem, v, a[0], a[1]);
+    memcpy(u, v, n * sizeof *u);
+    for (int i = 0; i < n; i++) {
+        float moved[2][3] = {{0}};
+        int ways = 0;
+        for (int way = 0; way < 2; way++) {
+            if (next[v[i]][way] < 0) continue;
+            u[i] = next[v[i]][way];
+            // (No rounding: a step that makes the ends swap, or one that turns a bit which the mode keeps there for
+            // another value: it changes a color by more than itself.)
+            int other = decode_endpoints(cem, u, b[0], b[1]) != order;
+            for (int e = 0; e < 2; e++) for (int c = 0; c < 3; c++) other |= abs(b[e][c] - a[e][c]) > abs(u[i] - v[i]);
+            if (other) continue;
+            for (int e = 0; e < 2; e++) for (int c = 0; c < 3; c++) moved[e][c] += abs(b[e][c] - a[e][c]);
+            ways++;
+        }
+        u[i] = v[i];
+        for (int e = 0; e < 2 && ways; e++) for (int c = 0; c < 3; c++) k->half[part][e][c] += moved[e][c] / ways / 2;
+    }
+    for (int c = 0; c < 3; c++) k->mask[part][c] = abs(a[1][c] - a[0][c]) * (MASK_SHARE * 0.5f / (weight_levels - 1));
+    const Color ends = _mm_max_ps(k->half[part][0], k->half[part][1]);
+    k->coarse |= largest(ends) > SEEN;
+    k->moves |= largest(ends + k->mask[part]) > SEEN;
+}
+
+// Sides are numbered 0 left, 1 right, 2 upper, 3 lower: side ^ 1 is the one across. Texel i along a side of a block of
+// bs x bs, and the way from there into the block.
+static inline int along(int side, int i, int bs) {
+    return side == 0 ? i * bs : side == 1 ? i * bs + bs - 1 : side == 2 ? i : (bs - 1) * bs + i;
+}
+static inline int inward(int side, int bs) { return side == 0 ? 1 : side == 1 ? -1 : side == 2 ? bs : -bs; }
+
+// What a texel gets of its part's two ends (a pair for the first end, a pair for the second).
+static inline Color mixed(const Block *b, int i, const Color ends[2]) {
+    const Color u = load(b->w[i]) / 64;
+    return ends[0] * (1 - u) + ends[1] * u;
+}
+
+// Moves a block's ends to where its edges meet its neighbours' as they are now: least squares over the texels along its
+// four sides, each end held to the color stored for it as strongly as its rounding says (an error spread evenly over
+// half a step h either way varies by h * h / 3).
+static void fit_ends(Block *b, const Block *const beside[4], int bs) {
+    Color A[4][3], B[4][2];
+    memset(A, 0, sizeof A);
+    memset(B, 0, sizeof B);
+    for (int side = 0; side < 4; side++) {
+        const Block *n = beside[side];
+        const int in = inward(side, bs);
+        for (int i = 0; i < bs && n->parts; i++) {
+            const int p = along(side, i, bs), q = along(side ^ 1, i, bs), kp = b->part[p], kq = n->part[q];
+            const Color ours = load(b->px[p]), theirs = load(n->px[q]);
+            const Color want = theirs + mixed(n, q, n->fix[kq]) - ours;
+            const Color room = mixed(b, p, b->half[kp]) + mixed(n, q, n->half[kq]) + LINE;
+            const float off = largest(size_of(want - mixed(b, p, b->fix[kp])) / room);
+            // A step that neither side's rounding explains is a line of the picture's own, and says nothing about them.
+            if (off >= 1) continue;
+            const Color before = ours - load(b->px[p + in]), after = theirs - load(n->px[q - in]);
+            const float slope = largest(_mm_max_ps(size_of(before), size_of(after))), near = 1 - off * off;
+            const Color says = _mm_set1_ps(near * near / (1 + SLOPE * slope * slope)), u = load(b->w[p]) / 64;
+            A[kp][0] += says * (1 - u) * (1 - u);
+            A[kp][1] += says * (1 - u) * u;
+            A[kp][2] += says * u * u;
+            B[kp][0] += says * (1 - u) * want;
+            B[kp][1] += says * u * want;
+        }
+    }
+    for (int k = 0; k < b->parts; k++) {
+        for (int c = 0; c < 3; c++) {
+            const float h0 = b->half[k][0][c], h1 = b->half[k][1][c], b0 = B[k][0][c], b1 = B[k][1][c];
+            const float a00 = A[k][0][c] + 3 / (h0 * h0 + 1e-6f), a11 = A[k][2][c] + 3 / (h1 * h1 + 1e-6f);
+            const float a01 = A[k][1][c], det = a00 * a11 - a01 * a01;
+            float x = (b0 * a11 - b1 * a01) / det, y = (b1 * a00 - b0 * a01) / det;
+            // (an end at its limit: the other one's best place then)
+            if (fabsf(x) > h0) { x = copysignf(h0, x); y = (b1 - a01 * x) / a11; }
+            if (fabsf(y) > h1) { y = copysignf(h1, y); x = (b0 - a01 * y) / a00; }
+            if (fabsf(x) > h0) x = copysignf(h0, x);
+            b->fix[k][0][c] = x;
+            b->fix[k][1][c] = y;
+        }
+    }
+}
+
+// A texel with its block's ends moved, and how far it may be from what was decoded.
+static inline Color fitted(const Block *b, int i) { return load(b->px[i]) + mixed(b, i, b->fix[b->part[i]]); }
+static inline Color rounding(const Block *b, int i) {
+    return mixed(b, i, b->half[b->part[i]]) + b->mask[b->part[i]];
+}
+static inline int same_ground(Color a, Color b) { return !any_over(size_of(a - b), _mm_set1_ps(EVEN)); }
+
+// Writes a block: its texels with the ends moved, and where even ground runs on across an edge, what is left of the
+// step there taken up by both sides, each by its share of the rounding, less and less over REACH texels.
+static void show_block(const Block *b, const Block *const beside[4], int bs, uint8_t *out, int stride) {
+    if (!b->moves) {
+        for (int y = 0; y < bs; y++) memcpy(out + (size_t)y * stride, b->px[y * bs], bs * 4);
+        return;
+    }
+    Color v[MAX_BLOCK * MAX_BLOCK], room[MAX_BLOCK * MAX_BLOCK], add[MAX_BLOCK * MAX_BLOCK];
+    memset(add, 0, sizeof add);
+    for (int i = 0; i < bs * bs; i++) { v[i] = fitted(b, i); room[i] = rounding(b, i); }
+    for (int side = 0; side < 4; side++) {
+        const Block *n = beside[side];
+        const int in = inward(side, bs);
+        for (int i = 0; i < bs && n->parts; i++) {
+            const int p = along(side, i, bs), q = along(side ^ 1, i, bs);
+            const Color theirs = fitted(n, q);
+            if (!same_ground(v[p], v[p + in]) || !same_ground(theirs, fitted(n, q - in))) continue;
+            const Color step = theirs - v[p], both = room[p] + rounding(n, q);
+            if (any_over(size_of(step), both + LINE)) continue;
+            // (a color that neither side rounded has nothing to give: 0 of both)
+            const Color ours = step * room[p] / _mm_max_ps(both, _mm_set1_ps(1e-6f));
+            for (int r = 0; r < REACH && same_ground(v[p + r * in], v[p]); r++)
+                add[p + r * in] += ours * (1 - (r + 0.5f) / REACH);
+        }
+    }
+    const Color none = _mm_setzero_ps(), most = _mm_set1_ps(255);
+    for (int i = 0; i < bs * bs; i++) {
+        const Color px = load(b->px[i]), to = px + within(v[i] + add[i] - px, room[i]);
+        put_bytes(out + (size_t)(i / bs) * stride + i % bs * 4,
+                  _mm_cvttps_epi32(_mm_max_ps(_mm_min_ps(to, most), none) + 0.5f));
+    }
+}
+
+EXPORT int astc_clean_rim(void) { return CLEAN_RIM; }
+
+// Decodes a tile of nx x ny blocks of bs x bs texels, cleaned, into out (RGBA8, nx * bs texels a row). blocks: the
+// tile's own and CLEAN_RIM more on every side from the tiles around it, row by row, 16 bytes each, all zeros where
+// there is no tile. odd: whether the tile's first block is an odd one in the whole map (its column + its row).
+// Every block is fitted to its neighbours SWEEPS times, the even ones and the odd ones in turn, so what a block becomes
+// depends on the blocks up to CLEAN_RIM away and on nothing else: tiles cleaned one by one are the whole map cleaned at
+// once, cut up, and nothing shows where two of them meet. The turns follow each other down the tile a row apart, so
+// only the last few rows of blocks are kept (3.4 MB for a 3000 px tile). Returns 0, or -1 (no memory, or a block too
+// large).
+EXPORT int astc_decode_clean(const uint8_t *blocks, int nx, int ny, int bs, int srgb, int odd, uint8_t *out) {
+    enum { KEPT = 8 };                    // rows of blocks: CLEAN_RIM + 2 at least, and a power of two
+    const int across = nx + 2 * CLEAN_RIM, down = ny + 2 * CLEAN_RIM, stride = nx * bs * 4;
+    if (bs > MAX_BLOCK) return -1;
+    Block *rows = _mm_malloc((size_t)KEPT * across * sizeof(Block), 16);
+    Levels *levels = malloc(sizeof(Levels));
+    if (!rows || !levels) { _mm_free(rows); free(levels); return -1; }
+    next_levels(*levels);
+    #define AT(x, y) (rows + (size_t)((y) & (KEPT - 1)) * across + (x))
+    #define BESIDE(x, y) {AT((x) - 1, y), AT((x) + 1, y), AT(x, (y) - 1), AT(x, (y) + 1)}
+    for (int y = 0; y < down; y++) {
+        memset(AT(0, y), 0, across * sizeof(Block));
+        for (int x = 0; x < across; x++) {
+            Block *b = AT(x, y);
+            decode_block(blocks + ((size_t)y * across + x) * 16, bs, bs, srgb, b->px[0], bs * 4, b, *levels);
+        }
+        for (int turn = 1; turn <= 2 * SWEEPS && turn < y; turn++) {
+            const int r = y - turn;
+            for (int x = 1 + ((r + odd + turn) & 1); x < across - 1; x += 2) {
+                const Block *const beside[4] = BESIDE(x, r);
+                if (AT(x, r)->coarse) fit_ends(AT(x, r), beside, bs);
+            }
+        }
+        const int r = y - CLEAN_RIM;
+        for (int x = CLEAN_RIM; x < CLEAN_RIM + nx && r >= CLEAN_RIM; x++) {
+            const Block *const beside[4] = BESIDE(x, r);
+            uint8_t *to = out + (size_t)(r - CLEAN_RIM) * bs * stride + (size_t)(x - CLEAN_RIM) * bs * 4;
+            show_block(AT(x, r), beside, bs, to, stride);
+        }
+    }
+    #undef AT
+    #undef BESIDE
+    _mm_free(rows);
+    free(levels);
     return 0;
 }

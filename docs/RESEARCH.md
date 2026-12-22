@@ -611,7 +611,7 @@ pywebview and files, the licence and the notices, zipped as `dist/TotK-Notes.zip
 | `progress.py [slot]` | Counts done markers of each type in a save. |
 | `memprobe.py` | Reads the running game: `track` follows Link's position through the `chains.txt` its `chains` command writes. |
 | `overview.py LAYER ZOOM [types]` | Stitches one zoom level and plots markers, to check alignment. |
-| `astc.c` -> `astc.dll` | ASTC decoder + Switch block-linear unswizzle (`llvm\bin\clang.exe -O2 -shared -o astc.dll astc.c`). |
+| `astc.c` -> `astc.dll` | ASTC decoder + Switch block-linear unswizzle, and the closest maps without their squares (`llvm\bin\clang.exe -O2 -shared -o astc.dll astc.c`). |
 
 `app/firstrun.py` runs a fresh import (what the packaged app does on first run): the game data list, `actors.py`,
 `importer.py`, `importer.py ui`, `importer.py tiles`; intermediate files go to `cache/work/`. `harvest.py` (field names
@@ -1281,8 +1281,9 @@ a place on a low island was on the surface while Link, there, was on the sky; fo
 
 ### Map tiles (`app/tilestore.py`, `vtiles/`)
 
-The app decodes tiles from the game's files when they are first asked for (0.1 s for a 3000 px tile) and keeps the
-PNGs in `cache/vtiles/`: only the variants a save needs are ever decoded. A build (`firstrun`) for another game folder
+The app decodes tiles from the game's files when they are first asked for (0.15 to 0.35 s for a 3000 px tile, without the
+small squares of its compression: "The small squares of the closest map", below) and keeps the PNGs in `cache/vtiles/`:
+only the variants a save needs are ever decoded. A build (`firstrun`) for another game folder
 or tile decoder clears the folder.
 
 Measured 2026-11-30 (the game running beside it): decoding is the small part of a cold tile, writing its PNG the large
@@ -1300,7 +1301,9 @@ the game's map files in Python; a parser that unpacked whole containers at once 
 (10.3 against 9.4 s for the 1,266 files), so it was not kept. In the browser pane, which holds image decoding back while
 hidden, a view's tiles took about 0.5 s more than the server's time.
 
-Tiles decode bit-exact with ARM's reference decoder, astcenc 5.7 (`-ds` for the sRGB tiles), checked tile by tile;
+Tiles decode bit-exact with ARM's reference decoder, astcenc 5.7 (`-ds` for the sRGB tiles), checked tile by tile (as
+the game stores them, `tiles.decode_bntx`; the two closest zooms are shown cleaned since 2026-12-22: "The small squares
+of the closest map", below);
 the recomp's own GPU decoder (runtime/astc_decode_spv.h, read with SPIRV-Cross) states the same. Two decoder bugs
 fixed on the way: a short last group of trits or quints is padded with zero bits (it read on into the next field),
 and in the quint group's special case (Q[2:1] = 11, Q[6:5] = 00) the third value carries the bits and the first two
@@ -1340,7 +1343,8 @@ inside a tile, and it is that at the edges of the compression blocks inside the 
 0, 8 x 8 below; surface 1.61 against 1.57, 1.27 against 1.29, 1.25 against 1.33, 1.30 against 1.38; the sky and the
 Depths the same way), and a tile's border is always such an edge. No texel is missing or doubled and no brightness
 jumps. Each tile has one level (its BRTI header) and is opaque. The small squares of slightly other colours seen close
-up round fine detail are those blocks: the game's own.
+up round fine detail are those blocks, the game's own (the app cleans them out of the two closest zooms since 2026-12-22:
+"The small squares of the closest map", below).
 
 What the app did wrong, each found by comparing frames read back from the canvas with the same tiles joined in one
 texture, at 16 zooms (0.045 to 6 CSS pixels a unit at 150%) and six fractions of a pixel each:
@@ -1572,13 +1576,13 @@ Not covered: a window on a second screen whose scaling is not the main one's. Th
 scaling, the main screen's (pywebview's `SetProcessDPIAware`), so Windows itself resizes the whole window's picture
 there, its text too: with the main screen at 150%, a window 1,385 pixels wide beside a 100% screen held a page of 2,079.
 
-### The small squares of the closest map (compared, not in the app, 2026-12-22)
+### The small squares of the closest map (2026-12-22)
 
 The player asked whether the small squares of slightly other colours seen close up can be cleaned up: the tiles' own
-compression blocks ("The tiles as one picture", above). They can, and the colours come out nearer to the original.
-Nothing is built: the game draws its map from these same pictures, so a cleaner one is the player's choice. The
-before-and-after pictures hold the game's map, so they are kept outside the repository, with the scripts and a
-prototype in C.
+compression blocks ("The tiles as one picture", above). They can, and the colours come out nearer to the original. The
+game draws its map from these same pictures, so a cleaner one was the player's to choose: "Clean it up", after
+before-and-after pictures of nine places (they hold the game's map, so they are kept outside the repository). It is the
+one change the app makes to the game's own map pictures.
 
 What the squares are: zoom 0 has 0.89 bit for a texel (ASTC, 12 x 12). On nine whole tiles 9 to 44% of the blocks are
 one colour, stored exactly, and nearly all others two colours and a mask between them. A block full of thin lines
@@ -1597,7 +1601,7 @@ the sky, the Depths) and on nine pictures whose original is known, compressed as
 | each block's colour from zoom 1 | 11.8% | 3.08 | 2.44 | 8.82 |
 | the blocks' edges smoothed | 0.7% | 1.99 | 1.70 | 8.64 |
 | both | 0.8% | 2.85 | 2.23 | 8.79 |
-| the colours moved within their rounding | 0.9% | 1.50 | 1.42 | 8.61 |
+| the colours moved within their rounding (chosen) | 0.9% | 1.50 | 1.42 | 8.61 |
 
 A visible square is a block's edge, even along both its sides, with a step of 3 or more. Six of the nine originals are
 the game's own map after an early version of the last method, which could favour it; the three drawn by a script say
@@ -1607,23 +1611,53 @@ the same (tint 2.45, 2.88, 2.14, 2.57 and 1.62 in the table's order).
   blocks of its own, 9.5 units wide against 4, and beside lines the two are 5 to 18 apart: it draws the contour lines
   thicker and leaves some out.
 - Smoothing the edges alone hides the blocks' outlines and leaves their tint.
-- The last method moves each coarsely stored block's two colours, each by no more than half its own step, to where the
-  texels along the block's edges meet the neighbours' (least squares with a pull to the stored colour; an edge that a
-  line crosses counts little). What is left of a step at an edge is then spread over 4 texels, as far as both blocks'
-  rounding allows. In the example it arrives at (64, 83, 90). On the nine whole tiles no texel ends further from the
-  decoded one than its block's rounding (0.5 over at most: whole numbers), no one-colour block changes, and the
-  visible squares go from 1.1 to 21.2% down to 0.3 to 1.2%. Going past the rounding (1.5 or 2 half steps) made lines
-  worse.
-- What it costs: lines keep 98.7% of their darkness and 99.0% of their sharpness (97.3 and 98.0% where lowest), a
-  small real patch of a third shade keeps 95% of the colour it has now, and one square in ten stays, mostly where
-  three colours meet.
+- Going past the rounding (1.5 or 2 half steps) made lines worse.
 
-Were it built: once, as a tile is decoded (`tilestore.path`, the work in `tools/astc/astc.c`), for zooms 0 and 1, with
-`firstrun.TILES_VERSION` raised; drawing would cost nothing more. A 3000 px tile's decode goes from 0.09-0.12 to
-0.25-0.35 s on one thread, once, an 840 px one's from 11 to 40 ms, and the pieces' PNGs grow by 10 to 22%. Each tile
-needs the three rows of blocks beside it from its four neighbours: cleaned alone, its borders came back as lines (the
-worst one measured: 27% of its edge in visible squares against 3% inside; with the neighbours 8%, as it is 42%). Not
-tried: zooms 2 and 3, whose tiles are not whole numbers of blocks, and a tower's reveal with the added time.
+How the app does it (`tiles.decode_clean`; the work is `astc_decode_clean` in `tools/astc/astc.c`), for zooms 0 and 1, once,
+as `tilestore` decodes a tile, so that drawing costs nothing more:
+
+- Each coarsely stored block's two colours are moved, each by no more than half its own step, to where the texels along
+  the block's edges meet the neighbours' (least squares with a pull to the stored colour; an edge that a line crosses
+  counts little). What is left of a step at an edge is then spread over 4 texels, as far as both blocks' rounding allows.
+  In the example it arrives at (64, 83, 90). A colour stored exactly never moves.
+- Half a step is half the way to the next level of each stored value, taken through the block's own way of storing a
+  colour. A step that makes the two ends swap, or that turns the bit which a difference's value carries for the other
+  one, is no rounding: counted at first, it gave 3 to 15% of a tile's blocks far too much room (up to 110 levels).
+- A tile is cleaned with the five nearest rows of blocks of the eight tiles around it, the even and the odd blocks of
+  the whole map in turn (two rounds of two turns, and one block more to look at). That is all a block's result depends
+  on, so tiles cleaned one by one are the whole map cleaned at once: 2 x 2 tiles at four places, 0 texels apart.
+  Cleaned alone, its borders came back as lines (the worst one: 27% of its edge in visible squares against 3% inside).
+- The tiles around it are read in the variant its own name tells (the towers and story changes they share), and for what
+  it does not tell as open and after. Against whichever variant fits best, that is a worse fit at 0.6% of the surface's
+  borders and 0.4% of the sky's at zoom 0, 0.9% and 11.9% at zoom 1 (the sky's clouds where a tower is closed).
+- The numbers in it were measured on the nine known pictures: each one halved or doubled changes the mean error by about
+  0.01 at most, of the 0.12 gained (5.30 as stored, 5.18).
+
+On the nine whole tiles of the places above, with the app's own code: visible squares from 1.1 to 21.2% of the even
+edges down to 0.2 to 1.2% at zoom 0, and from 1.0 to 22.1% to 0.3 to 1.4% at zoom 1. Lines keep 97.9 to 99.9% of their
+darkness and 98.8% or more of their sharpness. No texel ends further from the stored one than its block's rounding
+(0.5 over at most: whole numbers), with the half steps worked out a second time from the specification, block by block, on
+five whole tiles; no one-colour block changes. What stays: a small real patch of a third shade keeps 95% of the colour
+it has now, and about one square in ten is still there, mostly where three colours meet.
+
+What it costs: a 3000 px tile's decode takes 1.6 to 1.9 times as long as before on one thread, an 840 px one's 2.5 to
+3.5 times, the eight tiles around it read (89-117 to 132-206 ms and 11 to 39 ms; 143-206 to 245-342 ms and 18 to 50 ms
+with the game and other work keeping the processor 80% busy). The plain decoder was made twice as fast for it: the bits
+read 64 at a time, a mask's places worked out once a block, the four channels at once; the same pictures bit for bit, on
+all of the game's 6,446 map tiles and 31 million random blocks. Asked six at a time, cold, as the browser does, the game
+running (medians of 5): one piece of a 3000 px tile 181 to 296 ms, 32 pieces of two tiles 391 to 574 ms, 12 tiles of 840
+px 142 to 249 ms, 30 tiles of 300 px as before. A tile is made once; its PNG is 13% larger (zoom 0) or 9% (zoom 1), and
+the memory used stays the same. A tower's reveal has its new pictures 0.12 to 0.34 s after it starts (0.09 to 0.24 s
+before; one run each) when none is made yet; it waits up to 1.8 s for them under its glow. `firstrun.TILES_VERSION` 2
+clears the tiles decoded before, once.
+
+`spike/test_tileclean.py` packs made-up maps into blocks by the specification and checks the rules above on them, and
+that the decoder still reads every kind of block as 1.3.0's did (34 planted bugs caught). A tile beside it that cannot be
+read (a damaged or locked file) counts as none there: it fails for its own place only.
+
+Left as they are: zooms 2 and 3 (not asked for: their blocks are 8 pixels wide on the screen at most, against up to 24 at
+zoom 0; their tiles are not whole numbers of blocks, which `decode_clean` needs), and the temples' own maps, stored in
+blocks of 4 x 4 with nine times the bits for a texel.
 
 ## Reading the game's code (`spike/xref.py`)
 

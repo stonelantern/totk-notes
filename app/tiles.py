@@ -15,13 +15,17 @@ ASTC_BLOCKS = {0x2D: (4, 4), 0x2E: (5, 4), 0x2F: (5, 5), 0x30: (6, 5), 0x31: (6,
                0x3A: (12, 12)}
 
 
-def decode_bntx(data):
-    """(width, height, RGBA bytes) of the first texture of a BNTX file."""
+def _first_texture(data):
+    """(format, width, height, block height log2, surface) of the first texture of a BNTX file."""
     i = data.find(b'BRTI')
     fmt, _, w, h = struct.unpack_from('<IIII', data, i + 0x1C)
     bh_log2 = struct.unpack_from('<I', data, i + 0x34)[0]
-    j = data.find(b'BRTD')
-    surface = data[j + 0x10:]
+    return fmt, w, h, bh_log2, data[data.find(b'BRTD') + 0x10:]
+
+
+def decode_bntx(data):
+    """(width, height, RGBA bytes) of the first texture of a BNTX file."""
+    fmt, w, h, bh_log2, surface = _first_texture(data)
     bw, bhh = ASTC_BLOCKS[fmt >> 8]
     srgb = (fmt & 0xFF) == 0x06
     out = ctypes.create_string_buffer(w * h * 4)
@@ -32,6 +36,59 @@ def decode_bntx(data):
 
 _dll.unswizzle.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                            ctypes.c_char_p]
+_dll.astc_decode_clean.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                   ctypes.c_int, ctypes.c_char_p]
+CLEAN_RIM = _dll.astc_clean_rim()      # the blocks around a tile that decode_clean's result depends on
+
+
+def _square_blocks(data, like=None):
+    """((format, blocks a side), the blocks' 16 bytes each row by row) of a square texture made of whole square blocks;
+    None for any other. like: the format and blocks a side it must have."""
+    fmt, w, h, bh_log2, surface = _first_texture(data)
+    bw, bh = ASTC_BLOCKS.get(fmt >> 8, (0, 1))
+    if w != h or bw != bh or w % bw or (like and like != (fmt, w // bw)):
+        return None
+    n = w // bw
+    blocks = ctypes.create_string_buffer(n * n * 16)
+    if n < CLEAN_RIM or _dll.unswizzle(surface, len(surface), n, n, 16, bh_log2, blocks) != 0:
+        return None
+    return (fmt, n), blocks.raw
+
+
+def decode_clean(data, col, row, beside):
+    """(width, height, RGBA buffer) of a map tile without the small squares that its compression leaves (the work is
+    astc.c's astc_decode_clean; docs/RESEARCH.md "The small squares of the closest map"). col, row: the tile's place;
+    beside: {(-1, -1): data, ...}, the tiles there are around it by their way from it: its squares go by theirs along
+    the borders, so that two tiles meet as the inside of one does. None for a texture that is not made of whole square
+    blocks (decode_bntx reads it)."""
+    own = _square_blocks(data)
+    if own is None:
+        return None
+    (fmt, n), blocks = own
+    grids = {(0, 0): blocks}
+    for way, other in beside.items():
+        try:
+            other = _square_blocks(other, own[0])
+        except struct.error:                          # (nothing in it: a damaged file)
+            other = None
+        if other:
+            grids[way] = other[1]
+    line, rim = n * 16, CLEAN_RIM * 16
+    window = []                          # the tile's blocks and CLEAN_RIM more on every side, zeros where there is none
+    for y in range(-CLEAN_RIM, n + CLEAN_RIM):
+        down, at = divmod(y, n)
+        left, middle, right = (grids[(way, down)][at * line:(at + 1) * line] if (way, down) in grids else bytes(line)
+                               for way in (-1, 0, 1))
+        window += left[-rim:], middle, right[:rim]
+    size = ASTC_BLOCKS[fmt >> 8][0]
+    w = n * size
+    out = ctypes.create_string_buffer(w * w * 4)
+    srgb, odd = (fmt & 0xFF) == 0x06, (col + row) * n & 1
+    if _dll.astc_decode_clean(b''.join(window), n, n, size, srgb, odd, out) != 0:
+        return None
+    return w, w, out
+
+
 _dll.bc_decode.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_char_p]
 
 # BNTX format high byte -> (kind, bytes per element); BC formats count 4x4 blocks as elements

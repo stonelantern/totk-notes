@@ -38,9 +38,17 @@ NAMES = (
     # A tile whose zoom-0 names have fewer letters than its towers (G 11-06 in the game): the nearest is taken.
     [tile('G', '11-06', 0, s) for s in ('T', 'F')] +
     # Other zooms are not chosen by a save.
-    [tile('G', '05-03', 1, 'TT_A'), 'UI/Map/MainField/readme.txt']
+    [tile('G', '05-03', 1, 'TT_A'), tile('G', '05-03', 2, 'TT_A'), 'UI/Map/MainField/readme.txt'] +
+    # The tiles beside it: the one on the right shares a tower with it, the one below has only a tower of its own, the
+    # one on the left the same ground part; the sky's on the right the same sky part.
+    [tile('G', '06-03', 0, f'{a}{b}') for a in 'FT' for b in 'FT'] + [tile('G', '05-04', 0, s) for s in ('T', 'F')] +
+    [tile('G', '04-03', 0, f'{a}_{p}') for a in 'FT' for p in 'AB'] + [tile('G', '06-03', 1, 'TT')] +
+    [tile('S', '06-03', 0, f'{a}{b}_{q}') for a in 'FT' for b in 'FT' for q in 'AB'] + [tile('U', '05-04', 0)]
 )
 RULES = {'05-03': {'towers': ['Tower01', 'Tower02'], 'flags': [['Flag.Ground', 'G'], ['Flag.Sky', 'S']]},
+         '06-03': {'towers': ['Tower05', 'Tower02'], 'flags': [['Flag.Sky', 'S']]},
+         '05-04': {'towers': ['Tower06'], 'flags': []},
+         '04-03': {'towers': ['Tower01'], 'flags': [['Flag.Ground', 'G']]},
          '06-04': {'towers': ['Tower01'], 'flags': []},
          '11-06': {'towers': ['Tower03', 'Tower04'], 'flags': []}}
 
@@ -48,7 +56,7 @@ RULES = {'05-03': {'towers': ['Tower01', 'Tower02'], 'flags': [['Flag.Ground', '
 def test_choose(ts):
     every = ts.choose(None)
     check('no save: every tower open, every part A', every['surface']['05-03'] == 'TT_A' and every['sky']['05-03'] == 'TT_A_A'
-          and every['depths'] == {'05-03': ''}, every)
+          and every['depths'] == {'05-03': '', '05-04': ''}, every)
     check('partial layers and other zooms are not variants', ts.variants[('G', 5, 3, 0)] == {f'{a}{b}_{p}' for a in 'FT' for b in 'FT' for p in 'AB'},
           ts.variants[('G', 5, 3, 0)])
     on = {'IsOpenCannon.Tower02', 'Flag.Sky'}
@@ -60,13 +68,64 @@ def test_choose(ts):
           and ts.choose(lambda n: n == 'IsOpenCannon.Tower03')['surface']['11-06'] == 'T', got['surface'])
     asked = []
     ts.choose(lambda name: asked.append(name) or False)
-    check('the flags asked for are the towers\' and the parts\'', set(asked) == {'IsOpenCannon.Tower01', 'IsOpenCannon.Tower02',
-          'IsOpenCannon.Tower03', 'IsOpenCannon.Tower04', 'Flag.Ground', 'Flag.Sky'}, set(asked))
+    check('the flags asked for are the towers\' and the parts\'',
+          set(asked) == {f'IsOpenCannon.Tower0{n}' for n in range(1, 7)} | {'Flag.Ground', 'Flag.Sky'}, set(asked))
+
+
+def test_beside(ts):
+    """The tiles around one whose edges it is cleaned to (tiles.decode_clean), as the game shows them beside it."""
+    def of(*key):
+        return {way: os.path.basename(p)[:-len('.bntx.zs')] for way, p in ts.beside(*key).items()}
+    got = of('G', 5, 3, 0, 'FT_B')
+    check('beside a tile: every tile there is around it, by its way from it, and no other', set(got) == {(-1, 0), (1, 0), (0, 1)}, got)
+    check('...a tower they share as this one\'s name tells it, one it does not tell open', got.get((1, 0)) == 'G_06-03_00_TT'
+          and of('G', 5, 3, 0, 'TF_B').get((1, 0)) == 'G_06-03_00_TF' and got.get((0, 1)) == 'G_05-04_00_T', got)
+    check('...a part they share as its name tells it', got.get((-1, 0)) == 'G_04-03_00_F_B'
+          and of('G', 5, 3, 0, 'TT_A').get((-1, 0)) == 'G_04-03_00_T_A', got)
+    check('...and the other way round', of('G', 6, 3, 0, 'TF') == {(-1, 0): 'G_05-03_00_TF_A', (-1, 1): 'G_05-04_00_T'}, of('G', 6, 3, 0, 'TF'))
+    check('the sky\'s, by its own flag', of('S', 5, 3, 0, 'TT_A_B') == {(1, 0): 'S_06-03_00_TT_B'}, of('S', 5, 3, 0, 'TT_A_B'))
+    check('the Depths\', which have one variant', of('U', 5, 3, 0, '') == {(0, 1): 'U_05-04_00'}, of('U', 5, 3, 0, ''))
+    check('the same zoom\'s', of('G', 5, 3, 1, 'TT_A') == {(1, 0): 'G_06-03_01_TT'}, of('G', 5, 3, 1, 'TT_A'))
+
+
+def test_cleaned(ts):
+    """Zooms 0 and 1 are decoded without their compression's squares, with the tiles around them; what cannot be, and
+    every other zoom, as it is."""
+    asked = []
+
+    def clean(data, col, row, beside):
+        asked.append((data.decode(), col, row, {way: d.decode() for way, d in beside.items()}))
+        return None if row == 4 else (8, 8, b'cleaned')
+
+    with patched(tilestore.tiles, decode_clean=clean, decode_bntx=lambda data: (8, 8, b'as it is ' + data)):
+        got = ts.decode('G', 5, 3, 0, 'FT_B')
+        check('zoom 0 is cleaned, with its place and the tiles beside it', got == (8, 8, b'cleaned')
+              and asked == [(tile('G', '05-03', 0, 'FT_B'), 5, 3, {(1, 0): tile('G', '06-03', 0, 'TT'), (0, 1): tile('G', '05-04', 0, 'T'),
+                                                                   (-1, 0): tile('G', '04-03', 0, 'F_B')})], asked)
+        check('zoom 1 too', ts.decode('G', 5, 3, 1, 'TT_A') == (8, 8, b'cleaned') and len(asked) == 2)
+        check('zoom 2 is not', ts.decode('G', 5, 3, 2, 'TT_A')[2] == b'as it is ' + tile('G', '05-03', 2, 'TT_A').encode() and len(asked) == 2)
+        check('a tile that cannot be cleaned is shown as it is',
+              ts.decode('G', 5, 4, 0, 'F')[2] == b'as it is ' + tile('G', '05-04', 0, 'F').encode() and len(asked) == 3)
+        bad, read = {'06-03': PermissionError('locked'), '05-04': tilestore.t.zstd.ZstdError('damaged')}, ts.r.read
+
+        def some(name):
+            for place, e in bad.items():
+                if place in name:
+                    raise e
+            return read(name)
+        with patched(ts.r, read=some):
+            ts.decode('G', 5, 3, 0, 'FT_B')
+            check('a file beside it that cannot be read counts as none', list(asked[-1][3]) == [(-1, 0)] and len(asked) == 4, asked[-1])
+            try:
+                failed = ts.decode('G', 6, 3, 0, 'TT') and None
+            except PermissionError as e:
+                failed = e
+            check('...and fails for its own tile', failed is bad['06-03'], failed)
 
 
 def test_masks(ts):
     masks, by_tile = ts.open_masks()
-    check('a tower\'s region: the box of the tiles that name it', masks['Tower01'] == {'col': 5, 'row': 3, 'w': 2, 'h': 2, 'sky': ['05-03']},
+    check('a tower\'s region: the box of the tiles that name it', masks['Tower01'] == {'col': 4, 'row': 3, 'w': 3, 'h': 2, 'sky': ['05-03']},
           masks['Tower01'])
     check('the towers of each tile', by_tile['11-06'] == ['Tower03', 'Tower04'])
 
@@ -74,7 +133,7 @@ def test_masks(ts):
 def test_path(ts, out):
     made = []
 
-    def decode(raw):
+    def decode(raw, *place):
         made.append(raw)
         px = np.arange(8 * 8 * 4, dtype=np.uint8).reshape(8, 8, 4)
         return 8, 8, px.tobytes()
@@ -83,12 +142,13 @@ def test_path(ts, out):
         with open(path, 'wb') as f:
             f.write(bytes([w, h]) + bytes(px))
 
-    with patched(tilestore.tiles, decode_bntx=decode, write_png=write_png), patched(tilestore, OUT=out):
+    with patched(tilestore.tiles, decode_clean=decode, write_png=write_png), patched(tilestore, OUT=out):
         p = ts.path('surface', 0, 5, 3, 'FT_B')
         check('a variant is decoded into the cache', p and os.path.basename(p) == 'G_05-03_00_FT_B.png' and os.path.exists(p), p)
         check('... once', ts.path('surface', 0, 5, 3, 'FT_B') == p and len(made) == 1)
         q = ts.path('surface', 0, 5, 3, 'no_such')
-        check('a variant the game does not have: the default, all surveyed', q and q.endswith('G_05-03_00_TT_B.png'), q)
+        check('a variant the game does not have: the default, all surveyed', q and q.endswith('G_05-03_00_TT_B.png')
+              and made[1:] == [tile('G', '05-03', 0, 'TT_B').encode()], (q, made))
         check('a tile the game does not have: None', ts.path('surface', 0, 40, 40, 'TT_A') is None)
         piece = ts.path('surface', 0, 5, 3, 'FT_B', piece=(1, 0))
         with open(piece, 'rb') as f:
@@ -107,7 +167,7 @@ def test_threads(ts, out):
     import time
     made, lock, now, most = [], threading.Lock(), [0], [0]
 
-    def decode(raw):
+    def decode(raw, *place):
         time.sleep(0.05)
         with lock:
             made.append(raw)
@@ -126,7 +186,7 @@ def test_threads(ts, out):
     asks = [('surface', 0, 5, 3, 'TT_A', (i, j)) for i in range(4) for j in range(4)]
     asks += [('surface', 0, 5, 3, 'TT_A', (2, 2)), ('surface', 0, 5, 3, 'FF_B', None)]
     got = {}
-    with patched(tilestore.tiles, decode_bntx=decode, write_png=write_png), patched(tilestore, OUT=out):
+    with patched(tilestore.tiles, decode_clean=decode, write_png=write_png), patched(tilestore, OUT=out):
         threads = [threading.Thread(target=lambda a=a: got.setdefault(a, ts.path(*a[:5], piece=a[5]))) for a in asks]
         for th in threads:
             th.start()
@@ -158,14 +218,14 @@ def test_png(out):
 def test_race(ts, out):
     """Two requests for the same piece: while one is sending the file (open for reading), the other finishing its own
     copy gets the file there, not an error (Windows refuses to replace a file open for reading; audit 2026-11-30)."""
-    def decode(raw):
+    def decode(raw, *place):
         return 8, 8, np.arange(8 * 8 * 4, dtype=np.uint8).tobytes()
 
     def write_png(path, w, h, px, alpha=False, level=6):
         with open(path, 'wb') as f:
             f.write(bytes([w, h]) + bytes(px))
 
-    with patched(tilestore.tiles, decode_bntx=decode, write_png=write_png), patched(tilestore, OUT=out):
+    with patched(tilestore.tiles, decode_clean=decode, write_png=write_png), patched(tilestore, OUT=out):
         first = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
         real_exists, calls = os.path.exists, []
 
@@ -190,6 +250,8 @@ def main():
             ts = tilestore.TileStore(FakeRomFS(NAMES))
         check('the table is read from the data folder', ts.rules == RULES)
         test_choose(ts)
+        test_beside(ts)
+        test_cleaned(ts)
         test_masks(ts)
         test_path(ts, os.path.join(tmp, 'vtiles'))
         test_threads(ts, os.path.join(tmp, 'vtiles2'))

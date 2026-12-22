@@ -137,8 +137,9 @@ STEP_NEEDS = {'markers': ('gdl', 'actors'), 'dungeon_maps': ('markers',), 'ui': 
 # effects, importer.import_ui.)
 STEP_REDOES = {'dungeon_maps': ('markers',)}
 # The decoded map tiles (cache/vtiles, clear_tiles) are kept across builds while the decoder (tiles.py, astc.dll) and the
-# game folder stay the same: bump this when the decoder changes what it makes (a stamp without it was at 1).
-TILES_VERSION = 1
+# game folder stay the same: bump this when the decoder changes what it makes (a stamp without it was at 1; 2: the two
+# closest zooms without their compression's squares, tiles.decode_clean).
+TILES_VERSION = 2
 
 
 def step_versions():
