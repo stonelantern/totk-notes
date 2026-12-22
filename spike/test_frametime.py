@@ -113,7 +113,16 @@ def check_scale():
     check('the scaled frame length read: 0.25', abs(ft.scale() - 0.25) < 1e-6 and ft.checked, ft.scale())
     mem.put(objat, struct.pack('<7f', *obj(0.25, 0.5)))
     check('... the game at half speed: 0.125', abs(ft.scale() - 0.125) < 1e-6, ft.scale())
+    # The frame's length in seconds, not scaled (the marks' settling, mapmarks.settle_seconds): it goes on with the
+    # game's clock stopped, as with its map open, where the scaled three are 0.
+    check('the frame length in seconds: 0.25 / 30', abs(ft.seconds() - 0.25 / 30) < 1e-9, ft.seconds())
+    mem.put(objat, struct.pack('<7f', *obj(0.21, 0.0)))
+    check("... with the game's clock stopped: still the frame's own, 0.21 / 30", abs(ft.seconds() - 0.21 / 30) < 1e-9
+          and ft.scale() == 0.0, (ft.seconds(), ft.scale()))
+    mem.put(objat, struct.pack('<7f', *obj(0.25, 0.5)))
     mem.put(objat + 4, struct.pack('<f', 7.0))
+    check('... an object that fails its arithmetic: no seconds either', ft.seconds() is None)
+    ft.rejected, ft.last_bad = 0, None
     check('... an object that fails its arithmetic: none, the reading counted and kept for the report', ft.scale() is None
           and ft.rejected == 1 and ft.last_bad[1] == 7.0 and 'refused by its checks: 1' in ft.report()[0], (ft.rejected, ft.report()))
     fresh = frametime.FrameTime.__new__(frametime.FrameTime)

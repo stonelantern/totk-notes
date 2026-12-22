@@ -129,7 +129,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   region line, the game's own map area at Link's position from `Ecosystem/FieldMapArea` (app/areas.py); the
   nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
 - `app/frametime.py`: the game's frame-time object, whose scaled frame length the HUD's stamina wheel times its red
-  sprint stretch with (`web/stamina.js gaugeSpeed`, docs/RESEARCH.md "The rest of the HUD's wheel"): found in any build by
+  sprint stretch with (`web/stamina.js gaugeSpeed`, docs/RESEARCH.md "The rest of the HUD's wheel"), and whose unscaled
+  seconds (they run on while the map stops the game's clock) time the marks' settling (`mapmarks.settle_seconds`: the
+  game's Stamp Box, `livedata.stamp_box`, docs/RESEARCH.md "The Stamp Box's choice and its Set"): found in any build by
   eight masked loads of its global (`spike/frametime_sigs.py` remakes them from `cache/work/main.bin`), checked at each
   reading by the object's own arithmetic; the stamina's fall per second is `livegame.stamina_fall`, from the reader's own
   timed readings. `spike/test_frametime.py`, `spike/test_staminafx.js`.

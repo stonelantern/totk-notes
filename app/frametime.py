@@ -1,5 +1,6 @@
 """The game's own frame time, read from the running game: what the HUD's stamina wheel works out the length of its red
-sprint stretch with (docs/RESEARCH.md "Link's stamina").
+sprint stretch with (docs/RESEARCH.md "Link's stamina"), and what the marks' reply waits two frames of
+(mapmarks.settle_seconds, docs/RESEARCH.md "The Stamp Box's choice and its Set").
 
 The game keeps the time of the frame it is making in one object that a global points at (main+0x3ADA848 in 1.4.3,
 loaded by 178 places in its code). Its floats, from its start: the frame's length in frames of a 30-a-second clock
@@ -94,9 +95,9 @@ class FrameTime:
             return
         self.at, self.state = at, 'found'
 
-    def scale(self):
-        """The frame's length in frames of the 30-a-second clock, scaled by the game's speed ([object+0x10]), as the
-        game has it now; None while the object is not found or what is read is not it."""
+    def _floats(self):
+        """The object's FLOATS floats as the game has them now; None while the object is not found or what is read is
+        not it."""
         if self.at is None:
             return None
         try:
@@ -112,11 +113,24 @@ class FrameTime:
             self.last_bad = [round(x, 6) for x in f]
             return None
         self.checked = True
-        return f[SCALED]
+        return f
+
+    def scale(self):
+        """The frame's length in frames of the 30-a-second clock, scaled by the game's speed ([object+0x10]), as the
+        game has it now; None while the object is not found or what is read is not it."""
+        f = self._floats()
+        return None if f is None else f[SCALED]
+
+    def seconds(self):
+        """The frame's length in seconds, not scaled ([object+0x8]): it goes on while the game's clock is stopped, as
+        with its map open, where the scaled three are 0 (mapmarks.settle_seconds); None as scale."""
+        f = self._floats()
+        return None if f is None else f[2]
 
     def report(self):
         """The report's lines (gamereport.game_report)."""
-        line = f"frame length (the stamina wheel's red stretch, frametime.py): {self.state}" + (f' ({self.why})' if self.why else '')
+        line = (f"frame length (the stamina wheel's red stretch, the marks' settling, frametime.py): {self.state}"
+                + (f' ({self.why})' if self.why else ''))
         if self.at is not None:
             line += f"; its global at main+{self.at:#x}; read and checked in this run: {'yes' if self.checked else 'not yet'}"
             if self.rejected:

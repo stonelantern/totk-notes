@@ -397,6 +397,70 @@ def menu_open():
     return None
 
 
+# The game's Stamp Box on its map (1.4.0, docs/RESEARCH.md "The Stamp Box's choice and its Set"). While the box is up
+# the game writes its choice into the pins' arrays as a preview, where its map fades the pin in (the pin part's In) and
+# plays no rings; the rings (its Sp) play only when the box is closed with that pin chosen (Set), as they do for a
+# pin's own menu (Edit pin). The Set writes nothing (the arrays, both copies, and every scalar of the game data were
+# watched), so the box is told by its cursor: the box cursor's screen (BoxCursor_00, MAP_DIALOG) is up while the box or
+# a pin's menu is, over the map's own (AppMenuBG_00). The UI manager's ids are murmur3 hashes of those layouts' names
+# (the loading screen's 0x012EA343 is LoadingFade_00's), so a build with the same layouts has the same ids.
+MAP_SCREEN = 0xB35060D5          # AppMenuBG_00 (MENU_SCREENS: 'the map')
+_BOX_AT = {}                     # where stamp_box found the two screens in the manager's table: {'scr', 'mgr', 'at', 'tried'}
+BOX_RETRY = 2.0                  # seconds before a manager without them is looked in again (as loadingfade.RETRY)
+
+
+def stamp_box():
+    """Whether the game's map has its Stamp Box (or a pin's menu) up: True, False, or None while the UI manager cannot be
+    read or what is read is not a screen's state. The two screens' places in the manager's table are looked up once
+    for a manager (a screen keeps its place: loadingfade's index), so a look is six reads; a manager without them is
+    looked in again only every BOX_RETRY seconds. Needs livegame's lock held."""
+    import loadingfade as lf
+    scr, r = livegame.LIVE.loading, livegame.LIVE.proc
+    if scr is None or scr.var is None or r is None:
+        return None
+    try:
+        mgr = r.u64(scr.var)
+        if not mgr:
+            return None
+        if _BOX_AT.get('scr') is not scr or _BOX_AT.get('mgr') != mgr or (_BOX_AT.get('at') is None
+                                                                          and time.time() - _BOX_AT.get('tried', 0) >= BOX_RETRY):
+            _BOX_AT.update(scr=scr, mgr=mgr, at=None, tried=time.time())
+            look = r.u64(mgr + lf.MGR_LOOKUP)
+            entries = r.u64(look + lf.LOOK_ENTRIES) if look else 0
+            cap = struct.unpack('<I', r.read(look + lf.LOOK_CAPACITY, 4))[0] if look else 0
+            count = struct.unpack('<I', r.read(mgr + lf.MGR_COUNT, 4))[0]
+            if not entries or not 0 < cap < 1 << 16:
+                return None
+            at = [lf.lookup(r.read, entries, cap, ident) for ident in (MAP_DIALOG, MAP_SCREEN)]
+            if any(i is None or i >= count for i in at):
+                return None
+            _BOX_AT['at'] = at
+        if _BOX_AT['at'] is None:
+            return None
+        table = r.u64(mgr + lf.MGR_TABLE)
+        if not table:
+            return None
+        states = []
+        for i in _BOX_AT['at']:
+            s = r.u64(table + 8 * i)
+            states.append(r.read(s + lf.SCREEN_STATE, 1)[0] if s else 0)
+    except (OSError, struct.error, TypeError, ValueError, IndexError):
+        return None
+    if any(v > 3 for v in states):
+        return None
+    # (up while opening, open or closing, as menu_open counts a screen)
+    return states[0] in (1, 2, 3) and states[1] in (1, 2, 3)
+
+
+def stamp_box_report():
+    """The report's line for stamp_box (gamereport.game_report). Needs livegame's lock held."""
+    now = stamp_box()
+    at = _BOX_AT.get('at') if _BOX_AT.get('scr') is livegame.LIVE.loading and now is not None else None
+    return ["the map's Stamp Box (a pin's rings at its Set, livedata.stamp_box): "
+            + ('not read (the UI manager or its two screens not found)' if now is None else f"read, {'up' if now else 'not up'} now")
+            + (f"; BoxCursor_00 at entry {at[0]}, AppMenuBG_00 at entry {at[1]} of the manager's table" if at else '')]
+
+
 def map_close_plan():
     """With the game's map open, what fasttravel needs to close it the way the game's own Travel does after the
     travel has gone (fasttravel._close_map): (plan, None, ''), or (None, the reason code the travel is refused with,

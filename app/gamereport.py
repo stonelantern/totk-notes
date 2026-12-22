@@ -9,6 +9,7 @@ import totkfmt as t        # noqa: E402
 import firstrun                     # noqa: E402
 import appstate  # noqa: E402
 import health  # noqa: E402
+import livedata  # noqa: E402
 import livegame  # noqa: E402
 
 
@@ -127,6 +128,8 @@ def game_report():
         lines.append("recomp's own version file: " + (rv or "none"))
     if livegame.LIVE.loading is not None:
         lines += livegame.LIVE.loading.report()
+        with livegame.LIVE_LOCK:
+            lines += livedata.stamp_box_report()
     if livegame.LIVE.places is not None:
         lines += livegame.LIVE.places.report()
     if livegame.LIVE.areagrid is not None:

@@ -47,9 +47,12 @@ check('... the save\'s dispenser items', shows(state.seen) === shows(saved.seen)
 // showed without the game before).
 const ms = { stamps: [], pins: [], stampsSaved: [{ pos: [1, 1], layer: 'surface', symbol: 2 }],
   pinsSaved: [{ pos: [3, 4], y: 5, layer: 'surface', colour: 1 }], running: true };
-const M = loadParts(['stamps.js'], ['marksLive', 'applyMarks'], {
+const noted = [];
+const fetching = { during: null };
+const M = loadParts(['stamps.js'], ['marksLive', 'applyMarks', 'postMarks'], {
+  fetch: () => { fetching.during = M.marksLive.posting; return Promise.resolve({ json: () => ({ ok: true, live: true, stamps: [], pins: [] }) }); },
   state: ms, marksLost: () => {}, updateQuestMarkers: () => {}, renderFilters: () => {}, draw: () => {},
-  notePins: () => {}, pinsBefore: null,
+  notePins: (pins, loaded, box, mine) => noted.push({ box, mine }), pinsBefore: null,
 });
 const marks = { live: true, loaded: null, stamps: [{ pos: [9, 9], layer: 'sky', symbol: 0, slot: 3 }],
   pins: [{ pos: [7, 7], y: 1, layer: 'surface', colour: 4, slot: 0 }] };
@@ -64,6 +67,21 @@ check('... and the save\'s stamps', shows(ms.stamps) === shows(ms.stampsSaved), 
 ms.running = true;
 M.applyMarks(marks);
 check('the game read again: its own once more', shows(ms.pins) === shows(marks.pins), ms.pins);
+// A pin the app places itself is its own however it first comes (markers.js notePins never takes it for the game's
+// Stamp Box's preview): in the reply to its change, and in a reading taken while that change is under way.
+M.applyMarks({ ...marks, box: true });
+check("a reading with the game's box up: its state passed on, not the app's own", noted.at(-1).box === true && noted.at(-1).mine === false, noted.at(-1));
+M.applyMarks({ ...marks, box: true }, true);
+check("the reply to the app's own change: its own", noted.at(-1).mine === true, noted.at(-1));
+M.marksLive.posting = 1;
+M.applyMarks({ ...marks, box: true });
+check("a reading taken while the app's own change is under way: its own too", noted.at(-1).mine === true, noted.at(-1));
+M.marksLive.posting = 0;
+(async () => {
+  const err = await M.postMarks({ action: 'pin', pos: [1, 2], layer: 'surface', colour: 0 });
+  check("the app's own change counted while it is under way, and not after", err === '' && fetching.during === 1
+        && M.marksLive.posting === 0, [err, fetching.during, M.marksLive.posting]);
+})();
 
 // What the upgraded chests hold (main.js noteDone): the game's, at its live weapon level, while what is found is read
 // live; the save's again once it is not.

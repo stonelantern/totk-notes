@@ -387,7 +387,8 @@ def test_loaded():
     1/30 s of a change, and took a loaded save's pins for pins just placed: review of 1.4.0 d)."""
     import livedata
     play = [100]
-    lv = types.SimpleNamespace(proc=object(), pid=7, found='same', position=lambda: None,
+    # (loading and frametime: the Stamp Box's screens and the settling's frame length, not read here)
+    lv = types.SimpleNamespace(proc=object(), pid=7, found='same', position=lambda: None, loading=None, frametime=None,
                                field=lambda typ, h: play[0] if h == savefields.PLAYTIME else None)
     reader = types.SimpleNamespace(read=lambda: {'stamps': [], 'pins': []})
     clock = [1000.0]
@@ -491,6 +492,12 @@ def _test_proof(server, sv, p, where, lv):
         r = mapmarks.marks_change({'action': 'pin', 'pos': [300.0, 300.0], 'layer': layer, 'colour': 1, 'y': 100.0})
         check(f'no ground under the spot ({layer}): no pin, and the reason says why',
               not r['ok'] and 'no ground' in r.get('error', '') and not [p for p in r['pins'] if p['colour'] == 1], r)
+    # A stamp has no such rule: the game's own box took one on a Depths black area and one over the sky's open air,
+    # where it refused its pin buttons (seen on the game, 2026-12-21: docs/RESEARCH.md "Where a pin can go").
+    for layer in ('depths', 'sky'):
+        r = mapmarks.marks_change({'action': 'stamp', 'pos': [300.0, 300.0], 'layer': layer, 'symbol': 0})
+        check(f'no ground under the spot ({layer}): a stamp is placed all the same',
+              r['ok'] and any(s['layer'] == layer and s['pos'] == [300.0, 300.0] for s in r['stamps']), r)
     for ground, layer, written, what in ((-64.0, 'depths', False, 'Depths ground at -64: the game counts it as the surface'),
                                          (-66.0, 'depths', True, 'Depths ground at -66 takes one'),
                                          (-66.0, 'surface', False, 'surface ground at -66: the game counts it as the Depths'),

@@ -373,12 +373,19 @@ function drawMarker(m, done, st, x, y, k, time, alphaMul = 1, selected = false, 
 // together and a pin keeps its phase from one drawing to the next. A pin placed while the app watches plays In (the
 // fade-in, 4 frames) and then Sp (the beam rings: a ring every 30 frames, the group shown for frames 1 to 89 of the
 // game's 30 a second), from when the app first saw it (pinPlaced: stamps.js notes it; a pin there at the first reading,
-// or after a save load, plays nothing).
+// or after a save load, plays nothing). The game's own Stamp Box parts them (seen on the game, 2026-12-21: docs/
+// RESEARCH.md "The Stamp Box's choice and its Set"): while it is up, the pin chosen in it is in the game's arrays as a
+// preview, which the game's map fades in (In) with no rings; the rings (Sp alone, with no second fade) play when the
+// box is closed with that pin kept, its Set, and a cancel takes the pin away. A pin's own menu (Edit pin) does the
+// same. So a pin that comes while the box is up (the marks' `box`, mapmarks.py) plays In alone and waits for the box
+// to close (pinPreviews).
 const PIN_NAMES = ['Red pin', 'Blue pin', 'Yellow pin', 'Green pin', 'Purple pin', 'Light blue pin'];
 const PIN_LOOP_FRAMES = 1200;           // LoopRandom: 40 s
 const PIN_IN_FRAMES = 4;
 const PIN_SP_FRAMES = 90;              // (iconparts.py STATE_ENDS)
-const pinPlaced = new Map();             // pinKey -> when the app saw it placed (performance.now() / 1000)
+// pinKey -> {at, sp}: when its In and its Sp began (performance.now() / 1000; null: that one does not play)
+const pinPlaced = new Map();
+const pinPreviews = new Set();         // the pins the game's Stamp Box shows as its choice while it is up (pinKey)
 function pinTex(colour, part) {
   const n = colour ? String(colour + 1) : '';
   return `Nt_MapPinNew${n}F_${part}${colour === 5 || part === 'Glow' ? '~s' : '~w'}`;
@@ -396,22 +403,50 @@ function pinPhase(m) {
 // The part's frames for a pin now: its colour, and In and Sp while it is being placed.
 function pinFrames(m, now = performance.now() / 1000) {
   const out = { Pattern: m.pin != null ? m.pin : 0 };
-  const t0 = m.pos ? pinPlaced.get(pinKey(m)) : undefined;
-  if (t0 == null) return out;
-  const f = Math.floor((now - t0) * UI_FPS);
-  if (f > PIN_SP_FRAMES) { pinPlaced.delete(pinKey(m)); return out; }
-  out.In = Math.min(PIN_IN_FRAMES, f);
+  const key = m.pos ? pinKey(m) : null;
+  const p = key != null ? pinPlaced.get(key) : undefined;
+  if (p == null) return out;
+  const fin = p.at == null ? null : Math.floor((now - p.at) * UI_FPS);
+  if (p.sp == null) {                    // (the box's preview: its In alone)
+    if (fin > PIN_IN_FRAMES) { pinPlaced.delete(key); return out; }
+    out.In = fin;
+    return out;
+  }
+  const f = Math.floor((now - p.sp) * UI_FPS);
+  if (f > PIN_SP_FRAMES) { pinPlaced.delete(key); return out; }
+  if (fin != null) out.In = Math.min(PIN_IN_FRAMES, fin);
   out.Sp = f;
   return out;
 }
 // A live reading's pins (stamps.js applyMarks): the ones that were not there in the last reading are being placed.
-// None for the first reading or after the game loaded a save (loaded: mapmarks.py, the play time jump).
+// None for the first reading or after the game loaded a save (loaded: mapmarks.py, the play time jump). box: whether
+// the game's Stamp Box was up as they were read (null where that is not read: In and Sp together, as before);
+// mine: the reply to the app's own change, whose new pin plays both at once whatever the game shows.
 let pinsBefore = null;
-function notePins(pins, loaded) {
+function notePins(pins, loaded, box = null, mine = false) {
   const now = performance.now() / 1000;
   const keys = new Set((pins || []).map((p) => pinKey({ pin: p.colour, layer: p.layer, pos: [p.pos[0], p.y, p.pos[1]] })));
-  if (pinsBefore && pinsBefore.loaded === loaded) for (const k of keys) if (!pinsBefore.keys.has(k)) pinPlaced.set(k, now);
-  pinsBefore = { keys, loaded };
+  if (pinsBefore && pinsBefore.loaded === loaded) {
+    // The box closed in this reading: its choice kept is its Set, which plays the rings alone (a fade still under way
+    // goes on); a pin that came back is one whose Edit it cancelled, which the game fades in again with no rings (seen
+    // on the game, 2026-12-21: Edit pin, another colour, cancel).
+    const closed = pinsBefore.box === true && box === false;
+    for (const k of keys) {
+      if (pinsBefore.keys.has(k)) continue;
+      const preview = box === true && !mine;
+      pinPlaced.set(k, { at: now, sp: preview || (closed && !mine) ? null : now });
+      if (preview) pinPreviews.add(k);
+    }
+    if (closed) for (const k of pinPreviews) if (keys.has(k)) {
+      const p = pinPlaced.get(k);
+      pinPlaced.set(k, { at: p && p.sp == null ? p.at : null, sp: now });
+    }
+  }
+  // (a preview lasts while the box is up: one it took away, the box closed or no longer read, ends it; and a pin gone
+  // from the game plays nothing more)
+  for (const k of [...pinPreviews]) if (box !== true || !keys.has(k)) pinPreviews.delete(k);
+  for (const k of [...pinPlaced.keys()]) if (!keys.has(k)) pinPlaced.delete(k);
+  pinsBefore = { keys, loaded, box };
 }
 
 // A badge as the game's x2 is drawn on the Korok friend: the text in the Korok's cream with a thin dark brown edge, in the heavy

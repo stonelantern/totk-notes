@@ -68,6 +68,27 @@ state.solo = 'stamp';
 check('the Legend soloing stamps hides the pins of every layer', !shown(0) && !shown(2));
 state.solo = null;
 
+// An icon chosen plays its flash (input.js decideEffect, travel.js drawWarps, which draws only the shown layer's) where
+// it was chosen: the game plays it for a pin seen from another layer too (seen on the game, 2026-12-21).
+const flashes = [];
+const I = loadParts(['input.js'], ['decideEffect'],
+                    { state, otherLayer: M.otherLayer, addWarp: (x, z, layer, kind) => flashes.push({ x, z, layer, kind }) });
+state.layer = 'surface';
+state.selected = 0;                        // the Depths pin, seen from the surface
+I.decideEffect();
+check('a pin chosen from another layer flashes on the layer shown', flashes.length === 1 && flashes[0].layer === 'surface'
+      && flashes[0].kind === 'decide' && flashes[0].x === 100 && flashes[0].z === 100, flashes);
+state.selected = 2;                        // the surface pin, on its own layer
+I.decideEffect();
+check('a pin chosen on its own layer flashes there', flashes[1] && flashes[1].layer === 'surface', flashes);
+state.layer = 'depths';
+state.selected = 1;                        // the Depths stamp, on its own layer
+I.decideEffect();
+check('a stamp chosen flashes on its own layer', flashes[2] && flashes[2].layer === 'depths', flashes);
+state.selected = -1;
+I.decideEffect();
+check('nothing chosen: no flash', flashes.length === 3, flashes);
+
 // The game's own part: frame 0 of IsCurrentLayer hides the pin for the current layer and shows the one for another.
 const real = path.join(__dirname, '..', 'cache', 'icon_parts.json');
 if (fs.existsSync(real)) {

@@ -11,8 +11,8 @@
 // yet) has nothing else. A right click on the map opens the game's Stamp Box: a stamp or pin chosen there is written
 // into the game, where its map shows it the next time it is opened; a right click on one of yours offers to remove it.
 // seen: the live readings' last number; asking: a request under way; again: another asked for meanwhile; epoch: counts
-// the app's own changes.
-const marksLive = { on: false, sig: '', seen: undefined, asking: false, again: false, epoch: 0 };
+// the app's own changes; posting: how many of them are under way.
+const marksLive = { on: false, sig: '', seen: undefined, asking: false, again: false, epoch: 0, posting: 0 };
 
 // One request for the marks at a time, and one more once it is answered if they were asked for meanwhile, so the
 // newest reading is always the last taken. A reply to a request made before one of the app's own changes was taken
@@ -69,8 +69,11 @@ function applyMarks(r, mine = false) {
   // (Link in the world, out of any loading screen the game's frames show: travel.js loadClock)
   const inWorld = !!state.live && !(typeof loadClock !== 'undefined' && loadClock.on);
   if (!mine && typeof pruneMarkNotes === 'function') pruneMarkNotes(r.stamps, r.pins, r.loaded == null ? null : r.loaded, inWorld);
-  // (a pin that appeared plays its placing: markers.js notePins; the app's own change carries no load time)
-  notePins(r.pins, mine && pinsBefore ? pinsBefore.loaded : (r.loaded == null ? null : r.loaded));
+  // (a pin that appeared plays its placing, or its In alone as the game's Stamp Box's choice while that is up:
+  // markers.js notePins; the app's own change carries no load time, and a reading taken while it is under way may
+  // already hold its pin, which is the app's own too: marksLive.posting)
+  notePins(r.pins, mine && pinsBefore ? pinsBefore.loaded : (r.loaded == null ? null : r.loaded), r.box == null ? null : r.box,
+           mine || marksLive.posting > 0);
   const sig = JSON.stringify([r.stamps, r.pins]);
   if (sig === marksLive.sig) return;
   state.stamps = r.stamps;
@@ -140,6 +143,7 @@ function stampBoxBehind(button, box) {
 // A change to the game's stamps or pins (POST /api/marks: place, move or remove), taken up at once when it is made.
 // Returns '' or why it was not (the Stamp Box and an icon's card, card.js, say it).
 async function postMarks(body) {
+  marksLive.posting++;
   try {
     const r = await fetch('/api/marks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                           body: JSON.stringify(body) }).then((x) => x.json());
@@ -148,7 +152,7 @@ async function postMarks(body) {
     marksLive.epoch++;
     applyMarks(r, true);
     return '';
-  } catch (e) { return 'Server not reachable.'; }
+  } catch (e) { return 'Server not reachable.'; } finally { marksLive.posting--; }
 }
 
 // What removes one of the player's stamps or pins (m: its marker), naming the mark as the map shows it: the server

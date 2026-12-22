@@ -296,27 +296,82 @@ def marks_version():
     Box, 2026-12-19), where the page asked once a second before: 0.42 s later on average and up to a second. Two sets
     of marks with the same CRC (one in four billion) would only leave the change to that once-a-second asking."""
     raw = marks().peek()
-    return None if raw is None else zlib.crc32(b''.join(raw))
+    # (and whether the game's Stamp Box is up, which the marks' reply carries: its closing asks for them too)
+    with livegame.LIVE_LOCK:
+        box = livedata.stamp_box()
+    return None if raw is None else zlib.crc32(b''.join(raw) + bytes([BOX_CODE[box]]))
+
+
+# The game's Stamp Box in the marks' reply ('box', livedata.stamp_box): the page plays a pin that comes while it is up as
+# the box's preview (its In alone) and the rings (Sp) when it closes with that pin kept, the box's Set (markers.js
+# notePins). The box's cursor and the preview's writes come up to a frame apart, either first: at a cancel the preview
+# went 7 ms before the cursor's close once and 1 ms after it once, at the box's opening 1 ms after the cursor (the game
+# at 144 frames a second, read every 0.5 ms, 2026-12-21). So a reply whose box or pins changed is sent only once both
+# have held for SETTLE_FRAMES of the game's own frames (its frame length, frametime.py, else its 30-a-second clock's):
+# a cancelled preview read beside a closed box would have played the rings of a Set. A change of the stamps alone is
+# sent at once. (Not covered: a frame much longer than the one before it falling between the two writes, a hitch at
+# the box's opening or closing, where two frames of the earlier length can pass inside it.)
+BOX_CODE = {False: 0, True: 1, None: 2}
+SETTLE_FRAMES = 2
+SETTLE_MAX = 0.25        # seconds: no longer, whatever the frame length says (a frame of 125 ms is not play)
+SETTLE_TRIES = 4
+_SETTLED = {'key': None}
+
+
+def settle_seconds():
+    """SETTLE_FRAMES of the game's frames, in seconds (frametime.FrameTime.seconds), at most SETTLE_MAX."""
+    with livegame.LIVE_LOCK:
+        ft = livegame.LIVE.frametime if livegame.LIVE.proc is not None else None
+        sec = ft.seconds() if ft is not None else None
+    return min(SETTLE_MAX, SETTLE_FRAMES * (sec if sec else 1 / 30))
+
+
+def _box_and_marks():
+    """(whether the game's Stamp Box is up, the marks as LiveMarks.read gives them), the box read first, and the play
+    time looked at with each (a save loaded while marks_sample waits for the marks to settle shows in its 'loaded': the
+    review of 1.4.0's Stamp Box). The marks are read after LIVE_LOCK is let go: their reader takes its own lock and then
+    LIVE_LOCK (by the fields' names), so holding LIVE_LOCK here would take the two the other way round."""
+    with livegame.LIVE_LOCK:
+        livedata.play_jump(time.time())
+        box = livedata.stamp_box()
+    return box, marks().read()
+
+
+def _settle_key(box, r):
+    return box, tuple((p['slot'], p['colour'], tuple(p['pos'])) for p in r['pins'])
 
 
 def marks_sample():
-    """The stamps and pins on the game's map right now, in /api/progress's stamp form; live false if the game is not
-    found. Read on any build (by the fields' names where the build is not 1.4.3)."""
+    """The stamps and pins on the game's map right now, in /api/progress's stamp form, with whether the game's Stamp
+    Box is up (see SETTLE_FRAMES); live false if the game is not found. Read on any build (by the fields' names where
+    the build is not 1.4.3)."""
     with livegame.LIVE_LOCK:
         if livegame.LIVE.proc is None:
             livegame.LIVE.position()
         if livegame.LIVE.proc is None:
             return {'live': False}
-        # (a save loaded shows in 'loaded' at once: the page asks for the marks within 1/30 s of the game changing them,
-        # sooner than live_done's once-a-second look at the play time, and took a loaded save's pins for pins just
-        # placed: review of 1.4.0 d)
-        livedata.play_jump(time.time())
-    r = marks().read()
+    # (a save loaded shows in 'loaded' at once: the page asks for the marks within 1/30 s of the game changing them,
+    # sooner than live_done's once-a-second look at the play time, and took a loaded save's pins for pins just placed:
+    # review of 1.4.0 d; _box_and_marks looks at the play time)
+    box, r = _box_and_marks()
     if r is None:
         return {'live': False}
+    key = _settle_key(box, r)
+    if key != _SETTLED['key']:
+        for _ in range(SETTLE_TRIES):
+            time.sleep(settle_seconds())
+            box2, r2 = _box_and_marks()
+            if r2 is None:
+                return {'live': False}
+            key2 = _settle_key(box2, r2)
+            box, r = box2, r2
+            if key2 == key:
+                break
+            key = key2
+        _SETTLED['key'] = key
     # loaded: when the game last loaded a save (livedata's play time jump), for the page's notes on marks (focus.js
     # pruneMarkNotes: a mark gone with a save loaded is not a mark removed) and its pins' placing (markers.js notePins).
-    return {'live': True, 'loaded': livedata._DONE.get('jump_t'),
+    return {'live': True, 'loaded': livedata._DONE.get('jump_t'), 'box': box,
             'stamps': [{'pos': s['pos'], 'layer': savefields.LAYER_ENUM_NAMES[s['layer']], 'symbol': s['symbol'] - 1,
                         'slot': s['slot']} for s in r['stamps']],
             'pins': [{'pos': [p['pos'][0], p['pos'][2]], 'y': p['pos'][1], 'layer': pin_layer(p['pos'][1], p['pos'][0], p['pos'][2]),

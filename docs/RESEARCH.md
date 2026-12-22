@@ -2229,7 +2229,12 @@ side); else 0 (the sky). The grids are in no file of the game's (searched by the
 maps (the 100-unit one is the surface's highest ground per cell to within 10 in half of the cells, up to 130 above in
 5%). The app follows the Depths rule exactly and keeps the nearest ground between the surface and the sky, which is the
 layer every pin the game's map sets sits on; the 1500 pin above showed it is not exact for others (the sky in
-the game, the surface in the app) until the grids are read.
+the game, the surface in the app) until the grids are read. How far that reaches (2026-12-21, from the map's height
+maps, with the surface's highest ground per 100-unit block + 60 standing in for the game's H - 90, which the 100-unit
+grid puts higher in 5% of its cells): 25 of the sky's 24,149 ground cells (0.1%) lie below it, the only sky ground the
+game gives to the surface. So the gap is pins the game's map did not set (old app pins over open air, a scope's pin) and
+those 25 cells for the app's own Stamp Box. Left for a later release (PLANNED.md "Release roadmap", 1.4.0 a): the grids
+are made at run time, so being exact means reading them live, with a signature of their own for other builds.
 
 **Where a pin can go.** The map screen reads the shown layer's height map tile under its cursor (main+0x215ad5c: the
 cursor at +0x2d0 and +0x2d4, 1000-unit tiles of 100 x 100 cells, one tile loaded at a time at +0x3e0): the spot takes a
@@ -2239,9 +2244,13 @@ pin only if its cell has ground and main+0x401ad0 puts (x, the cell's height, z)
 air (98% of the sky's), and none on ground the layer function gives to another layer (surface ground below -65). The app's
 Stamp Box refuses those (`pin_spot`; of the layer test only the Depths half, so a pin on sky ground the game gives to the
 surface is not refused yet: the same grids), and its pins no longer get a made-up height (1500, 300, -500 where there was no
-ground). Stamps keep no height and the code above sets none for them; on the game a stamp went on Depths ground from the
-game's own box (the box's selection could not be moved by key to try a pin on a black area: W, S and the d-pad did not
-move it), so whether the game refuses a stamp anywhere is not known yet.
+ground). Stamps keep no height and the code above sets none for them, and the game refuses a stamp nowhere its cursor
+goes (2026-12-21, the game's own box driven by key, `spike/gamectl.py`: the map's cursor moved onto a Depths black area
+at (248.1, -82.9), where the Depths' height map has no ground, then the same spot on the sky, its open air): the box
+opened in both, its ten stamp buttons bright and its six pin buttons greyed, wrote its stamp preview there, and Set kept
+a sword stamp on each layer (read back from the arrays, layers Underground and Sky, and seen on the game's map). The
+app's own box takes a stamp anywhere on the map as before (`spike/test_marks.py` checks it is not given the pins'
+rule).
 
 #### The Stamp Box's buttons
 
@@ -2272,9 +2281,8 @@ not when the map closes. Deleting a stamp from its menu (Delete stamp) wrote it 
 The Stamp Box writes a preview of its choice at the map's cursor: opening it wrote a stamp of the chosen symbol 130 to
 146 ms after its key; moving the choice rewrote it (another symbol), and onto a pin colour swapped it for a pin of that
 colour; cancelling (B) removed it, about 90 ms after each key; confirming (A) wrote nothing more. The game's own map
-draws that preview at the cursor ("Stamp · Set" with the stamp, "Pin · Set" with the pin and its beam). Whether it
-plays the pin's In and Sp (the rings) for the preview or only once it is confirmed was not seen (one capture each): the
-app, which sees only the arrays, plays them as the preview pin appears. A save loaded from the game's menu (Spirit
+draws that preview at the cursor ("Stamp · Set" with the stamp, "Pin · Set" with the pin and its beam). It fades the
+preview pin in and plays the rings only at the Set: "The Stamp Box's choice and its Set" below. A save loaded from the game's menu (Spirit
 Temple, its System tab's Load) emptied the arrays and then wrote the save's, 100 ms apart, each time with the play time
 changing in the same reading (the page's two readings after it each carried that moment as `loaded`).
 
@@ -2299,6 +2307,54 @@ The review of the change found that `loaded`, the moment the game last loaded a 
 (live_done's once-a-second look at the play time): asked within 1/30 s of the game changing its marks, a loaded save's
 pins would have come with the old `loaded` and played their placing. `marks_sample` now looks at the play time itself,
 as above.
+
+#### The Stamp Box's choice and its Set
+
+(2026-12-21, game 1.4.3, the main recomp: `livedata.stamp_box`, `mapmarks.marks_sample` / `settle_seconds`,
+`frametime.FrameTime.seconds`, `web/markers.js` notePins / pinFrames; `spike/test_boxcursor.py`, `test_pinlook.js`.)
+**What the game shows.** Captured from the game's window at about 65 a second around its map's cursor (a region
+BitBlt), driving the box by key: when the box's choice moves onto a pin colour, the preview pin fades in over 0.12 s
+(the pin part's In, 4 frames: its middle went from the stamp's 147 to the map's 100 and up to 197) and then rests with
+its beam and no rings for as long as the box stays up (4.3 s watched). At Set the box closes and the rings play, three
+pulses a second apart over 3 s (the part's Sp, 91 frames), with no second fade: the pin's middle never darkened. A
+pin's own menu (Edit pin, then another colour in the box) does the same: the new colour fades in with no rings and the
+rings play at its Set. Cancelled instead, the edited pin comes back fading in (In) with no rings (its middle went from
+220 to 97 and back up over 0.14 s, then 4 s with no rings). In the arrays an Edit takes the pin away and puts it back
+43 ms later as the box's preview of its own colour (the box cursor down for 36 ms between the pin's menu and the box),
+the other colour replaces it, and the cancel puts it back 8 ms before the box cursor closes. A colour already on the map
+is the box's dull button and writes no preview: the pin elsewhere stays. Choosing a pin with A plays the map's flash (a white ring and streak) on its own layer and, as a
+smaller pin, on another (the Depths shown, a surface pin chosen), as for any icon.
+
+**What tells the box is up.** Set writes nothing: the pins' arrays (both copies, and the game data's arrays found by
+name, which on 1.4.3 are the same) and every scalar of the game data (snapdiff over the box open and closed, twice, with
+`--all`) stayed the same. The UI manager's screen table does tell (loadingfade's, the one fast travel's menu check reads):
+the screen 0x2D814BFA goes to state 2 when the box opens (0.14 s after the key) and back to 0 at Set or cancel, and stays
+2 while the choice moves. Its id is the murmur3 hash (seed 0) of its layout's name, BoxCursor_00 (Boot.Product.blarc),
+as every id the app reads is: 0x012EA343 LoadingFade_00, 0x6735FEF9 PauseMenuBG_00, 0xB35060D5 AppMenuBG_00, 0x257932C8
+AppMenuOverlay_00, 0xEF4DD7AE Pouch_00, 0xF97AB744 PauseMenuOverlay_00. So it is the box cursor, which the inventory and
+the map's dialogs and pin menus show too; over the map's own screen (AppMenuBG_00 up), only the Stamp Box and a pin's
+menu add a pin while it is up. `livedata.stamp_box` reads the two (each looked up once for a manager), six reads at the
+live readings' moment pace.
+
+**The order of the writes.** Read every 0.5 ms: at the box's opening the cursor came 1 ms before the preview pin; at a
+cancel the preview went 7 ms before the cursor's close once and 1 ms after it once (the game at 144 frames a second,
+6.9 ms a frame). So a reading between the two could take a cancel for a Set. The marks' reply (`marks_sample`) is sent,
+when its box or its pins changed, only once both have held for two of the game's frames: the frame length in seconds
+from the frame-time object (+0x8, not scaled: with the map open the game's clock stops and the scaled three are 0; read
+6.94 ms on the game with its map open), at most 0.25 s, two frames of 30 a second where it is not read. A change of the
+stamps alone is sent at once. The live readings' number for the marks takes the box's state in, so the page asks when
+the box closes. Cost: the 16 changes of stamps and pins timed for 1.4.0 d came 1 to 38 ms after the game's write (17 on average); six
+pin changes made in the game's box after this came 20 to 47 ms after (34 on average), with the stand-in for the page asking as the page
+does (`pinlag.py stream`).
+
+**The page.** A pin that comes while the box is up plays In alone and is kept as the box's preview; when a reply shows
+the box closed with it kept, it plays Sp alone (the Set; a fade still under way goes on); a cancel takes it away and
+nothing plays; a pin that comes back in the reply where the box closes (an Edit cancelled) plays In alone; the app's own
+pin plays both at once whatever the game shows, also in a reading taken while its change is under way; where the box is
+not read, both at once as before. The review of the change found the Edit's cancel (the pin back took both) and a save
+loaded while the reply settles (the play time is now looked at with each read, `_box_and_marks`). Checked on the running
+game through a test server and the page in the browser pane: a green preview (In from its first reading, no Sp), its
+Set 2.1 s later (Sp from that reading, no In); a purple preview and its cancel, nothing played.
 
 ## Fast travel from the app (route A) (2026-12-01)
 

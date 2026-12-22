@@ -160,7 +160,7 @@ class Live:
         self.loading = None        # loadingfade.Screen: the fast travel's loading screen, by its own frame counters
         self.places = None         # places.Places: the places Link is in, from the game's own location manager
         self.areagrid = None       # areagrid.AreaGrid: the game's map area at Link's position, from its own area grid
-        self.frametime = None      # frametime.FrameTime: the game's frame length, for the stamina wheel's red stretch
+        self.frametime = None      # frametime.FrameTime: the game's frame length, for the stamina wheel's red stretch and the marks' settling
         self.stamina_hist = []     # the stamina's last readings, (time read, stamina, extra stamina): Live.stamina
 
     def _k(self, name):

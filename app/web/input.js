@@ -30,9 +30,11 @@ addEventListener('mouseup', (e) => {
   canvas.classList.remove('drag');
 });
 
+// On the layer it was chosen on: the game plays it for a pin seen from another layer too, where the pin is the shown
+// layer's small one (seen on the game, 2026-12-21: the map on the Depths, a surface pin chosen with A).
 function decideEffect() {
   const m = state.selected >= 0 ? state.markers[state.selected] : null;
-  if (m) addWarp(m.pos[0], m.pos[2], m.layer, 'decide');
+  if (m) addWarp(m.pos[0], m.pos[2], otherLayer(m) ? state.layer : m.layer, 'decide');
 }
 canvas.addEventListener('mousemove', (e) => {
   state.mouse = [e.clientX, e.clientY];

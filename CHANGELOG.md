@@ -8,17 +8,22 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Your pins on every layer, as on the game's map:** a pin now shows on the Sky, Surface and Depths maps alike, at
   full size with its beam on its own layer and as the game's smaller pin on the others (it showed only on one). Stamps
   stay on their own layer, as in the game. A pin in the Depths below the surface's level is the Depths' (an old pin of
-  the app's over a Depths black area was taken for a surface pin).
+  the app's over a Depths black area was taken for a surface pin). Clicking a pin shown small from another layer now
+  plays its flash there, as the game's map does.
 - **Pins only where the game takes them:** the app's Stamp Box no longer places a pin where the game's own map would
   refuse one, on the Depths' black areas or over the sky's open air, and says why (it placed them at a made-up height).
+  Stamps still go anywhere, as the game's own Stamp Box takes them there too.
 - **The stamina wheel's yellow extra wheels, red stretch and flash, as in the game:** the Link card's wheel now shows the
   extra stamina Enduring food and elixirs give as the game's own yellow wheels beside it (two at most), the red stretch
   at the end of the arc while Link sprints, climbs or swims (as long as the game's own, which follows the frame rate),
   and the white flash when the wheel fills. All from the game's own HUD parts and code (the stretch from the game's frame
   time, read live).
 - **Pins and stamps from the game at once:** a stamp or pin set or removed on the game's map shows on the app's map a
-  frame or two after the game has it, about 20 ms (it came up to a second later, 0.4 s on average). The app now looks
-  at them 30 times a second, which costs about 0.2% of a core.
+  frame or two after the game has it, about 20 ms for a stamp and 35 ms for a pin (it came up to a second later, 0.4 s
+  on average). The app now looks at them 30 times a second, which costs about 0.2% of a core.
+- **A pin's rings at the Stamp Box's Set, as in the game:** while you choose in the game's own Stamp Box, the pin it
+  shows fades in on the app's map with no rings, as on the game's map, and the rings play when you press Set (they
+  played as soon as the box showed the pin, again for each colour you moved through, and even when you cancelled).
 - **Stamps without the yellow rim:** the sword, heart and the other stamps showed a thin yellow line outside their dark
   outline when the map draws them smaller than the game does (any window lower than the game's at 4K). The icons'
   smaller sizes are now made from the game's picture the way the game's own would shrink, so a stamp's edge is its

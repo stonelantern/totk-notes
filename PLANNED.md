@@ -160,16 +160,20 @@ player adds fixes and features.
    2026-12-19). Every rule is found in the game's own files or code, then confirmed on the running game:
    a. Layers: the coloured pins show on every layer (Sky, Surface, Depths), stamps only on their own; a pin's placing
       animation also shows on another layer when the player switches layers while it plays. DONE 2026-12-19 (seen on
-      the game's map on each layer; docs/RESEARCH.md "Pins on every layer"), but for one gap: a pin's own layer between
-      the surface and the sky is the nearest ground, exact for pins the game's map sets, not for a scope pin
-      or an old app pin over the sky's open air; exact once the game's two height grids are read live (main+0x402180,
-      main+0x401ad0; found by signature for other builds).
+      the game's map on each layer; docs/RESEARCH.md "Pins on every layer"). The click flash on a pin seen from another
+      layer, which the game plays there too, DONE 2026-12-21 (`input.js decideEffect`, seen on the game). One gap waits
+      for a later release (judged 2026-12-21, "Open, in no release yet" below): a pin's own layer between the surface
+      and the sky is the nearest ground, exact for every pin the game's map sets, not for a scope's pin or an old app
+      pin over open air, and the app's own box takes a pin on 25 of the sky's 24,149 ground cells (0.1%) that the game
+      gives to the surface. Exact needs the game's two height grids, made at run time, read live with a signature of
+      their own: a piece of its own, not this release's.
    b. Where a pin can go: the game refuses a coloured pin on the Depths' black areas (under the surface's rivers). Its
       rule, and every other place on any layer where it refuses a pin or a stamp, in the app's own placing. DONE for
       pins 2026-12-19 (the game's code: ground under the spot on the shown layer, and the game's layer of it the shown
       one; the app's Stamp Box refuses the rest, but for sky ground the game gives to the surface, which needs the same
-      grids as a). Left: whether the game refuses a stamp anywhere (a stamp went on Depths
-      ground from the game's box; drive its box to a black area and the sky's open air with another key).
+      grids as a). Stamps DONE 2026-12-21: the game refuses a stamp nowhere its cursor goes (its own box set one on a
+      Depths black area and one over the sky's open air, its pin buttons greyed there), as the app's box already does;
+      `spike/test_marks.py` keeps the pins' rule off stamps.
    c. Stamina buffs: the yellow extra stamina wheels of Enduring food and elixirs, drawn as the game's HUD draws them
       (its part, likely `PaExtraStaminaGauge_00`, through the game's own shader, as `web/stamina.js` draws
       `PaStaminaGauge_00`); what `Live.stamina`'s `extra` holds; and every other stamina effect the HUD shows (the red
@@ -193,9 +197,13 @@ player adds fixes and features.
       and the page asks for them at once. Measured on the game's own map from the game's write: 55 to 773 ms (418 on
       average) before, 1 to 38 ms (17) after; the reader's CPU with Link still, the sampler's own time, 6.0% of a core
       for 1.3.0, 5.9% before, 6.0 to 6.2% after. A save loaded from the game's menu checked on the game (its marks and
-      play time change together). Left, small (judge with a and b's leftovers): the game writes the Stamp Box's choice
-      into its arrays as a preview, which the app now shows within 20 ms and for whose pin it plays the placing rings;
-      whether the game's own map plays them at the preview or only at the confirm is not seen yet.
+      play time change together). The Stamp Box's preview DONE 2026-12-21 (docs/RESEARCH.md "The Stamp Box's choice and
+      its Set"): the game's map fades a preview pin in (In) with no rings and plays the rings (Sp alone) at the box's
+      Set; the app read the preview as a pin placed and played both at once. It now reads whether the box is up (its
+      cursor's screen over the map's, in the UI manager's table) and plays the game's way; the marks' reply waits two of
+      the game's frames when the box or the pins change, as the box's cursor and preview come up to a frame apart, so a
+      pin change now comes 20 to 47 ms after the game's write (34 on average). Checked on the game: a preview and its
+      Set, a preview and a cancel, through a test server and the page.
    e. Pin icons: the stamps (the sword and the other symbols; the player, 2026-12-20: not the coloured pins) showed a
       one-pixel yellow outline outside the icon's own. Every map icon as the game's, compared against the game's map.
       DONE 2026-12-21 (docs/RESEARCH.md "Icon textures' smaller levels"): every texture of the game's layout bank has
@@ -247,7 +255,9 @@ review's rule, met: the reader is 7.2% of a core after its rework of 2026-12-18,
 stays in Python: docs/RESEARCH.md "The live readings' two paces"); the stream sending only what changed in a reading
 (about 2% of a core with Link moving: 100 readings a second of 1.3 KB, every value each time); the offline checks run by
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
-first full build (55 to 75 s) before any change to it; the stamina wheel's red sprint stretch, flash when full and the
+first full build (55 to 75 s) before any change to it; a pin's own layer between the surface and the sky exact (1.4.0 a's
+gap: the game's two height grids at main+0x402180 / main+0x401ad0, made at run time, read live with a signature, their
+sampling read from the game's code; docs/RESEARCH.md "Pins on every layer"); the stamina wheel's red sprint stretch, flash when full and the
 extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
 sprints; menus by W A S D, E (A) and Left Shift (B), R for the next menu tab (docs/RESEARCH.md "Link's stamina"). Parked: the Korok effects as they
