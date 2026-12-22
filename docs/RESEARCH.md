@@ -644,7 +644,8 @@ keys; the recomp's default keys are in `runtime/libtotkrt-v2.a`, `input_map.o`: 
 - Pane origins: the view cone's picture has its origin at its bottom edge, so the cone's tip sits on Link.
 - Place names: `PaAppMapName_00`, fonts `nintendo_NTLG-DB` and `Nin-ZeldaBotW-Ancient`; which places are named, and
   how, comes from the location table `RSDB/Location` (category, parent, icon override), and where from the place's
-  marker for the map's zoom level (`IsTargetZoomLevelNear` at the game's opening zoom, matched to the pixel).
+  marker for the map's zoom level (`IsTargetZoomLevelNear` at the game's opening zoom, matched to the pixel). How the app
+  draws them: "The names, alike at every fraction of a pixel", below.
 - The camera: 12 bytes after the position in `[main+0x3a757f0]+0x2c8`; it circles Link at a fixed distance when
   the camera turns (checked by turning it).
 
@@ -1372,6 +1373,73 @@ graphics card (totknotes.py SOFTWARE_ARGS) it takes 72 ms against 52 for the til
 40 close up (where the old drawing also drew each tile under its pieces); summing everything had made that 120. Not known: how
 the game itself smooths across its tiles' borders (a frame dump of its map would say). The measuring was done in a hidden
 Chrome driven over its debugging port by node (`spike/test_tilesgpu.js` does the same with made-up pictures).
+
+### The names, alike at every fraction of a pixel (`web/markers.js labelPicture`, `web/gl.js nameTexture`, 2026-12-22)
+
+The player saw "similar behavior to the map tile issue" in the places' names (2026-12-21): they shimmered while the map
+followed Link. Each was a picture of its text as fine as the screen, put where its place came, mostly at a fraction of a
+pixel. Measured on frames read back from the page in a hidden Chrome (1400 x 900 at 150%), names alone on flat ground, at 16
+fractions of a pixel and 16 zooms (0.045 to 6), against the same text drawn eight times finer and averaged under each
+pixel. "Flicker" is how much a point that moves along with the name changes for an eye that blurs half a pixel (0.8 of
+one), in % of the letters' contrast.
+
+| | before | now | drawn exactly |
+|---|---|---|---|
+| light, least to most | 4.2 to 6.4% | 0.1% | 0 |
+| sharpness (its light squared), least to most | 6.6 to 10.3% | 0.4 to 0.5% | 0.3 to 0.7% |
+| edges (steps from pixel to pixel; three names), around their mean | 87 to 120% | 97 to 105% | 99 to 101% |
+| flicker | 1.8 to 2.2% (1.2 to 1.5%) | 0.8 to 0.9% (0.3%) | |
+
+It was the same at every zoom, as a name's picture is, and at 100, 125 and 200% and in windows of 640 x 520 and 2560 x 1440
+(least at 200%: 1.6 and 2.5%). Followed past Crenel Peak in the page's own loop, 5 and 12 units a second, at 30 fps and
+Unlocked: light 5.8 to 6.5% and edges 87 to 124% before, 0.1% and 98 to 104% now. Two causes:
+
+- A picture's colour and its alpha are smoothed apart. Between two texels a letter's edge took in the black of the empty
+  texel beside it, so a name lost its light halfway from one pixel to the next and had it back there.
+- A picture as fine as the screen is sharp where its texels meet the pixels, and the average of two or four of them
+  everywhere else.
+
+A name's picture now holds no colours but two shares a texel: how much of it the letters cover, and how much their dark
+edge (RG8; the shader gives them their colours). Shares can be smoothed, so the light stays. It is three times finer than the
+screen, and each texel is already the average over a pixel's width, taken twice, so one reading a pixel gives what lies
+under it. Tried and left: a finer picture read four times a pixel (light up to 4%), averaged once (flicker 1.5 to 1.8%),
+twice finer (edges 94 to 110%).
+
+The dark edge was drawn at 60%, and the smoothing put as much black again round every letter: with that gone, names
+weighed 11 to 17% less on pale ground. It is now opaque, as the layout's black colour (30, 20, 0, 255) is, and a name
+weighs what it did within 2% on pale ground and on dark (on pale ground within 3% outside its letters, on their rims and
+inside them alike). The browser draws small letters bolder than large ones, 5 to 24% as fine as the screen and 1 to 5% three
+times finer, and by how light their colour is: green as in the names' own colour, red 3% thinner. It also puts a text's line
+on whole pixels of its canvas: names stood up to half a pixel off their place, now a sixth.
+
+Names do not come and go as the map moves: over 200 places at 7 zooms the set and its places never changed. Zooming, one of
+135 (Quarry Ruins) goes and comes back once, as a name left out for one neighbour makes room for another. The browser's own
+smaller levels had no part in it: names are read at their full size.
+
+Pictures are made only for names in view, a frame's time at a time with the tiles', and those out of view are let go of
+past 64 MB. RTX 3090, a dense view of 44 names: a frame's names take 0.4 ms (0.6 before), the first frame of a view 30 to
+72 ms (145 to 182 before, when all 461 of the layer were drawn; 270 in a 2560 x 1440 window, where the names now come over
+five to seven frames of about 30 ms), 10 MB on the card (43 MB in that window). Without a graphics card a frame's names take
+6 to 7 ms (7 to 17 before), and a view's first names four or five frames of 94 to 198 ms (one of 237 to 309 before; a frame
+without names is 65).
+
+The names' size follows the window's height, so while that is dragged every name has another size in each frame, more than
+their pictures can be made in. A name's last picture then stands in, stretched, until its own is made; before it did, 17% of
+the names in view were missing in a frame at 30 fps and 73% Unlocked (42 and 84% at worst; found by the reviewer).
+
+Not known: whether the game draws the names' outline hard. Their font (`NormalS_00.bfcpx`) has a border of its own, 2 at size
+30, where the app draws a soft edge; a frame dump of the game's map would say.
+
+Found on the way and left as they are (2026-12-22):
+- The icons keep their light (within 1%, the Bubbul gems 2.4%), but the ones kept as pictures as fine as the screen lose and
+  regain sharpness as the names did: the Koroks' edges 84 to 135% of their mean, the gems' 54 to 232% (layout icons, as the
+  caves, 97 to 104%).
+- The map's canvas can be a pixel larger or smaller than its place on the screen (`gl.js resize`): `clientWidth` is rounded
+  to whole CSS pixels. Asked of the browser for 140 widths each, it is a pixel off at one in three at 150%, one in two at
+  200%, one in five at 125%, three in seven at 175%, none at 100%; heights alike. The browser then fits the whole map to its
+  place: 2,099 pixels shown on 2,098 left 69% of the steps from pixel to pixel across the middle of the window and 95% at
+  its sides (2,097 on 2,097: 100% all over). It stays put as the map moves, so nothing pulses. `getBoundingClientRect`
+  times the scaling, rounded, was right at every one of those widths.
 
 ## Reading the game's code (`spike/xref.py`)
 

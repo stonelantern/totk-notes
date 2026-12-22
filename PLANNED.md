@@ -244,6 +244,16 @@ player adds fixes and features.
       after 2 seconds of the server being busy. Likely also why gl.js did not come on 2026-12-07. DONE 2026-12-21: 128 may
       wait (`server.Server.request_queue_size`), and a page that misses a script loads itself again (`web/prefs.js
       lostScripts`), seen in a hidden browser with one script withheld; `spike/test_http.py`, `spike/test_lostscripts.js`.
+   i. The places' names gliding with the map (the player, 2026-12-21: "similar behavior to the map tile issue"). BUILT
+      2026-12-22 (docs/RESEARCH.md "The names, alike at every fraction of a pixel"): a name's picture holds how much of each
+      texel its letters and their dark edge cover, three times finer than the screen and averaged, instead of coloured
+      letters as fine as the screen. At 16 zooms and 16 fractions of a pixel a name's light changed by 4 to 6% and its
+      sharpness by 7 to 10%, now by 0.1% and 0.5%, at no more cost a frame, with or without a graphics card. Its look is
+      kept (the same weight on pale and dark ground within 2%). The reviewer's findings fixed (names missing while the
+      window's height was dragged; a font that fails to load). `spike/test_placenames.js` and, on a real graphics card,
+      `spike/test_placenamesgpu.js` (63 planted bugs caught). To be seen by the player in the app. Two faults found on the
+      way wait for a later release ("Open, in no release yet" below): the map a little soft at some window sizes, and the
+      Koroks' and Bubbul gems' sharpness changing as they move.
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -263,7 +273,11 @@ stays in Python: docs/RESEARCH.md "The live readings' two paces"); the stream se
 GitHub Actions on every push (the checks that need the game's files skip when `cache/` is missing); a profile of the
 first full build (55 to 75 s) before any change to it; a pin's own layer between the surface and the sky exact (1.4.0 a's
 gap: the game's two height grids at main+0x402180 / main+0x401ad0, made at run time, read live with a signature, their
-sampling read from the game's code; docs/RESEARCH.md "Pins on every layer"); the stamina wheel's red sprint stretch, flash when full and the
+sampling read from the game's code; docs/RESEARCH.md "Pins on every layer"); the map's canvas exactly as large as its place
+on the screen (at 150% it is a pixel too large at one window width and one height in three, at 200% at one in two, and the
+middle of the whole map keeps 69% of its sharpness across), and the Koroks', Korok friends' and Bubbul gems' pictures
+steady as they move, as the names' are now (both measured 2026-12-22, docs/RESEARCH.md "The names, alike at every fraction
+of a pixel"); the stamina wheel's red sprint stretch, flash when full and the
 extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
 sprints; menus by W A S D, E (A) and Left Shift (B), R for the next menu tab (docs/RESEARCH.md "Link's stamina"). Parked: the Korok effects as they

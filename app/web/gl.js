@@ -148,7 +148,7 @@ const GLR = (() => {
   let dpr = 1, viewW = 1, viewH = 1;
   const samplers = {};
   const textures = new Map();                 // url -> {tex, ok, w, h}
-  const canvasTex = new WeakMap();            // canvas / image element -> {tex, version}
+  const canvasTex = new WeakMap();            // canvas / image element -> {tex, version} (a name's picture: itself, nameTexture)
   let white1 = null;
   // Blend modes: normal (source alpha over), add (source x alpha added), light (the view cone's material, Add /
   // DestColor / SrcAlpha: with its white texture the destination times (1 + alpha), as the game's map draws it into
@@ -179,12 +179,13 @@ const GLR = (() => {
   // vP: x the picture's alpha (pane alpha x the map's own fading), y the combiner mode: 0 one texture, 1 Replace /
   // Modulate (the cloud noise layers), 2 Add / Replace (the beam rings), 5 Add / Modulate, 6 Modulate / Modulate (the
   // dungeon map's background, dungeon.js), 3 Add / Modulate twice
-  // (three textures), 4 a plain picture (colour x white, used for labels and sprites), 7 the inside of a cell of the
+  // (three textures), 4 a plain picture (colour x white, used for sprites), 7 the inside of a cell of the
   // map (mapCell: vBlack.z the level, 1.4 being 0.6 of level 1 and 0.4 of level 2), 8 its edge (vUv1 the place in the
   // cell, 0 to 1 and past it; vBlack the two levels' texels a side and which they are, vP.x the second one's part; vWhite 1
   // on the sides where the map ends), 9 the edges' sum put on the map (vBlack the map's ground), divided by the shares'
-  // own sum, which rounding leaves a hair off one; z 1 for a material with
-  // thresholding alpha interpolation (flag bit 18: the beam rings of the warp, the quest marker, an icon chosen and
+  // own sum, which rounding leaves a hair off one, 10 a line of a place's name (nameLine: its picture's green is how much
+  // of a pixel the letters cover, its red how much their dark edge does; vWhite and vBlack those two's colours); z 1 for a
+  // material with thresholding alpha interpolation (flag bit 18: the beam rings of the warp, the quest marker, an icon chosen and
   // the other icons' rings): its alpha is how far the combined alpha lies from black's alpha to white's, clamped, so
   // as black's alpha rises in their animations the fainter stretches of the ring drop out first and it breaks into
   // dashes instead of fading evenly.
@@ -227,6 +228,12 @@ const GLR = (() => {
     if (mode == 9) {
       vec4 c = texelFetch(uT0, ivec2(gl_FragCoord.xy), 0);
       o = vec4(c.a > 0.98 ? c.rgb / c.a : c.rgb + vBlack.rgb * (1.0 - c.a), 1.0);
+      return;
+    }
+    if (mode == 10) {
+      vec2 part = textureLod(uT0, vUv0, 0.0).rg;
+      float all = part.r + part.g;
+      o = vec4((vBlack.rgb * part.r + vWhite.rgb * part.g) / max(all, 0.0001), all * vP.x);
       return;
     }
     vec4 a = texture(uT0, vUv0);
@@ -284,8 +291,9 @@ const GLR = (() => {
   function setup() {
     prog = program(VS, FS);
     present = program(PVS, PFS);
-    // (and mapTexture's: one that does not compile stops the start, which says so, and not the first tile)
+    // (and mapTexture's and nameTexture's: one that does not compile stops the start, which says so, and not the first tile)
     halfProg = program(PVS, HALF_FS);
+    nameProg = program(PVS, NAME_FS);
     halfFbo = gl.createFramebuffer();
     vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -561,16 +569,21 @@ const GLR = (() => {
     }
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, MAP_LEVELS - 1);
-    // Back to the frame being drawn (its quads wait in `data`; flush sets their textures and blend).
+    backToFrame();
+    const e = { tex, w, h, version: 0 };
+    canvasTex.set(src, e);
+    return e;
+  }
+
+  // Back to the frame being drawn, from a texture made in the middle of it (its quads wait in `data`; flush sets their
+  // textures and blend).
+  function backToFrame() {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.viewport(0, 0, fboW, fboH);
     gl.enable(gl.BLEND);
     gl.useProgram(prog);
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    const e = { tex, w, h, version: 0 };
-    canvasTex.set(src, e);
-    return e;
   }
 
   // How a level of `texels` a cell's side is read at `per` texels a device pixel: between its smaller levels m and m + 1,
@@ -658,6 +671,68 @@ const GLR = (() => {
     const a = margin, b = 1 - margin;
     use([entry.tex, null, null], [0, 0, 0], 'normal');
     put([x0, y0, x1, y0, x0, y1, x1, y1], [[a, a, b, a, a, b, b, b]], ONE, ZERO, 1, 4, false);
+    if (quads >= MAX_QUADS) flush();
+  }
+
+  // ---- the places' names (markers.js labelPicture draws their text, mapgl.js drawLabelsGL puts them on the map). Each was a
+  // picture of its text as fine as the screen, drawn where its place came, mostly at a fraction of a pixel, and it pulsed
+  // as the map moved with Link (the player, 2026-12-21; docs/RESEARCH.md "The names, alike at every fraction of a pixel"):
+  //  - a picture's colour and its alpha are smoothed apart, so between two texels a letter's edge took in the black of the
+  //    empty one beside it: the name lost 5% of its light halfway from one pixel to the next, and had it back there.
+  //  - it was sharp where its texels met the screen's pixels, and everywhere else the average of two or four of them.
+  // So a name's picture has no colours: it holds how much of each texel the letters cover (green) and how much of it their
+  // dark edge does (red), and the shader gives the two their colours (mode 10). Parts can be smoothed: the light is the same
+  // wherever the name stands. And it is NAME_FINER times finer than the screen, with each texel already the average over
+  // a pixel's width round it, taken twice (NAME_FS), so one reading gives a screen pixel what lies under it. Taken once,
+  // single points of a moving name still flickered nearly twice as much. Twice, a name's edges are 6 to 7% crisper than they
+  // were on average, and stay so within 5% wherever it stands (20% before; 10% were it two times finer instead of three).
+  const NAME_FINER = 3;
+  let nameProg = null, nameInk = null;
+  // (the average of n texels, averaged over n texels again: n - |i| parts of n x n of the i-th texel either side, each way)
+  const NAME_FS = `#version 300 es
+  precision highp float; precision highp int;
+  uniform sampler2D uT; out vec4 o;
+  void main() {
+    const int n = ${NAME_FINER};
+    vec4 s = vec4(0.0);
+    for (int j = 1 - n; j < n; j++) for (int i = 1 - n; i < n; i++)
+      s += texelFetch(uT, ivec2(gl_FragCoord.xy) + ivec2(i, j), 0) * float((n - abs(i)) * (n - abs(j)));
+    o = s / float(n * n * n * n);
+  }`;
+  // A name's picture from its text as drawn on a canvas: on black, the letters in green, their dark edge under them in red,
+  // with two texels and more of black all round.
+  function nameTexture(src) {
+    const tex = gl.createTexture(), w = src.width, h = src.height;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindSampler(0, null);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, halfFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (!nameInk) nameInk = gl.createTexture();         // (the text as drawn goes through this one, name after name)
+    gl.bindTexture(gl.TEXTURE_2D, nameInk);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);        // (it has no smaller levels)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.useProgram(nameProg);
+    gl.uniform1i(gl.getUniformLocation(nameProg, 'uT'), 0);
+    gl.bindVertexArray(quadVao);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    backToFrame();
+    const e = { tex, w, h };
+    canvasTex.set(e, e);              // (release finds it by itself: its canvas is drawn over for the next name)
+    return e;
+  }
+  // A line of a name: the strip of its picture w x h texels large from the row `row` down, its corner at (x, y) in CSS
+  // pixels and `per` texels to one of them, its letters and their edge in these colours (linear).
+  function nameLine(entry, x, y, row, w, h, per, color, edge) {
+    const x1 = x + w / per, y1 = y + h / per;
+    const u = w / entry.w, v0 = row / entry.h, v1 = (row + h) / entry.h;
+    use([entry.tex, null, null], [0, 0, 0], 'normal');
+    put([x, y, x1, y, x, y1, x1, y1], [[0, v0, u, v0, 0, v1, u, v1]], color, edge, 1, 10, false);
     if (quads >= MAX_QUADS) flush();
   }
 
@@ -919,7 +994,7 @@ const GLR = (() => {
     gl.bindVertexArray(null);
   }
 
-  return { init, begin, end, picture, mapTexture, mapReading, mapBegin, mapCell, mapEnd, mapCover, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
+  return { init, begin, end, picture, mapTexture, mapReading, mapBegin, mapCell, mapEnd, mapCover, NAME_FINER, nameTexture, nameLine, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
            pathBegin, pathLines, pathEnd,
            get ok() { return !!gl; }, get format() { return fboFormat; }, get failure() { return failure; } };
 })();

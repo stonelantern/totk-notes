@@ -8,6 +8,7 @@
 //                                            cut out of the file as they stand: app.js runs the whole page at load. A
 //                                            name that is not found stops the check (a move or a rename in app.js must
 //                                            fail it loudly, not skip it).
+//   cutParts(files, names)                   the same declarations as text, to run elsewhere (gpukit.js: a real browser)
 // check(name, ok, got) and done() print as the Python checks do (testkit.py).
 'use strict';
 const fs = require('fs');
@@ -75,7 +76,7 @@ function statementEnd(src, i, isFunction) {
   throw new Error(`no end found for the declaration at ${src.slice(i, i + 40)}`);
 }
 
-function loadParts(files, names, globals = {}) {
+function cutParts(files, names) {
   // (files: one script or several, as the page is split by feature: each name is looked for in each, in order)
   const sources = [].concat(files).map((f) => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
   const parts = [];
@@ -95,8 +96,11 @@ function loadParts(files, names, globals = {}) {
     parts.push(part);
   }
   // (let and const become var: the check sets them from outside, as the page's other code does)
-  const code = parts.map((p) => p.replace(/^(const|let)\s/, 'var ')).join('\n\n');
-  return run(sandbox(globals), code, [].concat(files).join('+'), names);
+  return parts.map((p) => p.replace(/^(const|let)\s/, 'var ')).join('\n\n');
 }
 
-module.exports = { check, done, loadScript, loadParts };
+function loadParts(files, names, globals = {}) {
+  return run(sandbox(globals), cutParts(files, names), [].concat(files).join('+'), names);
+}
+
+module.exports = { check, done, loadScript, loadParts, cutParts };

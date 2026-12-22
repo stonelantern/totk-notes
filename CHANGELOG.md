@@ -42,6 +42,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   could be refused one of its files, and the map stopped with "The map's data did not load: placeIcon is not defined", or
   "The map did not load". The app now keeps such requests waiting instead, and a window that still misses a piece loads
   itself again.
+- **Place names that glide with the map:** while the map followed Link, the places' names shimmered: between two pixels
+  of the screen each lost some of its light and sharpness, and had them back at the next. They now keep both wherever they
+  stand, at every zoom, moving or still, in the same letters, sizes and colours. A zoom that brings many names into view no
+  longer stops the map for a moment.
 
 ## 1.3.0 (2026-12-18)
 

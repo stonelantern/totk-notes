@@ -854,11 +854,19 @@ async function main() {
   setTimeout(warmTextures, 1200);
   setTimeout(warmTextures, 6000);     // the pictures that had not arrived yet the first time
   if (!COMPACT) setTimeout(loadUpdate, 3000);     // (the update check: after the map's own start)
-  // Labels are drawn once into sprites: those drawn before the game's fonts arrived are drawn again.
-  Promise.all([document.fonts.load('30px NTLG'), document.fonts.load('20px Hylian'), document.fonts.ready]).then(() => {
-    dropSprites(labelSprites);
+  watchFonts();
+}
+
+// The places' names and the legend's pictures are measured and drawn once: what was done before the game's fonts arrived is
+// done again. The names as each of their two arrives: were one of them to fail, text in the other would stay as it was
+// measured without it, its words over each other or cut off.
+function watchFonts() {
+  const names = ['30px NTLG', '20px Hylian'].map((font) => document.fonts.load(font).then(() => {
+    remeasureLabels();
+    draw();
+  }, (e) => console.error(e)));
+  Promise.all([...names, document.fonts.ready]).then(() => {
     legendCanvases.clear();
-    labelLayout.key = '';
     renderFilters();
     draw();
   });

@@ -1,24 +1,13 @@
 // Draws the map's cells on a real graphics card (gl.js mapTexture, mapReading, mapCell, mapCover) and compares them with
 // the same picture drawn whole: a map cut into cells must look as if it were not. gl.js runs alone, with made-up pictures,
-// in a hidden Chrome or Edge with an empty profile of its own (removed after); on a computer with neither it says so and
-// checks nothing.
+// in a hidden browser (gpukit.js; without one nothing is checked, and it says so).
 //
 //   node spike/test_tilesgpu.js        (spike/run_tests.py runs it with the others)
 'use strict';
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
 const { check, done } = require('./jskit');
-
-const env = process.env, under = (root, p) => root && path.join(root, p);
-const exe = [under(env.ProgramFiles, 'Google/Chrome/Application/chrome.exe'), under(env['ProgramFiles(x86)'], 'Google/Chrome/Application/chrome.exe'),
-             under(env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'), under(env['ProgramFiles(x86)'], 'Microsoft/Edge/Application/msedge.exe'),
-             under(env.ProgramFiles, 'Microsoft/Edge/Application/msedge.exe')].find((p) => p && fs.existsSync(p));
-if (!exe || typeof WebSocket === 'undefined') {
-  console.log(`not checked: no ${exe ? 'WebSocket in this node' : 'Chrome or Edge on this computer'}`);
-  process.exit(0);
-}
+const { onCard } = require('./gpukit');
 
 // Runs in the page. Colours are 0 to 255 as the screen gets them; a difference is the largest of the three channels'.
 async function inPage() {
@@ -107,32 +96,7 @@ async function inPage() {
 }
 
 (async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'totknotes-test-gpu-'));
-  const browser = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-                              '--disable-sync', '--disable-background-networking', '--disable-component-update', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
-  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-  // (a page that never answers must not leave the browser running)
-  const late = setTimeout(() => { browser.kill(); check('the browser answers within 40 seconds', false); done(); }, 40000);
-  let r = null, ws = null, n = 0;
-  const waits = new Map(), send = (method, params = {}) => new Promise((ok) => { waits.set(++n, ok); ws.send(JSON.stringify({ id: n, method, params })); });
-  try {
-    let port = 0;
-    for (let i = 0; i < 200 && !port; i++) { await nap(50); try { port = +fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (e) { /* not up yet */ } }
-    let page = null;
-    for (let i = 0; i < 100 && !page; i++) { try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'page'); } catch (e) { /* not up yet */ } if (!page) await nap(50); }
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection to the browser')); });
-    ws.onmessage = (m) => { const d = JSON.parse(m.data); if (waits.has(d.id)) { waits.get(d.id)(d.result); waits.delete(d.id); } };
-    const src = await send('Runtime.evaluate', { expression: fs.readFileSync(path.join(__dirname, '..', 'app', 'web', 'gl.js'), 'utf8') });
-    if (src.exceptionDetails) throw new Error(`gl.js: ${src.exceptionDetails.exception.description}`);
-    const got = await send('Runtime.evaluate', { expression: `(${inPage})()`, awaitPromise: true, returnByValue: true });
-    r = got.exceptionDetails ? { threw: got.exceptionDetails.exception.description } : got.result.value;
-  } catch (e) { r = { threw: String(e) }; }
-  if (ws && ws.readyState === 1) { send('Browser.close'); await nap(300); }
-  browser.kill();
-  for (let i = 0; i < 40; i++) { try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch (e) { await nap(100); } }
-  clearTimeout(late);
-  if (r.none && r.none.startsWith('no WebGL2 context')) { console.log(`not checked: ${r.none}`); process.exit(0); }
+  const r = await onCard(fs.readFileSync(path.join(__dirname, '..', 'app', 'web', 'gl.js'), 'utf8'), inPage);
   if (!check('the map\'s drawing starts (its shaders compile)', !r.none, r.none)) done();
   if (!check('the page ran it', !r.threw, r.threw)) done();
   check('no graphics error', !r.error);

@@ -443,7 +443,8 @@ function fxWarm(item, c, r, first, level, sx, sy, size, w, h) {
 // uploads 90 of its 92.5 ms). A frame uploads tiles until TILE_UPLOAD_MS of uploading (the first one always), the
 // rest wait for the next frames; meanwhile the coarser tile shows in their place, as while a tile loads. The coarser
 // tile itself is never held back (the map would show a hole). The budget leaves a frame of the 30 fps limit (33 ms)
-// room for the rest of its drawing; Unlocked, frames come at the display's rate, so less of it is spent.
+// room for the rest of its drawing; Unlocked, frames come at the display's rate, so less of it is spent. (The places' names
+// take what is left of twice this: drawLabelsGL.)
 const TILE_UPLOAD_MS = { '30': 12, max: 6 };
 const tileUploads = { ms: 0, n: 0, waiting: false };
 // (make: how the picture is put there; the temples' maps, drawn turned and at any size, take pictureTexture)
@@ -752,15 +753,36 @@ function drawGeoglyphsGL() {
   }
 }
 
+// The places' names (markers.js labelLook), each where its place comes, to the fraction of a pixel. A zoom that brings many into
+// view makes their pictures over a few frames: 70 of them in one held up a 4K window for 100 ms (2026-12-22).
+// A frame spends twice TILE_UPLOAD_MS on them and the tiles together, the tiles first. Until a name's own is made, the picture
+// it had at another size is shown at this one.
+const LABEL_EDGE = [...LABEL.shadow.map((v) => v / 255), 0];
+let labelFrame = 0;
 function drawLabelsGL(w, h) {
   if (state.solo ? state.solo !== 'location' : !state.enabled.location) return;
-  const k = iconScale();
-  for (const [m, style, px, pz] of layoutLabels(k)) {
+  const most = 2 * TILE_UPLOAD_MS[fpsPref === 'max' ? 'max' : '30'] - tileUploads.ms;
+  let ms = 0, made = 0, waiting = false;
+  labelFrame++;
+  for (const [, e, px, pz] of layoutLabels(iconScale())) {
     const [x, y] = toScreen(px, pz);
-    const s = labelSprite(m.name, k, style);
-    if (x + s.w / 2 < 0 || x - s.w / 2 > w || y + s.h < 0 || y - s.h > h) continue;
-    GLR.picture(GLR.pictureTexture(s), x - s.w / 2, y - s.cy, s.w, s.h);
+    if (x + e.box[2] < 0 || x + e.box[0] > w || y + e.box[3] < 0 || y + e.box[1] > h) continue;
+    if (!e.picture && (!made || ms < most)) {
+      const t0 = performance.now();
+      labelPicture(e);
+      ms += performance.now() - t0;
+      made++;
+    }
+    const own = !!e.picture, p = own ? e : e.was;
+    if (!own) waiting = true;
+    if (!p || !p.picture) continue;
+    p.drawn = labelFrame;
+    const per = own ? p.per : p.per * p.k / e.k;           // (its texels a CSS pixel as shown)
+    for (const l of p.lines) GLR.nameLine(p.picture, x + l.left / per, y + l.top / per, l.row, l.w, l.h, per, l.color, LABEL_EDGE);
   }
+  if (waiting) draw();
+  if (labelTexels <= LABEL_TEXELS) return;
+  for (const e of labelLooks.values()) for (const p of [e, e.was]) if (p && p.drawn !== labelFrame) dropLabelPicture(p);
 }
 
 // Every icon: those of one look together, picture by picture, so each texture is bound once for all of them; done

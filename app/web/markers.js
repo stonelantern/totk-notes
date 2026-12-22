@@ -604,57 +604,105 @@ function labelStyle(m) {
   return 'normal';
 }
 
-const labelSprites = new Map();     // name|style|scale -> canvas, drawn once and copied: labels move like icons
+// How a name looks at the size names have now (labelLook), measured once, with its picture (labelPicture), drawn once it comes
+// into view: by name and style.
+const labelLooks = new Map();
 let labelLayout = { key: '', shown: [] };
+const labelPen = document.createElement('canvas').getContext('2d');       // measures the text, and draws it
+// The names' pictures hold this many texels in all (two bytes each), and may hold so many before those out of view are let go
+// of (mapgl.js drawLabelsGL): 64 MB. A name takes 140,000 in a window 900 pixels high at 150%, 330,000 on a 4K screen.
+let labelTexels = 0;
+const LABEL_TEXELS = 32e6;
 
-function labelSprite(name, k, styleName = 'normal') {
-  const key = `${name}|${styleName}|${k.toFixed(3)}`;
-  let c = labelSprites.get(key);
-  if (c) return c;
-  const st = LABEL_STYLES[styleName];
-  const dpr = devicePixelRatio, fs = st.size * k, as = st.ancientSize * k;
-  const g0 = document.createElement('canvas').getContext('2d');
-  g0.font = `${fs}px NTLG, Rodin, sans-serif`;
-  const tw = g0.measureText(name).width;
-  g0.font = `${as}px Hylian, sans-serif`;
-  // The Hylian font draws a space as a bar; the game's line leaves a gap between words.
-  const words = name.toUpperCase().split(' '), gap = as * 0.5;
-  const aw = as ? words.reduce((t, wd) => t + g0.measureText(wd).width, 0) + gap * (words.length - 1) : 0;
-  const w = Math.ceil(Math.max(tw, aw) + 8), h = Math.ceil(fs + st.ancientDy * k + as + 8);
-  c = document.createElement('canvas');
-  c.width = Math.ceil(w * dpr);
-  c.height = Math.ceil(h * dpr);
-  const g = c.getContext('2d');
-  g.scale(dpr, dpr);
-  g.textAlign = 'center';
+// width, up, down: how much room the name takes round its place's point when names are laid out (CSS pixels). lines: the
+// name, and the Hylian under it: what is written where (words: [text, x]; y; CSS pixels from the point), and the strip of
+// the name's picture that holds it: w x h texels from the row `row` down, whose corner lies left, top texels from the
+// point (`per` of them a CSS pixel). box: how far the strips reach from the point (left, top, right, bottom; CSS pixels).
+// was: its look before the window's height, the screen or the fonts changed, whose picture stands in, stretched, until this
+// one has its own (mapgl.js drawLabelsGL): names left out until then were gone while the window's height was dragged.
+function labelLook(name, k, styleName = 'normal') {
+  const key = `${name}|${styleName}`, per = devicePixelRatio * GLR.NAME_FINER, last = labelLooks.get(key);
+  if (last && last.k === k && last.per === per && !last.stale) return last;
+  const st = LABEL_STYLES[styleName], fs = st.size * k, as = st.ancientSize * k, g = labelPen;
+  const below = (st.below || 0) * k;            // (the place's point is at the name's middle; city names sit under their icon)
+  // Round the ink, a strip leaves room for the edge's blur (three of its standard deviations: k screen pixels each, labelPicture),
+  // for the averaging (gl.js nameTexture) and for the browser's rounding, a pixel each.
+  const pad = (3 * k + 2) * GLR.NAME_FINER;
+  const e = { k, per, width: 0, up: fs / 2 - below, down: fs / 2 + st.ancientDy * k + below + 4, lines: [], w: 0, h: 0,
+              box: [Infinity, Infinity, -Infinity, -Infinity], picture: null, drawn: 0, stale: false,
+              was: [last, last && last.was].find((o) => o && o.picture) || null };
+  g.textAlign = 'left';
   g.textBaseline = 'middle';
-  const rgb = (col) => `rgb(${col.map((v) => toSRGB(v / 255)).join(', ')})`;
-  // The faint dark edge the game's text has (its black colour, mostly transparent at the glyph's edge).
-  g.shadowColor = `rgba(${LABEL.shadow.map((v) => toSRGB(v / 255)).join(', ')}, 0.6)`;
-  g.shadowBlur = 2 * k;
-  const cy = fs / 2 + 4;
-  g.font = `${fs}px NTLG, Rodin, sans-serif`;
-  g.fillStyle = rgb(LABEL.color);
-  g.fillText(name, w / 2, cy);
-  if (as) {
-    g.font = `${as}px Hylian, sans-serif`;
-    g.fillStyle = rgb(LABEL.ancient);
-    g.textAlign = 'left';
-    let ax = w / 2 - aw / 2;
-    for (const wd of words) {
-      g.fillText(wd, ax, cy + st.ancientDy * k);
-      ax += g.measureText(wd).width + gap;
-    }
+  const line = (font, color, texts, gap, y) => {
+    g.font = font;
+    const m = texts.map((t) => g.measureText(t)), width = m.reduce((sum, t) => sum + t.width, 0) + gap * (texts.length - 1);
+    let x = -width / 2, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const words = texts.map((t, i) => {
+      const at = x;
+      x0 = Math.min(x0, at - m[i].actualBoundingBoxLeft);
+      y0 = Math.min(y0, y - m[i].actualBoundingBoxAscent);
+      x1 = Math.max(x1, at + m[i].actualBoundingBoxRight);
+      y1 = Math.max(y1, y + m[i].actualBoundingBoxDescent);
+      x += m[i].width + gap;
+      return [t, at];
+    });
+    const l = { font, words, y, color: [...color.map((v) => v / 255), 1], row: e.h,
+                left: Math.floor(x0 * per - pad), top: Math.floor(y0 * per - pad) };
+    l.w = Math.ceil(x1 * per + pad) - l.left;
+    l.h = Math.ceil(y1 * per + pad) - l.top;
+    e.lines.push(l);
+    e.w = Math.max(e.w, l.w);
+    e.h += l.h;
+    e.box = [Math.min(e.box[0], l.left / per), Math.min(e.box[1], l.top / per),
+             Math.max(e.box[2], (l.left + l.w) / per), Math.max(e.box[3], (l.top + l.h) / per)];
+    return width;
+  };
+  e.width = line(`${fs}px NTLG, Rodin, sans-serif`, LABEL.color, [name], 0, below);
+  // The Hylian font draws a space as a bar; the game's line leaves a gap between words.
+  if (as) line(`${as}px Hylian, sans-serif`, LABEL.ancient, name.toUpperCase().split(' '), as * 0.5, below + st.ancientDy * k);
+  labelLooks.set(key, e);
+  return e;
+}
+
+// A name's picture, drawn the first time it is asked for: gl.js nameTexture says what it holds and why. The letters are green
+// also because the browser draws them as bold as in their own colour (it thickens small text by how light its colour is: in
+// red they came out 3% thinner, measured 2026-12-22).
+function labelPicture(e) {
+  if (e.picture) return e.picture;
+  const g = labelPen;
+  g.canvas.width = e.w;            // (which empties the canvas and sets the pen back)
+  g.canvas.height = e.h;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, e.w, e.h);
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#0f0';
+  // The dark edge the game's text has: its layout's black colour, opaque there. (It was drawn at 60% until 2026-12-22, and the
+  // smoothing put as much black again round every letter: opaque and without that, a name weighs what it did, within 2% on
+  // pale ground and on dark.)
+  g.shadowColor = '#f00';
+  g.shadowBlur = 2 * e.k * GLR.NAME_FINER;
+  for (const l of e.lines) {
+    g.setTransform(e.per, 0, 0, e.per, -l.left, l.row - l.top);
+    g.font = l.font;
+    for (const [text, x] of l.words) g.fillText(text, x, l.y);
   }
-  c.w = w;
-  c.h = h;
-  // The place's point is at the name's middle; city names sit under their icon.
-  c.cy = cy - (st.below || 0) * k;
-  c.textWidth = tw;
-  c.textHeight = fs + st.ancientDy * k;
-  if (labelSprites.size > 2000) dropSprites(labelSprites);
-  labelSprites.set(key, c);
-  return c;
+  e.picture = GLR.nameTexture(g.canvas);
+  labelTexels += e.w * e.h;
+  if (e.was) dropLabelPicture(e.was);
+  e.was = null;
+  return e.picture;
+}
+function dropLabelPicture(e) {
+  if (!e.picture) return;
+  toRelease.push(e.picture);       // (freed once the frame being drawn is out: render)
+  e.picture = null;
+  labelTexels -= e.w * e.h;
+}
+// Every name to be measured and drawn again, as one of the game's fonts arrives (main.js watchFonts).
+function remeasureLabels() {
+  for (const e of labelLooks.values()) e.stale = true;
+  labelLayout = { key: '', shown: [] };
 }
 
 // Where a name sits: the place's marker for the map's zoom level when it has one (the game's opening zoom, 0.84
@@ -666,9 +714,10 @@ function labelPos(m) {
 }
 
 // Which names show: decided in map space for the current zoom, in the markers' fixed order, so panning (and following
-// Link) never changes the set; only zooming does.
+// Link) never changes the set; only zooming does. Measuring them is all it takes: a name's picture waits until it is in view
+// (drawing all of a layer's, 461 on the surface, held up the frame that first named them for 145 to 270 ms).
 function layoutLabels(k) {
-  const key = `${state.layer}|${state.scale.toFixed(5)}|${k}`;
+  const key = `${state.layer}|${state.scale.toFixed(5)}|${k}|${devicePixelRatio}`;
   if (labelLayout.key === key) return labelLayout.shown;
   const taken = [], shown = [];
   for (let i = 0; i < state.markers.length; i++) {
@@ -678,14 +727,13 @@ function layoutLabels(k) {
     if (!m.name.includes(' ') && /\d|_/.test(m.name)) continue;
     const style = labelStyle(m);
     if (!style) continue;
-    const s = labelSprite(m.name, k, style);
-    const hw = (s.textWidth / 2 + 6) / state.scale;
-    const top = (s.cy - 4) / state.scale, bottom = (s.textHeight - s.cy + 8) / state.scale;
+    const e = labelLook(m.name, k, style);
+    const hw = (e.width / 2 + 6) / state.scale;
     const [px, pz] = labelPos(m);
-    const box = [px - hw, pz - top, px + hw, pz + bottom];
+    const box = [px - hw, pz - e.up / state.scale, px + hw, pz + e.down / state.scale];
     if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     taken.push(box);
-    shown.push([m, style, px, pz]);
+    shown.push([m, e, px, pz]);
   }
   labelLayout = { key, shown };
   return shown;
