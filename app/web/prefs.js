@@ -6,6 +6,38 @@
 // through the storage event, as before.
 'use strict';
 
+// The scripts this window asked for and did not get (server.py Server.request_queue_size has the likeliest cause). The page
+// is then only half there: the map stopped with "placeIcon is not defined" when markers.js had not come (the player,
+// 2026-12-21), and another one would leave a feature out without a word. So the page is loaded again by itself, as it is
+// for gl.js (core.js, which has its own card: without it there is no map at all), and the app's log says what was missing.
+const lostScripts = [];
+const LOST_WAITS = [1.5, 3, 6];           // seconds before each new try
+const LOST_TRIES = 'totknotes.lostscripts';
+window.addEventListener('error', (e) => {
+  const src = e.target && e.target.tagName === 'SCRIPT' && e.target.getAttribute('src');
+  if (src && src !== 'gl.js') lostScripts.push(src);
+}, true);
+window.addEventListener('DOMContentLoaded', () => {
+  let tries = Infinity;                   // (no storage to count them in: none by itself, or it would never end)
+  try {
+    tries = Number(sessionStorage.getItem(LOST_TRIES)) || 0;
+    if (lostScripts.length) sessionStorage.setItem(LOST_TRIES, String(tries + 1)); else sessionStorage.removeItem(LOST_TRIES);
+  } catch (e) { tries = Infinity; }
+  if (!lostScripts.length) return;
+  const what = lostScripts.join(', '), again = tries < LOST_WAITS.length;
+  fetch('/api/pagelog', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ what: 'script', detail: `${what} did not load${Number.isFinite(tries) ? ` (start ${tries + 1})` : ''}` }) }).catch(() => {});
+  if (typeof showStop === 'function') {
+    if (again) showStop('Starting TotK Notes', 'A part of it did not arrive; trying again.');
+    else {
+      showStop('TotK Notes did not load fully', `This window did not get a part of it (${what}).`,
+               [['Try again', () => { try { sessionStorage.removeItem(LOST_TRIES); } catch (e) { /* (nothing kept) */ } location.reload(); }]],
+               'If it keeps happening, close TotK Notes and open it again.');
+    }
+  }
+  if (again) setTimeout(() => location.reload(), LOST_WAITS[tries] * 1000);
+});
+
 (() => {
   // Not kept: the time of the last ping, which only holds the two open windows off each other for 2 s.
   const LOCAL_ONLY = new Set(['totknotes.pingat', 'totknotes.leaveat']);

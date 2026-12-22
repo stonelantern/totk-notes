@@ -38,6 +38,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   The tiles are now drawn as the one picture they are, so nothing shows where two of them meet, at any zoom, still or
   moving. Thin lines are as even in the middle of a tile as at its edges, the Depths' cover no longer shakes against
   the map while it moves, and the next tiles are there before they come into view.
+- **A start that misses a piece mends itself:** at a busy start (both windows opening beside the running game) a window
+  could be refused one of its files, and the map stopped with "The map's data did not load: placeIcon is not defined", or
+  "The map did not load". The app now keeps such requests waiting instead, and a window that still misses a piece loads
+  itself again.
 
 ## 1.3.0 (2026-12-18)
 

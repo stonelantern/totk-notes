@@ -869,6 +869,7 @@ async function main() {
 if (GL_ON) {
   main().catch((e) => {
     console.error(e);
+    if (typeof lostScripts !== 'undefined' && lostScripts.length) return;        // (prefs.js loads the page again)
     showStop("The map's data did not load", `${e && e.message ? e.message : e}`, [['Try again', () => location.reload()]],
              'If it keeps happening, close TotK Notes and open it again.');
   });

@@ -239,6 +239,11 @@ player adds fixes and features.
       border's pixels were up to 55 levels of 255 off and are now off by no more than the rest of the map's (0 to 2).
       `spike/test_tileseams.js` and, on a real graphics card in a hidden browser, `spike/test_tilesgpu.js` (21 planted
       bugs caught). DONE: seen by the player in the app the same day ("way better").
+   h. "The map's data did not load: placeIcon is not defined" at a start (the player, 2026-12-21; Try again brought it).
+      A script had not come: the server let 5 connections wait where two windows make 12, and Windows refuses the rest
+      after 2 seconds of the server being busy. Likely also why gl.js did not come on 2026-12-07. DONE 2026-12-21: 128 may
+      wait (`server.Server.request_queue_size`), and a page that misses a script loads itself again (`web/prefs.js
+      lostScripts`), seen in a hidden browser with one script withheld; `spike/test_http.py`, `spike/test_lostscripts.js`.
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles

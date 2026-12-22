@@ -454,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
     # What the page may write in the log: why the map could not be drawn (core.js, gl.js GLR.failure). The window gives
     # no other trace of it, and a player once saw "The map cannot be drawn" at one start and not at the next
     # (2026-11-24): the report's log lines now say what the browser answered.
-    PAGELOG_WHAT = {'webgl'}
+    PAGELOG_WHAT = {'webgl', 'script'}
     PAGELOG_CHARS = 400
 
     def post_pagelog(self, q, p):
@@ -948,6 +948,12 @@ class Server(ThreadingHTTPServer):
     # port taken by another program would not be noticed: asked for exclusively instead.
     allow_reuse_address = False
     daemon_threads = True      # live streams never end on their own
+    # How many connections may wait to be taken. A window opens six at once and the Compact window six more; Python's own 5
+    # is full with six, and Windows refuses the rest after trying for 2 seconds: with the server busy that long (its
+    # start, beside the running game) a window did not get one of its scripts (measured 2026-12-21: of 12 connections made
+    # while none was taken for 2.5 seconds, 6 were refused, none with 128). The map then stopped with "placeIcon is not
+    # defined" (the player, 2026-12-21) or without gl.js (2026-12-07, its cause not known then).
+    request_queue_size = 128
 
     def server_bind(self):
         import socket

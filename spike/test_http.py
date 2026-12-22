@@ -89,6 +89,20 @@ def main():
         key = {'X-TotK-Key': server.KEY}
         cookie_name = f'totknotes_{port}'
 
+        # -- a server too busy to take connections keeps them waiting (one refused was a script the window never got: the
+        # player's "placeIcon is not defined", 2026-12-21): 40 made while none is taken
+        busy, waiting = server.Server(('127.0.0.1', 0), server.Handler), []
+        try:
+            for _ in range(40):
+                waiting.append(socket.create_connection(busy.server_address, timeout=1))
+        except OSError as e:
+            check('40 connections to a busy server all wait', False, f'{len(waiting)} did, then {e!r}')
+        else:
+            check('40 connections to a busy server all wait', True)
+        for c in waiting:
+            c.close()
+        busy.server_close()
+
         # -- the key: given once, kept as a cookie
         st, _, body = req('GET', '/')
         check('no key: refused', st == 403 and b'TotK Notes window' in body, st)
