@@ -324,11 +324,20 @@ move, the Daily Bonus.
   lighter reader. Checked by run_tests.py, pyflakes, the reviewer (its findings fixed), update_e2e.py from a 1.2.0 build
   (built from its tag), the GitHub Actions build of the tag, and Claude's own checks on the running game (the save loaded
   while the app attaches later is 1.4.0 f).
-- 1.4.0 (2026-12-22), from main at the tag v1.4.0: the pins and the stamina as the game's own (item 5 a to f), the map
-  seamless and sharp (g, k, l), a start that mends a missed script (h), the place names and the icons kept as pictures
-  gliding with the map (i, j). Checked by run_tests.py, pyflakes, the reviewer on each piece (its findings fixed),
-  Claude's own checks on the running game (a to f), the player looking at g and i to l in the app, and update_e2e.py
-  from a 1.3.0 build (built from its tag).
+- 1.4.0 (2026-12-22), commit 553ef1c on main (the tag v1.4.0): the pins and the stamina as the game's own (item 5 a to
+  f), the map seamless and sharp (g, k, l), a start that mends a missed script (h), the place names and the icons kept
+  as pictures gliding with the map (i, j). Checked by run_tests.py (78 of 78), pyflakes, the reviewer on each piece (its
+  findings fixed), Claude's own checks on the running game (a to f), the player looking at g and i to l in the app,
+  update_e2e.py from a 1.3.0 build (built from its tag; every check) and the GitHub Actions build of the tag. After
+  publishing: the release's zip downloaded once, its SHA-256 (9a6ac494...0740) equal to its .sha256 and to GitHub's
+  digest, every entry's CRC good, its version.txt 1.4.0, its `armwatch.dll` and `astc.dll` equal to the committed ones;
+  the real GitHub API answering an installed 1.3.0 with 1.4.0 as newer (`updates.latest` and `newer` run with RELEASE
+  1.3.0; no installed copy's popup was looked at). The first start after the update rebuilds the icons alone (6 s, timed
+  on a copy of the data with 1.3.0's stamp) and clears the decoded tiles once. VirusTotal by SHA-256 only (2026-12-22):
+  the zip, the program (c7fd4971...0ce6), `astc.dll` (e3719738...968e, new in 1.4.0) and `mc_decode.exe`
+  (84e4fa04...4eb8) never seen; `armwatch.dll` (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as on
+  2026-12-18. The packaging is unchanged since 1.3.0 (build.py, requirements.txt), so no upload is due for this release;
+  one is still due before the app is promoted.
 
 ## The stack, reviewed again (2026-12-17)
 
