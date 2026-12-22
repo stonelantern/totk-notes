@@ -1441,6 +1441,59 @@ Found on the way and left as they are (2026-12-22):
   its sides (2,097 on 2,097: 100% all over). It stays put as the map moves, so nothing pulses. `getBoundingClientRect`
   times the scaling, rounded, was right at every one of those widths.
 
+### The small squares of the closest map (compared, not in the app, 2026-12-22)
+
+The player asked whether the small squares of slightly other colours seen close up can be cleaned up: the tiles' own
+compression blocks ("The tiles as one picture", above). They can, and the colours come out nearer to the original.
+Nothing is built: the game draws its map from these same pictures, so a cleaner one is the player's choice. The
+before-and-after pictures hold the game's map, so they are kept outside the repository, with the scripts and a
+prototype in C.
+
+What the squares are: zoom 0 has 0.89 bit for a texel (ASTC, 12 x 12). On nine whole tiles 9 to 44% of the blocks are
+one colour, stored exactly, and nearly all others two colours and a mask between them. A block full of thin lines
+spends its bits on the mask and rounds its two colours for it, some to 12 steps from dark to bright: half a step is
+then 4 to 14 levels of 255 (90th percentile). That rounding is the tint. Of the visibly tinted blocks beside even
+ground that is stored exactly, 56 to 73% are off by less than their own half step and 75 to 84% by less than one and a
+half. In the Lanayru Wetlands (world x 1812, z 126) a block says the water is (69, 80, 92), its exact neighbours say
+(64, 83, 89).
+
+Compared on nine real places of 500 x 500 units (busy ground, contour lines, a road, water, snow, a town, the desert,
+the sky, the Depths) and on nine pictures whose original is known, compressed as the game's are (rms, levels of 255):
+
+| | visible squares, real places | tint left on even ground | error on even ground | error on lines |
+|---|---|---|---|---|
+| as it is | 9.2% | 2.25 | 1.92 | 8.67 |
+| each block's colour from zoom 1 | 11.8% | 3.08 | 2.44 | 8.82 |
+| the blocks' edges smoothed | 0.7% | 1.99 | 1.70 | 8.64 |
+| both | 0.8% | 2.85 | 2.23 | 8.79 |
+| the colours moved within their rounding | 0.9% | 1.50 | 1.42 | 8.61 |
+
+A visible square is a block's edge, even along both its sides, with a step of 3 or more. Six of the nine originals are
+the game's own map after an early version of the last method, which could favour it; the three drawn by a script say
+the same (tint 2.45, 2.88, 2.14, 2.57 and 1.62 in the table's order).
+
+- Zoom 1 is no truer picture. On even ground the two agree (0.0 to 0.1 on average, rms 0.5 to 0.9), but zoom 1 has
+  blocks of its own, 9.5 units wide against 4, and beside lines the two are 5 to 18 apart: it draws the contour lines
+  thicker and leaves some out.
+- Smoothing the edges alone hides the blocks' outlines and leaves their tint.
+- The last method moves each coarsely stored block's two colours, each by no more than half its own step, to where the
+  texels along the block's edges meet the neighbours' (least squares with a pull to the stored colour; an edge that a
+  line crosses counts little). What is left of a step at an edge is then spread over 4 texels, as far as both blocks'
+  rounding allows. In the example it arrives at (64, 83, 90). On the nine whole tiles no texel ends further from the
+  decoded one than its block's rounding (0.5 over at most: whole numbers), no one-colour block changes, and the
+  visible squares go from 1.1 to 21.2% down to 0.3 to 1.2%. Going past the rounding (1.5 or 2 half steps) made lines
+  worse.
+- What it costs: lines keep 98.7% of their darkness and 99.0% of their sharpness (97.3 and 98.0% where lowest), a
+  small real patch of a third shade keeps 95% of the colour it has now, and one square in ten stays, mostly where
+  three colours meet.
+
+Were it built: once, as a tile is decoded (`tilestore.path`, the work in `tools/astc/astc.c`), for zooms 0 and 1, with
+`firstrun.TILES_VERSION` raised; drawing would cost nothing more. A 3000 px tile's decode goes from 0.09-0.12 to
+0.25-0.35 s on one thread, once, an 840 px one's from 11 to 40 ms, and the pieces' PNGs grow by 10 to 22%. Each tile
+needs the three rows of blocks beside it from its four neighbours: cleaned alone, its borders came back as lines (the
+worst one measured: 27% of its edge in visible squares against 3% inside; with the neighbours 8%, as it is 42%). Not
+tried: zooms 2 and 3, whose tiles are not whole numbers of blocks, and a tower's reveal with the added time.
+
 ## Reading the game's code (`spike/xref.py`)
 
 `cache/work/main.bin` is the game's `exefs/main`, decompressed with its relocations applied (the recomp's `nso.py`).
