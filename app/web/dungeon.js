@@ -345,5 +345,7 @@ function dungeonDrawGL(w, h, now) {
   if (dungeonImgs.size > DUNGEON_KEEP) releaseDungeonImgs(DUNGEON_KEEP);
 }
 
-// The dungeons, if /api/markers answered before this file was loaded (main.js keeps them in state.dungeonList).
+// The dungeons, were they in before this file loaded (state.dungeonList). Since 2026-12-22 they are not: main() takes
+// /api/markers' reply only once every script has loaded (main.js pageReady) and then calls setDungeons itself; kept for
+// a page whose order changes.
 setDungeons(state.dungeonList);

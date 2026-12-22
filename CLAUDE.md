@@ -250,6 +250,12 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   before its load-time calls. A server reply can arrive between two scripts loading; a callback reaching a name from
   a later file throws, and a `.catch(() => {})` hides it (the book's views had landed in heropath.js after their
   users: moved to book.js, 2026-11-24). The final review compared the split against the pre-split copy, file by file.
+  `main()` runs as main.js loads, with 16 scripts still to come: since 2026-12-22 it waits for them (`await
+  pageReady()`, a minute at most, then the card) before its work, as a slow script left the page stopped on "COMPACT is
+  not defined"; a frame can still be
+  drawn before they come (a picture arriving calls `draw()`), so what a frame reaches in a later file is behind `typeof`.
+  `spike/test_loadorder.js` checks both; `spike/loadorder.py` holds each script after main.js back on the real page,
+  where any callback that slips shows in the console.
 - Shared WebGL pieces live at the top of `gl.js` (loaded first): `glProgram`, `GL_FULLSCREEN_VS`, `GL_SRGB_ENCODE`,
   `glIconLevels`. Use them in a new shader instead of another copy. The map's tiles are drawn as one picture cut into cells
   (`GLR.mapCell`, between `mapBegin` and `mapEnd`; docs/RESEARCH.md "The tiles as one picture"): drawn with `GLR.picture`,
@@ -284,8 +290,8 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
 ## Where things stand (2026-12-22)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel) and 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
-  sharp). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: 2.0.0, the map on a
-  phone or tablet). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  sharp). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.4.1, a slow start's
+  fix, built; then 2.0.0, the map on a phone or tablet). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

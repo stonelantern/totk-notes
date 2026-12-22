@@ -19,52 +19,15 @@
 //   node spike/test_globals.js        (spike/run_tests.py runs it with the others)
 'use strict';
 const { check, done } = require('./jskit');
+const { declaredNames, stop } = require('./jsnames');      // (each script's top-level names, as above)
 const fs = require('fs');
-const inspector = require('inspector');
 const path = require('path');
-const vm = require('vm');
 
 const WEB = path.join(__dirname, '..', 'app', 'web');
-
-const session = new inspector.Session();
-session.connect();
-const contextIds = new Map();     // a context's name -> the inspector's id for it
-session.on('Runtime.executionContextCreated', (m) => contextIds.set(m.params.context.name, m.params.context.id));
-const post = (method, params = {}) =>
-  new Promise((ok, fail) => session.post(method, params, (e, r) => (e ? fail(e) : ok(r))));
 
 // The scripts the page loads, in its order.
 function pageScripts(html) {
   return [...html.matchAll(/<script\s+src="([^"]+)"/g)].map((m) => m[1]).filter((s) => !/^[a-z]+:/i.test(s));
-}
-
-// The top-level names one script declares: {names, error (it does not parse), lexical (how many of them)}.
-let made = 0;
-async function declaredNames(code, file) {
-  let script;
-  try {
-    script = new vm.Script(code, { filename: file });
-  } catch (e) {
-    return { names: [], error: e.message };
-  }
-  const label = `test_globals ${++made}`;
-  const sandbox = {};
-  const ctx = vm.createContext(sandbox, { name: label });
-  for (let i = 0; i < 200 && !contextIds.has(label); i++) await new Promise((r) => setTimeout(r, 5));
-  if (!contextIds.has(label)) return { names: [], error: 'the inspector did not report the context' };
-  const lexical = async () =>
-    (await post('Runtime.globalLexicalScopeNames', { executionContextId: contextIds.get(label) })).names;
-  // Functions and vars: the global object's own properties (a var without a value is not copied to the sandbox).
-  const properties = () => vm.runInContext('Object.getOwnPropertyNames(globalThis)', ctx);
-  const lexicalBefore = new Set(await lexical()), propertiesBefore = new Set(properties());
-  try {
-    script.runInContext(ctx, { timeout: 5000 });
-  } catch (e) {
-    // The script stops at the first thing it needs from the page: its names are declared by then.
-  }
-  const names = [...new Set([...(await lexical()).filter((n) => !lexicalBefore.has(n)),
-                              ...properties().filter((n) => !propertiesBefore.has(n))])];
-  return { names, error: null };
 }
 
 // Names declared by more than one script: ['name (first, later)'].
@@ -81,7 +44,6 @@ async function declaredTwice(scripts) {
 }
 
 async function main() {
-  await post('Runtime.enable');
   const files = pageScripts(fs.readFileSync(path.join(WEB, 'index.html'), 'utf8'));
   check(`index.html loads the page's scripts (${files.length})`, files.length >= 20 && files.includes('mapgl.js'), files);
   const scripts = files.map((f) => [f, fs.readFileSync(path.join(WEB, f), 'utf8')]);
@@ -110,7 +72,7 @@ async function main() {
     const got = (await declaredTwice(scriptsMade)).join(', ');
     check(`made-up scripts: ${want || 'nothing'} listed`, got === want, got);
   }
-  session.disconnect();
+  stop();
   done();
 }
 

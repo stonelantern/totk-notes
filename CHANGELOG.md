@@ -3,6 +3,13 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## Unreleased
+
+- **A slow start no longer stops the map:** when the map's own files came slowly (both windows opening while the
+  computer was busy), the map could stop with "The map's data did not load: COMPACT is not defined" (or another name).
+  It now starts its work once all of its files are there; what it asks the app for still goes out at once, and on a
+  normal start the files are there already, or a hundredth of a second later.
+
 ## 1.4.0 (2026-12-22)
 
 - **Your pins on every layer, as on the game's map:** a pin now shows on the Sky, Surface and Depths maps alike, at

@@ -3,6 +3,9 @@
 // (Part of what was app.js until 2026-11-23, split by feature for readers: audit step 9.)
 'use strict';
 function render() {
+  // (the renderer, mapgl.js, comes after main.js, and a picture arriving early in a slow start asks for a frame before
+  // it has: it is drawn once the page's scripts are there, main.js pageReady)
+  if (typeof renderGL !== 'function') return;
   measureView();
   renderGL();
   for (const c of toRelease.splice(0)) GLR.release(c);

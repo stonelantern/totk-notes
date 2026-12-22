@@ -277,9 +277,18 @@ player adds fixes and features.
       clears the tiles decoded before, once (`firstrun.TILES_VERSION` 2). `spike/test_tileclean.py` (34 planted bugs
       caught). Zooms 2 and 3 are as they were: not asked for, and their tiles are not whole numbers of blocks. DONE: seen
       by the player in the app the same day ("Looks right").
-6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
-7. **2.1.0:** the Autobuild share card; builds imported from another save.
-8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+6. **1.4.1:** fixes only. A slow start no longer stops the map (2026-12-22): with a page script slow to come, `main()`,
+   which runs as main.js loads, reached names of the 16 scripts after it, and the page stopped on "The map's data did
+   not load: COMPACT is not defined" (also errors in frames and in the live stream's handler). It now waits for them
+   (`main.js pageReady`; a script that never comes ends on the card after a minute instead of a page that never fills),
+   and what a frame reaches in a later script is behind `typeof`. BUILT 2026-12-22 and checked on the real page with
+   every script after main.js held back (`spike/loadorder.py`: the card and every error gone, back with the wait
+   removed), `spike/test_loadorder.js` (12 planted bugs caught), reviewed. With it, the build's artifact
+   actions on Node.js 24 (upload v7, download v8): the release job's download runs first at this tag. Waits for its
+   release.
+7. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
+8. **2.1.0:** the Autobuild share card; builds imported from another save.
+9. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first

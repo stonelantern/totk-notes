@@ -119,7 +119,9 @@ function entrySprite(actor, s) {
 // this map showed them with while the picture has not come (or there is none). "Show where it is placed" draws its
 // places the same way (drawHighlights; the player, 2026-11-30: every way of showing an entry shows its picture).
 function drawEntryPins() {
-  if (state.hideIcons || !focusActive() || !Object.keys(focus.entries).length) return;
+  // (focus.js loads after this file, and a frame can be drawn before it has come, an icon's picture arriving: nothing
+  // is pinned yet then)
+  if (state.hideIcons || typeof focusActive !== 'function' || !focusActive() || !Object.keys(focus.entries).length) return;
   const s = ENTRY_PIN_SIZE * iconScale(), dot = 7 * iconScale();
   ctx.save();
   ctx.lineWidth = 2;

@@ -807,6 +807,30 @@ function warmTextures() {
   step();
 }
 
+// Every script of the page has run. main() starts as main.js loads, with 16 scripts of index.html still to come, and
+// what it starts (the frame loop, the live stream, the polls and their replies) reaches their names: with a script slow
+// to come, the page stopped on "The map's data did not load: COMPACT is not defined" (notes.js), and the live stream's
+// handler threw on sessionWatch (2026-12-22, each script after main.js held back a second: spike/loadorder.py). Its
+// first requests still go out at once; only what follows them waits. Measured on five loads of a test server's page:
+// the scripts had all run 36 to 89 ms before the markers came in four, and 14 ms after them in the first load after the
+// server started (as the app's own start is), where main() waited those 14 ms.
+const pageLoaded = new Promise((ok) => {
+  if (document.readyState !== 'loading') ok();
+  else document.addEventListener('DOMContentLoaded', () => ok(), { once: true });
+});
+// A script that never comes would leave main() waiting with no word, the page never filling (the audit's rule at the
+// foot of this file): after PAGE_WAIT_MS it stops as a failed request does, on the card with its Try again. The
+// longest start seen is 31 s, every script after main.js held back a second (spike/loadorder.py); a normal one has them
+// all in 0.1 to 0.3 s.
+const PAGE_WAIT_MS = 60000;
+function pageReady() {
+  let timer;
+  const late = new Promise((ok, no) => {
+    timer = setTimeout(() => no(new Error('a script of the page had not come after a minute')), PAGE_WAIT_MS);
+  });
+  return Promise.race([pageLoaded, late]).finally(() => clearTimeout(timer));
+}
+
 async function main() {
   preload(state.layer);
   PARTS = await getJSON('/assets/icon_parts.json');
@@ -828,11 +852,13 @@ async function main() {
     for (const tex of Object.values(t.tex || {})) icon(tex);
   }
   const res = await getJSON('/api/markers');
+  await pageReady();          // (from here on main() reaches the scripts after this one)
   state.markers = res.markers;
   state.depths = res.depths || { extend: [] };
   state.dungeonList = res.dungeons || [];
   state.warps = res.warps || [];
-  if (typeof setDungeons === 'function') setDungeons(state.dungeonList);   // (else dungeon.js takes them as it loads)
+  // (dungeon.js is here by now, pageReady; not if it was lost, and prefs.js then loads the page again)
+  if (typeof setDungeons === 'function') setDungeons(state.dungeonList);
   state.finishedTiles = res.finished || null;
   state.done = '0'.repeat(state.markers.length);
   renderFilters();

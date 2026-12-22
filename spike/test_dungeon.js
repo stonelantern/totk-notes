@@ -245,7 +245,8 @@ check('travel: from the black on, his readings are taken again (his floor) while
         close(G.DUNGEON_BG.white[1], 2 / 255) && close(G.DUNGEON_BG.alpha, 245 / 255), G.DUNGEON_BG);
 }
 
-// ---- the dungeons arrive before dungeon.js loads (main.js keeps them in state.dungeonList): taken as it loads
+// ---- the dungeons in before dungeon.js loads (state.dungeonList): taken as it loads. main() no longer lets this happen
+// (it waits for every script, main.js pageReady); dungeon.js keeps the case for a page whose order changes.
 const { loadScript } = require('./jskit');
 const late = loadScript('dungeon.js', { state: { dungeonList: [dx], dungeon: null }, $, Image: function Image() {},
                                         document: { body: { classList: { toggle() {} } } } });
