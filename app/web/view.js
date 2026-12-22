@@ -10,7 +10,8 @@
 // 1105.6 for 1,382 screen pixels at 125%. clientWidth rounds it to whole CSS pixels, 1106, and the canvas made from that
 // (gl.js resize) was a screen pixel off its place, 1,383: the browser then stretched the whole map to fit, and the
 // finest detail went soft, in bands across the window. In the app's kind of window that was one width in five at
-// 125% and two in seven at 175%, heights alike, and none at 100, 150 and 200% (measured 2026-12-22 in such windows).
+// 125% and two in seven at 175%, heights alike, and none at 100, 150 and 200% (measured 2026-12-22 in such windows:
+// docs/RESEARCH.md "The canvas, pixel for pixel").
 const mapView = { w: 0, h: 0 };
 function measureView() {
   const box = canvas.getBoundingClientRect(), dpr = devicePixelRatio;

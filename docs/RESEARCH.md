@@ -1430,16 +1430,12 @@ the names in view were missing in a frame at 30 fps and 73% Unlocked (42 and 84%
 Not known: whether the game draws the names' outline hard. Their font (`NormalS_00.bfcpx`) has a border of its own, 2 at size
 30, where the app draws a soft edge; a frame dump of the game's map would say.
 
-Found on the way and left as they are (2026-12-22):
+Found on the way (2026-12-22):
 - The icons keep their light (within 1%, the Bubbul gems 2.4%), but the ones kept as pictures as fine as the screen lost and
   regained sharpness as the names did: the Koroks' edges 84 to 135% of their mean, the gems' 54 to 232% (layout icons, as the
   caves, 97 to 104%). DONE the same day: the next section.
-- The map's canvas can be a pixel larger or smaller than its place on the screen (`gl.js resize`): `clientWidth` is rounded
-  to whole CSS pixels. Asked of the browser for 140 widths each, it is a pixel off at one in three at 150%, one in two at
-  200%, one in five at 125%, three in seven at 175%, none at 100%; heights alike. The browser then fits the whole map to its
-  place: 2,099 pixels shown on 2,098 left 69% of the steps from pixel to pixel across the middle of the window and 95% at
-  its sides (2,097 on 2,097: 100% all over). It stays put as the map moves, so nothing pulses. `getBoundingClientRect`
-  times the scaling, rounded, was right at every one of those widths.
+- The map's canvas could be a pixel off its place on the screen, and the whole map was stretched to fit: fixed the same
+  day, "The canvas, pixel for pixel", below.
 
 ### The icons kept as pictures, alike at every fraction of a pixel (`web/gl.js iconPicture`, `web/mapgl.js markerPicture`, 2026-12-22)
 
@@ -1510,7 +1506,8 @@ for a look and a size, in 2 to 7 ms (0.5 to 2.7 before). The icons' size follows
 all five had to be made in every frame, 19 ms: one a frame is, the one made longest ago, and the others show their last picture
 stretched until their turn. A dragged frame takes what it did (45 to 63 ms, 48 to 60 before).
 
-`spike/test_iconpicturesgpu.js` checks it with made-up icons, on a graphics card or without one. Not seen by the player yet.
+`spike/test_iconpicturesgpu.js` checks it with made-up icons, on a graphics card or without one. Seen by the player in the app
+the same day ("They look right").
 
 Found on the way (2026-12-22):
 - The Legend's Korok friend had lost the x2 that tells it from a Korok: a badge goes on a part only (`markers.js drawMarker`),
@@ -1523,6 +1520,57 @@ Found on the way (2026-12-22):
 - Left as they are: an icon drawn from the game's layout may change the same way in a window where its texels meet the pixels one
   to one or two to one (the caves' in a page about 1364 high at 150%; worked out, not measured), and the names, averaged twice,
   would be crisper by this curve (not tried on them).
+
+### The canvas, pixel for pixel (`web/view.js measureView`, `web/gl.js resize`, 2026-12-22)
+
+The map's canvas was made from `clientWidth` and `clientHeight`, which the browser rounds to whole CSS pixels. Its place
+on the screen is a whole number of screen pixels, so at some scalings of Windows the canvas was a pixel larger or smaller
+than its place, and the browser stretched the whole map to fit. Found while the names were measured (above).
+
+Read from WebView2 windows of the app's kind, made larger one screen pixel at a time (39 sizes at 150%, 10 at each other
+scaling): the page gets the window's inside in CSS pixels, rounded up to a whole number, and that in screen pixels,
+rounded up again. So the scaling alone says which sizes were off:
+
+| Windows' scaling | the canvas | at these widths of the window's inside (heights alike) |
+|---|---|---|
+| 100, 150, 200% | always right | |
+| 125% | a pixel too large | one in five (5n + 1) |
+| 175% | a pixel too small | two in seven (7n + 4, 7n + 5) |
+| 225% | a pixel too small | two in nine (9n + 1, 9n + 2) |
+
+With the sizes of Windows' own frames that means: at 125% a maximised window was off in height on any screen 1080, 1440,
+1800 or 2160 pixels high; at 175% both of the app's windows were off in width as they open; at 225% both in height. In an
+ordinary browser, which the app falls back to, a zoomed page has a scaling of its own: on a 150% screen at 110% (165% in
+all) and at 90%, a window as large as a maximised one was off (the app's own windows do not zoom: pywebview stops Ctrl and
+the wheel). The first estimate, one width in three at 150% and one in two at 200%, came from boxes given
+their sizes inside a page: no window gives its page such a size.
+
+Before and after, on the app's own page in such a window (beside the screens, without the focus): the canvas read back
+and compared with what Windows shows of the window. "Detail" is the steps from pixel to pixel, squared and added up, on
+the screen in % of the canvas's own, in the softest and the sharpest seventh of the window.
+
+| Scaling, the window's inside | canvas, its place | shown as drawn | detail kept | now |
+|---|---|---|---|---|
+| 125%, 1920 x 991 (maximised, Full HD) | 1920 x 993, 1920 x 992 | 73% of the pixels | 64 to 93% | 100%, 100% |
+| 125%, 1381 x 846 | 1383 x 848, 1382 x 847 | 62% | 57 to 86% | 100%, 100% |
+| 175%, 2426 x 1511 (as the main window opens) | 2427 x 1512, 2428 x 1512 | 72% | 64 to 92% | 100%, 100% |
+| 175%, 711 x 916 (as the Compact window opens) | 712 x 917, 713 x 917 | 72% | 63 to 90% | 100%, 100% |
+| 225%, 3122 x 1946 (as the main window opens) | 3123 x 1946, 3123 x 1947 | 76% | 66 to 93% | 100%, 100% |
+| 150%, the page zoomed to 110%, 3840 x 2054 (maximised, 4K) | 3840 x 2054, 3840 x 2055 | 76% | 69 to 93% | 100%, 100% |
+
+At the other sizes, and at 150%, both show every pixel as drawn. Stripes one pixel wide, the finest there is, kept 5 to 7%
+of their contrast in the softest band. The softness stood still while the map moved: it did not pulse as the names had.
+
+Now `measureView` takes the canvas's place from `getBoundingClientRect` times the scaling, rounded, and keeps it in CSS
+pixels in `mapView`, exact and often a fraction (1105.6). Everything that needs the map's size takes it from there (the
+drawing, the overlay, the dragons' canvas, the wheel's zoom on the mouse, what is in view), so one CSS pixel of the
+drawing is exactly as many canvas pixels as the scaling says. `spike/test_mapsize.js`: single pixels drawn over the map
+must be on the screen as drawn, in hidden browsers at four scalings (26 planted bugs caught, and the code of the day
+before).
+
+Not covered: a window on a second screen whose scaling is not the main one's. The app tells Windows that it knows one
+scaling, the main screen's (pywebview's `SetProcessDPIAware`), so Windows itself resizes the whole window's picture
+there, its text too: with the main screen at 150%, a window 1,385 pixels wide beside a 100% screen held a page of 2,079.
 
 ### The small squares of the closest map (compared, not in the app, 2026-12-22)
 

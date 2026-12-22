@@ -265,6 +265,10 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   before it is called fixed (the tiles' borders, 2026-12-21: the first fix was measured at one zoom only, and they still
   showed). A hidden browser does it without the pane or a window (`spike/gpukit.js`, as `spike/test_tilesgpu.js` and
   `spike/test_placenamesgpu.js` use it).
+- The map's size is `mapView` (`view.js measureView`), exact and often a fraction of a CSS pixel, never
+  `canvas.clientWidth`, which is rounded: a canvas a pixel off its place has the whole map stretched by the browser
+  (docs/RESEARCH.md "The canvas, pixel for pixel"; `spike/test_mapsize.js`). Which sizes were off was first estimated with
+  boxes made up inside a page, and no window has those: ask a real one.
 - Reviews (the `reviewer` and `audit` agents) found real defects every time on 2026-11-23 (tests passing for the wrong
   reason, a stale reply taken, a save's path mixed with another's): run one on every substantial change.
 

@@ -50,6 +50,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   their sharpness and had it back, over and over, as the map followed Link. They now keep it wherever they stand, at every
   zoom, moving or still, in the same sizes and colours; the Bubbul gems lose their specks, and where Windows shows everything
   at 125 or 175%, the Koroks are crisper at rest too. The Legend's Korok friend has its x2 again.
+- **A sharp map at every window size:** with Windows' scaling at 125 or 175% the map was drawn a pixel larger or smaller
+  than its place at some window sizes (a maximised window at 125% was one), and was stretched to fit, which left it a
+  little soft. It is now drawn exactly as large as its place, so every pixel of it shows as drawn. At 100, 150 and 200% it
+  already was.
 
 ## 1.3.0 (2026-12-18)
 
