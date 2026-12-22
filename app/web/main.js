@@ -827,7 +827,6 @@ async function main() {
     if (t.icon) icon(t.icon);
     for (const tex of Object.values(t.tex || {})) icon(tex);
   }
-  icon(CHECK);
   const res = await getJSON('/api/markers');
   state.markers = res.markers;
   state.depths = res.depths || { extend: [] };

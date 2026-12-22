@@ -148,7 +148,7 @@ const GLR = (() => {
   let dpr = 1, viewW = 1, viewH = 1;
   const samplers = {};
   const textures = new Map();                 // url -> {tex, ok, w, h}
-  const canvasTex = new WeakMap();            // canvas / image element -> {tex, version} (a name's picture: itself, nameTexture)
+  const canvasTex = new WeakMap();            // canvas / image element -> {tex, version} (a name's or an icon's picture: itself, nameTexture)
   let white1 = null;
   // Blend modes: normal (source alpha over), add (source x alpha added), light (the view cone's material, Add /
   // DestColor / SrcAlpha: with its white texture the destination times (1 + alpha), as the game's map draws it into
@@ -161,6 +161,8 @@ const GLR = (() => {
     light: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFuncSeparate(g.DST_COLOR, g.SRC_ALPHA, g.ZERO, g.ONE); },
     // (sum: added as it is, each part already times its share: the map's cells, mapCell)
     sum: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFunc(g.ONE, g.ONE); },
+    // (over: a picture whose colours are already times its alpha: an icon's, iconPicture)
+    over: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); },
     // (wipe: nothing, whatever was there)
     wipe: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFunc(g.ZERO, g.ZERO); },
     sub: (g) => { g.blendEquationSeparate(g.FUNC_REVERSE_SUBTRACT, g.FUNC_ADD); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE); },
@@ -291,9 +293,11 @@ const GLR = (() => {
   function setup() {
     prog = program(VS, FS);
     present = program(PVS, PFS);
-    // (and mapTexture's and nameTexture's: one that does not compile stops the start, which says so, and not the first tile)
+    // (and mapTexture's, nameTexture's and iconPicture's: one that does not compile stops the start, which says so, and not
+    // the first tile)
     halfProg = program(PVS, HALF_FS);
     nameProg = program(PVS, NAME_FS);
+    iconProg = program(PVS, ICON_FS);
     halfFbo = gl.createFramebuffer();
     vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -738,6 +742,93 @@ const GLR = (() => {
     if (quads >= MAX_QUADS) flush();
   }
 
+  // ---- the icons kept as pictures (mapgl.js markerPicture): the Koroks, whose thin dark outline goes pale when their texture
+  // is read smaller (core.js TYPES `crisp`), and the app's own, with a shadow or a halo (markers.js plainSprite,
+  // shieldSprite). Each was a picture as fine as the screen: sharp where its texels met the screen's pixels, everywhere else
+  // the average of two or four of them, so it pulsed as the map moved with Link. Its steps from pixel to pixel went from 69
+  // to 115% of an exact drawing's for a Korok, from 51 to 252% for a Bubbul gem (2026-12-22, docs/RESEARCH.md "The icons kept as
+  // pictures, alike at every fraction of a pixel").
+  // So a picture is ICON_FINER times finer than the screen, and each of its texels is what a screen pixel with its middle
+  // there shows: one reading gives a pixel its icon from wherever it stands. The colours are times their alpha, in linear
+  // light: averaged apart from it, an edge would take in the colour of the empty texels beside it (glIconLevels).
+  // What a pixel shows is the icon round its middle, weighed by the curve of Catmull and Rom, two pixels either way. A Korok
+  // is as sharp by it as by the plain average of what lies under the pixel, which flickers nearly twice as much as it moves;
+  // and each of the five kinds comes nearer to the game's own picture, as an eye sees it, than by that average or by the
+  // names' way (which leaves a Korok softer than it was at rest). The curve of Lanczos, three pixels either way, comes nearer
+  // still, but draws lighter lines beside a Korok's dark ones.
+  // 4 times finer, a Korok's steps stay within 3% wherever it stands and a gem's within about 6 (11 at 175%); 3 times, a gem
+  // loses up to a sixth of its own; 6 times brings the icons 2% nearer to their own pictures for more than twice the texels.
+  const ICON_FINER = 4;
+  let iconProg = null;
+  // (one way at a time: along uStep, then the other way over what that left)
+  const ICON_FS = `#version 300 es
+  precision highp float; precision highp int;
+  uniform sampler2D uT; uniform ivec2 uStep; out vec4 o;
+  float curve(float x) {
+    x = abs(x);
+    return x < 1.0 ? (1.5 * x - 2.5) * x * x + 1.0 : ((2.5 - 0.5 * x) * x - 4.0) * x + 2.0;
+  }
+  void main() {
+    const int n = ${ICON_FINER};
+    ivec2 last = textureSize(uT, 0) - 1;
+    vec4 s = vec4(0.0);
+    for (int i = 1 - 2 * n; i < 2 * n; i++)
+      s += texelFetch(uT, clamp(ivec2(gl_FragCoord.xy) + uStep * i, ivec2(0), last), 0) * curve(float(i) / float(n));
+    o = s / float(n);
+  }`;
+  // The picture of an icon that paint(x, y) draws with its place at (x, y). box: how far it reaches from the place (left, top,
+  // right, bottom; CSS pixels). x, y, w, h of what it gives: the picture's own, two pixels more all round, as far as the
+  // curve spreads it. (Kept in 8 bits: they are sRGB's, and hold a halo's faintest light as half floats do.)
+  function iconPicture(box, paint) {
+    const per = dpr * ICON_FINER, room = 2 * ICON_FINER;
+    const left = Math.floor(box[0] * per) - room, top = Math.floor(box[1] * per) - room;
+    const w = Math.ceil(box[2] * per) + room - left, h = Math.ceil(box[3] * per) + room - top;
+    flush();
+    gl.activeTexture(gl.TEXTURE0);
+    const wide = fboFormat === gl.SRGB8_ALPHA8 ? gl.SRGB8_ALPHA8 : gl.RGBA16F;        // (as the map's own: resize)
+    const [drawn, across, tex] = [wide, wide, gl.SRGB8_ALPHA8].map((format) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
+      return t;
+    });
+    const into = (t) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, halfFbo);
+    gl.viewport(0, 0, w, h);
+    into(drawn);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(gl.getUniformLocation(prog, 'uView'), w / per, h / per);
+    paint(-left / per, -top / per);
+    flush();
+    gl.uniform2f(gl.getUniformLocation(prog, 'uView'), viewW, viewH);
+    gl.useProgram(iconProg);
+    gl.uniform1i(gl.getUniformLocation(iconProg, 'uT'), 0);
+    gl.bindVertexArray(quadVao);
+    gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindSampler(0, null);
+    for (const [from, to, x, y] of [[drawn, across, 1, 0], [across, tex, 0, 1]]) {
+      into(to);
+      gl.bindTexture(gl.TEXTURE_2D, from);
+      gl.uniform2i(gl.getUniformLocation(iconProg, 'uStep'), x, y);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.deleteTexture(drawn);
+    gl.deleteTexture(across);
+    backToFrame();
+    const e = { tex, x: left / per, y: top / per, w: w / per, h: h / per };
+    canvasTex.set(e, e);              // (release finds it by itself, as a name's)
+    return e;
+  }
+  // An icon's picture with its place at (x, y), at k times its size.
+  function iconAt(e, x, y, k = 1) {
+    const x0 = x + e.x * k, y0 = y + e.y * k, x1 = x0 + e.w * k, y1 = y0 + e.h * k;
+    use([e.tex, null, null], [0, 0, 0], 'over');
+    put([x0, y1, x1, y1, x0, y0, x1, y0], [FULL_UV], ONE, ZERO, 1, 4, false);      // (a drawn texture's first row is its lowest)
+    if (quads >= MAX_QUADS) flush();
+  }
+
   // A quad through a material of up to three textures (entries), as the icon layers are drawn: wraps 0 clamp, 1 repeat,
   // 2 mirror; uvs [3][8] by corner (top-left, top-right, bottom-left, bottom-right); mode as the fragment shader's.
   function material(entries, wraps, corners, uvs, white, black, alpha, mode, blend) {
@@ -996,7 +1087,7 @@ const GLR = (() => {
     gl.bindVertexArray(null);
   }
 
-  return { init, begin, end, picture, mapTexture, mapReading, mapBegin, mapCell, mapEnd, mapCover, NAME_FINER, nameTexture, nameLine, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
+  return { init, begin, end, picture, mapTexture, mapReading, mapBegin, mapCell, mapEnd, mapCover, NAME_FINER, nameTexture, nameLine, ICON_FINER, iconPicture, iconAt, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
            pathBegin, pathLines, pathEnd,
            get ok() { return !!gl; }, get format() { return fboFormat; }, get failure() { return failure; } };
 })();

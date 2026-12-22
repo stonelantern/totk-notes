@@ -1,5 +1,5 @@
-// Runs a check's drawing on a real graphics card (test_tilesgpu.js, test_placenamesgpu.js, test_mapsize.js): the page's code
-// alone, in a hidden Chrome or Edge with an empty profile of its own (removed after).
+// Runs a check's drawing on a real graphics card (test_tilesgpu.js, test_placenamesgpu.js, test_iconpicturesgpu.js,
+// test_mapsize.js): the page's code alone, in a hidden Chrome or Edge with an empty profile of its own (removed after).
 //   onCard(code, inPage, limit, scale)   evaluates the text `code` in an empty page, then the function inPage there, and gives what
 //                                   it returns: { threw: ... } if either stops. inPage returns { none: why } where there is
 //                                   nothing to draw with. On a computer with no such browser, or no WebGL2 in it, this says
@@ -39,10 +39,10 @@ async function onCard(code, inPage, limit = 40, scale = 1) {
   let r = null, ws = null, n = 0;
   const waits = new Map(), send = (method, params = {}) => new Promise((ok) => { waits.set(++n, ok); ws.send(JSON.stringify({ id: n, method, params })); });
   try {
-    let port = 0;
-    for (let i = 0; i < 200 && !port; i++) { await nap(50); try { port = +fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (e) { /* not up yet */ } }
-    let page = null;
-    for (let i = 0; i < 100 && !page; i++) { try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'page'); } catch (e) { /* not up yet */ } if (!page) await nap(50); }
+    // (as long as `limit` lets it: on a busy computer the browser has taken over ten seconds to start)
+    let port = 0, page = null;
+    while (!port) { await nap(50); try { port = +fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (e) { /* not up yet */ } }
+    while (!page) { try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'page'); } catch (e) { /* not up yet */ } if (!page) await nap(50); }
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection to the browser')); });
     ws.onmessage = (m) => {

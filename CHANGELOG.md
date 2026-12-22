@@ -46,6 +46,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   of the screen each lost some of its light and sharpness, and had them back at the next. They now keep both wherever they
   stand, at every zoom, moving or still, in the same letters, sizes and colours. A zoom that brings many names into view no
   longer stops the map for a moment.
+- **Icons that glide with the map too:** the Koroks, Korok friends, Bubbul gems, cooking pots and shield-surfing goals lost
+  their sharpness and had it back, over and over, as the map followed Link. They now keep it wherever they stand, at every
+  zoom, moving or still, in the same sizes and colours; the Bubbul gems lose their specks, and where Windows shows everything
+  at 125 or 175%, the Koroks are crisper at rest too. The Legend's Korok friend has its x2 again.
 
 ## 1.3.0 (2026-12-18)
 

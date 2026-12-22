@@ -12,7 +12,8 @@ const partLooks = new Map();          // key -> [{q, dx, dy, panes, cone}]
 let partLookCount = 0;
 
 // The pictures of a part in a look (opts as drawPart's) at px CSS pixels per layout pixel, origin-relative. key names
-// the look (null: not kept, for looks that change, as Link's turning arrow does not: turns are applied after).
+// the look (null: not kept, for looks that change, as Link's turning arrow does not: turns are applied after). `waits`, on
+// the list: a texture is still loading, and its picture left out.
 function partLayers(name, px, opts, key) {
   const part = PARTS && PARTS[name];
   if (!part) return [];
@@ -34,6 +35,7 @@ function partLayers(name, px, opts, key) {
     if (!q) { complete = false; continue; }
     out.push({ q, dx, dy, panes: layer.panes });
   }
+  out.waits = !complete;
   if (k && complete) {
     if (++partLookCount > 40000) { partLooks.clear(); partLookCount = 0; }
     partLooks.set(k, out);
@@ -799,26 +801,60 @@ function markerLook(m, done, st, k, time) {
   let c = m._look;
   if (!c || c.sig !== sig) {
     const spec = markerSpec(m, done, st, k, time);
-    if (!spec) return null;                    // not drawable yet (its pictures are still loading): asked again
-    c = m._look = { sig, spec, key: spec.part ? `${spec.part}|${spec.key}|${spec.px}` : spec.sprite.c };
+    if (!spec) return null;                    // (no icon: a kind drawn elsewhere, a place without one)
+    c = m._look = { sig, spec, key: `${spec.part}|${spec.key}|${spec.px}` };
   }
   if (c.spec.opts) c.spec.opts.time = time + (c.spec.phase || 0);     // (a pin's loop from its own frame: pinPhase)
   return c;
 }
 
-// Whether the view (its centre, scale and size) has not changed for VIEW_STILL seconds. When it has just moved, one more
-// frame is asked for once it has been still that long, so the snapped icons settle onto whole pixels then.
-const VIEW_STILL = 0.15;
-const viewRest = { key: '', since: 0, timer: 0 };
-function viewStill() {
-  const key = `${state.cx},${state.cz},${state.scale},${mapView.w},${mapView.h},${devicePixelRatio}`;
-  const now = performance.now() / 1000;
-  if (key !== viewRest.key) { viewRest.key = key; viewRest.since = now; }
-  const still = now - viewRest.since >= VIEW_STILL;
-  if (!still && !viewRest.timer) {
-    viewRest.timer = setTimeout(() => { viewRest.timer = 0; draw(); }, (VIEW_STILL - (now - viewRest.since)) * 1000 + 20);
+// The icons kept as pictures (gl.js iconPicture says which and why), one for each look (markerSpec's key) at the size it was
+// last drawn in. While the window's height is dragged the icons have a new size every frame, and the pictures of all five
+// kinds took 19 ms of each (2026-12-22): one a frame is made anew, the one made longest ago, and the other looks show the one
+// they have, stretched, until their turn comes.
+const markerPictures = new Map();         // key -> {e, px, dpr, n: its number, counting every picture made}
+let picturesMade = 0, pictureTurn = null; // (the one to make anew in this frame: nextPicture, drawMarkersGL)
+const pictureFits = (p, spec) => p.px === spec.px && p.dpr === devicePixelRatio;
+function nextPicture(specs) {
+  let next = null;
+  for (const spec of specs) {
+    const p = markerPictures.get(spec.key);
+    if (p && !pictureFits(p, spec) && (!next || p.n < next.n)) next = p;
   }
-  return still;
+  return next;
+}
+function markerPicture(spec) {
+  const had = markerPictures.get(spec.key);
+  if (had && pictureFits(had, spec)) return had;
+  if (had && had !== pictureTurn) { draw(); return had; }
+  const e = drawnPicture(spec);
+  if (!e) return had;                     // (its files are still loading: asked again as they arrive, images.js iconsArrived)
+  if (had) toRelease.push(had.e);
+  const p = { e, px: spec.px, dpr: devicePixelRatio, n: ++picturesMade };
+  markerPictures.set(spec.key, p);
+  return p;
+}
+function drawnPicture(spec) {
+  if (spec.sprite) {
+    const sp = spec.sprite(GLR.ICON_FINER);
+    if (!sp) return null;
+    const left = -sp.half, right = left + sp.c.width / (devicePixelRatio * GLR.ICON_FINER);
+    const e = GLR.iconPicture([left, left, right, right],
+                              (x, y) => GLR.picture(GLR.pictureTexture(sp.c), x + left, y + left, right - left, right - left));
+    GLR.release(sp.c);
+    return e;
+  }
+  const items = partLayers(spec.part, spec.px, spec.opts, spec.key);
+  if (!items.length || items.waits) return null;
+  const box = [Math.min(...items.map((it) => it.dx)), Math.min(...items.map((it) => it.dy)),
+               Math.max(...items.map((it) => it.dx + it.q.w)), Math.max(...items.map((it) => it.dy + it.q.h))];
+  return GLR.iconPicture(box, (x, y) => { for (const it of items) GLR.emit(it.q, x + it.dx, y + it.dy, 0, 0, 0); });
+}
+// These icons' places ([x, y, x, y ...]) with a look's picture at each; false while it has none.
+function drawPictures(spec, at) {
+  const p = markerPicture(spec);
+  if (p) for (let i = 0; i < at.length; i += 2) GLR.iconAt(p.e, at[i], at[i + 1], spec.px / p.px);
+  return !!p;
 }
 
 function drawMarkersGL(w, h, time) {
@@ -838,28 +874,24 @@ function drawMarkersGL(w, h, time) {
     let g = groups.get(key);
     if (!g) { g = { spec, at: [] }; groups.set(key, g); }
     g.at.push(x, y);
+  }
+  const looks = Array.from(groups.values(), (g) => g.spec);
+  const over = hovered && markerSpec(hovered[0], hovered[1], hovered[2], k, time, 1, true);
+  if (over) looks.push(over);
+  pictureTurn = nextPicture(looks);
+  for (const { spec, at } of groups.values()) {
+    if (spec.sprite || spec.crisp) {
+      if (!drawPictures(spec, at)) continue;       // (still loading: no check mark beside nothing)
+    } else {
+      for (const it of partLayers(spec.part, spec.px, spec.opts, spec.key)) {
+        if (it.cone) continue;
+        for (let i = 0; i < at.length; i += 2) GLR.emit(it.q, at[i] + it.dx, at[i + 1] + it.dy, 0, 0, 0);
+      }
+    }
     if (spec.check) {
       let cg = checks.get(spec.check.key);
       if (!cg) { cg = { spec: spec.check, at: [] }; checks.set(spec.check.key, cg); }
-      cg.at.push(x, y);
-    }
-  }
-  // Whether the view has stood still for a moment: a snapped sprite is copied to whole device pixels only then. While
-  // the map moves (Follow Link, a drag, a zoom) every icon is drawn at its exact place, or the snapped ones (the
-  // Koroks) stepped a pixel at a time while the rest glided (seen 2026-11-17 following Link).
-  const still = viewStill();
-  for (const { spec, at } of groups.values()) {
-    if (spec.sprite) {
-      const sp = spec.sprite, e = GLR.pictureTexture(sp.c), dpr = devicePixelRatio;
-      // (a snapped sprite is a picture made at the screen's own pixels: copied to whole device pixels it stays as crisp as drawn)
-      const at0 = sp.snap && still ? (v) => Math.round((v - sp.half) * dpr) / dpr : (v) => v - sp.half;
-      for (let i = 0; i < at.length; i += 2) GLR.picture(e, at0(at[i]), at0(at[i + 1]), sp.half * 2, sp.half * 2);
-      continue;
-    }
-    const items = partLayers(spec.part, spec.px, spec.opts, spec.key);
-    for (const it of items) {
-      if (it.cone) continue;
-      for (let i = 0; i < at.length; i += 2) GLR.emit(it.q, at[i] + it.dx, at[i + 1] + it.dy, 0, 0, 0);
+      for (const v of at) cg.at.push(v);
     }
   }
   // The check marks of the done icons, over every icon.
@@ -869,12 +901,11 @@ function drawMarkersGL(w, h, time) {
       for (let i = 0; i < at.length; i += 2) GLR.emit(it.q, at[i] + it.dx, at[i + 1] + it.dy, 0, 0, 0);
     }
   }
-  if (hovered) {
-    const [m, done, st, x, y] = hovered;
-    const spec = markerSpec(m, done, st, k, time, 1, true);
-    if (spec && spec.part) drawPartGL(spec.part, x, y, spec.px, spec.opts, spec.key);
-    else if (spec) GLR.picture(GLR.pictureTexture(spec.sprite.c), x - spec.sprite.half, y - spec.sprite.half,
-                               spec.sprite.half * 2, spec.sprite.half * 2);
-    if (spec && spec.check) drawPartGL(spec.check.part, x, y, spec.check.px, spec.check.opts, spec.check.key);
+  if (over) {
+    const x = hovered[3], y = hovered[4], c = over.check;
+    if (over.sprite || over.crisp) {
+      if (!drawPictures(over, [x, y])) return;
+    } else drawPartGL(over.part, x, y, over.px, over.opts, over.key);
+    if (c) drawPartGL(c.part, x, y, c.px, c.opts, c.key);
   }
 }

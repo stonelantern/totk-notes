@@ -1431,15 +1431,98 @@ Not known: whether the game draws the names' outline hard. Their font (`NormalS_
 30, where the app draws a soft edge; a frame dump of the game's map would say.
 
 Found on the way and left as they are (2026-12-22):
-- The icons keep their light (within 1%, the Bubbul gems 2.4%), but the ones kept as pictures as fine as the screen lose and
-  regain sharpness as the names did: the Koroks' edges 84 to 135% of their mean, the gems' 54 to 232% (layout icons, as the
-  caves, 97 to 104%).
+- The icons keep their light (within 1%, the Bubbul gems 2.4%), but the ones kept as pictures as fine as the screen lost and
+  regained sharpness as the names did: the Koroks' edges 84 to 135% of their mean, the gems' 54 to 232% (layout icons, as the
+  caves, 97 to 104%). DONE the same day: the next section.
 - The map's canvas can be a pixel larger or smaller than its place on the screen (`gl.js resize`): `clientWidth` is rounded
   to whole CSS pixels. Asked of the browser for 140 widths each, it is a pixel off at one in three at 150%, one in two at
   200%, one in five at 125%, three in seven at 175%, none at 100%; heights alike. The browser then fits the whole map to its
   place: 2,099 pixels shown on 2,098 left 69% of the steps from pixel to pixel across the middle of the window and 95% at
   its sides (2,097 on 2,097: 100% all over). It stays put as the map moves, so nothing pulses. `getBoundingClientRect`
   times the scaling, rounded, was right at every one of those widths.
+
+### The icons kept as pictures, alike at every fraction of a pixel (`web/gl.js iconPicture`, `web/mapgl.js markerPicture`, 2026-12-22)
+
+Found while the names were measured (above); the player had said nothing of them. Five kinds of icon were pictures as fine as
+the screen: the Koroks and the Korok friends (`core.js TYPES` `crisp`: read smaller from their texture, their thin dark
+outline goes pale), and the app's own pictures with a shadow or a halo, the Bubbul gems, the cooking pots and the
+shield-surfing goals. Such a picture is sharp where its texels meet the screen's pixels, and the average of two or four of
+them everywhere else. The Koroks were put on whole pixels once the map stood still; the others never were.
+
+Measured on the page's own drawing in hidden browsers at each scaling of the screen (RTX 3090, the page 1400 x 900, the
+icons' animations stopped): an icon alone on flat ground at 16 fractions of a pixel, against the same icon drawn twelve times
+finer and averaged under each pixel. Its edges (the steps from pixel to pixel, squared and added up) in % of that average's,
+least to most; in brackets on whole pixels, as the Koroks stood at rest (at 100% the browser drew the old Korok in one of two
+ways: the better one):
+
+| | Korok | Korok friend | Bubbul gem | cooking pot | shield |
+|---|---|---|---|---|---|
+| 100%, before | 58 to 104 (108) | 47 to 96 (100) | 53 to 294 (318) | 63 to 168 (179) | 38 to 162 (174) |
+| now | 99 to 104 | 100 to 104 | 86 to 97 | 89 to 97 | 93 to 99 |
+| 125%, before | 61 to 98 (70) | 56 to 97 (64) | 61 to 216 (100) | 66 to 127 (96) | 36 to 68 (46) |
+| now | 100 to 105 | 101 to 105 | 85 to 92 | 90 to 96 | 97 to 102 |
+| 150%, before | 69 to 115 (119) | 65 to 112 (116) | 51 to 252 (272) | 63 to 155 (166) | 63 to 134 (140) |
+| now | 100 to 104 | 101 to 105 | 81 to 87 | 92 to 97 | 98 to 102 |
+| 175%, before | 76 to 122 (87) | 75 to 125 (85) | 54 to 228 (98) | 66 to 118 (92) | 55 to 84 (63) |
+| now | 101 to 104 | 101 to 104 | 79 to 92 | 92 to 98 | 98 to 101 |
+| 200%, before | 78 to 124 (128) | 78 to 129 (132) | 44 to 220 (236) | 64 to 148 (158) | 73 to 132 (138) |
+| now | 101 to 104 | 101 to 104 | 82 to 91 | 93 to 98 | 98 to 101 |
+
+Their light was 88 to 103% of the average's and is 98 to 100%. At 125 and 175% the Koroks were blurred at rest too: their
+picture came out a part of a pixel larger than its place. Windows of 640 x 520 and 2560 x 1440 were and are alike. In the
+page's own loop, the map following a made-up Link at zooms 0.45, 1.2 and 3, an icon's edges went from 51 to 226% of their
+mean, a Korok's from 80 to 139%; now from 93 to 109%, and from 98 to 102%.
+
+A picture is now four times finer than the screen, and each of its texels already is what a pixel of the screen with its
+middle there shows: one reading a pixel gives the icon from wherever it stands, at rest and on the move alike, and nothing is
+put on whole pixels any more. What a pixel shows is the icon round its middle, weighed by the curve of Catmull and Rom, two
+pixels either way, in linear light, the colours times their alpha. What an eye that blurs half a pixel sees of it is this far
+from the icon's own picture (drawn twelve times finer, seen by the same eye; rms in % of the icon's contrast, at 150%; in
+brackets the part that changes as the icon moves):
+
+| | Korok | Korok friend | Bubbul gem | cooking pot | shield |
+|---|---|---|---|---|---|
+| before, moving | 3.6 (0.7) | 5.0 (1.0) | 4.0 (0.9) | 2.1 (0.6) | 5.8 (1.6) |
+| before, on whole pixels | 2.4 | 3.3 | 3.9 | 1.7 | 3.8 |
+| now, anywhere | 1.7 (0.3) | 2.2 (0.4) | 1.6 (0.4) | 1.2 (0.3) | 3.6 (0.6) |
+
+It is nearer at the other scalings as well, moving and on whole pixels, but for the shield on whole pixels at 100 and 200%
+(the same within 3%). What the eye notices of it at rest is the Bubbul gem: its leaves had specks (on whole pixels its edges
+were up to three times the average's) and are smooth now. The player chose the Koroks' look at rest against the game's
+(2026-11-14), so their dark outline was measured by itself, on pale ground of level 201: its darkest level along 96 rays,
+averaged, at rest before and now. 107 and 118, 104 and 101, 97 and 75 at 100% (the page 802, 970 and 1330 high); 106 and 107
+at 125% (730); 70 and 74, 68 and 55 at 150% (900 and 1440); 67 and 55 at 200% (1010). Drawn from their texture, with its
+levels of 2026-12-21, the light ring round it is gone, but it is up to 19 levels paler than now.
+
+Tried and left, the pixels weighed another way: by the plain average of what lies under each, the icons are 11 to 34% farther
+from their own pictures and change 1.4 to 2.3 times as much as they move; in the names' way (a pixel's width, averaged twice)
+32 to 83% farther, the Koroks farther than they had been at rest at 150 and 200%. The curve of Lanczos, three pixels either way,
+is 14 to 31% nearer, but a Korok's edges come to 116 to 121%, and it draws lines of its own beside the dark ones, up to 8 levels
+lighter inside a Korok and 10 inside a friend, where Catmull and Rom's draws no more than the plain average does. A sharper
+cubic (C = 0.7) is nearer too, but that number would be one fitted to this measure. Pictures three times finer than the screen
+are 9% farther on average (a gem up to 26%, and it loses up to 17% of its edges), five times as four, six times 2% nearer for
+more than twice the texels. Eight bits of sRGB keep a halo's faintest light as well as half floats do.
+
+A frame costs what it did (one page drawing a frame each way in turns): on the RTX 3090 5.8 ms with 207 of these icons in view
+(5.9 before; theirs 1.2 of either) and 11.6 with 572 in a 2560 x 1440 window (12.8); without a graphics card 521 ms in one
+browser and 857 in another with 194 of them (537 and 823 before; theirs 14 and 22, 37 and 54 before). A picture is made once
+for a look and a size, in 2 to 7 ms (0.5 to 2.7 before). The icons' size follows the window's height, so while that is dragged
+all five had to be made in every frame, 19 ms: one a frame is, the one made longest ago, and the others show their last picture
+stretched until their turn. A dragged frame takes what it did (45 to 63 ms, 48 to 60 before).
+
+`spike/test_iconpicturesgpu.js` checks it with made-up icons, on a graphics card or without one. Not seen by the player yet.
+
+Found on the way (2026-12-22):
+- The Legend's Korok friend had lost the x2 that tells it from a Korok: a badge goes on a part only (`markers.js drawMarker`),
+  and a Korok's look was handed out as a picture. It is a part again everywhere, and only the WebGL map makes a picture of it.
+- The old pictures were kept by their size alone, so in a window moved to a screen of another scaling they stayed as fine as the
+  first one's. The map's now follow the scaling. The part pictures and badges of the Legend and the cards (`images.js
+  drawPartCached`, `markers.js badgeSprite`) are still kept by size alone.
+- The game reads its texture once a pixel, so its own Koroks must change as its map moves: worked out from the texture, not
+  recorded, their edges are 95 to 174% of the exact average's at 4K (54 pixels a Korok).
+- Left as they are: an icon drawn from the game's layout may change the same way in a window where its texels meet the pixels one
+  to one or two to one (the caves' in a page about 1364 high at 150%; worked out, not measured), and the names, averaged twice,
+  would be crisper by this curve (not tried on them).
 
 ### The small squares of the closest map (compared, not in the app, 2026-12-22)
 
@@ -2063,12 +2146,13 @@ The app's own drawing (2026-11-15). The 2D canvas draws the measured model exact
 
 The Find tab keeps the search box and Nearest to find, with chips under the list (`NEAR_CHIPS`: All, Shrines = shrine, lightroot, tower; Koroks = korok, korok_carry; Chests; Caves = cave, well; Gems = bubbul; Quests = quest, questall), kept in `totknotes.nearchip`; a pinned icon is listed whatever the chip, the compact window ignores them. Place names are not in the list (they are the map's text kind). Notes holds the book buttons, the progress list (five rows, `#statsmore` shows the rest, the live card has the numbers) and the session card. The Legend tab is a grid of the icons with the count under each, with presets (`presetOf`: Everything, Places = shrines, lightroots, towers, caves, wells, dispensers, place names and every kind with `place`, Collectibles = Koroks, Korok friends, Bubbul gems, chests, Addison signs, old map spots; the player's own marks are left as they are except under Everything) and Hide completed, which now hides only the collectibles (`HIDE_DONE_KINDS`: Koroks, Korok friends, chests, caves, wells, Bubbul gems, signs, old map spots) on the map and in the list. Status shows the health list (asked every two seconds only while its tab is open) with Copy report above it, the one place for the report (`reportbtn`, falling back to a text box when the clipboard is refused).
 
-The gear shows the game setup in the panel's place (`#panel.setup`; the header's title and line stay, the gear becomes an X): cards for the Game (`/api/game`: name, folder, Choose game folder, Forget this setup for a game pointed to by hand), the Saves (the count found, where, automatic or set by the player, Change... = `POST /api/game/saves`, `gamereport.game_saves`: a folder dialog, `find_saves`, kept in config.json `saves` by game folder, the folder itself when its slots are directly in it (`totkfmt.chosen_saves`); `Use the automatic place` = `/api/game/saves/reset`; `totkfmt.save_root` and `save_files` follow it, read at each poll so at once; `spike/test_saves.py`) and the Program (running or not, the names the player added). The Link card's place is the region Link stands in (`nearby.js placeLine`: a shrine's name while inside one, else `regionOf`, the nearest region label on his layer, kept for 25 m of walking): an estimate near borders, flagged so in the card's tooltip and the checklist; the game's own region value was not found (see above). The icons chosen from the options: the Bubbul gem 30 pixels with a light halo (`TYPES.bubbul.halo`), the shield-surfing goal the shield in gold with a black outline and a glow (`shieldSprite`, drawn at full strength on the map as in the legend: at the 0.42 of a place not visited yet its gold looked washed out against the khaki map, which the player took for a different colour), the dragons' pictures round with a soft glow in the dragon's colour (`DRAGONS.glow`, `dragonSprite`), the Korok friend in the legend the plain Korok with an x2 badge (`legendAs`). Done collectibles carry the game's own check mark instead of fading (2026-11-14, `TYPES[..].checkDone`, `checkSpec`, `mapgl.js drawMarkersGL`'s `checks`): the Cave part (the one the cave stamps are) drawn without its `P_Stamp_00`, so the `P_KillSh_00` shadow and `P_Kill_00` mark come at the game's proportions (27 of 38 layout units, at the lower right), scaled to the icon's size over 38; the icons keep their full look until done (Koroks, Korok friends, Bubbul gems, old map spots, Misko's Treasure and the shield-surfing goals used to be faint). Device Dispensers have no done state (`done: {never: true}` in the markers), so none. The legend draws the base icon (done false). The Koroks' outline on the WebGL map (2026-11-14, `TYPES.korok.crisp`, `TYPES.korok_carry.crisp`): drawn from their texture the Korok's thin dark outline came out pale and washed out, with a light ring outside it, while the canvas drawing of the same part (`drawPartCached`) is crisp. Measured on the same icon over the same colour: the outer edge pixels were 142,135,105 and 157,144,100 in WebGL against 110,100,58 and 131,116,62 on the canvas; the picture itself has a nearly opaque 1 pixel black edge, so the GPU's filtering (mip levels, and the map's blending in linear light, which lightens a half-covered dark pixel) is what softened it. Making the transparent texels black (their colour is white in the file) changed one pixel only and was taken back. Now `markerSpec` hands the WebGL map the canvas picture of the part (its normal run) as a sprite with `snap`, which `drawMarkersGL` copies to whole device pixels: the edge pixels equal the canvas drawing's. Only while the view is still
-(2026-11-17, `mapgl.js viewStill`: unchanged for 0.15 s, then one more frame is drawn): copied to whole pixels while the
+The gear shows the game setup in the panel's place (`#panel.setup`; the header's title and line stay, the gear becomes an X): cards for the Game (`/api/game`: name, folder, Choose game folder, Forget this setup for a game pointed to by hand), the Saves (the count found, where, automatic or set by the player, Change... = `POST /api/game/saves`, `gamereport.game_saves`: a folder dialog, `find_saves`, kept in config.json `saves` by game folder, the folder itself when its slots are directly in it (`totkfmt.chosen_saves`); `Use the automatic place` = `/api/game/saves/reset`; `totkfmt.save_root` and `save_files` follow it, read at each poll so at once; `spike/test_saves.py`) and the Program (running or not, the names the player added). The Link card's place is the region Link stands in (`nearby.js placeLine`: a shrine's name while inside one, else `regionOf`, the nearest region label on his layer, kept for 25 m of walking): an estimate near borders, flagged so in the card's tooltip and the checklist; the game's own region value was not found (see above). The icons chosen from the options: the Bubbul gem 30 pixels with a light halo (`TYPES.bubbul.halo`), the shield-surfing goal the shield in gold with a black outline and a glow (`shieldSprite`, drawn at full strength on the map as in the legend: at the 0.42 of a place not visited yet its gold looked washed out against the khaki map, which the player took for a different colour), the dragons' pictures round with a soft glow in the dragon's colour (`DRAGONS.glow`, `dragonSprite`), the Korok friend in the legend the plain Korok with an x2 badge (`legendAs`). Done collectibles carry the game's own check mark instead of fading (2026-11-14, `TYPES[..].checkDone`, `checkSpec`, `mapgl.js drawMarkersGL`'s `checks`): the Cave part (the one the cave stamps are) drawn without its `P_Stamp_00`, so the `P_KillSh_00` shadow and `P_Kill_00` mark come at the game's proportions (27 of 38 layout units, at the lower right), scaled to the icon's size over 38; the icons keep their full look until done (Koroks, Korok friends, Bubbul gems, old map spots, Misko's Treasure and the shield-surfing goals used to be faint). Device Dispensers have no done state (`done: {never: true}` in the markers), so none. The legend draws the base icon (done false). The Koroks' outline on the WebGL map (2026-11-14, `TYPES.korok.crisp`, `TYPES.korok_carry.crisp`): drawn from their texture the Korok's thin dark outline came out pale and washed out, with a light ring outside it, while the canvas drawing of the same part (`drawPartCached`) is crisp. Measured on the same icon over the same colour: the outer edge pixels were 142,135,105 and 157,144,100 in WebGL against 110,100,58 and 131,116,62 on the canvas; the picture itself has a nearly opaque 1 pixel black edge, so the GPU's filtering (mip levels, and the map's blending in linear light, which lightens a half-covered dark pixel) is what softened it. Making the transparent texels black (their colour is white in the file) changed one pixel only and was taken back. From then to 2026-12-22 `markerSpec` handed the WebGL map the canvas picture of the part (its normal run) as a sprite with `snap`, which `drawMarkersGL` copied to whole device pixels: the edge pixels equalled the canvas drawing's. Only while the view was still
+(2026-11-17, `mapgl.js viewStill`: unchanged for 0.15 s, then one more frame was drawn): copied to whole pixels while the
 map moved, the Koroks stepped a pixel at a time under Follow Link while the other icons glided. Measured in the page by
 moving the view a third of a pixel a frame: every icon picture and part moved by exactly that at three zoom levels (329,
-97 and 35 draws, none off), and the Koroks land on whole device pixels once the view rests. Any new kind of icon drawn
-at rounded places must go through the same test. Other icons are drawn as before; the same softness may show on other thin dark outlines. The part canvases `drawPartCached` makes now draw with `imageSmoothingQuality = 'high'`: the default (low, plain bilinear) skips texels when the 54 pixel picture is shrunk to about 23, which gave the Korok at rest stair-stepped edges where the hovered one (larger) was smooth. (A temporary switch, Old Korok look, let the player compare this with the earlier look, faint until found with no check mark and the texture drawing; the player kept this one and the switch was removed, 2026-11-14.) The compact window's Nearest to find bar carries the panel's ripple pattern in its bottom right corner (`#compactbar > .tex`, clipped to the bar's corners by its wrapper).
+97 and 35 draws, none off), and the Koroks landed on whole device pixels once the view rested. (Since 2026-12-22 their picture
+is finer than the screen and drawn where its place comes, moving or still: "The icons kept as pictures, alike at every fraction
+of a pixel".) Any new kind of icon drawn at rounded places must go through the same test. Other icons are drawn as before; the same softness may show on other thin dark outlines. The part canvases `drawPartCached` makes now draw with `imageSmoothingQuality = 'high'`: the default (low, plain bilinear) skips texels when the 54 pixel picture is shrunk to about 23, which gave the Korok at rest stair-stepped edges where the hovered one (larger) was smooth. (A temporary switch, Old Korok look, let the player compare this with the earlier look, faint until found with no check mark and the texture drawing; the player kept this one and the switch was removed, 2026-11-14.) The compact window's Nearest to find bar carries the panel's ripple pattern in its bottom right corner (`#compactbar > .tex`, clipped to the bar's corners by its wrapper).
 
 #### A game folder that cannot be built
 

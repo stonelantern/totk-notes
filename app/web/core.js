@@ -33,10 +33,10 @@ const SHRINE_COLOR = [0, 0, 1, 1, 2];     // DungeonState Hidden, Appear, Open, 
 // Appear counted as found, so that save showed 115 shrines the player had never seen.
 const SHRINE_FOUND = 2;
 const CAVE_CHECK = ['P_Kill_00', 'P_KillSh_00'];
-// `crisp`: on the WebGL map the icon is drawn from the canvas picture of its part (drawPartCached) at whole pixels, not from its
-// texture: the Koroks' thin dark outline, filtered by the GPU (mip levels, the map's linear-light blending), came out pale with a
-// light ring outside it, where the canvas drawing of the same picture is crisp as the game's. Whole pixels only while the
-// view is still (mapgl.js viewStill): rounded while the map moves, the icon steps a pixel at a time instead of gliding.
+// `crisp`: on the map the icon is drawn from a picture made of its part (mapgl.js markerPicture, gl.js iconPicture), not from its
+// texture: read from the texture's smaller levels, the Koroks' thin dark outline comes out pale, where the game's is crisp.
+// (From 2026-11-14 to 2026-12-22 that picture was as fine as the screen and put on whole pixels while the map stood still:
+// as crisp then, and blurred while it moved.)
 const TYPES = {
   shrine:      { label: 'Shrines', part: 'PaMapIconDungeon_00', size: 63, scale: 1, on: true, zoom: 0,
                  frames: (st) => ({ IconType: 0, Color: SHRINE_COLOR[st] }), ghost: (st) => st < SHRINE_FOUND },
@@ -152,7 +152,6 @@ const TYPES = {
   dragon:      { label: 'Dragons', live: true, on: true, icon: 'Dragon_Light', size: 64, scale: 1, zoom: 0 },
 };
 for (const t of Object.values(TYPES)) if (t.place) Object.assign(t, { size: 58, scale: 1, zoom: 0.2 });
-const CHECK = 'CaveCheckMark_00~w';
 // Link: the player part as the game shows him on the layer he is on (Type 1, IsCurrentLayer 1): the yellow arrow
 // that flashes white and bursts a glow once per 30-frame loop (one second), turned with him (N_PlayerRotate_00),
 // and the view cone (P_Light_00), turned with the camera, brightening the map under it.

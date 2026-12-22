@@ -252,8 +252,18 @@ player adds fixes and features.
       kept (the same weight on pale and dark ground within 2%). The reviewer's findings fixed (names missing while the
       window's height was dragged; a font that fails to load). `spike/test_placenames.js` and, on a real graphics card,
       `spike/test_placenamesgpu.js` (63 planted bugs caught). DONE: seen by the player in the app the same day ("They look
-      right"). Two faults found on the way wait for a later release ("Open, in no release yet" below): the map a little
-      soft at some window sizes, and the Koroks' and Bubbul gems' sharpness changing as they move.
+      right"). Two faults found on the way: the map a little soft at some window sizes ("Open, in no release yet" below),
+      and the Koroks' and Bubbul gems' sharpness changing as they move (j).
+   j. The icons kept as pictures gliding with the map (found while the names were measured; the player, 2026-12-22: "Put it
+      into 1.4.0"). BUILT 2026-12-22 (docs/RESEARCH.md "The icons kept as pictures, alike at every fraction of a pixel"): the
+      Koroks, Korok friends, Bubbul gems, cooking pots and shield-surfing goals were pictures as fine as the screen, sharp
+      only where they met its pixels. They are now four times finer, each texel what a pixel of the screen shows there. At
+      150% a Korok's edges went from 69 to 115% of an exact drawing's and a gem's from 51 to 252%, now from 100 to 104% and
+      from 81 to 87%, at no more cost a frame, with or without a graphics card; at rest they are nearer to their own pictures
+      too, but for the shield at 100 and 200% (the same). The reviewer's findings fixed (while the window's height was
+      dragged one kind of icon took every turn; a done icon's check mark could show before the icon).
+      `spike/test_iconpicturesgpu.js`, on a real graphics card (56 planted bugs, all caught but two that change nothing on
+      the screen). Not seen by the player yet (checklist map53).
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
@@ -275,9 +285,10 @@ first full build (55 to 75 s) before any change to it; a pin's own layer between
 gap: the game's two height grids at main+0x402180 / main+0x401ad0, made at run time, read live with a signature, their
 sampling read from the game's code; docs/RESEARCH.md "Pins on every layer"); the map's canvas exactly as large as its place
 on the screen (at 150% it is a pixel too large at one window width and one height in three, at 200% at one in two, and the
-middle of the whole map keeps 69% of its sharpness across), and the Koroks', Korok friends' and Bubbul gems' pictures
-steady as they move, as the names' are now (both measured 2026-12-22, docs/RESEARCH.md "The names, alike at every fraction
-of a pixel"); the stamina wheel's red sprint stretch, flash when full and the
+middle of the whole map keeps 69% of its sharpness across; measured 2026-12-22, docs/RESEARCH.md "The names, alike at every
+fraction of a pixel"); the Legend's and the cards' icon pictures made anew when the screen's scaling changes, as the map's are
+(they are kept by size alone; docs/RESEARCH.md "The icons kept as pictures, alike at every fraction of a pixel"); the stamina
+wheel's red sprint stretch, flash when full and the
 extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
 sprints; menus by W A S D, E (A) and Left Shift (B), R for the next menu tab (docs/RESEARCH.md "Link's stamina"). Parked: the Korok effects as they

@@ -285,8 +285,9 @@ function checkSpec(size, alpha) {
            key: `check|${Math.round(px * 1000)}|${alpha}` };
 }
 
-// How a marker is drawn: {part, px, opts, key} (a layout part, opts as drawPart's, key naming its look) or {sprite}
-// (a picture with its shadow: {c, half}).
+// How a marker is drawn, at px CSS pixels a layout unit, key naming its look: {part, opts} (a layout part, opts as
+// drawPart's; crisp: TYPES) or {sprite} (a picture of the app's own with its shadow: sprite(finer) draws it so many times
+// finer than the screen, {c, half}, or gives null while its file loads).
 function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
   const t = TYPES[m.type];
   if (t.dot) return null;               // drawn by compendium.js drawHighlights
@@ -296,8 +297,9 @@ function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
     if (pi.group === 'minigame' && m.icon === 'MiniGameGoal') {
       // (always at full strength, as the legend draws it: at the faint 0.42 of a place not visited yet the gold looked washed
       // out on the map, a different colour from the legend's; the other places keep their faint look)
-      const size = 36 * k * (selected ? HOVER_GROW : 1), sp = shieldSprite(size, alphaMul);
-      return sp ? { sprite: sp, check: done ? checkSpec(size, alphaMul) : null } : null;
+      const size = 36 * k * (selected ? HOVER_GROW : 1);
+      return { sprite: (finer) => shieldSprite(size, alphaMul, finer), px: k, check: done ? checkSpec(size, alphaMul) : null,
+               key: `shield|${alphaMul}|${selected ? 1 : 0}` };
     }
     const own = PARTS && PARTS[pi.part] && PARTS[pi.part].states.Select;
     const open = PLACE_OPEN[m.icon];
@@ -324,23 +326,15 @@ function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
                                  otherLayer(m) ? { IsCurrentLayer: 0 } : {});
     const phase = t.pinPart ? pinPhase(m) : 0;
     const px = t.scale * k * (selected && !own ? HOVER_GROW : 1);
-    const spec = { part: name, px, check: t.checkDone && done ? checkSpec(t.size * px, alphaMul) : null, phase,
-                   opts: { frames, tex: t.tex, plain: t.plain, alpha, time: time + phase,
-                           hide: [...(t.hide || []), ...(t.checkUnlessDone && !done ? t.checkUnlessDone : [])] },
-                   key: `${m.type}|${st}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` +
-                        (t.pinPart || EVERY_LAYER.has(m.type) ? `|${JSON.stringify(frames)}` : '') };
-    if (t.crisp) {
-      // The canvas picture of the part (its normal run), as a sprite snapped to whole pixels. Not drawn yet: asked again.
-      const q = [];
-      drawPartCached(name, 0, 0, px, spec.opts, spec.key, q);
-      const run = q.find((e) => !e.add);
-      if (!run) return null;
-      return { sprite: { c: run.c, half: run.s / 2, snap: true }, check: spec.check };
-    }
-    return spec;
+    return { part: name, px, crisp: t.crisp, check: t.checkDone && done ? checkSpec(t.size * px, alphaMul) : null, phase,
+             opts: { frames, tex: t.tex, plain: t.plain, alpha, time: time + phase,
+                     hide: [...(t.hide || []), ...(t.checkUnlessDone && !done ? t.checkUnlessDone : [])] },
+             key: `${m.type}|${st}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` +
+                  (t.pinPart || EVERY_LAYER.has(m.type) ? `|${JSON.stringify(frames)}` : '') };
   }
-  const size = t.size * t.scale * k * (selected ? HOVER_GROW : 1), sp = plainSprite(t, size, alpha, false);
-  return sp ? { sprite: sp, check: t.checkDone && done ? checkSpec(size, alphaMul) : null } : null;
+  const size = t.size * t.scale * k * (selected ? HOVER_GROW : 1);
+  return { sprite: (finer) => plainSprite(t, size, alpha, finer), px: k, check: t.checkDone && done ? checkSpec(size, alphaMul) : null,
+           key: `${m.type}|${alpha}|${selected ? 1 : 0}` };
 }
 
 // queue: as for drawPartCached, the pictures are added to it instead of drawn.
@@ -360,7 +354,8 @@ function drawMarker(m, done, st, x, y, k, time, alphaMul = 1, selected = false, 
     }
     return;
   }
-  const sp = spec.sprite;
+  const sp = spec.sprite(1);
+  if (!sp) return;
   if (queue) queue.push({ c: sp.c, x: x - sp.half, y: y - sp.half, s: sp.half * 2, add: false });
   else ctx.drawImage(sp.c, x - sp.half, y - sp.half, sp.half * 2, sp.half * 2);
   if (spec.check) drawPartCached(spec.check.part, x, y, spec.check.px, spec.check.opts, spec.check.key, queue);
@@ -487,15 +482,11 @@ function badgeSprite(text, h, alpha) {
 
 // The shield-surfing goal's icon: the game's shield picture (IconShield_72x72, the one of its shortcut guide), tinted gold,
 // with a black outline and a soft glow, so that it does not look like the Last Location's flag (chosen from the options,
-// 2026-11-14). Drawn once per size and opacity, as a square picture ({c, half}) like the other sprites.
-const shieldSprites = new Map();
-function shieldSprite(s, alpha) {
-  const key = `${Math.round(s * 10)}|${alpha}`;
-  let sp = shieldSprites.get(key);
-  if (sp) return sp;
+// 2026-11-14). A square picture ({c, half}) like the other sprites, `finer` times finer than the screen.
+function shieldSprite(s, alpha, finer = 1) {
   const img = icon('IconShield_72x72~s');
   if (!img) return null;
-  const dpr = devicePixelRatio, half = Math.ceil(s / 2 + 10), w = Math.ceil(s * dpr);
+  const dpr = devicePixelRatio * finer, half = Math.ceil(s / 2 + 10), w = Math.ceil(s * dpr);
   const tint = (colour) => {
     const t = document.createElement('canvas');
     t.width = t.height = w;
@@ -518,21 +509,14 @@ function shieldSprite(s, alpha) {
   g.shadowColor = 'transparent';
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) g.drawImage(black, ...at(dx, dy));
   g.drawImage(gold, ...at(0, 0));
-  sp = { c, half };
-  if (shieldSprites.size > 100) dropSprites(shieldSprites);
-  shieldSprites.set(key, sp);
-  return sp;
+  return { c, half };
 }
 
-// A plain picture with its shadow (and check mark), drawn once per size: a blurred shadow per icon per frame is slow.
-const plainSprites = new Map();
-function plainSprite(t, s, alpha, check) {
-  const key = `${t.icon}|${Math.round(s * 100)}|${alpha}|${check ? 1 : 0}`;
-  let sp = plainSprites.get(key);
-  if (sp) return sp;
-  const img = icon(t.icon), ck = icon(CHECK);
-  if (!img || (check && !ck)) return null;
-  const half = Math.ceil(s / 2 + 8), dpr = devicePixelRatio;
+// A plain picture with its shadow, `finer` times finer than the screen (its check mark is drawn over it: checkSpec).
+function plainSprite(t, s, alpha, finer = 1) {
+  const img = icon(t.icon);
+  if (!img) return null;
+  const half = Math.ceil(s / 2 + 8), dpr = devicePixelRatio * finer;
   const c = document.createElement('canvas');
   c.width = c.height = Math.ceil(half * 2 * dpr);
   const g = c.getContext('2d');
@@ -551,16 +535,7 @@ function plainSprite(t, s, alpha, check) {
     g.shadowBlur = 4 * dpr;
   }
   g.drawImage(img, -s / 2, -s / 2, s, s);
-  g.globalAlpha = 1;
-  g.shadowColor = 'transparent';
-  if (check) {
-    const cs = Math.max(11, s * 0.55);
-    g.drawImage(ck, s / 2 - cs * 0.8, s / 2 - cs * 0.8, cs, cs);
-  }
-  sp = { c, half };
-  if (plainSprites.size > 400) dropSprites(plainSprites);
-  plainSprites.set(key, sp);
-  return sp;
+  return { c, half };
 }
 
 
