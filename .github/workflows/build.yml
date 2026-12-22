@@ -48,7 +48,10 @@ jobs:
       - name: Build the program
         run: python build.py
 
-      - uses: actions/upload-artifact@v5
+      # (v7 and download-artifact v8 below, 2026-12-22: their v5 were made for Node.js 20, which GitHub had deprecated and
+      # ran them on 24 with a warning on every run. v7 still zips what it uploads unless told not to, so the release job
+      # gets the same two files.)
+      - uses: actions/upload-artifact@v7
         with:
           name: TotK-Notes
           path: |
@@ -64,7 +67,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      # (v8: unpacks the zipped artifact into the working folder, as v5 did, and stops on a file whose hash is not the
+      # one GitHub kept for it)
+      - uses: actions/download-artifact@v8
         with:
           name: TotK-Notes
       - name: Make the draft release
