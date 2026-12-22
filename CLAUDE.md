@@ -249,7 +249,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   a later file throws, and a `.catch(() => {})` hides it (the book's views had landed in heropath.js after their
   users: moved to book.js, 2026-11-24). The final review compared the split against the pre-split copy, file by file.
 - Shared WebGL pieces live at the top of `gl.js` (loaded first): `glProgram`, `GL_FULLSCREEN_VS`, `GL_SRGB_ENCODE`,
-  `glIconLevels`. Use them in a new shader instead of another copy. A texture whose transparent texels hold other colours
+  `glIconLevels`. Use them in a new shader instead of another copy. The map's tiles are drawn as one picture cut into cells
+  (`GLR.mapCell`, between `mapBegin` and `mapEnd`; docs/RESEARCH.md "The tiles as one picture"): drawn with `GLR.picture`,
+  their borders show. A texture whose transparent texels hold other colours
   than its visible ones (the game's `~w` and `~t` icons) never gets the browser's `generateMipmap` where it is drawn
   smaller: that averages colours alone and brought the stamps' hidden white in as a yellow rim (1.4.0 e; the game's
   layout textures have one level, read bilinearly). The `~s`, `~d` and `~r` ones keep it (white everywhere, or opaque).
@@ -257,6 +259,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   user's app running it only brings that window to the front (do it only when theirs is closed, and say a window
   will open). A version bump makes it rebuild its data first (about 45 s, in its `log.txt`); a PrintWindow capture
   of its window by title shows the page without taking focus; close it with CloseMainWindow, not a kill.
+- Something the player sees while the map moves is measured at every zoom and at fractions of a pixel, against the ideal,
+  before it is called fixed (the tiles' borders, 2026-12-21: the first fix was measured at one zoom only, and they still
+  showed). A hidden browser does it without the pane or a window (`spike/test_tilesgpu.js`).
 - Reviews (the `reviewer` and `audit` agents) found real defects every time on 2026-11-23 (tests passing for the wrong
   reason, a stale reply taken, a save's path mixed with another's): run one on every substantial change.
 
