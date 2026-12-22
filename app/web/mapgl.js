@@ -441,77 +441,87 @@ function fxWarm(item, c, r, first, level, sx, sy, size, w, h) {
 // Map tiles go to the GPU a few at a time: uploading every tile a zoom brings in within one frame froze the map for up
 // to 90 ms (measured 2026-11-23 in the browser pane: 86 uploads of 2.8 ms on average in one zoom step, a frame's
 // uploads 90 of its 92.5 ms). A frame uploads tiles until TILE_UPLOAD_MS of uploading (the first one always), the
-// rest wait for the next frames; meanwhile the coarser tile under them shows, as while a tile loads. The coarser
+// rest wait for the next frames; meanwhile the coarser tile shows in their place, as while a tile loads. The coarser
 // tile itself is never held back (the map would show a hole). The budget leaves a frame of the 30 fps limit (33 ms)
 // room for the rest of its drawing; Unlocked, frames come at the display's rate, so less of it is spent.
 const TILE_UPLOAD_MS = { '30': 12, max: 6 };
 const tileUploads = { ms: 0, n: 0, waiting: false };
-function tileTexture(img, must = false) {
-  if (GLR.hasTexture(img)) return GLR.pictureTexture(img);
+// (make: how the picture is put there; the temples' maps, drawn turned and at any size, take pictureTexture)
+function tileTexture(img, must = false, make = GLR.mapTexture) {
+  if (GLR.hasTexture(img)) return make(img);
   if (!must && tileUploads.n > 0 && tileUploads.ms >= TILE_UPLOAD_MS[fpsPref === 'max' ? 'max' : '30']) {
     tileUploads.waiting = true;
     return null;
   }
-  const t0 = performance.now(), e = GLR.pictureTexture(img);
+  const t0 = performance.now(), e = make(img);
   tileUploads.ms += performance.now() - t0;
   tileUploads.n++;
   return e;
 }
 
-// Each tile and piece is drawn from its own corner to the next one's, the edges worked out once a frame and shared, so
-// that two neighbours meet exactly: no pixel between them, none drawn by both. Before 2026-12-21 each was drawn a quarter
-// pixel larger on every side with its picture stretched to fit, so the later one covered half a pixel of the one
-// before with its own edge texel, a little out of place. The player saw it on the road west of the Jojon Shrine, which
-// runs along the border x = 1000 between two tiles: where the road leans into the western tile it was cut by a straight
-// line, and as the map followed Link by fractions of a pixel the cut moved, so the road seemed to break up along the
-// tiles' join (2026-12-21; the frames read back from the canvas against both tiles drawn as one picture). The game's
-// own tiles meet edge to edge with nothing doubled (the best fit across that border is no overlap, at zooms 0 to 2).
-function tileEdges(c0, c1, r0, r1) {
-  const xs = [], ys = [];
-  for (let c = c0; c <= c1 + 1; c++) xs.push(toScreen(X0 + c * SECTION, 0)[0]);
-  for (let r = r0; r <= r1 + 1; r++) ys.push(toScreen(0, Z0 + r * SECTION)[1]);
-  return { xs, ys };
-}
-// The k-th of PIECES edges across a tile from a to b (k = 0 and PIECES are the tile's own: the next tile's pieces share them).
-function pieceEdge(a, b, k) {
-  return k === 0 ? a : k === PIECES ? b : a + (b - a) * k / PIECES;
-}
+// How far past the view, in units, the map's pictures are asked for and put on the GPU, so that they are there when Link
+// brings them into view. Without it a new piece showed its blurrier stand-in for 31 to 37 ms (its picture already
+// decoded on disk) or 164 ms (not yet), measured following at 30 units a second, 2026-12-21; at that speed 40 units
+// are 1.3 seconds.
+const MAP_AHEAD = 40;
 
+// The map's tiles, each zoom level drawn as the one picture it is (gl.js mapCell). At the closest level the cells are the
+// zoom-0 tiles' pieces, else the tiles; a cell whose own picture is not loaded shows its part of a coarser one.
 function drawTilesGL(w, h) {
-  const level = levelFor(state.scale);
+  const level = levelFor(state.scale), first = Math.max(level, 1), n = level === 0 ? PIECES : 1, cell = SECTION / n;
+  const read = GLR.mapReading(Math.round(LEVELS[level] * cell), LEVELS[level] / (state.scale * devicePixelRatio));
   const [wx0, wz0] = toWorld(0, 0), [wx1, wz1] = toWorld(w, h);
-  const c0 = Math.max(0, Math.floor((wx0 - X0) / SECTION)), c1 = Math.min(COLS - 1, Math.floor((wx1 - X0) / SECTION));
-  const r0 = Math.max(0, Math.floor((wz0 - Z0) / SECTION)), r1 = Math.min(ROWS - 1, Math.floor((wz1 - Z0) / SECTION));
-  const { xs, ys } = tileEdges(c0, c1, r0, r1);
+  // The cells (counted along the whole map) that reach the view, or come within `by` units of it.
+  const range = (by) => [Math.max(0, Math.floor((wx0 - by - X0) / cell)), Math.min(COLS * n - 1, Math.floor((wx1 + by - X0) / cell)),
+                         Math.max(0, Math.floor((wz0 - by - Z0) / cell)), Math.min(ROWS * n - 1, Math.floor((wz1 + by - Z0) / cell))];
+  const [a0, a1, b0, b1] = range(read.reach * cell);
+  const c0 = Math.floor(a0 / n), c1 = Math.floor(a1 / n), r0 = Math.floor(b0 / n), r1 = Math.floor(b1 / n);
+  const own = (a, b) => (level === 0 ? piece(state.layer, Math.floor(a / n), Math.floor(b / n), a % n, b % n) : tile(state.layer, level, a, b));
   tileFrame++;
   tileUploads.ms = tileUploads.n = 0;
   tileUploads.waiting = false;
+  const xs = [], ys = [];                 // the cells' edges on screen, each worked out once: neighbours share it
+  for (let a = a0; a <= a1 + 1; a++) xs.push(toScreen(X0 + a * cell, 0)[0]);
+  for (let b = b0; b <= b1 + 1; b++) ys.push(toScreen(0, Z0 + b * cell)[1]);
+  GLR.mapBegin();
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
-      const sx = xs[c - c0], sy = ys[r - r0], ex = xs[c - c0 + 1], ey = ys[r - r0 + 1];
-      const size = SECTION * state.scale;
-      const first = Math.max(level, 1);
-      const t = tile(state.layer, first, c, r);
-      let tex = t.ok ? tileTexture(t.img) : null;
-      for (let alt = first + 1; alt < LEVELS.length && !tex; alt++) {
-        const a = tile(state.layer, alt, c, r);
-        if (a.ok) tex = tileTexture(a.img, true);
-      }
-      if (tex) GLR.rect(tex, sx, sy, ex, ey);
-      const fxItem = fxGroups[state.layer] && fxGroups[state.layer].tiles.get(`${String(c).padStart(2, '0')}-${String(r).padStart(2, '0')}`);
-      if (fxItem && !fxItem.ready) fxWarm(fxItem, c, r, first, level, sx, sy, size, w, h);
-      if (level === 0) {
-        for (let j = 0; j < PIECES; j++) {
-          const py0 = pieceEdge(sy, ey, j), py1 = pieceEdge(sy, ey, j + 1);
-          for (let i = 0; i < PIECES; i++) {
-            const px0 = pieceEdge(sx, ex, i), px1 = pieceEdge(sx, ex, i + 1);
-            if (px1 < 0 || py1 < 0 || px0 > w || py0 > h) continue;
-            const p = piece(state.layer, c, r, i, j);
-            const ptex = p.ok ? tileTexture(p.img) : null;
-            if (ptex) GLR.rect(ptex, px0, py0, px1, py1);
-          }
+      let stand;                          // the tile's coarser picture, looked for once a cell needs it
+      const standIn = () => {
+        for (let k = level + 1; k < LEVELS.length; k++) {
+          const t = tile(state.layer, k, c, r), e = t.ok ? tileTexture(t.img, k > first) : null;
+          if (e) return e;
+        }
+        return null;
+      };
+      for (let b = Math.max(b0, r * n); b <= Math.min(b1, r * n + n - 1); b++) {
+        for (let a = Math.max(a0, c * n); a <= Math.min(a1, c * n + n - 1); a++) {
+          const p = own(a, b), mine = p.ok ? tileTexture(p.img) : null;
+          if (!mine && stand === undefined) stand = standIn();
+          if (!mine && !stand) continue;
+          GLR.mapCell(mine || stand, xs[a - a0], ys[b - b0], xs[a - a0 + 1], ys[b - b0 + 1], read,
+                      [a === 0 ? 1 : 0, b === 0 ? 1 : 0, a === COLS * n - 1 ? 1 : 0, b === ROWS * n - 1 ? 1 : 0],
+                      mine ? null : [(a - c * n) / n, (b - r * n) / n, 1 / n]);
         }
       }
+      const cr = `${String(c).padStart(2, '0')}-${String(r).padStart(2, '0')}`;
+      const fxItem = fxGroups[state.layer] && fxGroups[state.layer].tiles.get(cr);
+      if (fxItem && !fxItem.ready) {
+        const [sx, sy] = toScreen(X0 + c * SECTION, Z0 + r * SECTION);
+        fxWarm(fxItem, c, r, first, level, sx, sy, SECTION * state.scale, w, h);
+      }
+    }
+  }
+  GLR.mapEnd(MAP_BG);
+  // After what is in view: at the closest level the tiles that stand in for its pieces (and show on zooming out), and
+  // the cells about to come into view (MAP_AHEAD).
+  if (level === 0) for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const t = tile(state.layer, first, c, r); if (t.ok) tileTexture(t.img); }
+  const [p0, p1, q0, q1] = range(MAP_AHEAD);
+  for (let b = q0; b <= q1; b++) {
+    for (let a = p0; a <= p1; a++) {
+      if (a >= a0 && a <= a1 && b >= b0 && b <= b1) continue;
+      const t = own(a, b);
+      if (t.ok) tileTexture(t.img);
     }
   }
   evictTiles();
@@ -560,7 +570,7 @@ function drawTilesGL(w, h) {
 // The opacity is the output between 0 and 1. The grid is the game's LoadingGrid_00 (two 500-unit cells a picture,
 // laid every 1000 units from the map's corner, as measured: its bright crosses 150 pixels apart at the 0.30 zoom and
 // 67.5 at 0.135), added in the colour measured (33, 110, 207) over (0, 34, 50).
-const DEPTHS_K = 1.09, DEPTHS_DUMP = 0.6, DEPTHS_CELL = 25, DEPTHS_COVER = 600;
+const DEPTHS_K = 1.09, DEPTHS_DUMP = 0.6, DEPTHS_CELL = 25, DEPTHS_COVER = 600, DEPTHS_MARGIN = 16;
 // share: how much of the game's 10 x 8 tiles the mask shows, 0 to 1 (the Achievements page's "The Depths revealed").
 const depths = { key: null, version: 0, mask: null, state: 'none', covers: new Map(), grid: null, share: 0 };
 
@@ -678,20 +688,23 @@ function depthsCover(c, r) {
   }
   let cv = null;
   if (!whole) {
+    // (with DEPTHS_MARGIN more pixels all round, as the picture runs on into the next sections: so that it is smoothed
+    // across their border, on which no line shows)
+    const G = DEPTHS_MARGIN, S = DEPTHS_COVER;
     cv = document.createElement('canvas');
-    cv.width = cv.height = DEPTHS_COVER;
+    cv.width = cv.height = S + 2 * G;
     const g = cv.getContext('2d');
     g.fillStyle = 'rgb(0, 34, 50)';
-    g.fillRect(0, 0, DEPTHS_COVER, DEPTHS_COVER);
+    g.fillRect(0, 0, cv.width, cv.height);
     if (depths.grid) {
       g.globalCompositeOperation = 'lighter';
-      g.drawImage(depths.grid, 0, 0, DEPTHS_COVER, DEPTHS_COVER);
+      for (const y of [G - S, G, G + S]) for (const x of [G - S, G, G + S]) g.drawImage(depths.grid, x, y, S, S);
     }
     if (depths.state === 'some') {
-      // The mask's pixels of this section and one more all round, so the cut runs on smoothly into the next section.
-      const k = DEPTHS_COVER / n;
+      // The mask's pixels of this section and two more all round: past the margin, so that the cut runs on there too.
+      const k = S / n;
       g.globalCompositeOperation = 'destination-out';
-      g.drawImage(depths.mask, c * n - 1, r * n - 1, n + 2, n + 2, -k, -k, DEPTHS_COVER + 2 * k, DEPTHS_COVER + 2 * k);
+      g.drawImage(depths.mask, c * n - 2, r * n - 2, n + 4, n + 4, G - 2 * k, G - 2 * k, S + 4 * k, S + 4 * k);
     }
   }
   depths.covers.set(id, cv);
@@ -705,12 +718,11 @@ function drawDepthsCover(c0, c1, r0, r1) {
     for (let c = c0; c <= c1; c++) {
       const cv = depthsCover(c, r);
       if (!cv) continue;
-      // The covers are see-through where the map fades in, so they must not overlap as the tiles do (the half pixel
-      // drawn twice showed as a thin line along the section's border wherever a fade crossed it): each one runs
-      // from its corner to the next one's, both rounded to whole pixels.
-      const [sx, sy] = toScreen(X0 + c * SECTION, Z0 + r * SECTION).map(Math.round);
-      const [ex, ey] = toScreen(X0 + (c + 1) * SECTION, Z0 + (r + 1) * SECTION).map(Math.round);
-      GLR.picture(GLR.pictureTexture(cv, depths.version), sx, sy, ex - sx, ey - sy);
+      // The covers are see-through where the map fades in, so nothing may be drawn twice: each runs from its corner to the
+      // next one's, the same number for both. (Until 2026-12-21 both were rounded to whole pixels, so the edge of what is
+      // revealed shook by up to half a pixel against the map while the map moved.)
+      const [sx, sy] = toScreen(X0 + c * SECTION, Z0 + r * SECTION), [ex, ey] = toScreen(X0 + (c + 1) * SECTION, Z0 + (r + 1) * SECTION);
+      GLR.mapCover(GLR.pictureTexture(cv, depths.version), sx, sy, ex, ey, DEPTHS_MARGIN / (DEPTHS_COVER + 2 * DEPTHS_MARGIN));
     }
   }
 }

@@ -33,9 +33,11 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   of the same playthrough (an autosave a minute after the one you loaded) showed that later save. When the game cannot
   say for sure (for example, you opened its Load menu since without loading), the header says "(a guess)" and the
   Status tab's new row "The save the game plays" says why; the next save or load in the game settles it.
-- **The map's tiles meet cleanly:** where two of the map's tiles join, each was drawn a hair over its neighbour, so a
-  road running along the join (the one west of the Jojon Shrine) looked cut by a straight line and broke up as the
-  map followed Link. The tiles now meet edge to edge. (This was there since the first version, not new in 1.4.0.)
+- **A seamless map at every zoom:** faint lines stood along the borders between the map's tiles, easiest to see while the
+  map followed Link (on the road west of the Jojon Shrine, which runs along one, it looked cut by a line and broke up).
+  The tiles are now drawn as the one picture they are, so nothing shows where two of them meet, at any zoom, still or
+  moving. Thin lines are as even in the middle of a tile as at its edges, the Depths' cover no longer shakes against
+  the map while it moves, and the next tiles are there before they come into view.
 
 ## 1.3.0 (2026-12-18)
 

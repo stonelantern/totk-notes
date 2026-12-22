@@ -229,15 +229,16 @@ player adds fixes and features.
       list). `spike/test_slotmatch.py` (60 checks; 34 planted bugs caught over two rounds). The reviewer's findings fixed:
       a death's reload (not checked on the game; it leaves the game's word as it was) now makes the slot a guess when
       the game's path goes on further than from the named one; a first sight is matched again when the word changes.
-   g. The map's tiles where they join (the player's note of 2026-12-21: the road west of the Jojon Shrine looked cut by
-      a vertical line and broke up as Link moved). Not from 1.4.0: each tile and piece was drawn a quarter pixel
-      larger on every side since the first version (a still map draws pixel for pixel alike on v1.3.0 and 1.4.0), and
-      that road runs along the border x = 1000 between two tiles. DONE 2026-12-21 (docs/RESEARCH.md "Map tiles"):
-      each drawn from its corner to the next one's, the edges shared (`mapgl.js tileEdges`, `gl.js GLR.rect`); along
-      that road at the player's zoom, against both tiles drawn as one picture, the mean difference went from 10.4 to
-      13.9 to 1.1 to 3.2; `spike/test_tileseams.js` (4 planted bugs caught). Not settled: whether the game blends
-      across its tiles' borders (the app's tiles each clamp at their own edge; a frame dump of the game's map would
-      say).
+   g. The map without lines between its tiles (the player's notes of 2026-12-21: a line on the road west of the Jojon
+      Shrine, then, with the first fix in, borders still showing at every zoom while the map follows Link). Not from
+      1.4.0: the first version's drawing had it. The first fix (tiles edge to edge, no longer a quarter pixel over each
+      other) was measured at one zoom only and left each tile smoothed on its own. BUILT 2026-12-21 (docs/RESEARCH.md
+      "The tiles as one picture"): a zoom level drawn as one picture (`gl.js mapCell`), its smaller levels made evenly
+      (`mapTexture`), the Depths' covers the same way (`mapCover`), and what is about to come into view loaded ahead
+      (`mapgl.js MAP_AHEAD`). Against the tiles joined in one picture, at 16 zooms and fractions of a pixel, a
+      border's pixels were up to 55 levels of 255 off and are now off by no more than the rest of the map's (0 to 2).
+      `spike/test_tileseams.js` and, on a real graphics card in a hidden browser, `spike/test_tilesgpu.js` (21 planted
+      bugs caught). DONE: seen by the player in the app the same day ("way better").
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles

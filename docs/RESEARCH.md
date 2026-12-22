@@ -1327,24 +1327,51 @@ game has loaded). The rules are the game's table `UI/RelatedLocationListArray2` 
 A few files are never asked for: older variant sets of some east-coast tiles (one letter fewer, their sea lighter),
 and a name that another variant extends (`S_.._T_A` beside `S_.._T_A_A`), a partial layer.
 
-Tiles meet edge to edge (2026-12-21, `web/mapgl.js` `tileEdges`, `pieceEdge`, `web/gl.js` `GLR.rect`). The game's tiles
-hold no border of their neighbours: across x = 1000, between G_06-04 and G_07-04, a tile's last column against the next
-one's first fits best with no overlap at zooms 0, 1 and 2 (mean difference 2.6, 5.4 and 13.1, against 4.0, 11.3 and
-22.3 with one pixel of overlap; the step between two columns inside a tile is 1.9, 6.9 and 12.0). The page drew each
-tile and zoom-0 piece a quarter of a CSS pixel larger on every side with its picture stretched to fit, so the later
-one covered half a pixel of the one before with its own edge texel, a little out of place. The road west of the Jojon
-Shrine runs along that border: where it leans into the western tile it was cut by a straight line, and the cut moved
-as the map followed Link by fractions of a pixel, which the player saw as the road breaking up along the tiles' join
-(2026-12-21). Each tile and piece is now drawn from its corner to the next one's, every edge worked out once a frame
-and shared: a picture's x + w can land a bit off the next one's x (`spike/test_tileseams.js` caught gaps and overlaps
-of one bit made that way). Measured on frames read back from the canvas at the player's zoom (0.151 CSS pixels a
-unit, the level 2 tiles), 8 device pixels either side of the border along the road, at 12 sub-pixel offsets of the
-view, against both tiles drawn as one picture: the mean difference (R + G + B) 10.4 to 13.9 and the worst pixel 79
-to 188 before, 1.1 to 3.2 and 26 to 110 after. What is left is each tile's own edge: a tile is sampled with its edge
-clamped, so its last half texel does not blend into the neighbour's first. Whether the game blends across its tiles'
-borders is not known (a frame dump of its map would show it). The overlap was the first version's: a still map drew
-alike on v1.3.0 and 1.4.0 (a pixel A/B of two worktrees with icons hidden, zooms 0.19 to 3, only Link's pulsing arrow
-differing), and a moving one loaded every tile with no fallback at 30 fps and Unlocked.
+### The tiles as one picture (`web/gl.js mapCell`, `web/mapgl.js drawTilesGL`, 2026-12-21)
+
+The player saw a line on the road west of the Jojon Shrine, which runs along the border x = 1000 between two tiles, then,
+with a first fix in (tiles edge to edge instead of a quarter pixel over each other, commit 7b45adc, measured at one zoom
+only), borders still showing at every zoom while the map follows Link.
+
+The game's pictures run on across their borders. Every border between two tiles on the three layers at zooms 0 to 3
+was measured: the step from one tile's last texel to the next one's first is 1.3 to 1.9 times the step between two texels
+inside a tile, and it is that at the edges of the compression blocks inside the tiles too (ASTC, 12 x 12 texels at zoom
+0, 8 x 8 below; surface 1.61 against 1.57, 1.27 against 1.29, 1.25 against 1.33, 1.30 against 1.38; the sky and the
+Depths the same way), and a tile's border is always such an edge. No texel is missing or doubled and no brightness
+jumps. Each tile has one level (its BRTI header) and is opaque. The small squares of slightly other colours seen close
+up round fine detail are those blocks: the game's own.
+
+What the app did wrong, each found by comparing frames read back from the canvas with the same tiles joined in one
+texture, at 16 zooms (0.045 to 6 CSS pixels a unit at 150%) and six fractions of a pixel each:
+
+- Each tile was smoothed alone. Between two texels a smoothed picture is a mix of both, but past a tile's edge there was
+  nothing to mix with, so its last half texel stood still and a hard edge followed. A border's pixels were 40 to 55 levels of
+  255 off at every zoom, where most of the map was off by 0 to 2; and the edge moved in whole pixels while the map moved in
+  fractions, which is why it showed in motion. Now each cell (a tile, or a zoom-0 tile's piece) is drawn half a texel past
+  its borders and fades out over the one texel that joins it to its neighbour, while the neighbour fades in: that mix,
+  exactly. Drawn smaller, the map reads between two of its smaller levels, and each fades over its own texel. After: a
+  border's pixels are off by as much as all others (0 to 2 at most, 0.01 to 0.07 on average).
+- The browser halves a picture of odd size (375 to 187, 135 to 67) by reading one point for each new texel: a single texel
+  in the middle of the picture, an even mix of two at its ends. A bright column's light came out 2.01 times in the
+  middle, 1.49 at a quarter, 1.00 at the ends: thin lines doubled or lost in the middle of each tile and soft at its
+  borders. `mapTexture` makes the smaller levels itself, each texel the average of what it covers (1.00 everywhere), at
+  the same cost (3.7 ms a piece, either way). At those zooms the map still differs from the joined picture by up to 41
+  levels in single pixels, evenly, borders or not: the two grids of texels lie differently over the same picture.
+- The parts of a border's pixel cannot be added in the map's own target: r11g11b10f cuts off what does not fit its 5 bits of
+  blue (6 of red and green), twice where there are two parts: up to 5 levels less blue along every border on bright
+  ground. They are summed in 16-bit floats and copied once: only the strips along the borders, as a cell's inside is all
+  its own and drawn at once.
+- The Depths' covers were put at whole pixels: up to 42 levels off along the edge of what is revealed while the map moved.
+  Each now holds 16 pixels of what lies past its borders and lies where it should: at most 2.
+- Pieces new in view showed the blurrier tile for 31 to 37 ms, or 164 ms if not decoded yet (0.6 to 3.2% of the frames
+  following at 30 units a second). What lies within 40 units of the view is now loaded: none in 1,439 frames. (An
+  earlier count of none was wrong: it did not see pieces that had not loaded.)
+
+A frame costs the same (0.45 ms of script, 2.3 ms with the graphics card's work, RTX 3090, 2100 x 1350 pixels). Without a
+graphics card (totknotes.py SOFTWARE_ARGS) it takes 72 ms against 52 for the tiles side by side at a far zoom, 50 against
+40 close up (where the old drawing also drew each tile under its pieces); summing everything had made that 120. Not known: how
+the game itself smooths across its tiles' borders (a frame dump of its map would say). The measuring was done in a hidden
+Chrome driven over its debugging port by node (`spike/test_tilesgpu.js` does the same with made-up pictures).
 
 ## Reading the game's code (`spike/xref.py`)
 

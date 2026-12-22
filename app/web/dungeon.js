@@ -339,7 +339,7 @@ function dungeonDrawGL(w, h, now) {
   for (const name of [d.outline, floor && floor.tex]) {
     if (!name) continue;
     const e = dungeonImg(name);
-    const tex = e.ok ? tileTexture(e.img, true) : null;
+    const tex = e.ok ? tileTexture(e.img, true, GLR.pictureTexture) : null;
     if (tex) GLR.picture(tex, x - size / 2, y - size / 2, size, size, { angle, cx: x, cy: y });
   }
   if (dungeonImgs.size > DUNGEON_KEEP) releaseDungeonImgs(DUNGEON_KEEP);

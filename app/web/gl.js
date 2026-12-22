@@ -159,6 +159,10 @@ const GLR = (() => {
     normal: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA); },
     add: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE); },
     light: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFuncSeparate(g.DST_COLOR, g.SRC_ALPHA, g.ZERO, g.ONE); },
+    // (sum: added as it is, each part already times its share: the map's cells, mapCell)
+    sum: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFunc(g.ONE, g.ONE); },
+    // (wipe: nothing, whatever was there)
+    wipe: (g) => { g.blendEquation(g.FUNC_ADD); g.blendFunc(g.ZERO, g.ZERO); },
     sub: (g) => { g.blendEquationSeparate(g.FUNC_REVERSE_SUBTRACT, g.FUNC_ADD); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE, g.ZERO, g.ONE); },
   };
 
@@ -175,7 +179,11 @@ const GLR = (() => {
   // vP: x the picture's alpha (pane alpha x the map's own fading), y the combiner mode: 0 one texture, 1 Replace /
   // Modulate (the cloud noise layers), 2 Add / Replace (the beam rings), 5 Add / Modulate, 6 Modulate / Modulate (the
   // dungeon map's background, dungeon.js), 3 Add / Modulate twice
-  // (three textures), 4 a plain picture (colour x white, used for tiles, labels and sprites); z 1 for a material with
+  // (three textures), 4 a plain picture (colour x white, used for labels and sprites), 7 the inside of a cell of the
+  // map (mapCell: vBlack.z the level, 1.4 being 0.6 of level 1 and 0.4 of level 2), 8 its edge (vUv1 the place in the
+  // cell, 0 to 1 and past it; vBlack the two levels' texels a side and which they are, vP.x the second one's part; vWhite 1
+  // on the sides where the map ends), 9 the edges' sum put on the map (vBlack the map's ground), divided by the shares'
+  // own sum, which rounding leaves a hair off one; z 1 for a material with
   // thresholding alpha interpolation (flag bit 18: the beam rings of the warp, the quest marker, an icon chosen and
   // the other icons' rings): its alpha is how far the combined alpha lies from black's alpha to white's, clamped, so
   // as black's alpha rises in their animations the fainter stretches of the ring drop out first and it breaks into
@@ -208,6 +216,19 @@ const GLR = (() => {
   out vec4 o;
   void main() {
     int mode = int(vP.y + 0.5);
+    if (mode == 7) { o = vec4(textureLod(uT0, vUv0, vBlack.z).rgb, 1.0); return; }
+    if (mode == 8) {
+      vec4 side = vec4(vUv1, 1.0 - vUv1);
+      vec4 s = max(clamp(side * vBlack.x + 0.5, 0.0, 1.0), vWhite), t = max(clamp(side * vBlack.y + 0.5, 0.0, 1.0), vWhite);
+      float p = s.x * s.y * s.z * s.w * (1.0 - vP.x), q = t.x * t.y * t.z * t.w * vP.x;
+      o = vec4(textureLod(uT0, vUv0, vBlack.z).rgb * p + textureLod(uT0, vUv0, vBlack.w).rgb * q, p + q);
+      return;
+    }
+    if (mode == 9) {
+      vec4 c = texelFetch(uT0, ivec2(gl_FragCoord.xy), 0);
+      o = vec4(c.a > 0.98 ? c.rgb / c.a : c.rgb + vBlack.rgb * (1.0 - c.a), 1.0);
+      return;
+    }
     vec4 a = texture(uT0, vUv0);
     if (mode == 4) { o = vec4(a.rgb * vWhite.rgb, a.a * vWhite.a * vP.x); return; }
     vec4 c = a;
@@ -263,6 +284,9 @@ const GLR = (() => {
   function setup() {
     prog = program(VS, FS);
     present = program(PVS, PFS);
+    // (and mapTexture's: one that does not compile stops the start, which says so, and not the first tile)
+    halfProg = program(PVS, HALF_FS);
+    halfFbo = gl.createFramebuffer();
     vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
@@ -466,13 +490,174 @@ const GLR = (() => {
     if (quads >= MAX_QUADS) flush();
   }
 
-  // A plain picture from corner (x0, y0) to corner (x1, y1), in CSS pixels, given as they are: two pictures given the
-  // same edge meet on it exactly, with no pixel left between them or drawn by both (the map's tiles, mapgl.js
-  // drawTilesGL). picture's x + w can land a hair off the next one's x.
-  function rect(entry, x0, y0, x1, y1) {
-    if (!entry) return;
+  // ---- the map's tiles. The game's pictures run on across their borders (measured over all of them, docs/RESEARCH.md
+  // "The tiles as one picture"): a zoom level is one picture, cut into cells (tiles, or a zoom-0 tile's pieces). Read cell by cell,
+  // each was smoothed as if nothing lay past its edge, and a hard line stood along every border, which moved in whole
+  // pixels while the map moved in fractions of one (the player, 2026-12-21). So that the cells give what the whole
+  // picture would:
+  //  - each is drawn half a texel past its borders and counts there by its share: smoothing between two texels is so much
+  //    of the one and the rest of the other, and past a cell's edge its last texel goes on (clamped), so a cell fading
+  //    out over the texel's width that joins it to the next, while the next fades in, gives that mix exactly. The
+  //    shares of the cells at any place add up to one, so they are summed ('sum').
+  //  - drawn smaller, a picture is read between two of its smaller levels, each with texels twice the size of the one
+  //    before: each level fades over the width of its own texels (the shader's mode 8).
+  //  - only that strip along a cell's borders is summed; its inside, all its own, is drawn at once. (Everything summed, a
+  //    frame drawn without a graphics card took 120 ms, against 50 with the tiles side by side: 2026-12-21.)
+  //  - those levels are made here (mapTexture): halving an odd size (375 to 187, 135 to 67), the browser reads one point
+  //    for each new texel, which is a single texel in the middle of a picture and an even mix of two at its ends. A thin
+  //    line in the middle counted twice or not at all (a bright column's light came out 2.0 times there, 1.0 at the
+  //    ends, measured 2026-12-21), so each tile was broken lines in its middle and soft towards its borders.
+  // levels: how many are kept. The map reads a level at 3.6 texels a pixel at most (3.0 to 0.84 pixels a unit, levelFor),
+  // between its half and its quarter.
+  const MAP_LEVELS = 3;
+  let halfProg = null, halfFbo = null;
+  // The target the edges are summed in, of 16-bit floats, copied onto the map once. The map's own (r11g11b10f, resize) has
+  // 5 bits of precision for blue and 6 for red and green, and cuts off what does not fit: a border's pixels, written there
+  // once for each part, came out up to 5 levels of 255 less blue than their neighbours on bright ground (2026-12-21).
+  // It is kept empty between frames by wiping the strips that were used: clearing all of it each frame took 30 ms of 96
+  // without a graphics card. sumUsed: a frame that stopped halfway left something in it.
+  let sumFbo = null, sumTex = null, sumW = 0, sumH = 0, sumUsed = false;
+  let edges = [];                             // the cells' edges, till mapEnd
+  // Each texel the average of the ones it covers, a texel covered in part counting by that part, in linear light.
+  const HALF_FS = `#version 300 es
+  precision highp float; precision highp int;
+  uniform sampler2D uT; uniform vec4 uSize; out vec4 o;
+  void main() {
+    vec2 r = uSize.xy / uSize.zw, a = floor(gl_FragCoord.xy) * r, b = a + r;
+    ivec2 p = ivec2(floor(a)), last = ivec2(uSize.xy) - 1;
+    vec4 s = vec4(0.0);
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+      ivec2 q = p + ivec2(i, j);
+      vec2 c = max(min(vec2(q) + 1.0, b) - max(vec2(q), a), 0.0);
+      if (c.x * c.y > 0.0) s += texelFetch(uT, min(q, last), 0) * (c.x * c.y);
+    }
+    o = s / (r.x * r.y);
+  }`;
+  function mapTexture(src) {
+    const kept = canvasTex.get(src);
+    if (kept) return kept;
+    const tex = gl.createTexture(), w = src.width, h = src.height;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindSampler(0, null);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texStorage2D(gl.TEXTURE_2D, MAP_LEVELS, gl.SRGB8_ALPHA8, w, h);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.useProgram(halfProg);
+    gl.uniform1i(gl.getUniformLocation(halfProg, 'uT'), 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, halfFbo);
+    gl.bindVertexArray(quadVao);
+    gl.disable(gl.BLEND);
+    for (let k = 1; k < MAP_LEVELS; k++) {
+      // (read from the level above alone, so that the one drawn into is not one that is read)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, k - 1);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, k - 1);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, k);
+      gl.viewport(0, 0, w >> k, h >> k);
+      gl.uniform4f(gl.getUniformLocation(halfProg, 'uSize'), w >> (k - 1), h >> (k - 1), w >> k, h >> k);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, MAP_LEVELS - 1);
+    // Back to the frame being drawn (its quads wait in `data`; flush sets their textures and blend).
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, fboW, fboH);
+    gl.enable(gl.BLEND);
+    gl.useProgram(prog);
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    const e = { tex, w, h, version: 0 };
+    canvasTex.set(src, e);
+    return e;
+  }
+
+  // How a level of `texels` a cell's side is read at `per` texels a device pixel: between its smaller levels m and m + 1,
+  // f of the second; n0 and n1 their texels a side; reach, how far past its borders a cell is drawn (of its side).
+  function mapReading(texels, per) {
+    const lod = Math.min(MAP_LEVELS - 1, Math.max(0, Math.log2(per))), m = Math.min(MAP_LEVELS - 2, Math.floor(lod));
+    const f = Math.round((lod - m) * 256) / 256;      // (as finely as a graphics card mixes them itself, in a cell's inside)
+    const n0 = texels >> m, n1 = texels >> (m + 1);
+    return { m, f, n0, n1, reach: 0.5 / (f > 0 ? n1 : n0) };
+  }
+
+  // A cell from corner to corner (CSS pixels), read as `read` says (mapReading), between mapBegin and mapEnd. part: [u, v,
+  // side] of the picture where the cell is only a part of it, a coarser level's standing in for one not loaded yet
+  // (magnified, so read at its full size; its share is the cell's all the same). rim: [left, top, right, bottom], 1 where
+  // the map ends: no neighbour.
+  function mapBegin() { edges = []; }
+  function mapCell(entry, x0, y0, x1, y1, read, rim, part) {
+    // The places that matter across it and down it, 0 to 1 its own: where it starts to be drawn, its border, where the
+    // inside begins and ends, the far border, where it stops.
+    const g = read.reach, at = (lo, hi) => [lo ? 0 : -g, 0, lo ? 0 : g, hi ? 1 : 1 - g, 1, hi ? 1 : 1 + g];
+    const u = at(rim[0], rim[2]), v = at(rim[1], rim[3]);
+    // (its borders are the corners given, to the last bit: the next cell's are the same numbers)
+    const X = u.map((k) => (k === 0 ? x0 : k === 1 ? x1 : x0 + (x1 - x0) * k)), Y = v.map((k) => (k === 0 ? y0 : k === 1 ? y1 : y0 + (y1 - y0) * k));
+    const lods = [read.n0, read.n1, part ? 0 : read.m, part ? 0 : read.m + 1];
+    const quad = (a, b, c, d, mode) => {      // from the a-th place across and b-th down to the c-th and d-th
+      const cell = [u[a], v[b], u[c], v[b], u[a], v[d], u[c], v[d]];
+      put([X[a], Y[b], X[c], Y[b], X[a], Y[d], X[c], Y[d]], [part ? cell.map((k, i) => part[i & 1] + part[2] * k) : cell, cell], rim,
+          mode === 7 ? [0, 0, part ? 0 : read.m + read.f, 0] : lods, read.f, mode, false);
+    };
     use([entry.tex, null, null], [0, 0, 0], 'normal');
-    put([x0, y0, x1, y0, x0, y1, x1, y1], [FULL_UV], ONE, ZERO, 1, 4, false);
+    quad(2, 2, 3, 3, 7);
+    if (quads >= MAX_QUADS) flush();
+    edges.push({ tex: entry.tex, quad, X, Y });
+  }
+  // The four strips round the inside, as [a, b, c, d] of quad: as far as the cell is drawn, or up to its borders.
+  const strips4 = (lo, hi) => [[lo, lo, 2, hi], [3, lo, hi, hi], [2, lo, 3, 2], [2, 3, 3, hi]];
+  // bg (linear): the map's ground, for the share of a neighbour that has no picture at all yet.
+  function mapEnd(bg) {
+    flush();
+    if (!edges.length) return;
+    if (!sumFbo || sumW !== fboW || sumH !== fboH) {
+      if (sumFbo) { gl.deleteFramebuffer(sumFbo); gl.deleteTexture(sumTex); }
+      sumTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, sumTex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, fboFormat === gl.SRGB8_ALPHA8 ? gl.SRGB8_ALPHA8 : gl.RGBA16F, fboW, fboH);
+      sumFbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, sumTex, 0);
+      sumW = fboW;
+      sumH = fboH;
+      sumUsed = true;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo);
+    if (sumUsed) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    sumUsed = true;
+    for (const e of edges) {
+      use([e.tex, null, null], [0, 0, 0], 'sum');
+      for (const s of strips4(0, 5)) e.quad(...s, 8);
+      if (quads >= MAX_QUADS - 4) flush();
+    }
+    flush();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    use([sumTex, null, null], [0, 0, 0], 'normal');
+    for (const { X, Y } of edges) {
+      for (const [a, b, c, d] of strips4(1, 4)) put([X[a], Y[b], X[c], Y[b], X[a], Y[d], X[c], Y[d]], [FULL_UV], ONE, [bg[0], bg[1], bg[2], 0], 1, 9, false);
+      if (quads >= MAX_QUADS - 4) flush();
+    }
+    flush();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo);
+    use([white1, null, null], [0, 0, 0], 'wipe');
+    for (const { X, Y } of edges) {
+      for (const [a, b, c, d] of strips4(0, 5)) put([X[a], Y[b], X[c], Y[b], X[a], Y[d], X[c], Y[d]], [FULL_UV], ONE, ZERO, 1, 4, false);
+      if (quads >= MAX_QUADS - 4) flush();
+    }
+    flush();
+    sumUsed = false;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    edges = [];
+  }
+
+  // A picture laid over the map from corner to corner (CSS pixels), its outer `margin` (of its side) left out: what lies
+  // past its edges, there for the smoothing alone (the Depths' covers, mapgl.js).
+  function mapCover(entry, x0, y0, x1, y1, margin) {
+    const a = margin, b = 1 - margin;
+    use([entry.tex, null, null], [0, 0, 0], 'normal');
+    put([x0, y0, x1, y0, x0, y1, x1, y1], [[a, a, b, a, a, b, b, b]], ONE, ZERO, 1, 4, false);
     if (quads >= MAX_QUADS) flush();
   }
 
@@ -734,7 +919,7 @@ const GLR = (() => {
     gl.bindVertexArray(null);
   }
 
-  return { init, begin, end, picture, rect, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
+  return { init, begin, end, picture, mapTexture, mapReading, mapBegin, mapCell, mapEnd, mapCover, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
            pathBegin, pathLines, pathEnd,
            get ok() { return !!gl; }, get format() { return fboFormat; }, get failure() { return failure; } };
 })();
