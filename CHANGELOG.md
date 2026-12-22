@@ -3,7 +3,7 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased
+## 1.4.0 (2026-12-22)
 
 - **Your pins on every layer, as on the game's map:** a pin now shows on the Sky, Surface and Depths maps alike, at
   full size with its beam on its own layer and as the game's smaller pin on the others (it showed only on one). Stamps

@@ -155,7 +155,7 @@ player adds fixes and features.
    from the page's stamps and pins through a fast travel's loading screen, pins from the save with the game closed, the
    stamina wheel against a frame of the game's own HUD and the HUD's arcs during a refill, the stamina's status row and
    report line, the Stamp Box's placed look against the game's box. On the player's checklist: live63 to live68, sbox1.
-5. **1.4.0:** the map's pins and the Link card's stamina as the game's own (the player's notes of 2026-12-19), with
+5. **1.4.0, released 2026-12-22:** the map's pins and the Link card's stamina as the game's own (the player's notes of 2026-12-19), with
    the save-slot fix first planned as 1.3.1. One release, as each piece adds something the app did not do (Claude,
    2026-12-19). Every rule is found in the game's own files or code, then confirmed on the running game:
    a. Layers: the coloured pins show on every layer (Sky, Surface, Depths), stamps only on their own; a pin's placing
@@ -302,7 +302,7 @@ docs/RESEARCH.md "The canvas, pixel for pixel"); the Legend's and the cards' ico
 scaling changes, as the map's are
 (they are kept by size alone; docs/RESEARCH.md "The icons kept as pictures, alike at every fraction of a pixel"); the stamina
 wheel's red sprint stretch, flash when full and the
-extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
+extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19, released with 1.4.0); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
 sprints; menus by W A S D, E (A) and Left Shift (B), R for the next menu tab (docs/RESEARCH.md "Link's stamina"). Parked: the Korok effects as they
 move, the Daily Bonus.
@@ -324,6 +324,11 @@ move, the Daily Bonus.
   lighter reader. Checked by run_tests.py, pyflakes, the reviewer (its findings fixed), update_e2e.py from a 1.2.0 build
   (built from its tag), the GitHub Actions build of the tag, and Claude's own checks on the running game (the save loaded
   while the app attaches later is 1.4.0 f).
+- 1.4.0 (2026-12-22), from main at the tag v1.4.0: the pins and the stamina as the game's own (item 5 a to f), the map
+  seamless and sharp (g, k, l), a start that mends a missed script (h), the place names and the icons kept as pictures
+  gliding with the map (i, j). Checked by run_tests.py, pyflakes, the reviewer on each piece (its findings fixed),
+  Claude's own checks on the running game (a to f), the player looking at g and i to l in the app, and update_e2e.py
+  from a 1.3.0 build (built from its tag).
 
 ## The stack, reviewed again (2026-12-17)
 
