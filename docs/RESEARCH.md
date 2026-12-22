@@ -1653,7 +1653,8 @@ clears the tiles decoded before, once.
 
 `spike/test_tileclean.py` packs made-up maps into blocks by the specification and checks the rules above on them, and
 that the decoder still reads every kind of block as 1.3.0's did (34 planted bugs caught). A tile beside it that cannot be
-read (a damaged or locked file) counts as none there: it fails for its own place only.
+read (a damaged or locked file) counts as none there: it fails for its own place only. Seen by the player in the app the
+same day ("Looks right").
 
 Left as they are: zooms 2 and 3 (not asked for: their blocks are 8 pixels wide on the screen at most, against up to 24 at
 zoom 0; their tiles are not whole numbers of blocks, which `decode_clean` needs), and the temples' own maps, stored in

@@ -275,8 +275,8 @@ player adds fixes and features.
       colours moved no further than their own rounding, so visible squares go from 1 to 22% of the even edges down to 0.2 to
       1.4%. The reviewer's findings fixed (a damaged map file took the eight tiles around it with it). The first start
       clears the tiles decoded before, once (`firstrun.TILES_VERSION` 2). `spike/test_tileclean.py` (34 planted bugs
-      caught). Zooms 2 and 3 are as they were: not asked for, and their tiles are not whole numbers of blocks. Not seen in
-      the app by the player yet (checklist map54).
+      caught). Zooms 2 and 3 are as they were: not asked for, and their tiles are not whole numbers of blocks. DONE: seen
+      by the player in the app the same day ("Looks right").
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
