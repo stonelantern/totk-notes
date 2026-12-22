@@ -372,7 +372,7 @@ function panOf(mc, f) {
   const x = Math.max(0, Math.min(1, f / MAP_CHANGE.end));
   const e = x < 0.5 ? 2 * x * x : 1 - 2 * (1 - x) * (1 - x);
   const lay = loadClock.lay ? loadClock.lay[0] : PAN.layoutWidth;
-  const k = PAN.units * canvas.clientWidth / lay * (f < MAP_CHANGE.out ? -e : 1 - e);
+  const k = PAN.units * mapView.w / lay * (f < MAP_CHANGE.out ? -e : 1 - e);
   return { x: k * ux, y: k * uy };
 }
 
@@ -442,7 +442,7 @@ function setMapAlpha(a) {
 function goToLink() {
   if (!state.live) return;
   const [x, y] = toScreen(state.live[0], state.live[2]);
-  const away = layerOf(state.live) !== state.layer || x < 0 || y < 0 || x > canvas.clientWidth || y > canvas.clientHeight;
+  const away = layerOf(state.live) !== state.layer || x < 0 || y < 0 || x > mapView.w || y > mapView.h;
   if (!away) { centerOnLink(); return; }
   startMapChange({ skip: MAP_CHANGE.hold, to: linkView, follow: true });
 }

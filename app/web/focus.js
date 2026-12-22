@@ -74,7 +74,7 @@ function drawFocus(time) {
   // nothing on the map animates because of them. The ring of a hovered row keeps turning.
   const still = { ...opts, time: 10 / UI_FPS };
   const gl = ctx === overlay.getContext('2d');
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const w = mapView.w, h = mapView.h;
   const ring = (m, o) => {
     const [x, y] = toScreen(m.pos[0], m.pos[2]);
     const s = iconSize(m.type) * 1.7;

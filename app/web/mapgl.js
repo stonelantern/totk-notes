@@ -70,7 +70,7 @@ function drawPartGL(name, x, y, px, opts, key = null) {
 // ---- the frame
 
 function renderGL() {
-  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio, now = performance.now();
+  const w = mapView.w, h = mapView.h, dpr = devicePixelRatio, now = performance.now();
   // A dungeon's map (dungeon.js): the world's tiles under its background, its pictures, the markers on its floor,
   // Link; nothing else of the world's map (the lines, the labels, the towers' regions, the dragons), as the game's.
   const dg = !!state.dungeon;

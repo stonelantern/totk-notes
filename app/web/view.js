@@ -3,11 +3,21 @@
 'use strict';
 // ---- coordinates
 
-// The canvas's size in CSS pixels, kept here: reading clientWidth makes the browser check its layout, which made
+// The canvas's size in CSS pixels, kept here: reading it makes the browser check its layout, which made
 // toScreen, called for every icon, labels and rails each frame, take 15 times as long. Read again each frame
-// (render) and whenever the canvas changes size.
-const mapView = { w: canvas.clientWidth, h: canvas.clientHeight };
-function measureView() { mapView.w = canvas.clientWidth; mapView.h = canvas.clientHeight; }
+// (animate, render) and whenever the canvas changes size. Whatever needs the map's size takes it from here.
+// It is the size of the canvas's place on the screen, a whole number of SCREEN pixels, so often not of CSS pixels:
+// 1105.6 for 1,382 screen pixels at 125%. clientWidth rounds it to whole CSS pixels, 1106, and the canvas made from that
+// (gl.js resize) was a screen pixel off its place, 1,383: the browser then stretched the whole map to fit, and the
+// finest detail went soft, in bands across the window. In the app's kind of window that was one width in five at
+// 125% and two in seven at 175%, heights alike, and none at 100, 150 and 200% (measured 2026-12-22 in such windows).
+const mapView = { w: 0, h: 0 };
+function measureView() {
+  const box = canvas.getBoundingClientRect(), dpr = devicePixelRatio;
+  mapView.w = Math.round(box.width * dpr) / dpr;
+  mapView.h = Math.round(box.height * dpr) / dpr;
+}
+measureView();
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measureView).observe(canvas);
 // North up everywhere, a dungeon's map too: the game draws a dungeon's picture turned into the world's frame, not the
 // world turned (its frame dump, 2026-11-24: dungeon.js).

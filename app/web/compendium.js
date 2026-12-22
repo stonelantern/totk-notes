@@ -125,7 +125,7 @@ function drawEntryPins() {
   ctx.lineWidth = 2;
   ctx.fillStyle = 'rgba(255, 228, 138, .35)';
   ctx.strokeStyle = 'rgba(255, 240, 190, .95)';
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const w = mapView.w, h = mapView.h;
   for (const m of state.markers) {
     if (m.type !== 'entrypin' || m.layer !== state.layer) continue;
     const [x, y] = toScreen(m.pos[0], m.pos[2]);
@@ -172,7 +172,7 @@ function drawHighlights() {
   if (!state.solo) drawEntryPins();
   if (typeof drawRoute === 'function') drawRoute();
   if (!highlight || state.solo) return;
-  const s = 7 * iconScale(), ps = ENTRY_PIN_SIZE * iconScale(), w = canvas.clientWidth, h = canvas.clientHeight;
+  const s = 7 * iconScale(), ps = ENTRY_PIN_SIZE * iconScale(), w = mapView.w, h = mapView.h;
   ctx.save();
   ctx.lineWidth = 2;
   for (const p of highlight.places) {

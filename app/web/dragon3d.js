@@ -411,7 +411,7 @@ const Dragon3D = (() => {
     if (resized) { glCanvas.width = w; glCanvas.height = h; }
     glCanvas.style.display = show ? '' : 'none';
     if (!show) { drewLast = true; return; }     // cleared again when shown
-    const cw = canvas.clientWidth, ch = canvas.clientHeight, time = performance.now() / 1000;
+    const cw = mapView.w, ch = mapView.h, time = performance.now() / 1000;
     const seen = [];
     for (const d of list) {
       const head = headOf(d.kind);

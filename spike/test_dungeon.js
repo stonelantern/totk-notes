@@ -172,7 +172,7 @@ D.setDungeons([dx, dy]);
     'dungeonArrive', 'travel', 'mapChange', 'MAP_CHANGE', 'PAN', 'panOf', 'showView', 'linkView', 'stepMapChange',
     'finishMapChange', 'setMapAlpha'], {
     state: st, $, mapView, MIN_SCALE: 0.04, MAX_SCALE: 6, UI_FPS: 30, performance, frameSmooth: false,
-    canvas: { style: { opacity: '' }, clientWidth: 800 }, loadClock: { dir: null, lay: null },
+    canvas: { style: { opacity: '' } }, loadClock: { dir: null, lay: null },
     document: { body: { classList: { toggle() {} } } }, draw() {}, escapeHtml: (s) => s,
     setLayer: (l, keep) => { st.layer = l; if (!keep) st.dungeon = null; },   // (as input.js)
     following: () => true, pauseFollow() {}, layerOf: () => 'sky',

@@ -129,7 +129,7 @@ const KOROK_LINE = { width: 2.5, bg: [40, 26, 0], fg: [235, 190, 70], glow: [255
 let korokLineKey = '';
 function drawKorokLinesGL() {
   const shown = [];
-  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const w = mapView.w, h = mapView.h;
   let inView = false;
   for (const i of korokLinks()) {
     const s = markerShown(i);

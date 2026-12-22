@@ -128,7 +128,8 @@ function animate() {
     // poll (twice a second) and the live reading (once a second) did, so the shrines' flash and every other icon
     // animation moved about 3 times a second instead of 30 (the "lag with the game closed", found 2026-11-09).
     const s = state.shown, f = state.facing;
-    const key = `${state.cx},${state.cz},${state.scale},${state.layer},${canvas.clientWidth}x${canvas.clientHeight}|` +
+    measureView();
+    const key = `${state.cx},${state.cz},${state.scale},${state.layer},${mapView.w}x${mapView.h}x${devicePixelRatio}|` +
       (s ? `${s.x},${s.z},${s.angle},${s.cam}` : f ? f.join() : '');
     const step = Math.floor(performance.now() / 1000 * UI_FPS);
     const step30 = Math.floor(t * UI_FPS);

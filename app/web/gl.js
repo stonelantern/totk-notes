@@ -394,6 +394,8 @@ const GLR = (() => {
     if (e) { gl.deleteTexture(e.tex); canvasTex.delete(src); }
   }
 
+  // (w, h: the canvas's exact place in CSS pixels, view.js measureView: times the ratio they are whole screen pixels, so
+  // the browser shows the canvas pixel for pixel, and a CSS pixel of the drawing is exactly `ratio` of its pixels)
   function resize(w, h, ratio) {
     dpr = ratio;
     viewW = w;

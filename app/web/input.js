@@ -61,7 +61,7 @@ canvas.addEventListener('wheel', (e) => {
   if (following() && pinZoom.pin) pinZoom.off = true;      // your zoom, until Follow Link is clicked again
   // While the map follows Link it zooms on him; else on the mouse.
   if (!following()) {
-    const [dx, dz] = screenDelta(e.clientX - canvas.clientWidth / 2, e.clientY - canvas.clientHeight / 2);
+    const [dx, dz] = screenDelta(e.clientX - mapView.w / 2, e.clientY - mapView.h / 2);
     state.cx = wx - dx;
     state.cz = wz - dz;
   }
@@ -277,7 +277,7 @@ function followToPin(layer, at) {
   followUI();
   if (at) {
     const [x, y] = toScreen(at[0], at[1]);
-    if (state.layer !== layer || x < 0 || y < 0 || x > canvas.clientWidth || y > canvas.clientHeight) {
+    if (state.layer !== layer || x < 0 || y < 0 || x > mapView.w || y > mapView.h) {
       startMapChange({ skip: MAP_CHANGE.hold, to: () => ({ cx: at[0], cz: at[1], scale: state.scale, layer }),
         onEnd: (cut) => {
           if (cut || !state.live) return;
