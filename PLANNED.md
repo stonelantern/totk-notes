@@ -251,9 +251,9 @@ player adds fixes and features.
       sharpness by 7 to 10%, now by 0.1% and 0.5%, at no more cost a frame, with or without a graphics card. Its look is
       kept (the same weight on pale and dark ground within 2%). The reviewer's findings fixed (names missing while the
       window's height was dragged; a font that fails to load). `spike/test_placenames.js` and, on a real graphics card,
-      `spike/test_placenamesgpu.js` (63 planted bugs caught). To be seen by the player in the app. Two faults found on the
-      way wait for a later release ("Open, in no release yet" below): the map a little soft at some window sizes, and the
-      Koroks' and Bubbul gems' sharpness changing as they move.
+      `spike/test_placenamesgpu.js` (63 planted bugs caught). DONE: seen by the player in the app the same day ("They look
+      right"). Two faults found on the way wait for a later release ("Open, in no release yet" below): the map a little
+      soft at some window sizes, and the Koroks' and Bubbul gems' sharpness changing as they move.
 6. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 7. **2.1.0:** the Autobuild share card; builds imported from another save.
 8. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
