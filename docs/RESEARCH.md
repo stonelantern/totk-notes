@@ -1327,6 +1327,25 @@ game has loaded). The rules are the game's table `UI/RelatedLocationListArray2` 
 A few files are never asked for: older variant sets of some east-coast tiles (one letter fewer, their sea lighter),
 and a name that another variant extends (`S_.._T_A` beside `S_.._T_A_A`), a partial layer.
 
+Tiles meet edge to edge (2026-12-21, `web/mapgl.js` `tileEdges`, `pieceEdge`, `web/gl.js` `GLR.rect`). The game's tiles
+hold no border of their neighbours: across x = 1000, between G_06-04 and G_07-04, a tile's last column against the next
+one's first fits best with no overlap at zooms 0, 1 and 2 (mean difference 2.6, 5.4 and 13.1, against 4.0, 11.3 and
+22.3 with one pixel of overlap; the step between two columns inside a tile is 1.9, 6.9 and 12.0). The page drew each
+tile and zoom-0 piece a quarter of a CSS pixel larger on every side with its picture stretched to fit, so the later
+one covered half a pixel of the one before with its own edge texel, a little out of place. The road west of the Jojon
+Shrine runs along that border: where it leans into the western tile it was cut by a straight line, and the cut moved
+as the map followed Link by fractions of a pixel, which the player saw as the road breaking up along the tiles' join
+(2026-12-21). Each tile and piece is now drawn from its corner to the next one's, every edge worked out once a frame
+and shared: a picture's x + w can land a bit off the next one's x (`spike/test_tileseams.js` caught gaps and overlaps
+of one bit made that way). Measured on frames read back from the canvas at the player's zoom (0.151 CSS pixels a
+unit, the level 2 tiles), 8 device pixels either side of the border along the road, at 12 sub-pixel offsets of the
+view, against both tiles drawn as one picture: the mean difference (R + G + B) 10.4 to 13.9 and the worst pixel 79
+to 188 before, 1.1 to 3.2 and 26 to 110 after. What is left is each tile's own edge: a tile is sampled with its edge
+clamped, so its last half texel does not blend into the neighbour's first. Whether the game blends across its tiles'
+borders is not known (a frame dump of its map would show it). The overlap was the first version's: a still map drew
+alike on v1.3.0 and 1.4.0 (a pixel A/B of two worktrees with icons hidden, zooms 0.19 to 3, only Link's pulsing arrow
+differing), and a moving one loaded every tile with no fallback at 30 fps and Unlocked.
+
 ## Reading the game's code (`spike/xref.py`)
 
 `cache/work/main.bin` is the game's `exefs/main`, decompressed with its relocations applied (the recomp's `nso.py`).

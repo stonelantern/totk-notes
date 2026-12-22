@@ -466,6 +466,16 @@ const GLR = (() => {
     if (quads >= MAX_QUADS) flush();
   }
 
+  // A plain picture from corner (x0, y0) to corner (x1, y1), in CSS pixels, given as they are: two pictures given the
+  // same edge meet on it exactly, with no pixel left between them or drawn by both (the map's tiles, mapgl.js
+  // drawTilesGL). picture's x + w can land a hair off the next one's x.
+  function rect(entry, x0, y0, x1, y1) {
+    if (!entry) return;
+    use([entry.tex, null, null], [0, 0, 0], 'normal');
+    put([x0, y0, x1, y0, x0, y1, x1, y1], [FULL_UV], ONE, ZERO, 1, 4, false);
+    if (quads >= MAX_QUADS) flush();
+  }
+
   // A quad through a material of up to three textures (entries), as the icon layers are drawn: wraps 0 clamp, 1 repeat,
   // 2 mirror; uvs [3][8] by corner (top-left, top-right, bottom-left, bottom-right); mode as the fragment shader's.
   function material(entries, wraps, corners, uvs, white, black, alpha, mode, blend) {
@@ -724,7 +734,7 @@ const GLR = (() => {
     gl.bindVertexArray(null);
   }
 
-  return { init, begin, end, picture, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
+  return { init, begin, end, picture, rect, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
            pathBegin, pathLines, pathEnd,
            get ok() { return !!gl; }, get format() { return fboFormat; }, get failure() { return failure; } };
 })();

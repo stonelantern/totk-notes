@@ -28,6 +28,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   of the same playthrough (an autosave a minute after the one you loaded) showed that later save. When the game cannot
   say for sure (for example, you opened its Load menu since without loading), the header says "(a guess)" and the
   Status tab's new row "The save the game plays" says why; the next save or load in the game settles it.
+- **The map's tiles meet cleanly:** where two of the map's tiles join, each was drawn a hair over its neighbour, so a
+  road running along the join (the one west of the Jojon Shrine) looked cut by a straight line and broke up as the
+  map followed Link. The tiles now meet edge to edge. (This was there since the first version, not new in 1.4.0.)
 
 ## 1.3.0 (2026-12-18)
 

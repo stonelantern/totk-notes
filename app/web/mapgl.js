@@ -458,17 +458,37 @@ function tileTexture(img, must = false) {
   return e;
 }
 
+// Each tile and piece is drawn from its own corner to the next one's, the edges worked out once a frame and shared, so
+// that two neighbours meet exactly: no pixel between them, none drawn by both. Before 2026-12-21 each was drawn a quarter
+// pixel larger on every side with its picture stretched to fit, so the later one covered half a pixel of the one
+// before with its own edge texel, a little out of place. The player saw it on the road west of the Jojon Shrine, which
+// runs along the border x = 1000 between two tiles: where the road leans into the western tile it was cut by a straight
+// line, and as the map followed Link by fractions of a pixel the cut moved, so the road seemed to break up along the
+// tiles' join (2026-12-21; the frames read back from the canvas against both tiles drawn as one picture). The game's
+// own tiles meet edge to edge with nothing doubled (the best fit across that border is no overlap, at zooms 0 to 2).
+function tileEdges(c0, c1, r0, r1) {
+  const xs = [], ys = [];
+  for (let c = c0; c <= c1 + 1; c++) xs.push(toScreen(X0 + c * SECTION, 0)[0]);
+  for (let r = r0; r <= r1 + 1; r++) ys.push(toScreen(0, Z0 + r * SECTION)[1]);
+  return { xs, ys };
+}
+// The k-th of PIECES edges across a tile from a to b (k = 0 and PIECES are the tile's own: the next tile's pieces share them).
+function pieceEdge(a, b, k) {
+  return k === 0 ? a : k === PIECES ? b : a + (b - a) * k / PIECES;
+}
+
 function drawTilesGL(w, h) {
   const level = levelFor(state.scale);
   const [wx0, wz0] = toWorld(0, 0), [wx1, wz1] = toWorld(w, h);
   const c0 = Math.max(0, Math.floor((wx0 - X0) / SECTION)), c1 = Math.min(COLS - 1, Math.floor((wx1 - X0) / SECTION));
   const r0 = Math.max(0, Math.floor((wz0 - Z0) / SECTION)), r1 = Math.min(ROWS - 1, Math.floor((wz1 - Z0) / SECTION));
+  const { xs, ys } = tileEdges(c0, c1, r0, r1);
   tileFrame++;
   tileUploads.ms = tileUploads.n = 0;
   tileUploads.waiting = false;
   for (let r = r0; r <= r1; r++) {
     for (let c = c0; c <= c1; c++) {
-      const [sx, sy] = toScreen(X0 + c * SECTION, Z0 + r * SECTION);
+      const sx = xs[c - c0], sy = ys[r - r0], ex = xs[c - c0 + 1], ey = ys[r - r0 + 1];
       const size = SECTION * state.scale;
       const first = Math.max(level, 1);
       const t = tile(state.layer, first, c, r);
@@ -477,18 +497,18 @@ function drawTilesGL(w, h) {
         const a = tile(state.layer, alt, c, r);
         if (a.ok) tex = tileTexture(a.img, true);
       }
-      if (tex) GLR.picture(tex, sx - 0.25, sy - 0.25, size + 0.5, size + 0.5);
+      if (tex) GLR.rect(tex, sx, sy, ex, ey);
       const fxItem = fxGroups[state.layer] && fxGroups[state.layer].tiles.get(`${String(c).padStart(2, '0')}-${String(r).padStart(2, '0')}`);
       if (fxItem && !fxItem.ready) fxWarm(fxItem, c, r, first, level, sx, sy, size, w, h);
       if (level === 0) {
-        const ps = size / PIECES;
         for (let j = 0; j < PIECES; j++) {
+          const py0 = pieceEdge(sy, ey, j), py1 = pieceEdge(sy, ey, j + 1);
           for (let i = 0; i < PIECES; i++) {
-            const px0 = sx + i * ps, py0 = sy + j * ps;
-            if (px0 + ps < 0 || py0 + ps < 0 || px0 > w || py0 > h) continue;
+            const px0 = pieceEdge(sx, ex, i), px1 = pieceEdge(sx, ex, i + 1);
+            if (px1 < 0 || py1 < 0 || px0 > w || py0 > h) continue;
             const p = piece(state.layer, c, r, i, j);
             const ptex = p.ok ? tileTexture(p.img) : null;
-            if (ptex) GLR.picture(ptex, px0 - 0.25, py0 - 0.25, ps + 0.5, ps + 0.5);
+            if (ptex) GLR.rect(ptex, px0, py0, px1, py1);
           }
         }
       }
