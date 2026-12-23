@@ -1,7 +1,7 @@
 // Tests for renderNotes / applyInline in main.js: Markdown renderer for release notes.
 // Verifies that HTML is escaped before patterns are applied and only https:// links are linked.
 'use strict';
-const { loadParts, check } = require('./jskit');
+const { loadParts, check, done } = require('./jskit');
 
 // escapeHtml is in core.js but jskit cannot extract it (regex literal in its body confuses the
 // bracket parser). Provide it as a global so renderNotes / applyInline can call it.
@@ -73,3 +73,4 @@ check('quote in URL is escaped and cannot terminate data-url attribute',
 check('applyInline: https link', applyInline('[x](https://y.com)').includes('data-url="https://y.com"'));
 check('applyInline: bold', applyInline('**hi**') === '<strong>hi</strong>');
 check('applyInline: http not linked', !applyInline('[x](http://y.com)').includes('href'));
+done();
