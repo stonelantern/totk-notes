@@ -300,9 +300,12 @@ def recomp_version(folder):
 INSTALL_RECORD = 'totk-install.json'
 # A record is about the program file when the file was written while the setup's compile step ran: the step links the
 # program, copies it in (installer/steps.py replace_file keeps the link's time), hashes it, then records 'finished'
-# (whole seconds, UTC) and 'seconds' (the step's length, to a tenth). The margin is the coarsest file time of a Windows
-# file system (FAT's 2 s). Seen on this PC: both folders' programs written 0.15 s past their record's whole second
-# (the main recomp's step took 303.7 s). The report's SHA-256 is the exact check (gamereport.program_scan).
+# (whole seconds, UTC) and 'seconds' (the step's length, to a tenth). The margin of 2 s takes in that tenth, a step of
+# the clock during the build and the coarsest file times of a Windows file system (FAT's). Seen on this PC: both
+# folders' programs written 0.15 s past their record's whole second (the main recomp's step took 303.7 s). A program
+# outside the span is not said to be the record's build, nor to be another: a compile step run again over the same
+# build copies in the program linked before it (Ninja links nothing new; the review of 2026-12-22, steps.py), so the row
+# then gives the dates. The report's SHA-256 is the exact check (gamereport.program_scan).
 FILE_TIME_STEP = 2.0
 _RECORDS = {}
 
@@ -311,7 +314,8 @@ def install_record(folder):
     """The recomp's record of the program its setup built (INSTALL_RECORD's compile step): {'release', 'finished'
     (seconds since 1970, or None), 'seconds' (the step's length, or None), 'sha256', 'cpu', 'last' (the release whose
     setup last finished here)}; None without a record; {'why'} for a file this app does not read (another format is not
-    guessed at). Read again only when the file's time or size changes: the status list asks every second."""
+    guessed at). Read again only when the file's time or size changes (the status list asks every second), and at the
+    next call after it could not be opened (the setup replacing it, a scanner holding it)."""
     if not folder:
         return None
     p = os.path.join(folder, INSTALL_RECORD)
@@ -321,17 +325,21 @@ def install_record(folder):
         return None
     stamp = (st.st_mtime_ns, st.st_size)
     if _RECORDS.get(p, (None, None))[0] != stamp:
-        _RECORDS[p] = (stamp, _read_record(p))
+        try:
+            with open(p, encoding='utf-8') as f:
+                raw = f.read()
+        except OSError as e:
+            return {'why': f'unreadable ({type(e).__name__})'}
+        _RECORDS[p] = (stamp, _read_record(raw))
     return _RECORDS[p][1]
 
 
-def _read_record(p):
+def _read_record(raw):
     def text(v):
-        return v.strip()[:80] if isinstance(v, str) and v.strip() else None
+        return ' '.join(v.split())[:80] if isinstance(v, str) and v.strip() else None
     try:
-        with open(p, encoding='utf-8') as f:
-            data = json.load(f)
-    except (OSError, ValueError) as e:
+        data = json.loads(raw)
+    except ValueError as e:
         return {'why': f'unreadable ({type(e).__name__})'}
     if not isinstance(data, dict) or data.get('format') != 1:
         return {'why': f"format {data.get('format') if isinstance(data, dict) else 'unknown'}, this app reads 1"}
@@ -356,49 +364,73 @@ def record_fits(rec, mtime):
     return rec['finished'] - rec['seconds'] - FILE_TIME_STEP <= mtime <= rec['finished'] + 1 + FILE_TIME_STEP
 
 
+def release_numbers(text):
+    """A release's numbers, to put releases in order ("0.5.3+63570a36" and "0.1.0-dev+973c626": (0, 5, 3), (0, 1, 0)), or
+    None for text of another form."""
+    m = re.match(r'(\d+)\.(\d+)\.(\d+)', text or '')
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def newer_than(release, built):
+    """Whether release is a later one than built (both release texts); False where either has no numbers."""
+    a, b = release_numbers(release), release_numbers(built)
+    return bool(a and b and a > b)
+
+
+def day_of(x, form='%Y-%m-%d'):
+    """A file's or a record's time as text; a time Windows cannot put in local time (before 1970) is said, not raised."""
+    try:
+        return time.strftime(form, time.localtime(x))
+    except (OSError, ValueError, OverflowError, TypeError):
+        return 'an unknown day'
+
+
 def program_build(exe):
     """The program of the game (exe: its path) and the recomp beside it, from the files' times and the recomp's own
-    files: {'name', 'size', 'mtime', 'kit': kit_versions' first or None, 'record': install_record's, 'built': the release
-    that built the program (the record's, when record_fits), 'behind': the kit is another release than the one that
-    built it, or, with no record to go by, a version file newer than the program}. None when exe cannot be read. Four
-    file times, and two small files kept by theirs: made for the status list every second (0.03 to 0.05 ms a call after
-    the first on this PC's three game folders, 2026-12-22)."""
+    files: {'name', 'size', 'mtime', 'kits': kit_versions', 'record': install_record's, 'built': the release that built
+    the program (the record's, when record_fits), 'kit': the kit to name beside it, 'behind': whether that kit came after
+    the program}. Behind is a kit of a later release than the program's build: its setup would have built the program
+    again (Compile.key), so it has not run here, or not that far. A kit of an earlier release is not: a release's setup
+    writes only build-kit/ (installer/steps.py Kit), so a newer setup run from another folder leaves an older release
+    unpacked at the top. With no record to go by, behind is a version file newer than the program. None when exe cannot
+    be read. Four file times, and two small files kept by theirs: made for the status list every second (0.03 to 0.05 ms
+    a call after the first on this PC's three game folders, 2026-12-22)."""
     try:
         st = os.stat(exe)
     except (OSError, TypeError, ValueError):
         return None
     folder = os.path.dirname(exe)
     kits = kit_versions(folder)
-    kit = kits[0] if kits else None
     rec = install_record(folder)
     built = rec['release'] if record_fits(rec, st.st_mtime) else None
-    behind = kit is not None and (kit[1] != built if built else kit[2] > st.st_mtime)
-    return {'name': os.path.basename(exe), 'size': st.st_size, 'mtime': st.st_mtime, 'kit': kit, 'record': rec,
-            'built': built, 'behind': behind}
+    ahead = [k for k in kits if newer_than(k[1], built)] if built else [k for k in kits if k[2] > st.st_mtime]
+    kit = max(ahead, key=lambda k: release_numbers(k[1]) if built else k[2]) if ahead else (kits[0] if kits else None)
+    return {'name': os.path.basename(exe), 'size': st.st_size, 'mtime': st.st_mtime, 'kits': kits, 'record': rec,
+            'built': built, 'kit': kit, 'behind': bool(ahead)}
 
 
 def game_note(folder, exe):
     """The status list's Game row: the game, its folder and the program that runs (program_build), with the recomp's
-    kit where it is another release than the program's."""
+    kit where it came after the program."""
     out = f"{(t.game_of(folder) or {}).get('name', 'Game')} in {folder}"
     b = program_build(exe) if exe else None
     if not b:
         return out
-    day = time.strftime('%Y-%m-%d', time.localtime(b['mtime']))
+    day = day_of(b['mtime'])
     kit, rec = b['kit'], b['record']
     if b['built']:
         out += f"; {b['name']} was built by the recomp's {b['built']} on {day}"
         if b['behind']:
             out += f": the recomp was updated to {kit[1]} without building it again (its setup does that)"
-    elif rec and 'release' in rec:
-        out += f"; {b['name']} of {day} is not the one the recomp's setup built ({rec['release']})"
-        if kit:
-            out += f"; the recomp's version file says {kit[1]}"
-    elif kit and b['behind']:
-        out += f"; {b['name']} of {day} is older than the recomp's version file ({kit[1]} of " \
-               f"{time.strftime('%Y-%m-%d', time.localtime(kit[2]))})"
-    else:
-        out += f"; {b['name']} of {day}" + (f"; the recomp's version file says {kit[1]}" if kit else '')
+        return out
+    # (the dates only, where no record says the program is its build: see FILE_TIME_STEP)
+    out += f"; {b['name']} of {day}"
+    if kit and b['behind']:
+        out += f", older than the recomp's version file ({kit[1]} of {day_of(kit[2])})"
+    if rec and 'release' in rec:
+        out += f"; the recomp's setup built {rec['release']}" + (f" on {day_of(rec['finished'])}" if rec['finished'] else '')
+    if kit and not b['behind']:
+        out += f"; the recomp's version file says {kit[1]}"
     return out
 
 

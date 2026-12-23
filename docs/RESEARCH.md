@@ -2428,9 +2428,13 @@ also copies its release into `build-kit/` (`installer/layout.py` KIT), so a fold
 its `VERSION` only there.
 The app tells them apart since (`health.program_build` and `game_note`: the status list's Game row;
 `gamereport.program_report`: the report). The row takes the record's release when the program file was written while
-that compile step ran: from its finish less its length to the end of its whole second, give or take FAT's 2 s file
-times (both folders' programs were written 0.15 s past their record's second); file times and two small files kept by
-theirs, 0.03 ms a call. The report checks the program's SHA-256 against the record and reads the release written in
+that compile step ran: from its finish less its length to the end of its whole second, give or take 2 s (both
+folders' programs were written 0.15 s past their record's second); outside that span it gives the dates and no
+verdict, since a compile step run again over an unchanged build copies in the program linked before it. A kit counts as
+come after the program only when it is a later release than the program's build: a later setup run from another
+folder writes only `build-kit/`, and leaves an older release unpacked at the top (the review of 2026-12-22 found the
+row would have called that an update). File times and two small files kept by theirs: 0.074 ms a row against 0.027
+before, once a second. The report checks the program's SHA-256 against the record and reads the release written in
 it, in one pass over the 280 MB: 0.27 s, against 0.30 s unbuffered and 0.15 s from the file cache for the hash alone
 (a pattern that starts at the zero byte before the release took 0.96 s; it is looked for from its '+'), kept per
 file (path, size, time) for the run. `spike/test_recompbuild.py` checks it on made-up folders.

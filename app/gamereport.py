@@ -89,10 +89,11 @@ def played_report(st):
 # built, health.install_record) and the release the recomp's build writes into it (build_game.py rt_port_version: the
 # text after the game's version number, "0.2.8+f469c5a" in this PC's totk.exe, docs/RESEARCH.md "The recomp's VERSION
 # and the program that runs"). The release is looked for from its '+': a pattern that starts at the zero byte before
-# it took 0.96 s over the 280 MB program, where zero bytes are everywhere. Measured on this PC's totk.exe (NVMe drive,
-# 2026-12-22): the hash alone 0.30 s read from the disk unbuffered, 0.15 s from the file cache; the hash and the release
-# together 0.27 s. So it is made only for the report, once per program file (its path, size and time) in a run: never
-# at start, nor for the status list, which asks every second.
+# it took 0.96 s over the 280 MB program, where zero bytes are everywhere. (A release named without its commit, "1.0.0",
+# would not be found, as the libraries' own version texts are of that form; no release of the recomp's is so far.)
+# Measured on this PC's totk.exe (NVMe drive, 2026-12-22): the hash alone 0.30 s read from the disk unbuffered, 0.15 s
+# from the file cache; the hash and the release together 0.27 s. So it is made only for the report, once per program
+# file (its path, size and time) in a run: never at start, nor for the status list, which asks every second.
 SCAN_CHUNK = 8 << 20
 RELEASE_TAIL = re.compile(rb'\+[0-9a-f]{6,40}\x00')
 RELEASE_HEAD = re.compile(rb'\x00(\d{1,4}\.\d{1,4}\.\d{1,4}(?:-dev)?)\Z')
@@ -132,7 +133,7 @@ def program_report(exe, what='program'):
     the release written in it, the recomp's record of what its setup built, the kit's version files and the DLLs beside
     it (docs/RESEARCH.md "The recomp's VERSION and the program that runs"). File names only: no path is added."""
     def when(x):
-        return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(x))
+        return health.day_of(x, '%Y-%m-%d %H:%M:%S')
     b = health.program_build(exe)
     if b is None:
         return [f'{what}: {os.path.basename(exe or "") or "unknown"}, could not be read']
@@ -149,25 +150,35 @@ def program_report(exe, what='program'):
     elif 'why' in rec:
         out.append(f"  the recomp's record of what its setup built ({health.INSTALL_RECORD}): not read, {rec['why']}")
     else:
-        fin = time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(rec['finished'])) if rec['finished'] is not None else 'unknown'
+        try:
+            fin = time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(rec['finished'])) if rec['finished'] else None
+        except (OSError, ValueError, OverflowError):
+            fin = None
         same = ('the program\'s SHA-256 is not known' if 'why' in scan or not rec['sha256']
                 else 'the program is that build (its SHA-256 is the record\'s)' if scan['sha256'] == rec['sha256'].lower()
                 else f"the program is not that build: the record's SHA-256 is {rec['sha256']}")
-        out.append(f"  the recomp's record ({health.INSTALL_RECORD}): its setup built the program with {rec['release']}, "
-                   f"finished {fin} after {rec['seconds']} s, CPU level {rec['cpu'] or 'not said'}; {same}; "
-                   f"the last setup to finish here: {rec['last'] or 'not said'}")
-    kits = health.kit_versions(os.path.dirname(exe))
-    out.append("  the recomp's kit: " + ('; '.join(f"{v} ({f.replace(os.sep, '/')}, written {when(m)})" for f, v, m in kits)
-                                          or 'no version file'))
-    # Which release built the program: the one written in it, else the record's where it is about this file.
+        out.append(f"  the recomp's record ({health.INSTALL_RECORD}): its setup built the program with {rec['release']}"
+                   + (f', finished {fin}' if fin else ', finish time not said')
+                   + (f" after {rec['seconds']} s" if rec['seconds'] is not None else '')
+                   + f", CPU level {rec['cpu'] or 'not said'}; {same}; the last setup to finish here: {rec['last'] or 'not said'}")
+    # Each version file of the kit against the release that built the program: the one written in it, else the record's
+    # where it is about this file (health.program_build says why only a later release means the kit came after it).
     own = scan.get('releases') or []
     built = own[0] if len(own) == 1 else b['built']
-    if kits and built:
-        out.append("  the kit is the release that built the program" if kits[0][1] == built else
-                   "  the kit is another release than the one that built the program: the recomp was updated without "
-                   "building the program again (its setup does that)")
-    elif kits:
-        out.append(f"  the program is {'older' if b['behind'] else 'not older'} than the kit's version file")
+
+    def against(v, m):
+        if not built:
+            return 'newer than the program file' if m > b['mtime'] else 'not newer than the program file'
+        if v == built:
+            return 'the release that built the program'
+        if health.newer_than(v, built):
+            return ("a later release than the program's build: the recomp was updated without building the program "
+                    "again (its setup does that)")
+        if health.newer_than(built, v):
+            return "an earlier release than the program's build (a later setup built it)"
+        return 'another release than the program\'s build'
+    out += [f"  the recomp's kit: {v} ({f.replace(os.sep, '/')}, written {when(m)}): {against(v, m)}" for f, v, m in b['kits']] \
+        or ["  the recomp's kit: no version file"]
     dlls = []
     try:
         for e in os.scandir(os.path.dirname(exe) or '.'):
@@ -224,13 +235,19 @@ def game_report():
     lines.append(f'attached: {livegame.LIVE.proc is not None}; build: {livegame.LIVE.build or livegame.LIVE.found}; blocked: {bool(livegame.LIVE.blocked)}')
     if livegame.LIVE.proc is not None:
         lines.append('version: ' + ("official (valentderah's totk-pc-recomp, game 1.4.3)" if health.is_official() else 'experimental'))
-        exe = mp.exe_path(livegame.LIVE.pid)
-        lines += program_report(exe, 'the program that runs') if exe else ['the program that runs: its file is not known']
-    else:
-        # (the game's own programs in its folder, as a report made with the game closed is one too)
-        for name in info['exes']:
-            if os.path.isfile(os.path.join(info['folder'], name)):
-                lines += program_report(os.path.join(info['folder'], name), "the game folder's program (not running)")
+    # The program that runs and the recomp beside it: the one the app reads, else one of the game's programs it found
+    # running but could not open (blocked), else, with the game closed, those in the game's folder.
+    try:
+        exe = mp.exe_path(livegame.LIVE.pid) if livegame.LIVE.proc is not None else None
+        exe = exe or next((p for p in map(mp.exe_path, names + folders) if p), None)
+        if exe:
+            lines += program_report(exe, 'the program that runs')
+        else:
+            for name in info['exes']:
+                if os.path.isfile(os.path.join(info['folder'], name)):
+                    lines += program_report(os.path.join(info['folder'], name), "the game folder's program (the game is not running)")
+    except Exception as e:      # noqa: BLE001 (a report must never be the thing that fails)
+        lines.append(f'the program and the recomp beside it: could not be read ({type(e).__name__}: {e})')
     if livegame.LIVE.loading is not None:
         lines += livegame.LIVE.loading.report()
         with livegame.LIVE_LOCK:

@@ -26,6 +26,7 @@ import totkfmt  # noqa: E402
 # This PC's main recomp (2026-12-22): totk.exe built by 0.2.8+f469c5a, whose compile step finished at this whole second
 # after 303.7 s, the program written 0.15 s past it; the folder's kit since replaced by 0.5.3+63570a36 (2026-12-14).
 BUILT, KIT, OTHER = '0.2.8+f469c5a', '0.5.3+63570a36', '0.4.0+7a37fc3c'
+NEWER = '0.6.0+0a1b2c3d'           # a later release than any here (made up)
 FINISHED = '2026-11-01T05:50:44Z'
 AT = calendar.timegm(time.strptime(FINISHED, '%Y-%m-%dT%H:%M:%SZ'))
 STEP = 303.7
@@ -136,9 +137,10 @@ def main():
         check("... the record's build, its finish time and the program being it",
               f'built the program with {BUILT}, finished 2026-11-01 05:50:44 UTC after {STEP} s' in rep
               and 'the program is that build' in rep and f'the last setup to finish here: {BUILT}' in rep, rep)
-        check("... the kit's version file and time",
-              f"the recomp's kit: {KIT} (VERSION, written {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(KIT_AT))})" in rep, rep)
-        check('... the kit is another release than the program\'s', 'another release than the one that built the program' in rep, rep)
+        check("... the kit's version file and time, a later release than the program's build",
+              f"the recomp's kit: {KIT} (VERSION, written {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(KIT_AT))}): "
+              "a later release than the program's build" in rep, rep)
+        check('... updated without building it', 'the recomp was updated without building the program again' in rep, rep)
         check('... the DLLs beside it, by name', 'beside it: libopus-0.dll, 491 bytes' in rep and '; SDL3.dll, 2,848 bytes' in rep
               and 'TotK-Setup' not in rep, rep)
 
@@ -148,7 +150,8 @@ def main():
         check('a kit of the release that built the program: not behind', b and b['built'] == BUILT and b['behind'] is False, b)
         row = game_row(folder, exe)
         check('... its row names the build and no update', row['note'].endswith(f"was built by the recomp's {BUILT} on {day(AT + 0.15)}"), row['note'])
-        check('... its report too', 'the kit is the release that built the program' in '\n'.join(gamereport.program_report(exe)))
+        check('... its report too', f'{BUILT} (VERSION, written' in '\n'.join(gamereport.program_report(exe))
+              and '): the release that built the program' in '\n'.join(gamereport.program_report(exe)))
 
         # The record is about the program written while its compile step ran: from its start (the finish less its
         # length) to the end of its whole second, give or take FAT's 2 s file times.
@@ -164,10 +167,19 @@ def main():
             check(f'a program {what}: ' + ('the record\'s build' if fits else 'not the record\'s'),
                   b and (b['built'] == BUILT) == fits, (at - AT, b and b['built']))
         row = game_row(folder, exe)
-        check('... the row of one the record is not about',
-              row['note'].endswith(f"is not the one the recomp's setup built ({BUILT}); the recomp's version file says {KIT}"), row['note'])
-        no_seconds = recomp(tmp, 'noseconds', rec=record(program(), seconds=None))[1]
-        check('a record with no step length: not taken (its start is not known)', health.program_build(no_seconds)['built'] is None)
+        check('... the row of one the record is not about: the dates, no verdict (a step run again copies in an older link)',
+              row['note'].endswith(f"totk.exe of {day(AT + 3600)}, older than the recomp's version file ({KIT} of {day(KIT_AT)}); "
+                                   f"the recomp's setup built {BUILT} on {day(AT)}"), row['note'])
+        os.utime(exe, (KIT_AT + 60, KIT_AT + 60))
+        row = game_row(folder, exe)
+        check('... and one newer than the version file',
+              row['note'].endswith(f"totk.exe of {day(KIT_AT + 60)}; the recomp's setup built {BUILT} on {day(AT)}; "
+                                   f"the recomp's version file says {KIT}"), row['note'])
+        no_seconds = recomp(tmp, 'noseconds', rec=record(program(), seconds=None, finished=None))[1]
+        check('a record with no finish time nor length: not taken (its span is not known)', health.program_build(no_seconds)['built'] is None)
+        rep = '\n'.join(gamereport.program_report(no_seconds))
+        check('... and the report leaves them out', f'built the program with {BUILT}, finish time not said, CPU level' in rep
+              and 'None' not in rep, rep)
 
         # The same time, another program (copied over the folder's): the row goes by the times, the report's SHA-256
         # tells; the release written in it names its build.
@@ -188,6 +200,32 @@ def main():
               health.recomp_version(folder))
         put(os.path.join(folder, 'VERSION'), 'TotK-Setup 1.0\n', KIT_AT + 5)    # (read again: its time changed)
         check('a version file of another form is not a version', health.recomp_version(folder) == BUILT, health.recomp_version(folder))
+
+        # A later release's setup run from another folder writes only build-kit/ (and the program): an older release
+        # unpacked at the top is then left behind, and the program is not behind it.
+        newer = program(NEWER)
+        folder, exe, data = recomp(tmp, 'leftover', data=newer, version=KIT, kit=NEWER,
+                                   rec=record(newer, release=NEWER))
+        b = health.program_build(exe)
+        check('a later setup run from elsewhere: built by it, not behind the older release at the top',
+              b['built'] == NEWER and b['behind'] is False, b)
+        row = game_row(folder, exe)
+        check('... the row names the build, and no update', row['note'].endswith(f"was built by the recomp's {NEWER} on {day(AT + 0.15)}"),
+              row['note'])
+        rep = '\n'.join(gamereport.program_report(exe))
+        check('... the report: the top\'s release earlier, build-kit\'s the one that built it',
+              f"{KIT} (VERSION, written {time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(KIT_AT))}): an earlier release than the program's build" in rep
+              and f'{NEWER} (build-kit/VERSION, written ' in rep and '): the release that built the program' in rep
+              and 'updated without' not in rep, rep)
+        # A later setup that copied its kit but did not get to build (cancelled, failed): behind build-kit/'s release.
+        folder, exe, data = recomp(tmp, 'kitahead', version=None, kit=NEWER)
+        b = health.program_build(exe)
+        check("a kit copied by a later setup that did not build: behind it", b['built'] == BUILT and b['behind'] is True
+              and b['kit'][1] == NEWER, b)
+        check('... the row says so', game_row(folder, exe)['note'].endswith(
+            f"built by the recomp's {BUILT} on {day(AT + 0.15)}: the recomp was updated to {NEWER} without building it again (its setup does that)"))
+        folder, exe, data = recomp(tmp, 'twoahead', version=KIT, kit=NEWER)
+        check('two later kits: the row names the latest', f'updated to {NEWER} without' in game_row(folder, exe)['note'])
         check('no folder: no version', health.recomp_version(None) is None and health.recomp_version('') is None)
 
         # No record (another recomp, a program built by hand): the file times.
@@ -196,9 +234,9 @@ def main():
         check('no record: the build is not said', b['record'] is None and b['built'] is None, b)
         row = game_row(folder, exe)
         check('... a version file newer than the program: the row says the program is older',
-              row['note'].endswith(f"totk.exe of {day(AT + 0.15)} is older than the recomp's version file ({KIT} of {day(KIT_AT)})"), row['note'])
+              row['note'].endswith(f"totk.exe of {day(AT + 0.15)}, older than the recomp's version file ({KIT} of {day(KIT_AT)})"), row['note'])
         rep = '\n'.join(gamereport.program_report(exe))
-        check("... the report goes by the release written in the program", 'another release than the one that built the program' in rep
+        check("... the report goes by the release written in the program", "a later release than the program's build" in rep
               and 'totk-install.json): none' in rep, rep)
         os.utime(exe, (KIT_AT + 60, KIT_AT + 60))
         row = game_row(folder, exe)
@@ -209,11 +247,24 @@ def main():
         check('nothing of the recomp: the program and its date only', row['note'].endswith(f'in {folder}; totk.exe of {day(AT + 0.15)}'), row['note'])
         rep = '\n'.join(gamereport.program_report(exe))
         check('... the report: no release, record nor kit', "written in it: none" in rep and 'totk-install.json): none' in rep
-              and "the recomp's kit: no version file" in rep and 'the kit is' not in rep, rep)
+              and "the recomp's kit: no version file" in rep and 'than the program' not in rep, rep)
         os.utime(os.path.join(folder, 'totk.exe'), (AT, AT))
         put(os.path.join(folder, 'VERSION'), KIT + '\n', KIT_AT)
-        check('... with a newer version file and no release written in it: older than it',
-              'the program is older than the kit\'s version file' in '\n'.join(gamereport.program_report(exe)))
+        check('... with a newer version file and no release written in it: the file is newer than the program',
+              f'{KIT} (VERSION, written {time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(KIT_AT))}): newer than the program file'
+              in '\n'.join(gamereport.program_report(exe)))
+
+        # A file time Windows cannot put in local time (before 1970): said, never raised (the status list and the
+        # report would be lost).
+        old = -400 * 86400
+        os.utime(exe, (old, old))
+        try:
+            row, rep = game_row(folder, exe), '\n'.join(gamereport.program_report(exe))
+            check('a program dated before 1970: the row and the report say an unknown day',
+                  row['note'].endswith('totk.exe of an unknown day, older than the recomp\'s version file '
+                                       f'({KIT} of {day(KIT_AT)})') and 'written an unknown day;' in rep, (row['note'], rep))
+        except Exception as e:      # noqa: BLE001
+            check('a program dated before 1970: the row and the report say an unknown day', False, repr(e))
 
         # Records this app does not read.
         for name, text, why in (('format2', record(program(), format=2), 'format 2, this app reads 1'),
@@ -226,6 +277,13 @@ def main():
         check('a record read again when it changes', health.install_record(folder) == {'why': 'it has no finished compile step'})
         put(os.path.join(folder, 'totk-install.json'), record(data), AT + 600)
         check('... and taken then', (health.install_record(folder) or {}).get('release') == BUILT, health.install_record(folder))
+        # A record that cannot be opened (the setup replacing it, a scanner holding it; here a folder in its place): said,
+        # and tried again at the next call rather than kept for the run.
+        folder = os.path.join(tmp, 'locked')
+        os.makedirs(os.path.join(folder, 'totk-install.json'))
+        check('a record that cannot be opened: said', health.install_record(folder) == {'why': 'unreadable (PermissionError)'},
+              health.install_record(folder))
+        check('... and not kept', os.path.join(folder, 'totk-install.json') not in health._RECORDS)
 
         # The scan: a release cut by the border between two reads is found whole, wherever the border falls: this PC's,
         # and the longest the recomp's forms give (a dev build's "-dev", a whole 40-letter commit, 61 bytes with its
@@ -269,7 +327,17 @@ def main():
             with patched(livegame.LIVE, proc=None):
                 rep = gamereport.game_report()
             check("the report with the game closed: the game folder's program",
-                  f"the game folder's program (not running): totk.exe, {len(data):,} bytes" in rep and f'written in it: {BUILT}' in rep, rep[-1500:])
+                  f"the game folder's program (the game is not running): totk.exe, {len(data):,} bytes" in rep
+                  and f'written in it: {BUILT}' in rep, rep[-1500:])
+
+            def refused(pid):
+                raise OSError(5, 'Access is denied')
+            # A game running that the app could not open (run as administrator): its program is the one that runs.
+            with patched(livegame.LIVE, proc=None), patched(totkfmt, game_pids=lambda: ([PID], [])), \
+                    patched(memprobe, exe_path=lambda pid: exe if pid == PID else None, Proc=refused):
+                rep = gamereport.game_report()
+            check('the report on a game the app could not open: the program that runs',
+                  f'the program that runs: totk.exe, {len(data):,} bytes' in rep and "the game folder's program" not in rep, rep[-1500:])
     done()
 
 
