@@ -442,9 +442,10 @@ came to is in the app's log, in numbers.
 - For the player to decide (offered 2026-12-23): **subtitles the app writes itself from the player's sound**, as Nintendo's words cannot
   ship with it. Tried on that recording with whisper.cpp (MIT; 9 MB) on this PC, 4 threads at low priority beside the game: its small
   English model (190 MB) needs 5.4 s a memory, some 22 minutes for all 240; the base one (60 MB) 1.8 s, 7 minutes. The two differ in
-  24 of 1,068 words, mostly names (Zonai, Purah, Lanayru), which the game's own texts could put right. To settle: when it is
-  downloaded and that the player is asked first, the other languages (the models for them are as large), and a mark for words the
-  app wrote.
+  24 of 1,068 words, mostly names (Zonai, Purah, Lanayru), which the game's own texts could put right. Its texts went through the
+  import as they are, and show well as plain text, whose lines the app puts on the pauses itself; its own timed lines are too long
+  to show (up to 453 letters). To settle: when it is downloaded and that the player is asked first, the other languages (the
+  models for them are as large), and a mark for words the app wrote.
 - An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they
   stand within about 6 units of ours).
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the

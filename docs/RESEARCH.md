@@ -4061,7 +4061,9 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
   Reading and cutting takes 9 s in the window, copying the 240 files 0.4 s.
 - **The words**: a .srt, .vtt, .lrc or .txt named as the sound; one text with many memories, each under its title, works too.
   Plain text is given its times: the time someone speaks is shared out by letters, then each border between two lines is
-  put on the pause that fits best (`voiceplay.js voiceTimes`). That is an estimate, and the page says so.
+  put on the pause that fits best (`voiceplay.js voiceTimes`). That is an estimate, and the page says so. Tried with the
+  recogniser's texts of that whole recording (2026-12-23), as one .srt of 417 lines beside it and as one .txt with each memory
+  under its narrator and number: all 240 got their own words both times, every line inside its sound.
 
 ### The subtitles, as the game writes the voice in the temples
 
