@@ -286,9 +286,14 @@ player adds fixes and features.
    removed), `spike/test_loadorder.js` (12 planted bugs caught), reviewed. With it, the build's artifact
    actions on Node.js 24 (upload v7, download v8): the release job's download runs first at this tag. Waits for its
    release.
-7. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
-8. **2.1.0:** the Autobuild share card; builds imported from another save.
-9. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
+   issue 1). What is known, the plan and what is left to measure: "Voice memories" below.
+8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
+   the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
+9. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
+10. **3.0.0, an idea so far** (the player, 2026-12-22): a daily bonus of the app's own, more fun than Zelda Notes' one. Not designed;
+   what the game has for it and what stands in the way: "Daily item bonuses" below.
+11. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first
@@ -347,6 +352,54 @@ move, the Daily Bonus.
   (84e4fa04...4eb8) never seen; `armwatch.dll` (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as on
   2026-12-18. The packaging is unchanged since 1.3.0 (build.py, requirements.txt), so no upload is due for this release;
   one is still due before the app is promoted.
+
+## Voice memories (1.5.0; the player, 2026-12-22)
+
+Zelda Notes plays 240 voiced memories in TotK (Zelda 150 on the surface, Rauru 35 in the sky, Kohga 55 in the Depths) when Link
+reaches their places. None of it is in the game's files (1.4.3 looked through 2026-12-21). The app ships no sound, picture or
+script of them: the player supplies the sound files. No Switch 2 here, so the behaviour is taken from players' recordings of
+the official app, and what is not measured is said to be so.
+
+**Known** (2026-12-22):
+- Places: Zelda Wiki and Zelda Dungeon each list all 240 with the coordinates the game's HUD shows (x, north = -z, height
+  above the app's `SEA_LEVEL`: the ground's height in the game's own files is a median 105.3 to 105.5 above theirs on the
+  surface and in the sky). Written down apart from each other, the two agree within 15 units across, median 4.2, but for three
+  slips of the pen (Rauru 2 and 14, Zelda 123), each of which the ground's height or the other list can settle. They are
+  places where someone stood, not the app's own points.
+- How near: read off a stream of the official app beside the game (its map shows the place it has for Link), the map's scale
+  from memories of known places. Not at 27 and 22 units; played at the next reading, at 8 and 10. So a radius of 10 to 22,
+  from two memories, each distance good to a few units. Players call it small. Whether height counts is not measured.
+- The app's reading of Link comes every 1.4 to 2.7 s (the same stream; Nintendo says "every few seconds").
+- The sensor: on the Voice Memories page it beeps, near 2,320 Hz with a softer second pulse 0.3 s after, on a beat of 2.50 s
+  (16 beats of one recording). It is not one of the game's own sensor chimes. Players say it grows stronger and more frequent
+  nearer the place, over a wide area: neither those steps nor their distances are measured. It can be turned off.
+- Found: a sheet slides up, "Voice memory located.", the narrator's portrait, then the player about 2 s later: a picture of
+  the place, region, title, a waveform, back to the start, pause, and the whole text. The list is by narrator and number,
+  "???" until found, "N discovered", Sort; a found one plays again at any time. On the map: narrator icons, dimmed once
+  found, "Hide Discovered Destinations", and a setting to play a memory when found. Found is shared by both of the game's
+  saves, unlike the rest of the map (one player's test). Nothing found says that story progress changes them.
+
+**The plan:**
+1. Measure first, from the stream's uncut recording: the radius to about 2 units from many approaches, whether height counts,
+   and the sensor's steps from recordings with its sound. The radius stays marked provisional until then.
+2. The places: both lists put together, each checked against the game's ground and walked by Link on the recomp.
+3. The feature: a Voice Memories view in the book, the narrators on the map under one Legend entry, the found sheet and the
+   player. The sensor's sounds from the player's own game (`Sys_Item_PuruaSensor_Low`, `_Mid`, `_High`: DSP-ADPCM, decoded
+   2026-12-22), as the official one is in no file here. Found is kept by the app for all saves, with a reset.
+4. Bringing the files in: drop files, a folder or a zip, or choose a folder. Each is matched by narrator and number, then by
+   title (any of the game's languages); a full set without names is matched by its order, only after the player agrees. A list
+   shows matched, to check, and missing; "to check" ones are played and put right by hand. One long recording is cut at its
+   silences, and only offered when the pieces are as many as the narrator has. Every file is opened to see that it plays, and
+   copied to the app's data folder so that updates keep it. A text file of the same name gives the text. A memory without a
+   file is still found, and says that it has no sound.
+
+**Decided by the player** (2026-12-22):
+- The plan above is agreed. The public repository carries the 240 places (narrator, number, title, coordinates); both lists as
+  read, without titles, are in `spike/voice_places.tsv`.
+- The rule for the whole feature: as close to the official experience as possible, better where the official app is limited, and
+  tasteful additions of our own that only this map can give. Each departure from the official app is named as one here.
+- The first such: Link's position is checked continuously, where the official app reads it every few seconds and can miss a
+  place he runs past.
 
 ## The stack, reviewed again (2026-12-17)
 
