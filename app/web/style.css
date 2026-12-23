@@ -1046,6 +1046,7 @@ body.compact:has(#voicebar:not([hidden])) #compactbar { opacity: 0; pointer-even
 .viask { margin: 4px 0 12px; padding: 10px 14px; border: 1px solid rgba(255, 228, 138, .35); border-radius: 8px; background: rgba(233, 207, 122, .06); }
 .viask p { margin: 0 0 8px; }
 .viask p:last-child { margin: 0; }
+.viask h4 { margin: 0 0 4px; color: var(--gold); font-size: 12px; font-weight: 500; }
 .vicuts { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; }
 .vicuts button { width: 34px; padding: 3px 0; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
 .vicuts button:hover, .vicuts button.on { color: var(--glow); border-color: rgba(255, 228, 138, .5); }

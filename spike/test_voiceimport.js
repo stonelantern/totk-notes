@@ -1,6 +1,7 @@
 // Checks the bringing in of the player's sound files on the page (app/web/voiceimport.js), on a made-up browser (voicekit.js)
 // and made-up sounds: where someone speaks in a sound and how loud it is along the way; a long recording cut into its
-// memories at the pauses between them, or not where they do not stand out; an MP3 read by its frames, piece by piece; and
+// memories at the pauses between them, by how long these are or by the silence in them, one that is there twice taken once,
+// or not cut where they do not stand out; an MP3 read by its frames, piece by piece; and
 // the list the player agrees to: what is ticked, what is put right by hand, one file for each memory, a full set taken in
 // its order, what is sent to be kept, and that no title of a memory not found yet is given away.
 //
@@ -14,16 +15,16 @@ const near = (a, b, by) => Math.abs(a - b) <= by;
 const spans = (got, want, by) => !!got && got.length === want.length && got.every(([a, b], k) => near(a, want[k][0], by) && near(b, want[k][1], by));
 const w0 = desk({ memories: [M('Zelda', 1)], feed: 0 }).open();
 
-// ---- sounds: [seconds, how loud (0 to 1)] one after another, over a hiss
+// ---- sounds: [seconds, how loud (0 to 1)] one after another, over a hiss; [seconds, 0, NONE]: nothing at all, not even that
 
-const RATE = 8000;
+const RATE = 8000, NONE = 'nothing';
 function pcm(parts, hiss = 0.0005) {
   const out = [];
   let r = 7;
-  for (const [secs, loud] of parts) {
+  for (const [secs, loud, none] of parts) {
     for (let k = 0; k < secs * RATE; k++) {
       r = (r * 16807) % 2147483647;
-      out.push(loud * Math.sin(k * 0.7) + hiss * (r / 1073741823 - 1));
+      out.push(none === NONE ? 0 : loud * Math.sin(k * 0.7) + hiss * (r / 1073741823 - 1));
     }
   }
   return Float32Array.from(out);
@@ -53,7 +54,7 @@ function reading() {
 // ---- a long recording
 
 function cutting() {
-  const cuts = w0('voiceCuts');
+  const cuts = (talk, n, silent, end = 99) => w0('voiceCuts')(talk, n, end, silent);
   // Three memories with short pauses inside them, and 1.5 s between one and the next.
   const three = [[1, 4], [4.4, 7], [8.5, 12], [12.5, 15], [15.6, 17], [18.5, 24]];
   let got = cuts(three, 3);
@@ -65,6 +66,55 @@ function cutting() {
   check('a short pause is shared, and nothing before the beginning', spans(got, [[0, 4.2], [4.2, 9.5]], 0.001), got);
   check('a part of less than 2 s is no memory', cuts([[0, 5], [8, 9], [12, 20]], 3) === null);
   check('one whole one', spans(cuts(three, 1), [[0.75, 24.5]], 0.001), cuts(three, 1));
+  check('nothing after the end', spans(cuts(three, 3, null, 24.2), [[0.75, 7.5], [8.25, 17.5], [18.25, 24.2]], 0.001), cuts(three, 3, null, 24.2));
+
+  // By what is wholly silent: its pauses are 1.1 s before the second memory and before the third, and 1.6 and 1 s inside them.
+  const even = [[1, 4], [5.6, 8], [9.1, 12], [13.1, 16], [17, 20]], none = (at) => [at, at], nothing = [[0, 0.9], none(5.6), [8.1, 9], [12.05, 13.05], none(17), [20.1, 22]];
+  check('by the silence in its pauses, where those inside a memory are as long', cuts(even, 3) === null && spans(cuts(even, 3, nothing), [[0.65, 8.55], [8.75, 12.55], [12.8, 20.6]], 0.001), [cuts(even, 3), cuts(even, 3, nothing)]);
+  check('... not into a number that silence does not tell apart, either', cuts(even, 2, nothing) === null && cuts(even, 4, nothing) === null && cuts(even, 5, nothing) === null
+    && cuts(even, 3, nothing.with(1, [4.1, 4.9])) === null);
+  const two = (long) => cuts([[0, 5], [6, 9]], 2, [none(0), [5.2, 5.2 + long], none(99)]);
+  check('... a moment of it says nothing, and more than a third of a second does', cuts(even, 2, nothing.with(2, [8.1, 8.2]).with(3, [12.1, 12.46])) === null && cuts(even, 2, nothing.with(2, [8.1, 8.2]).with(3, [12.1, 12.5])) !== null && two(0.36) === null && two(0.4) !== null);
+  // The silence begins 1.4 s after the last word of the first, and ends 1.1 s before the first word of the second: a breath, a sound that dies away.
+  check('what is too soft to be a word stays with its memory, from silence to silence', spans(cuts([[1, 5], [8.5, 12]], 2, [none(0), [6.4, 7.4], [13.5, 15]], 15), [[0, 6.9], [7.15, 14]], 0.001), cuts([[1, 5], [8.5, 12]], 2, [none(0), [6.4, 7.4], [13.5, 15]], 15));
+  check('... two seconds of it at most', spans(cuts([[5, 9], [20, 25]], 2, [none(0), [13, 16], none(40)], 40), [[3, 11.5], [17.75, 27]], 0.001), cuts([[5, 9], [20, 25]], 2, [none(0), [13, 16], none(40)], 40));
+}
+
+// ---- the silence in a pause, and the same sound twice
+
+function silences() {
+  const parts = [[0.6, 0], [2, 0.3], [0.3, 0], [0.5, 0, NONE], [0.1, 0], [0.8, 0, NONE], [0.1, 0], [0.4, 0, NONE], [0.1, 0], [2, 0.3], [1.5, 0], [2, 0.3], [1, 0, NONE], [2, 0.3]], l = levels(parts, 0.000026), t = w0('voiceTalk')(l);      // (a trace at -96 dB, as the last bit of 16 has)
+  const got = w0('voiceSilent')(l, t);
+  check('the silence in each pause: its longest stretch of nothing at all; a hiss far below hearing is something', spans(got, [[0, 0], [3.5, 4.3], [t[2][0], t[2][0]], [10.44, 11.4], [13.4, 13.4]], 0.06), [t, got]);
+  const ends = levels([[1, 0, NONE], [0.2, 0], [2, 0.3], [0.4, 0], [1.6, 0, NONE]], 0.000026);
+  check('... before the first word and after the last too', spans(w0('voiceSilent')(ends, w0('voiceTalk')(ends)), [[0, 1], [3.6, 5.2]], 0.021), w0('voiceSilent')(ends, w0('voiceTalk')(ends)));
+
+  // One of 9 s, the same again, the same at half the loudness, and another.
+  const one = [[2, 0.3], [0.5, 0], [3, 0.2], [0.3, 0], [3.2, 0.3]], gap = [1, 0], half = one.map(([s, x]) => [s, x / 2]), other = [[4, 0.3], [0.5, 0], [1, 0.2], [0.3, 0], [3.2, 0.3]];
+  const all = levels([...one, gap, ...one, gap, ...half, gap, ...other, gap, ...one.slice(0, 4), [5, 0.3], gap]), same = w0('voiceSame'), at = [[0, 9], [10, 19], [20, 29], [30, 39], [40, 50.8]];
+  check('the same sound: again, and softer', same(all, at[0], at[1]) && same(all, at[1], at[2]));
+  check('... begun a little earlier or later in its part', same(all, [0, 9.3], [9.6, 19]) && same(all, [0.3, 9], [10, 19]) && same(all, [0, 9], [10.3, 19]), 0);
+  const off = levels([...one, [1.01, 0], ...one, gap]);
+  check('... and read half a step off', same(off, [0, 9], [10, 19]), 0);
+  check('... not another one as long, nor one that only begins like it', !same(all, at[2], at[3]) && !same(all, at[0], at[4]));
+  check('... nor two that are silent', !same(new Array(500).fill(0), [0, 4], [5, 9]));
+
+  const parted = w0('voiceParts'), talked = (sounds) => { const lv = levels(sounds.flatMap((s) => [...s, [1.5, 0]]), 0.0005); return [lv, w0('voiceTalk')(lv)]; };
+  const third = [[1, 0.3], [0.4, 0], [6, 0.2], [0.3, 0], [1.3, 0.3]];
+  let [lv, tk] = talked([one, one, other, third]);
+  let r = parted(lv, tk, 3, null);
+  check('one that is in a recording twice in a row: taken once, and the ones after it keep their places', r && r.twice === 1 && spans(r.parts, [[0, 9.5], [20.75, 30.5], [31.25, 41]], 0.1), r);
+  check('... so it is not four', parted(lv, tk, 4, null) === null);
+  const last = levels([...one, [1.5, 0], ...other], 0.0005);
+  r = parted(last, w0('voiceTalk')(last), 2, null);
+  check('... the last one ends where the recording does', r && near(r.parts[1][1], last.length * 0.02, 0.001) && near(r.parts[1][1], 19.5, 0.05), [r, last.length]);
+  [lv, tk] = talked([one, one, one, other, other, third]);
+  r = parted(lv, tk, 3, null);
+  check('... three times, and another one twice', r && r.twice === 3 && r.parts.length === 3 && near(r.parts[1][0], 31.25, 0.1) && near(r.parts[2][0], 52.25, 0.1), r);
+  [lv, tk] = talked([one, one, one, one, one, other, third]);
+  check('... more often than that: no recording of these', parted(lv, tk, 3, null) === null);
+  [lv, tk] = talked([one, other, one, third]);
+  check('... the same one again later on is no repeat', parted(lv, tk, 3, null) === null && parted(lv, tk, 4, null).twice === 0);
 }
 
 // ---- an MP3's frames
@@ -143,8 +193,8 @@ async function frames() {
 
 const ROWS = (names) => names.map((n, i) => ({ i, name: n[0], size: 1000, id: n[1] || null, sure: !!n[2], how: n[3] || '', who: n[4] || null, span: n[5] || null, note: '', text: !!n[6], again: false }));
 async function review(items, { read = {}, memories, order = null, words = [], one = null, state = {} } = {}) {
-  const pc = desk({ memories, feed: 0 }), kept = [];
-  const drawn = [], w = pc.open({ postJSON: async (url, what) => { kept.push([url, what]); return { ok: true, kept: (what && what.take || []).length, words: 0 }; }, state, renderBook: () => { drawn.push(w('book').view); if (w('book.view === "voice"')) w('voiceRender')(w.$('bookbody')); } });
+  const pc = desk({ memories, feed: 0 }), kept = [], heard = [];       // (heard: what the log is told)
+  const drawn = [], w = pc.open({ postJSON: async (url, what) => { if (url.endsWith('/import/heard')) heard.push(what); else kept.push([url, what]); return { ok: true, kept: (what && what.take || []).length, words: 0 }; }, state, renderBook: () => { drawn.push(w('book').view); if (w('book.view === "voice"')) w('voiceRender')(w.$('bookbody')); } });
   w('book').view = 'voice';
   w.$('book').hidden = false;
   w('globalThis').reads = async (url, size, name) => { const r = read[name.split('/').pop()]; if (r === null) throw new Error('play'); return r || { long: 5, levels: Array(250).fill(0.2) }; };
@@ -155,7 +205,7 @@ async function review(items, { read = {}, memories, order = null, words = [], on
   await pc.run(100);
   await going;
   const html = () => w.$('bookbody').innerHTML, body = w.$('bookbody');
-  return { pc, w, kept, html, drawn, take: () => w('voiceImportTake()'),
+  return { pc, w, kept, heard, html, drawn, take: () => w('voiceImportTake()'),
            click: async (data, up) => { await body.fire('click', pc.on_(data, {}, up)); await pc.run(50); },
            change: async (data, more, up) => { await body.fire('change', pc.on_(data, more, up)); await pc.run(50); } };
 }
@@ -244,7 +294,8 @@ async function list() {
 async function long() {
   // Six memories of Zelda told in one recording of 7 minutes: 60 s each with breaths of 0.4 s, 3 s between them.
   const memories = [...Array(6).keys()].map((k) => M('Zelda', k + 1)).concat([1, 2, 3, 4].map((n) => M('Rauru', n)), M('Kohga', 1), M('Kohga', 2));
-  const tell = (n, gap = 3, secs = 66) => [...Array(n).keys()].flatMap(() => [[secs / 3, 0.3], [0.4, 0], [secs / 3, 0.25], [0.4, 0], [secs / 3, 0.3], [gap, 0]]);
+  // (each with its breaths at places of its own: told alike they would be one memory many times over)
+  const tell = (n, gap = 3, secs = 66) => [...Array(n).keys()].flatMap((k) => [[secs * (0.2 + k % 5 / 10), 0.3], [0.4, 0], [secs / 5, 0.25], [0.4, 0], [secs * (0.6 - k % 5 / 10), 0.3], [gap, 0]]);
   const read = (parts) => { const l = levels(parts); return { long: l.length * 0.02, levels: l, times: null }; };
   const six = read(tell(6));
   let r = await review([['Zelda memories.mp3', null, false, '', 'Zelda']], { memories, read: { 'Zelda memories.mp3': six } });
@@ -274,6 +325,30 @@ async function long() {
   check('... as many as nobody has: not cut, and said', !r.html().includes('falls into') && r.html().includes('cannot be cut by itself') && r.take().length === 0, r.html().slice(0, 400));
   r = await review([['all of it.mp3']], { memories: memories.concat(M('Kohga', 3), M('Kohga', 4)), read: { 'all of it.mp3': read(tell(4, 3, 120)) } });
   check('... as many as two narrators have: which is not for the app to say', !r.html().includes('falls into') && r.take().length === 0);
+  // All twelve in one, put together with a second of nothing between them, and in each a pause that is longer than that. Zelda 4 is in
+  // it twice.
+  const whole = [...Array(12).keys()].flatMap((k) => { const one = [[6 + k, 0.3], [1.3, 0], [26 - 2 * k, 0.25], [1 + k % 3, 0.3], [1, 0, NONE]]; return k === 3 ? [...one, ...one] : one; });
+  r = await review([['All Voice Memories.mp3']], { memories, read: { 'All Voice Memories.mp3': read(whole) } });
+  check('one of them all, by the silence between them, with one there twice: as many as there are', r.html().includes('falls into 12 parts at its pauses, as many as there are memories. One of them is in it twice in a row, and taken once.'), r.html().slice(0, 600));
+  check('... each number its own part', [...r.html().matchAll(/data-k="(\d+)" title="([A-Za-z ]+ \d+)/g)].map((m) => `${m[1]} ${m[2]}`).join() === memories.map((v, k) => `${k} ${{ Zelda: 'Zelda', Rauru: 'Rauru', Kohga: 'Master Kohga' }[v.who]} ${String(v.no).padStart(3, '0')}`).join(), r.html().match(/data-k="\d+" title="[^"]*/g));
+  check('... its parts under their narrators, each by its number', /<h4>Zelda<\/h4><div class="vicuts">(<button[^>]*>[1-6]<\/button>){6}<\/div><h4>Rauru<\/h4><div class="vicuts">(<button[^>]*>[1-4]<\/button>){4}<\/div><h4>Master Kohga<\/h4>/.test(r.html()), r.html().slice(300, 1500));
+  await r.change({ vicutit: '' }, { checked: true }, { vicut: '0' });
+  t = r.take();
+  const starts = whole.reduce((n, [s]) => [...n, n.at(-1) + s], [0]).filter((_, k) => k % 5 === 0);
+  check('... each cut out where it is: the ones after the repeat too', t.length === 12 && t.every((p, k) => near(p.from, Math.max(0, starts[k > 3 ? k + 1 : k] - 0.25), 0.1)) && said(t) === memories.map((v) => `0:${v.id}`).join(' '), t.map((p) => [p.id, p.from]));
+  check('... and the log is told what was made of it', r.heard.length === 1 && JSON.stringify(r.heard[0]) === JSON.stringify({ files: 1, sure: 0, broken: 0, long: [{ secs: Math.round(starts.at(-1)), talk: 26, silent: 12, parts: 12, twice: 1 }] }), r.heard);
+  r = await review([['all.mp3']], { memories, read: { 'all.mp3': read([...whole.slice(0, 15), ...whole.slice(15, 20), ...whole.slice(15)]) } });
+  check('... three times: said so', r.html().includes('falls into 12 parts at its pauses, as many as there are memories. 2 more are the one before them again, and left out.') && r.heard[0].long[0].twice === 2, r.html().slice(0, 500));
+  r = await review([['all.mp3'], ['Zelda 1.mp3', 'zelda-1', true, 'number', 'Zelda'], ['b.mp3']], { memories, read: { 'all.mp3': read(whole.slice(5)), 'b.mp3': null } });
+  check('... one short of them: not cut, and how many it has is said', !r.html().includes('falls into') && r.html().includes('(it has 12 with silence between them), so it cannot be cut by itself'), r.html().slice(0, 500));
+  check('... and told so', JSON.stringify(r.heard[0]) === JSON.stringify({ files: 3, sure: 1, broken: 1, long: [{ secs: Math.round(starts.at(-1) - starts[1]), talk: 24, silent: 11, parts: 0, twice: 0 }] }), r.heard);
+  // Four with a second of nothing between them, and five pauses of two seconds inside them: by the silence four, by the pauses' length six.
+  const four = [[100, 0.3], [2, 0], [20, 0.2], [2, 0], [30, 0.3], [1, 0, NONE], [60, 0.2], [2, 0], [30, 0.3], [1, 0, NONE], [90, 0.3], [2, 0], [40, 0.2], [1, 0, NONE], [50, 0.3], [2, 0], [20, 0.2]];
+  r = await review([['all of it.mp3']], { memories, read: { 'all of it.mp3': read(four) } });
+  await r.change({ vicutit: '' }, { checked: true }, { vicut: '0' });
+  check('silence between them says more than how long the pauses are', said(r.take()) === '0:rauru-1 0:rauru-2 0:rauru-3 0:rauru-4' && near(r.take()[1].from, 154.75, 0.1) && !r.html().includes('<h4>') && !r.html().includes('twice'), [r.take().map((p) => [p.id, p.from]), r.html().slice(0, 400)]);
+  r = await review([['all of it.mp3']], { memories: memories.concat(M('Kohga', 3), M('Kohga', 4)), read: { 'all of it.mp3': read(four) } });
+  check('... and where it leaves two narrators, the pauses do not settle it', !r.html().includes('falls into') && r.html().includes('(it has 4 with silence between them)'), r.html().slice(0, 400));
   r = await review([['Zelda 3.mp3', 'zelda-3', true, 'number', 'Zelda']], { memories, read: { 'Zelda 3.mp3': six } });
   check('a long one that is surely one memory is left whole', said(r.take()) === '0:zelda-3' && !r.html().includes('falls into'));
   r = await review([['Zelda memories.wav', null, false, '', 'Zelda']], { memories, read: { 'Zelda memories.wav': { long: 5000, levels: null } } });
@@ -333,6 +408,7 @@ async function meanwhile() {
 (async () => {
   reading();
   cutting();
+  silences();
   for (const part of [frames, list, long, meanwhile]) await part();
   done();
 })();

@@ -12,7 +12,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   told at once, stays on the map and plays again whenever you like, for all your saves. The recordings are Nintendo's and
   are not in the app: add yours (files, a folder or a zip; dropped or chosen), and each is matched to its memory by its
   name in any of the game's languages, shown for you to check, and copied into the app's data folder. A single long
-  recording is cut at its pauses, and a text file beside a sound gives its words. Finding them works without any.
+  recording is cut at the silence between its memories, and a text file beside a sound gives its words. Finding them works
+  without any.
   - With "Show undiscovered" on, every memory is on the map and plays from its icon's card. One inside a temple or Hyrule
     Castle is on that one's own map, on its floor.
   - The words show as subtitles over the Compact window's map while a memory plays, in the look of the voice the game

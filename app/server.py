@@ -34,8 +34,9 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
   POST /api/voice/on {"on"}, /reset, /remove {"ids"}  the sensor's switch, all not found again, sounds taken away
   POST /api/voice/import/...  bringing the player's sound files in (voicefiles.py): pick {"from": "files" | "folder"}
                               (Windows' dialog), or start, then file?n=&name= for each dropped one (its bytes as the
-                              body), then look {"n"}; keep {"n", "take"} copies what was agreed to; cancel. While it runs
-                              GET /api/voice/import/sound?n=&i= plays one of its files
+                              body), then look {"n"}; heard: what the page made of them, for the log; keep {"n", "take"}
+                              copies what was agreed to; cancel. While it runs GET /api/voice/import/sound?n=&i= plays
+                              one of its files
   GET /tiles/<layer>/<zoom>/<col>-<row>.png?v=<variant>, /tiles/<layer>/0s/<col>-<row>-<i>-<j>.png?v=<variant>
       (zoom-0 pieces): the variant a save calls for (progress's "tiles"), decoded from the game's files on first use
       (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, /assets/effects/<texture>.png (the Korok hints'),
@@ -576,12 +577,18 @@ class Handler(BaseHTTPRequestHandler):
                 take = req.get('take')
                 if not isinstance(take, list) or not all(isinstance(row, dict) for row in take):
                     raise ValueError('nothing was chosen')
-                return self.send_json(voicefiles.current(req.get('n')).keep(take))
+                got = voicefiles.current(req.get('n')).keep(take)
+                print(f"voice memories: {got['kept']} sounds added, {got['words']} with words")
+                return self.send_json(got)
+            elif what == 'import/heard':
+                print(voicefiles.heard(req))
             elif what == 'import/cancel':
                 voicefiles.cancel()
             else:
                 return self.send_error(404)
         except (ValueError, TypeError, KeyError, OSError) as e:
+            # (in the log without what it says: that can name the player's files)
+            print(f'voice memories: {what} came to nothing ({type(e).__name__})')
             return self.send_json({'ok': False, 'error': self.words_of(e)}, 400)
         return self.send_json({'ok': True})
 

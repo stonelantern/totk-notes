@@ -4042,6 +4042,23 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
 - **One long recording** is cut at its n - 1 longest pauses, n the narrator's count or the span in its name, and only where the
   shortest of them is 1.25 times the longest pause left inside a memory (or 1 s, with none left). A part of an MP3 is
   stored as a file of its own: a player finds a moment in a long MP3 only roughly.
+- **The first real recording failed on that** (2026-12-23: all 240 in one MP3 of 83:50, put together from many): between two
+  memories it pauses 0.56 to 3.2 s (half of them under 1.14), and Rauru and Kohga pause as long inside theirs (up to 1.56 s; 30
+  of these are 0.9 s or more). What tells the two apart is what lies in the pause. Between two memories there is nothing, every
+  sample zero (240 such silences, 0.54 to 3.2 s as the page reads them); inside one a trace of its own sound stays (-96 dB, the
+  last bit of 16; the longest nothing in one: 0.02 s, of 1,680 pauses). So a recording is first cut by how long its pauses are
+  wholly silent (`voiceSilent`, level 1e-6; a silence counts from 0.3 s on, and must stand out by the same 1.25), and by their
+  length only where that says nothing. A part is then all there is from one silence to the next: a sound too soft to count as
+  speech is still the memory's (Kohga 37 ends on one that dies away for 1.08 s; cut by its words, it lost the last 0.6 s).
+- **One memory was in it twice in a row** (Rauru 31), so it had 241 parts. Two parts are the same sound where their loudness goes the
+  same way (`voiceSame`: correlation of the levels at 0.02 s, over half a second's shift): 0.998 for that pair, 0.974 read half a
+  step apart, against at most 0.35 for 1,500 other pairs and 0.32 for all neighbours. Up to three such are left out.
+- **Each number checked** without ears: a speech recogniser (whisper.cpp, its base English model, on this PC) wrote down all 241
+  parts, and the words of each memory's title were looked for in them. At its own number they come up 747 (weighed by how rare a
+  word is), one place off at most 128. Memory by memory, 85 fit their own part better than the five on each side; for the other 155
+  the beginning was read, and is about what the title says (the three labyrinths by their guardians: courage, wisdom, power).
+  Each of the 240 files the app made was then compared with its place in the recording: the same sound, nothing left off.
+  Reading and cutting takes 9 s in the window, copying the 240 files 0.4 s.
 - **The words**: a .srt, .vtt, .lrc or .txt named as the sound; one text with many memories, each under its title, works too.
   Plain text is given its times: the time someone speaks is shared out by letters, then each border between two lines is
   put on the pause that fits best (`voiceplay.js voiceTimes`). That is an estimate, and the page says so.

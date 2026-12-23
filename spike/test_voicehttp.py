@@ -1,10 +1,13 @@
 """Checks the voice memories' routes of app/server.py on a real server on a free port: the list, the switch and the reset, a
 sound in parts as the window's player asks for it (Range), an import from the dropped files to the copies, what is answered
-when something cannot be done, that Windows' dialogs lead to the same, and that none of it answers without this run's key.
+when something cannot be done, that Windows' dialogs lead to the same, what the app's log has of it (never a file's name), and
+that none of it answers without this run's key.
 The app's data folder is a temporary one; no game and no sound is needed.
 
   test_voicehttp.py     runs every check; exit code 1 if one fails
 """
+import contextlib
+import io
 import json
 import os
 import socket
@@ -48,6 +51,12 @@ def routes(tmp, req):
             return st, json.loads(b)
         except ValueError:
             return st, b
+
+    def logged(*a):
+        """What the app's log has of a POST (print is what goes there: applog.py), and its answer."""
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            got = post(*a)
+        return said.getvalue().strip(), got
 
     for method, path in (('GET', '/api/voice'), ('GET', '/api/voice/sound?id=zelda-1'), ('POST', '/api/voice/reset'), ('POST', '/api/voice/import/file?n=1&name=x.mp3')):
         check(f'{method} {path} without the key: refused', req(method, path, {'Content-Type': 'application/json'}, b'{}' if method == 'POST' else b'')[0] == 403)
@@ -109,11 +118,22 @@ def routes(tmp, req):
     check('... and a part of that part', st == 206 and b == SOUND[1010:1020] and h['content-range'] == ['bytes 10-19/2000'], (st, h.get('content-range'), len(b)))
     for q in (f'n={n}&i=99', f'n={n}&i=-1', f'n={n + 1}&i=0', f'n={n}', 'n=x&i=0', f'n={n}&i=0&from=a&to=b'):
         check(f'a file there is none of ({q}): 404', get('/api/voice/import/sound?' + q)[0] == 404)
+    said, (st, got) = logged('/api/voice/import/heard', {'files': 3, 'sure': 2, 'broken': 1, 'long': [
+        {'secs': 5030, 'talk': 1921, 'silent': 240, 'parts': 240, 'twice': 1}, {'secs': 600, 'talk': 50, 'silent': 0, 'parts': 0, 'twice': 0}, {'secs': 5400, 'talk': 0, 'silent': 0, 'parts': 0, 'twice': 0}]})
+    check('what the page made of an import: in the log', st == 200 and got == {'ok': True} and said == (
+        'voice memories: an import, 3 sound files, 2 matched, 1 that do not play; a recording of 5030 s: 1921 stretches of speech, 240 silences, '
+        'cut into 240, 1 left out as there twice; a recording of 600 s: 50 stretches of speech, 0 silences, not cut; '
+        'a recording of 5400 s: no speech read in it, not cut'), (st, said))
+    odd = [logged('/api/voice/import/heard', w) for w in ({'files': 'Zelda 1.mp3', 'sure': -1, 'broken': True, 'long': [{'secs': ['a'], 'parts': '\n2026'}, 'x', None]}, {'long': 'all'}, {})]
+    check('... numbers alone are taken from it', [(o[1][0], o[0].count('\n')) for o in odd] == [(200, 0)] * 3 and all(o[0].startswith('voice memories: an import, 0 sound files, 0 matched, 0 that do not play') for o in odd)
+          and not any(w in o[0] for o in odd for w in ('Zelda', '2026', 'a]', 'True')), odd)
     check('keeping nothing that was chosen: said', post('/api/voice/import/keep', {'n': n, 'take': 'all'})[0] == 400)
-    st, got = post('/api/voice/import/keep', {'n': n, 'take': [{'i': items['zelda-1'], 'id': '../../x'}]})
+    said, (st, got) = logged('/api/voice/import/keep', {'n': n, 'take': [{'i': items['zelda-1'], 'id': '../../x'}]})
     check('keeping under a name that is no memory: refused, with why', st == 400 and got['ok'] is False and got['error'], (st, got))
-    st, got = post('/api/voice/import/keep', {'n': n, 'take': [{'i': items['zelda-1'], 'id': 'zelda-1', 'long': 3.5}, {'i': items['rauru-2'], 'id': 'rauru-2'}]})
+    check('... in the log that it came to nothing, not what it says, which can name a file', said == 'voice memories: import/keep came to nothing (ValueError)', said)
+    said, (st, got) = logged('/api/voice/import/keep', {'n': n, 'take': [{'i': items['zelda-1'], 'id': 'zelda-1', 'long': 3.5}, {'i': items['rauru-2'], 'id': 'rauru-2'}]})
     check('kept', st == 200 and got == {'ok': True, 'kept': 2, 'words': 1}, (st, got))
+    check('... and in the log, how many', said == 'voice memories: 2 sounds added, 1 with words', said)
     ms = {m['id']: m for m in json.loads(get('/api/voice')[2])['memories']}
     check('the list says which have a sound, and words', ms['zelda-1'].get('sound') == 1 and ms['zelda-1'].get('words') == 1 and ms['rauru-2'].get('sound') == 1
           and 'words' not in ms['rauru-2'] and 'sound' not in ms['zelda-5'])

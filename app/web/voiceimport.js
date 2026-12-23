@@ -80,24 +80,75 @@ function voiceShapeOf(levels) {
   return out.map((x) => Math.round(9 * Math.sqrt(x / most))).join('');
 }
 
+// Where each pause is wholly silent, [from, to] of its longest such stretch: the one before the first of these stretches of speech,
+// those between two, and the one after the last. A recording put together from many has nothing at all between two of them, while
+// a pause inside one keeps a trace of its own sound: that tells the two apart where they are as long. (Measured on one of all 240
+// memories, 84 minutes as an MP3, 2026-12-23: a pause between two is 0.56 to 3.2 s long, half of them under 1.14, and one inside
+// a memory up to 1.56; wholly silent 0.54 to 3.2 s between two, and inside one 0.02 s at most.)
+const VOICE_NOTHING = 1e-6;
+function voiceSilent(levels, talk) {
+  const at = (secs) => Math.round(secs / VOICE_STEP), n = levels.length;
+  return Array.from({ length: talk.length + 1 }, (_, k) => {
+    const from = k ? at(talk[k - 1][1]) : 0, to = k < talk.length ? at(talk[k][0]) : n;
+    let run = 0, most = 0, end = k ? to : 0;                // (none at all: from the recording's first moment, or up to its last)
+    for (let i = from; i < to; i++) {
+      run = levels[i] <= VOICE_NOTHING ? run + 1 : 0;
+      if (run > most) [most, end] = [run, i + 1];
+    }
+    return [(end - most) * VOICE_STEP, end * VOICE_STEP];
+  });
+}
+
 // A long recording cut into n memories at its n - 1 longest pauses, or null where these do not stand out from the pauses
 // inside the memories: the shortest of them must be VOICE_CLEAR times the longest one left (with none left, as many stretches
-// as memories, times VOICE_BREATH, a long breath). Each part keeps a little of the silence on its two sides.
-const VOICE_CLEAR = 1.25, VOICE_BREATH = 0.8, VOICE_SIDE = [0.25, 0.5], VOICE_PART_LEAST = 2;
-function voiceCuts(talk, n) {
+// as memories, times VOICE_BREATH, a long breath). With `silent` (voiceSilent) the pauses go by how long they are wholly silent,
+// and one that is so for less than VOICE_HUSH counts as if it were not. Each part keeps a little of the silence on its two sides.
+// What is too soft to be a word (a breath, a sound that dies away) belongs to its memory: with `silent` a part is all there is
+// between two silences, VOICE_SOFT at most beyond its words (the farthest in the recording above: 1.08 s after the last one of
+// Kohga 37, 0.34 s in all others, and 0.14 s before a first one). `end` is the recording's length.
+const VOICE_CLEAR = 1.25, VOICE_BREATH = 0.8, VOICE_HUSH = 0.3, VOICE_SIDE = [0.25, 0.5], VOICE_SOFT = 2, VOICE_PART_LEAST = 2;
+function voiceCuts(talk, n, end, silent = null) {
   if (talk.length < n) return null;
-  const pauses = talk.slice(1).map(([a], k) => ({ k, long: a - talk[k][1] })).sort((p, q) => q.long - p.long);
-  const cuts = pauses.slice(0, n - 1), left = pauses[n - 1];
-  if (n > 1 && cuts[n - 2].long < VOICE_CLEAR * (left ? left.long : VOICE_BREATH)) return null;
+  const gaps = silent || [[-Infinity, talk[0][0]], ...talk.slice(1).map(([a], k) => [talk[k][1], a]), [talk[talk.length - 1][1], Infinity]];
+  const long = ([a, b]) => b - a, pauses = gaps.slice(1, -1).map((gap, k) => ({ k, long: long(gap) })).sort((p, q) => q.long - p.long);
+  const cuts = pauses.slice(0, n - 1), left = pauses[n - 1] ? pauses[n - 1].long : silent ? 0 : VOICE_BREATH;
+  if (n > 1 && cuts[n - 2].long < VOICE_CLEAR * (silent ? Math.max(left, VOICE_HUSH) : left)) return null;
   const ends = cuts.map((p) => p.k).sort((a, b) => a - b).concat(talk.length - 1), out = [];
   let from = 0;
   for (const e of ends) {
-    const a = talk[from][0], b = talk[e][1];
-    const before = from ? a - talk[from - 1][1] : Infinity, after = e + 1 < talk.length ? talk[e + 1][0] - b : Infinity;
-    out.push([Math.max(0, a - Math.min(VOICE_SIDE[0], before / 2)), b + Math.min(VOICE_SIDE[1], after / 2)]);
+    const before = gaps[from], after = gaps[e + 1];
+    const a = Math.max(before[1], talk[from][0] - VOICE_SOFT), b = Math.min(after[0], talk[e][1] + VOICE_SOFT);
+    out.push([Math.max(0, a - Math.min(VOICE_SIDE[0], long(before) / 2)), Math.min(end, b + Math.min(VOICE_SIDE[1], long(after) / 2))]);
     from = e + 1;
   }
   return out.every(([a, b]) => b - a >= VOICE_PART_LEAST) ? out : null;
+}
+
+// Whether two parts are the same sound: as long as each other, and their loudness goes the same way, wherever in half a second
+// the one begins before the other. (In the recording above one memory is in twice, one after the other: 0.998, and 0.97 were the
+// two read half a step apart; its other neighbours 0.32 at most, and 1,500 other pairs 0.35.)
+const VOICE_ALIKE = 0.9, VOICE_SHIFT = 0.5;
+function voiceSame(levels, p, q) {
+  if (Math.abs((p[1] - p[0]) - (q[1] - q[0])) > VOICE_SHIFT) return false;
+  const [a, b] = [p, q].map(([from, to]) => levels.slice(Math.round(from / VOICE_STEP), Math.round(to / VOICE_STEP)));
+  for (let s = -Math.round(VOICE_SHIFT / VOICE_STEP); s <= VOICE_SHIFT / VOICE_STEP; s++) {
+    const u = a.slice(Math.max(0, s)), v = b.slice(Math.max(0, -s)), n = Math.min(u.length, v.length);
+    let mu = 0, mv = 0, uv = 0, uu = 0, vv = 0;
+    for (let i = 0; i < n; i++) { mu += u[i] / n; mv += v[i] / n; }
+    for (let i = 0; i < n; i++) { const x = u[i] - mu, y = v[i] - mv; uv += x * y; uu += x * x; vv += y * y; }
+    if (uv >= VOICE_ALIKE * Math.sqrt(uu * vv) && uv > 0) return true;
+  }
+  return false;
+}
+// The recording in n memories, {parts, twice}, or null. One that is there twice in a row is taken once, up to VOICE_TWICE such
+// (twice: how many were left out).
+const VOICE_TWICE = 3;
+function voiceParts(levels, talk, n, silent) {
+  for (let twice = 0; twice <= VOICE_TWICE; twice++) {
+    const all = voiceCuts(talk, n + twice, levels.length * VOICE_STEP, silent), parts = all && all.filter((p, k) => !k || !voiceSame(levels, all[k - 1], p));
+    if (parts && parts.length === n) return { parts, twice };
+  }
+  return null;
 }
 
 // ---- reading a file. The window decodes a whole file at once, at its full rate: 20 MB of memory for each minute. An MP3 is
@@ -265,6 +316,7 @@ async function voiceImportRead(look, turn) {
   await Promise.all([worker(), worker(), worker()]);
   if (turn !== vimp.turn) return;
   for (const r of rows) voiceImportCut(r);
+  voiceImportHeard();
   if (vimp.one) {
     const r = vimp.rows[0];
     if (r && !r.bad) { await voiceImportKeep(); return; }
@@ -274,6 +326,11 @@ async function voiceImportRead(look, turn) {
   }
   vimp.step = 'review';
   voiceImportDraw();
+}
+// What came of it, for the app's log: a report of a player's tells by it why a recording was not cut. Numbers, no file's name.
+function voiceImportHeard() {
+  const long = [...vimp.cuts.values()].map((c) => ({ secs: Math.round(c.r.read.long) || 0, talk: c.talk, silent: c.silent, parts: c.parts ? c.parts.length : 0, twice: c.twice }));
+  postJSON('/api/voice/import/heard', { files: vimp.rows.length, sure: vimp.rows.filter((r) => r.id && r.sure).length, broken: vimp.rows.filter((r) => r.bad).length, long }).catch(() => null);
 }
 const voiceImportUrl = (r, bytes) => `/api/voice/import/sound?n=${vimp.n}&i=${r.i}${bytes ? `&from=${bytes[0]}&to=${bytes[1]}` : ''}`;
 const voiceBase = (r) => r.name.slice(r.name.lastIndexOf('/') + 1);
@@ -285,17 +342,18 @@ function voiceImportCut(r) {
   if (r.bad || !r.read || (!r.span && (r.read.long < VOICE_LONG || r.sure))) return;
   const sets = r.span ? [voice.list.filter((v) => v.who === r.who && v.no >= r.span[0] && v.no <= r.span[1])]
     : r.who ? [voice.list.filter((v) => v.who === r.who)] : [...Object.keys(VOICE_WHO).map((who) => voice.list.filter((v) => v.who === who)), voiceInOrder()];
-  const cut = { r, sets, parts: null, ids: [], on: false };
+  const cut = { r, sets, parts: null, twice: 0, talk: 0, silent: 0, ids: [], on: false };
   vimp.cuts.set(r.i, cut);
   r.id = null;
   r.take = false;
   if (!r.read.levels) return;
-  const talk = voiceTalk(r.read.levels);
-  for (const set of sets) {
-    const parts = voiceCuts(talk, set.length);
-    // (more than one way it could fall: which one is not for the app to say)
-    if (parts && cut.parts) { cut.parts = null; return; }
-    if (parts) Object.assign(cut, { parts, ids: set.map((v) => v.id) });
+  const levels = r.read.levels, talk = voiceTalk(levels), silent = voiceSilent(levels, talk);
+  Object.assign(cut, { talk: talk.length, silent: silent.slice(1, -1).filter(([a, b]) => b - a >= VOICE_HUSH).length });
+  // (by what is wholly silent first: where a recording has that between its memories, it says more than how long the pauses are)
+  for (const by of [silent, null]) {
+    const fit = sets.map((set) => ({ set, ...voiceParts(levels, talk, set.length, by) })).filter((f) => f.parts);
+    if (fit.length === 1) Object.assign(cut, { parts: fit[0].parts, twice: fit[0].twice, ids: fit[0].set.map((v) => v.id) });
+    if (fit.length) return;              // (more than one way it could fall: which one is not for the app to say)
   }
 }
 const voiceInOrder = () => Object.keys(VOICE_WHO).flatMap((who) => voice.list.filter((v) => v.who === who));
@@ -365,7 +423,7 @@ function voiceChooseHtml(one) {
     ${one ? '' : `<p class="note">Each file is matched by what it is called: the narrator and number (“Zelda 67.mp3”, or “067” in a folder “Zelda”), or its title in any of the
       game's languages. You see the list before anything is added, and can put a match right.</p>
     <p class="note">A text beside a sound, with the same name, gives its words: .srt, .vtt or .lrc with their times, .txt without. One .txt with many of them works too, each under its title.</p>`}
-    <p class="note">MP3, M4A, AAC, OGG, Opus, WAV, FLAC and WebM play. They are copied into the app's own folder, so an update keeps them.</p>
+    <p class="note">MP3, M4A, AAC, OGG, Opus, WAV, FLAC and WebM play. ${one ? '' : 'One long recording of many memories works too, best as an MP3: it is cut at the pauses between them. '}They are copied into the app's own folder, so an update keeps them.</p>
     ${one ? '' : `<div class="vihave">${have}</div>`}
     ${any && !one ? `<div class="vmreset">${vimp.sure ? 'Take every sound and text out of the app? Your own files stay where they are. <a data-vi="removeyes">Yes, take them out</a> · <a data-vi="removeno">No</a>'
       : '<a data-vi="remove">Take all sounds out of the app</a>'}</div>` : ''}`;
@@ -423,12 +481,16 @@ function voiceCutHtml(c) {
       : `${VOICE_WHO[set[0].who].name} ${set[0].no} to ${set.at(-1).no}`);
   if (!c.parts) {
     const can = !c.r.read.levels ? 'is too long to look into. As an MP3 it could be cut into its memories.'
-      : `does not fall clearly into ${c.sets.length > 1 ? 'as many parts as a narrator has memories' : `${c.sets[0].length} parts`} at its pauses, so it cannot be cut by itself.`;
+      : `does not fall clearly into ${c.sets.length > 1 ? 'as many parts as a narrator has memories' : `${c.sets[0].length} parts`} at its pauses${
+        c.silent ? ` (it has ${c.silent + 1} with silence between them)` : ''}, so it cannot be cut by itself.`;
     return `<div class="viask"><p>${name} ${can}</p></div>`;
   }
   const set = c.ids.map((id) => voice.byId.get(id)), own = c.on ? vimp.rows.filter((r) => r.take && c.ids.includes(r.id)).length : 0;
-  return `<div class="viask" data-vicut="${c.r.i}"><p>${name} falls into ${c.parts.length} parts at its pauses, as many as ${whose(set)}. Try a few to see that each number is right:</p>
-    <div class="vicuts">${set.map((v, k) => `<button data-vi="part" data-k="${k}" title="${escapeHtml(voiceNo(v))} · ${voiceClockText(c.parts[k][1] - c.parts[k][0])}">${v.no}</button>`).join('')}</div>
+  const part = (v, k) => `<button data-vi="part" data-k="${k}" title="${escapeHtml(voiceNo(v))} · ${voiceClockText(c.parts[k][1] - c.parts[k][0])}">${v.no}</button>`;
+  const told = Object.keys(VOICE_WHO).map((who) => [who, set.map((v, k) => (v.who === who ? part(v, k) : '')).join('')]).filter(([, parts]) => parts);
+  const twice = !c.twice ? '' : c.twice > 1 ? ` ${c.twice} more are the one before them again, and left out.` : ' One of them is in it twice in a row, and taken once.';
+  return `<div class="viask" data-vicut="${c.r.i}"><p>${name} falls into ${c.parts.length} parts at its pauses, as many as ${whose(set)}.${twice} Try a few to see that each number is right:</p>
+    ${told.map(([who, parts]) => `${told.length > 1 ? `<h4>${VOICE_WHO[who].name}</h4>` : ''}<div class="vicuts">${parts}</div>`).join('')}
     <label class="sw"><input type="checkbox" data-vicutit ${c.on ? 'checked' : ''}><u></u><span>Cut it and add the parts</span></label>${own ? `<p class="note">${own} of them ha${own > 1 ? 've' : 's'} a file of ${own > 1 ? 'their' : 'its'} own in this list: that one is taken.</p>` : ''}</div>`;
 }
 

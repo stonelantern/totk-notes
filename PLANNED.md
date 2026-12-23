@@ -386,7 +386,7 @@ docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch
 
 **Where it stands** (2026-12-23): BUILT, not released: it waits for the player's test ("Left" below). The places, the sensor and
 the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, the page in `web/voice.js`, `voiceplay.js`
-and `voiceimport.js`. Seven tests, 423 planted bugs, all caught. Reviewed (24 findings, all fixed). Checked twice with the
+and `voiceimport.js`. Seven tests, 494 planted bugs, all caught. Reviewed (24 findings, all fixed). Checked twice with the
 packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with the window in view, behind the
 game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the running game"); Windows' own file window.
 
@@ -431,13 +431,25 @@ game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the
   before its part of a long recording. A sound that is replaced takes its words with it, unless the new one brings its own.
 - "Show on the map" pins the memory where only pinned icons are shown.
 
+**The first real recording** (2026-12-23: all 240 in one MP3, 84 minutes) was refused by the import, whose rule was the length of
+the pauses alone. Now it is cut where it is wholly silent, a memory that is in it twice in a row is taken once, and each of the
+240 parts was checked against its number, by what is said in it (docs/RESEARCH.md "The player's sound files"). What an import
+came to is in the app's log, in numbers.
+
 **Left:**
 - By the player, before the release: with their own sound files, how the sound, the chimes and the subtitles are in the app's two
-  windows (the checklist's "Voice memories"). The checks above ran on made-up sounds, at 3% volume or none.
+  windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
+- For the player to decide (offered 2026-12-23): **subtitles the app writes itself from the player's sound**, as Nintendo's words cannot
+  ship with it. Tried on that recording with whisper.cpp (MIT; 9 MB) on this PC, 4 threads at low priority beside the game: its small
+  English model (190 MB) needs 5.4 s a memory, some 22 minutes for all 240; the base one (60 MB) 1.8 s, 7 minutes. The two differ in
+  24 of 1,068 words, mostly names (Zonai, Purah, Lanayru), which the game's own texts could put right. To settle: when it is
+  downloaded and that the player is asked first, the other languages (the models for them are as large), and a mark for words the
+  app wrote.
 - An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they
   stand within about 6 units of ours).
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
-  Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window.
+  Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; a recording of over 40
+  minutes is cut only as an MP3, as the window would take 20 MB of memory for each minute of any other kind.
 
 ## The stack, reviewed again (2026-12-17)
 

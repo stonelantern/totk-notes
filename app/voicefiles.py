@@ -477,6 +477,24 @@ class Import:
         return {'ok': True, 'kept': len(new), 'words': sum(1 for i in {*new, *told} if sounds[i].get('text'))}
 
 
+def heard(req):
+    """The log's line for what the page made of an import (a player's report has the log's end): how many files there were, and what a
+    long recording was cut by, or not. Only numbers are taken from what it says."""
+    def n(of, key):
+        v = of.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 40 else 0
+    said = f"voice memories: an import, {n(req, 'files')} sound files, {n(req, 'sure')} matched, {n(req, 'broken')} that do not play"
+    long = req.get('long')
+    for c in [c for c in long if isinstance(c, dict)][:10] if isinstance(long, list) else []:
+        said += f"; a recording of {n(c, 'secs')} s: "
+        if not n(c, 'talk'):              # (over 40 minutes and no MP3: the page does not look into it, and says so)
+            said += 'no speech read in it, not cut'
+            continue
+        said += (f"{n(c, 'talk')} stretches of speech, {n(c, 'silent')} silences, "
+                 + (f"cut into {n(c, 'parts')}, {n(c, 'twice')} left out as there twice" if n(c, 'parts') else 'not cut'))
+    return said
+
+
 def reading(row):
     """The page's reading of a sound, as it is kept: only what is of the right kind and size."""
     out, long = {}, float(row.get('long') or 0)
