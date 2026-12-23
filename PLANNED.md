@@ -294,8 +294,8 @@ player adds fixes and features.
       release written in it, the setup's record (`totk-install.json`) and whether the program is that build, the
       version files and the DLLs beside it (`health.program_build`, `game_note`; `gamereport.program_report`).
       DONE 2026-12-22, `spike/test_recompbuild.py`, reviewed (its findings fixed).
-   With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download runs
-   first at this tag.
+   With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download ran
+   first at this tag, and made the draft.
 7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). What is known, the plan and what is left to measure: "Voice memories" below.
 8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
@@ -362,10 +362,19 @@ move, the Daily Bonus.
   (84e4fa04...4eb8) never seen; `armwatch.dll` (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as on
   2026-12-18. The packaging is unchanged since 1.3.0 (build.py, requirements.txt), so no upload is due for this release;
   one is still due before the app is promoted.
-- 1.4.1 (2026-12-22), from main at the tag v1.4.1: a slow start's fix (item 6 a) and the game's program named in the
-  Status tab and the report (b). Checked by run_tests.py (80 of 80), pyflakes, the reviewer on each piece (its findings
-  fixed) and update_e2e.py from a 1.4.0 build (built from its tag; every check). The first start after the update
-  builds nothing again (firstrun's VERSION, STEP_VERSIONS and TILES_VERSION are 1.4.0's).
+- 1.4.1 (2026-12-22), commit 3f87070 on main (the tag v1.4.1): a slow start's fix (item 6 a) and the game's program
+  named in the Status tab and the report (b). Checked by run_tests.py (80 of 80), pyflakes, the reviewer on each piece
+  (its findings fixed), update_e2e.py from a 1.4.0 build (built from its tag; every check) and the GitHub Actions build
+  of the tag, whose release job made the draft with its new download step (v8). After publishing: the release's zip
+  downloaded once, its SHA-256 (7ea1f28b...2ec6) equal to its .sha256 and to GitHub's digest, every entry's CRC good
+  (413 entries), its version.txt 1.4.1, its `armwatch.dll` and `astc.dll` equal to the committed ones; `releases/latest`
+  answering 1.4.1, and the real GitHub API answering an installed 1.4.0 with 1.4.1 as newer (`updates.latest` and
+  `newer` run with RELEASE 1.4.0; no installed copy's popup was looked at). The first start after the update builds
+  nothing again (firstrun's VERSION, STEP_VERSIONS and TILES_VERSION are 1.4.0's). VirusTotal by SHA-256 only
+  (2026-12-22): the zip, the program (e924cb47...3bfa), `astc.dll` (e3719738...968e, unchanged since 1.4.0) and
+  `mc_decode.exe` (955c6f92...0ed1; 1.4.0's was 84e4fa04...4eb8, as the workflow builds it anew each time) never seen;
+  `armwatch.dll` (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as before. The packaging is unchanged since
+  1.3.0 (build.py, requirements.txt), so no upload is due for this release; one is still due before the app is promoted.
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 
