@@ -32,6 +32,12 @@ if (COMPACT) {
   $('compactskip').onclick = () => { nearSkipped.clear(); saveNearSkipped(); };
   // The coordinates under the mouse sit just above the bar: at the top they ran into the layer buttons.
   $('compactbar').prepend($('coords'));
+  // What plays of the voice memories (voiceplay.js) takes the bar's place while it does, its words over it: above the bar it
+  // stood on Link, who is in the middle of this window's map.
+  const told = document.createElement('div');
+  told.id = 'voicestack';
+  told.append($('voicesub'), $('voicebar'));
+  $('compactbar').after(told);
 }
 
 // The app's own window opens it (totknotes.py, in its WebView2 window); else a popup window of the same browser (its
@@ -78,6 +84,7 @@ async function openBook(view) {
 function closeBook() {
   $('book').hidden = true;
   book.view = null;
+  if (typeof voiceShow === 'function') voiceShow();     // (what plays goes on in the bar over the map)
 }
 
 // What this session found, kind by kind (markers done now that were not), plus the quests completed, Compendium
@@ -171,7 +178,8 @@ function onProgress() {
   loadHeroPath();
   // (Not the Autobuild page: it follows the game by itself, abFollow. Written again here, every change of the save's
   // progress emptied its code bar a few seconds after a code was pasted: found 2026-11-13.)
-  if (book.view && book.view !== 'album' && book.view !== 'autobuild') renderBook();
+  // (nor the voice memories': voice.js draws it again when they change)
+  if (book.view && !['album', 'autobuild', 'voice'].includes(book.view)) renderBook();
 }
 
 // ---- the Adventure Log and the Character Profiles (app/adventure.py; their progress: state.quests, state.profiles)

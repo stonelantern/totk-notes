@@ -36,7 +36,7 @@ async function pollProgress() {
     if (!res.same) {
       // The save's done flags and icon states; the game's own (noteDone) replace them while it can be read.
       savedDone = res.done; savedStates = res.states || ''; savedQuests = res.quests || []; savedBook = res.compendium || '';
-      if (!liveDone.on) { state.done = res.done; state.states = savedStates; }
+      if (!liveDone.on) { setDone(res.done); state.states = savedStates; }
       // The game's own, live, while it runs (applyLive): the save's is only as new as its last save.
       if (!liveSeen) state.seen = res.seen || {};
       savedSeen = res.seen || {};
@@ -250,6 +250,13 @@ function mergedStats() {
   return savedStats && liveDone.on && liveStats ? Object.assign({}, savedStats, liveStats) : savedStats;
 }
 const liveDone = { on: false, ver: null, busy: false };
+// state.done: one digit for each of state.markers, the importer's as the server gives them (the save's or the game's own),
+// then the voice memories', which the app keeps itself, for all saves (voice.js). Called with none when only those changed.
+let serverDone = '';
+function setDone(bits = serverDone) {
+  serverDone = bits;
+  state.done = bits + (typeof voiceDone === 'function' ? voiceDone() : '');
+}
 function doneChanged() {
   if (typeof labelLayout !== 'undefined') labelLayout.key = '';
   renderFilters();
@@ -260,7 +267,7 @@ function noteDone(res) {
   if (res.dv == null) {
     if (liveDone.on) {
       liveDone.on = false; liveDone.ver = null;
-      if (savedDone) { state.done = savedDone; state.states = savedStates; state.quests = savedQuests; state.compendium = savedBook; state.qoff = savedQoff; state.mapShown = savedShown; state.travelOpen = savedTravel; state.loot = savedLoot; }
+      if (savedDone) { setDone(savedDone); state.states = savedStates; state.quests = savedQuests; state.compendium = savedBook; state.qoff = savedQoff; state.mapShown = savedShown; state.travelOpen = savedTravel; state.loot = savedLoot; }
       liveStats = null; state.stats = savedStats;
       liveTilesSeen = false;
       if (liveHp != null) { liveHp = null; if (typeof reloadHeroPath === 'function') reloadHeroPath(); }
@@ -277,7 +284,7 @@ function noteDone(res) {
     // (state.markers also holds the quest, pin and stamp markers the page adds after the importer's: the strings do not.)
     if (d.ver == null || !d.done || !savedDone || d.done.length !== savedDone.length) { liveDone.ver = null; return; }
     liveDone.on = true; liveDone.ver = d.ver;
-    state.done = d.done; state.states = d.states;
+    setDone(d.done); state.states = d.states;
     if (d.shown) state.mapShown = d.shown;
     if (d.travel) state.travelOpen = d.travel;
     // What the upgraded chests hold at the game's live weapon level (server: live_done, levelsensor.py).
@@ -728,6 +735,7 @@ function applyLive(res) {
   noteSpots(res);
   // (the map's stamps and pins: asked for at once when the reading's number for them changes, stamps.js)
   if (typeof noteMarks === 'function') noteMarks(res);
+  if (typeof noteVoice === 'function') noteVoice(res);
   liveTracked = res.tracked == null ? null : res.tracked;
   if (liveTracked != null && liveTracked !== state.tracked) {
     state.tracked = liveTracked;
@@ -851,7 +859,7 @@ async function main() {
     if (t.icon) icon(t.icon);
     for (const tex of Object.values(t.tex || {})) icon(tex);
   }
-  const res = await getJSON('/api/markers');
+  const [res, voices] = await Promise.all([getJSON('/api/markers'), getJSON('/api/voice').catch(() => null)]);
   await pageReady();          // (from here on main() reaches the scripts after this one)
   state.markers = res.markers;
   state.depths = res.depths || { extend: [] };
@@ -859,8 +867,12 @@ async function main() {
   state.warps = res.warps || [];
   // (dungeon.js is here by now, pageReady; not if it was lost, and prefs.js then loads the page again)
   if (typeof setDungeons === 'function') setDungeons(state.dungeonList);
+  if (voices && typeof takeVoice === 'function') {
+    takeVoice(voices);
+    state.markers = state.markers.concat(voiceMarkers());      // (after the temples' maps: each says which it is in)
+  }
   state.finishedTiles = res.finished || null;
-  state.done = '0'.repeat(state.markers.length);
+  setDone('0'.repeat(res.markers.length));
   renderFilters();
   await pollProgress();
   applyLive(await getJSON('/api/live'));

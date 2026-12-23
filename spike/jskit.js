@@ -9,7 +9,11 @@
 //                                            name that is not found stops the check (a move or a rename in app.js must
 //                                            fail it loudly, not skip it).
 //   cutParts(files, names)                   the same declarations as text, to run elsewhere (gpukit.js: a real browser)
-// check(name, ok, got) and done() print as the Python checks do (testkit.py).
+//   loadPage(['voice.js', 'voiceplay.js'], globals)
+//                                            whole files one after another in one window, as the page has them; what is in
+//                                            it at any moment (a `let` too) is page('its name'), any expression
+// check(name, ok, got) and done() print as the Python checks do (testkit.py). A file that never comes to its done() has failed:
+// node ends without a word, and with 0, once nothing is left that a waiting check could wait for.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +21,12 @@ const vm = require('vm');
 
 const WEB = path.join(__dirname, '..', 'app', 'web');
 const failed = [];
+let ended = false;
+process.on('exit', (code) => {
+  if (ended || code) return;
+  console.log('\nFAIL  it stopped before its last check: something it waits for never comes, or done() is missing');
+  process.exitCode = 1;
+});
 
 function check(name, ok, got) {
   console.log((ok ? 'ok    ' : 'FAIL  ') + name + (ok ? '' : ': ' + JSON.stringify(got)));
@@ -25,6 +35,7 @@ function check(name, ok, got) {
 }
 
 function done() {
+  ended = true;
   console.log(failed.length ? `\n${failed.length} check(s) failed` : '\nno problems');
   process.exit(failed.length ? 1 : 0);
 }
@@ -103,4 +114,10 @@ function loadParts(files, names, globals = {}) {
   return run(sandbox(globals), cutParts(files, names), [].concat(files).join('+'), names);
 }
 
-module.exports = { check, done, loadScript, loadParts, cutParts };
+function loadPage(files, globals = {}) {
+  const ctx = sandbox(globals);
+  for (const f of files) vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), ctx, { filename: f });
+  return (code) => vm.runInContext(code, ctx);
+}
+
+module.exports = { check, done, loadScript, loadParts, cutParts, loadPage };

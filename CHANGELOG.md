@@ -3,6 +3,23 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## Unreleased
+
+- **Voice memories, with your own sound files:** the 240 places of Nintendo's Zelda Notes where Zelda (the surface), Rauru
+  (the sky) or Master Kohga (the Depths) has something to tell, in the book's new Voice Memories page. Turn the sensor on
+  there: with the game running it chimes once every 2.5 seconds when a memory is in reach and twice when it is near, and
+  a memory is found within 15 meters of its place, as in the official app; running past one counts too. A found memory is
+  told at once, stays on the map and plays again whenever you like, for all your saves. The recordings are Nintendo's and
+  are not in the app: add yours (files, a folder or a zip; dropped or chosen), and each is matched to its memory by its
+  name in any of the game's languages, shown for you to check, and copied into the app's data folder. A single long
+  recording is cut at its pauses, and a text file beside a sound gives its words. Finding them works without any.
+  - With "Show undiscovered" on, every memory is on the map and plays from its icon's card. One inside a temple or Hyrule
+    Castle is on that one's own map, on its floor.
+  - The words show as subtitles over the Compact window's map while a memory plays, in the look of the voice the game
+    writes in its temples.
+  - "Listen in order" plays a narrator's memories one after another while the map goes to each place, and Find's new
+    "Voices" filter lists the nearest ones, to pin or route to.
+
 ## 1.4.1 (2026-12-22)
 
 - **A slow start no longer stops the map:** when the map's own files came slowly (both windows opening while the

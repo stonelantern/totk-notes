@@ -30,7 +30,7 @@ const TIERS = [
     why: 'this Device Dispenser is not activated yet (the game still shows its devices as ?)' },
   { id: 'quests', tag: 'Quest', short: 'Other quests', label: 'Other quests under way', why: 'it is where another quest under way points' },
   { id: 'bubbul', tag: 'Gem', short: 'Bubbul gems', label: 'Bubbul gems not collected', why: 'its Bubbul gem is not collected yet' },
-  { id: 'collect', tag: 'Find', short: 'Koroks, caves, chests...', label: 'Koroks, caves, wells, chasms, Old map spots, Addison signs and chests not done', why: 'it is not done yet' },
+  { id: 'collect', tag: 'Find', short: 'Koroks, caves, chests...', label: 'Koroks, caves, wells, chasms, Old map spots, Addison signs, voice memories and chests not done', why: 'it is not done yet' },
   { id: 'visit', tag: 'Visit', short: 'Places to visit', label: 'Places not yet visited', why: 'you have not been there yet' },
   { id: 'done', tag: 'Done', short: 'Done', label: 'Already done', why: 'nothing else is left nearby (this one is already done)' },
 ];
@@ -73,7 +73,7 @@ function loadDefaultOrder() {
 // agreed with the player; the rest chosen to match (a Korok friends' walk is longer than a Korok's puzzle).
 const NEAR_REACH = {
   tower: 1500, shrine: 1000, lightroot: 1000, dispenser: 600, questall: 1500, bubbul: 400, cave: 400, well: 400, chasm: 400,
-  oldmap: 400, korok: 150, korok_carry: 300, addison: 300, chest: 150, place: 500,
+  oldmap: 400, korok: 150, korok_carry: 300, addison: 300, chest: 150, voice: 300, place: 500,
 };
 
 // The player's own marks that are not things to find: not listed.
@@ -158,7 +158,8 @@ addEventListener('storage', (e) => {
 
 // The chips under the list pick the kinds it lists (All: every kind shown on the map, as before); kept in the browser.
 const NEAR_CHIPS = [['all', 'All', null], ['shrines', 'Shrines', ['shrine', 'lightroot', 'tower']], ['koroks', 'Koroks', ['korok', 'korok_carry']],
-  ['chests', 'Chests', ['chest']], ['caves', 'Caves', ['cave', 'well', 'chasm']], ['gems', 'Gems', ['bubbul']], ['quests', 'Quests', ['quest', 'questall']]];
+  ['chests', 'Chests', ['chest']], ['caves', 'Caves', ['cave', 'well', 'chasm']], ['gems', 'Gems', ['bubbul']], ['quests', 'Quests', ['quest', 'questall']],
+  ['voices', 'Voices', ['voice']]];
 const NEAR_CHIP_KEY = 'totknotes.nearchip';
 let nearChip = (() => {
   try { const k = localStorage.getItem(NEAR_CHIP_KEY); return NEAR_CHIPS.some((c) => c[0] === k) ? k : 'all'; } catch (e) { return 'all'; }
@@ -320,10 +321,11 @@ function nearest(n, compact) {
 // Each kind's legend icon as an image URL, made once the icon parts are in.
 const legendIcons = new Map();
 function smallIcon(kind) {
-  let e = legendIcons.get(kind);
+  const key = TYPES[kind].voice ? `${kind}|${state.layer}` : kind;       // (as legendIcon has them)
+  let e = legendIcons.get(key);
   if (!e || !e.ok) {
     e = { url: legendIcon(kind).toDataURL(), ok: !!PARTS && images.size > 0 && [...images.values()].every((im) => im.ok) };
-    legendIcons.set(kind, e);
+    legendIcons.set(key, e);
   }
   return e.url;
 }
@@ -368,7 +370,7 @@ function renderNearby(ol, n, compact) {
     const li = document.createElement('li');
     const img = document.createElement('img');
     // A pinned Compendium place: the entry's own picture (the game's), there being no map icon for it.
-    img.src = e.m.actor ? `/assets/compendium/${encodeURIComponent(e.m.actor)}.png` : smallIcon(e.kind);
+    img.src = e.m.actor ? `/assets/compendium/${encodeURIComponent(e.m.actor)}.png` : e.m.who ? voiceIconUrl(e.m.who) : smallIcon(e.kind);
     li.appendChild(img);
     const dy = Math.round(e.dy);
     const name = e.cluster ? `${e.cluster.length} ${TYPES[e.kind].label}` : e.m.type === 'location' ? placeName(e.m) : e.m.name;
@@ -495,6 +497,7 @@ function onLive() {
   const note = $('nearbynote');
   const text = !state.live ? 'Shown while the game is running.'
     : !n && nearKinds() && ![...nearKinds()].some((k) => state.enabled[k]) ? `${[...nearKinds()].map((k) => TYPES[k] ? TYPES[k].label : k).join(' and ')} are off in the Legend tab.`
+    : nearChip === 'voices' && !state.showUndiscovered ? 'Those not found yet are listed with Show undiscovered on. The sensor leads you to them either way.'
     : !n ? 'Nothing left of the kinds shown here.'
     : state.shown && state.shown.cam != null ? 'Arrows: from where the camera looks.' : 'Arrows: from north.';
   // Made again only when what it says changes: rebuilt four times a second, its links were replaced between the press

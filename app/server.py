@@ -27,6 +27,15 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               object, and every request needs this run's key (Handler.guard, entry_url)
   POST /api/window/hotkey?keys=Ctrl+Shift+M  the Compact window's hotkey (keys= for none); GET /api/hotkey what it is
                               now (HOTKEY)
+  GET /api/voice              the voice memories (voicememories.py): places, titles, which are found and have a sound;
+                              /api/voice/sound?id=zelda-67 the player's file (in parts: Range), /api/voice/about?id= its
+                              length, shape and words, /api/voice/chime?k=low|mid|high the sensor's sounds, from the
+                              player's game
+  POST /api/voice/on {"on"}, /reset, /remove {"ids"}  the sensor's switch, all not found again, sounds taken away
+  POST /api/voice/import/...  bringing the player's sound files in (voicefiles.py): pick {"from": "files" | "folder"}
+                              (Windows' dialog), or start, then file?n=&name= for each dropped one (its bytes as the
+                              body), then look {"n"}; keep {"n", "take"} copies what was agreed to; cancel. While it runs
+                              GET /api/voice/import/sound?n=&i= plays one of its files
   GET /tiles/<layer>/<zoom>/<col>-<row>.png?v=<variant>, /tiles/<layer>/0s/<col>-<row>-<i>-<j>.png?v=<variant>
       (zoom-0 pieces): the variant a save calls for (progress's "tiles"), decoded from the game's files on first use
       (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, /assets/effects/<texture>.png (the Korok hints'),
@@ -37,6 +46,7 @@ import glob
 import hmac
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -64,6 +74,8 @@ import livegame  # noqa: E402
 import mapmarks  # noqa: E402
 import savestate  # noqa: E402
 import updates  # noqa: E402
+import voicefiles  # noqa: E402
+import voicememories  # noqa: E402
 
 
 WEB = os.path.join(HERE, 'web')
@@ -344,6 +356,54 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_sound(self, path, only=None):
+        """One of the player's sound files, the part the window asks for (Range): its player asks for one at every jump to
+        another moment, and starts while the rest is still coming. Sent in pieces, as a recording can be large, and not
+        kept in the window's cache (it is on disk already, as the map tiles are). only: (from, to), as if the file were these
+        bytes of it (a memory of a long MP3, tried before it is cut out)."""
+        kind = voicefiles.SOUNDS.get(os.path.splitext(path or '')[1].lower())
+        try:
+            f = open(path, 'rb') if kind else None
+        except OSError:
+            f = None
+        if f is None:
+            return self.send_error(404)
+        with f:
+            size, start = os.fstat(f.fileno()).st_size, 0
+            if only:
+                start = min(max(0, only[0]), size)
+                size = max(0, min(only[1], size) - start)
+            a, b = 0, size - 1
+            m = re.fullmatch(r'bytes=(\d*)-(\d*)', self.headers.get('Range', '').strip())
+            part = bool(m and (m[1] or m[2]))
+            if part and m[1]:
+                a, b = int(m[1]), min(int(m[2] or size), size - 1)
+            elif part:
+                a = max(0, size - int(m[2]))          # (the last bytes of it)
+            if part and a > b:
+                self.send_response(416)
+                self.send_header('Content-Range', f'bytes */{size}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
+            self.send_response(206 if part else 200)
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(b - a + 1))
+            self.send_header('Accept-Ranges', 'bytes')
+            if part:
+                self.send_header('Content-Range', f'bytes {a}-{b}/{size}')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.end_headers()
+            f.seek(start + a)
+            left = b - a + 1
+            while left > 0:
+                piece = f.read(min(left, 1 << 16))
+                if not piece:
+                    break
+                self.wfile.write(piece)
+                left -= len(piece)
+
     def stream_live(self):
         """Server-sent events: Link's position and facing whenever they change (read 250 times a second, faster
         than the game's frame rate, so each game frame goes out within a few milliseconds), and once a second
@@ -398,9 +458,10 @@ class Handler(BaseHTTPRequestHandler):
         '/api/autobuild/put': 'post_autobuild_put',
         '/api/prefs': 'post_prefs',
         '/api/pagelog': 'post_pagelog',
+        '/api/voice/import/file': 'post_voice_file',
         **{f'/api/game/{k}': 'post_game' for k in ('choose', 'forget', 'program', 'saves', 'saves/reset', 'hardware')},
     }
-    POST_PREFIXES = (('/api/window/', 'post_window'), ('/api/update/', 'post_update'))
+    POST_PREFIXES = (('/api/window/', 'post_window'), ('/api/update/', 'post_update'), ('/api/voice/', 'post_voice'))
 
     def do_POST(self):
         if not self.guard(post=True):
@@ -490,6 +551,95 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'ok': updates.install(close_app)})
         return self.send_error(404)
 
+    def post_voice(self, q, p):
+        """POST /api/voice/*: the voice memories' switch, reset and import (voicememories.py, voicefiles.py). What cannot be
+        done is answered {"ok": false, "error": why}, in words the page shows."""
+        req = self.read_json(1 << 20)
+        what = p[len('/api/voice/'):]
+        try:
+            if what == 'on':
+                voicememories.MEMORIES.set_on(req.get('on') is True)
+            elif what == 'reset':
+                voicememories.MEMORIES.reset()
+            elif what == 'remove':
+                ids = req.get('ids')
+                if ids != 'all' and not (isinstance(ids, list) and all(isinstance(i, str) for i in ids)):
+                    raise ValueError('which ones is not said')
+                voicefiles.remove(ids)
+            elif what == 'import/start':
+                return self.send_json({'ok': True, 'n': voicefiles.start().n})
+            elif what == 'import/pick':
+                return self.send_json(self.voice_pick(req))
+            elif what == 'import/look':
+                return self.send_json({'ok': True, **voicefiles.current(req.get('n')).look()})
+            elif what == 'import/keep':
+                take = req.get('take')
+                if not isinstance(take, list) or not all(isinstance(row, dict) for row in take):
+                    raise ValueError('nothing was chosen')
+                return self.send_json(voicefiles.current(req.get('n')).keep(take))
+            elif what == 'import/cancel':
+                voicefiles.cancel()
+            else:
+                return self.send_error(404)
+        except (ValueError, TypeError, KeyError, OSError) as e:
+            return self.send_json({'ok': False, 'error': self.words_of(e)}, 400)
+        return self.send_json({'ok': True})
+
+    @staticmethod
+    def words_of(e):
+        """What an error says, for the page (Windows' own words for one of its, without its number and the path)."""
+        return e.strerror or str(e) if isinstance(e, OSError) else str(e)
+
+    def voice_pick(self, req):
+        """Windows' own dialog for the files or the folder, then the look through them; {'none': True} when it was closed. One
+        dialog of the app's at a time (gamereport's, for the game's folder and the saves', are of the same kind)."""
+        import gamesetup
+        if not gamereport._SETUP_LOCK.acquire(blocking=False):
+            raise ValueError('A window to choose from is already open (it may be behind this one): close it first.')
+        try:
+            if req.get('from') == 'folder':
+                got = gamesetup.pick_folder('Choose the folder with your voice memory sound files')
+                paths = [got] if got else []
+            else:
+                kinds = ' '.join(f'*{e}' for e in (*voicefiles.SOUNDS, *voicefiles.TEXTS, '.zip')).replace(' ', ';')
+                paths = gamesetup.pick_files('Choose your voice memory sound files, or a zip of them',
+                                             [('Sounds, their texts, or a zip', kinds), ('All files', '*.*')])
+        finally:
+            gamereport._SETUP_LOCK.release()
+        if not paths:
+            return {'ok': True, 'none': True}
+        imp = voicefiles.start()
+        imp.add_paths(paths)
+        return {'ok': True, **imp.look()}
+
+    def post_voice_file(self, q, p):
+        """POST /api/voice/import/file?n=<import>&name=<its name>: a file dropped on the page, its bytes as the body, sent
+        as application/octet-stream (as with JSON, a page on another site cannot send that without asking first)."""
+        if self.headers.get('Content-Type', '').split(';')[0].strip().lower() != 'application/octet-stream':
+            raise BadRequest(415, 'bytes only')
+        try:
+            size, n = int(self.headers.get('Content-Length', '')), int(q.get('n', [''])[0])
+        except ValueError:
+            raise BadRequest(400, 'bad request')
+        if not 0 <= size <= voicefiles.MOST_BYTES:
+            raise BadRequest(413, 'too large')
+        left = size
+
+        def read(most):
+            nonlocal left
+            got = self.rfile.read(min(most, left))
+            left = left - len(got) if got else 0
+            return got
+        try:
+            voicefiles.current(n).add_upload(q.get('name', ['file'])[0], read, size)
+        except (ValueError, OSError) as e:
+            # (the rest of it is taken in and dropped: the window does not hear an answer that comes while it still sends,
+            # and this one says why, as a full disk)
+            while left:
+                read(1 << 20)
+            return self.send_json({'ok': False, 'error': self.words_of(e)}, 400)
+        return self.send_json({'ok': True})
+
     def post_window(self, q, p):
         """POST /api/window/<name>?...: the app's windows (totknotes.py sets WINDOWS); not available when only the
         server runs."""
@@ -533,6 +683,11 @@ class Handler(BaseHTTPRequestHandler):
         '/api/heropath': 'get_heropath',
         '/api/adventure': 'get_adventure',
         '/api/album': 'get_album',
+        '/api/voice': 'get_voice',
+        '/api/voice/sound': 'get_voice_sound',
+        '/api/voice/about': 'get_voice_about',
+        '/api/voice/chime': 'get_voice_chime',
+        '/api/voice/import/sound': 'get_voice_import_sound',
     }
     GET_PREFIXES = (
         ('/save/', 'get_save_file'),
@@ -662,7 +817,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_live(self, q, p):
         """GET /api/live"""
-        return self.send_json(livedata.live_sample())
+        return self.send_json(livedata.live_sample(True))
 
     def get_live_health(self, q, p):
         """GET /api/live/health"""
@@ -789,6 +944,39 @@ class Handler(BaseHTTPRequestHandler):
         """GET /api/album"""
         return self.send_json({'photos': album()})
 
+    def get_voice(self, q, p):
+        """GET /api/voice"""
+        return self.send_json(voicememories.MEMORIES.public())
+
+    def get_voice_sound(self, q, p):
+        """GET /api/voice/sound"""
+        return self.send_sound(voicefiles.sound(q.get('id', [''])[0])[0])
+
+    def get_voice_about(self, q, p):
+        """GET /api/voice/about"""
+        got = voicefiles.about(q.get('id', [''])[0])
+        return self.send_json(got) if got else self.send_error(404)
+
+    def get_voice_import_sound(self, q, p):
+        """GET /api/voice/import/sound"""
+        try:
+            only = (int(q['from'][0]), int(q['to'][0])) if 'to' in q else None
+            return self.send_sound(voicefiles.current(int(q['n'][0])).path(int(q['i'][0])), only)
+        except (KeyError, ValueError):
+            return self.send_error(404)
+
+    def get_voice_chime(self, q, p):
+        """GET /api/voice/chime"""
+        body = voicememories.chime(q.get('k', [''])[0])
+        if body is None:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type', 'audio/wav')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
     def get_save_file(self, q, p):
         """GET /save/..."""
         # The player's own pictures: album/ (photos and thumbnails) and picturebook/ (Compendium photos).
@@ -836,6 +1024,7 @@ def load_data(progress=None):
     shown on the setup page (it stays up, since STATE stays None) instead of ending the thread unseen with every step
     ticked (audit 2026-11-17), and the data is marked as not built, so the next start builds it again."""
     try:
+        voicefiles.clear_incoming()     # (what an import left there when the app was closed in the middle of it)
         init_data()
         threading.Thread(target=warm_live, daemon=True, name='warm live').start()
     except Exception as ex:
@@ -970,7 +1159,8 @@ def scratch(folder):
     if not os.path.exists(layouts) and os.path.exists(appstate.LAYOUTS_FILE):
         import shutil
         shutil.copyfile(appstate.LAYOUTS_FILE, layouts)
-    appstate.PREFS_FILE, appstate.GUIDE_FILE, appstate.LAYOUTS_FILE = (os.path.join(folder, n) for n in ('prefs.json', 'guide.json', 'layouts.json'))
+    appstate.PREFS_FILE, appstate.GUIDE_FILE, appstate.LAYOUTS_FILE, appstate.VOICE_FILE, appstate.VOICE_DIR = (
+        os.path.join(folder, n) for n in ('prefs.json', 'guide.json', 'layouts.json', 'voice.json', 'voices'))
 
 
 if __name__ == '__main__':

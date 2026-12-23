@@ -317,6 +317,11 @@ function markerSpec(m, done, st, k, time, alphaMul = 1, selected = false) {
              opts: { frames, alpha: (full ? 1 : 0.42) * alphaMul, time, hide: pi.hide || null },
              key: `place|${pi.part}|${JSON.stringify(frames)}|${full ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` };
   }
+  if (t.voice) {
+    const size = t.size * t.scale * k * (selected ? HOVER_GROW : 1);
+    return { sprite: (finer) => (typeof voiceSprite === 'function' ? voiceSprite(m.who, size, done, alphaMul, finer) : null), px: k, check: null,
+             key: `voice|${m.who}|${done ? 1 : 0}|${alphaMul}|${selected ? 1 : 0}` };
+  }
   const ghost = t.ghost && t.ghost(st, done);
   const alpha = (ghost ? 0.42 : 1) * alphaMul;
   if (t.part) {

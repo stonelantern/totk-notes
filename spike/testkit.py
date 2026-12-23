@@ -25,6 +25,8 @@ PATHS = [APP, HERE]
 for _p in reversed(PATHS):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+# (into a pipe Python writes in Windows' old code page: a name of other letters, printed by a check, ended the whole test)
+sys.stdout.reconfigure(errors='backslashreplace')
 
 FAILED = []
 

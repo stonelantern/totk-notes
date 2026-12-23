@@ -26,6 +26,7 @@ HERE = os.environ.get('ONFOOT_DIR', os.getcwd())      # (stamaddr.json in, onfoo
 appstate.PREFS_FILE = os.path.join(HERE, 'prefs.json')
 appstate.LAYOUTS_FILE = os.path.join(HERE, 'layouts.json')
 appstate.GUIDE_FILE = os.path.join(HERE, 'guide.json')
+appstate.VOICE_FILE = os.path.join(HERE, 'voice.json')         # (Link moved by a script finds no memory for the player)
 server.serve(8799)
 for _ in range(40):
     if livedata.live_sample().get('pos'):

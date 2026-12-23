@@ -83,10 +83,10 @@ function markerDungeon(m) {
 // - anything else on the dungeon's layer (a world icon in no dungeon): only inside this one seen from above, on every
 //   floor, but for the APP_KINDS. The game's map also shows the world's icons round the dungeon; the player wants
 //   only what is inside (2026-11-30: the shrines and places round the Castle were noise on its map).
-// What the game's map has no icon for (chests, Koroks: the app's own kinds) keeps its floor, and outside the dungeon
-// is not on its map at all (the player, 2026-11-24: the chests and Koroks round the Castle were not wanted there).
+// What the game's map has no icon for (chests, Koroks, voice memories: the app's own kinds) keeps its floor, and outside the
+// dungeon is not on its map at all (the player, 2026-11-24: the chests and Koroks round the Castle were not wanted there).
 const FLOORLESS = new Set(['shrine']);
-const APP_KINDS = new Set(['chest', 'korok', 'korok_carry', 'bubbul', 'addison', 'entrypin']);
+const APP_KINDS = new Set(['chest', 'korok', 'korok_carry', 'bubbul', 'addison', 'entrypin', 'voice']);
 // Not on a dungeon's map at all: the chasms (the player, 2026-11-24: Hyrule Castle's, which the game's map there does
 // not show).
 const NOT_ON_DUNGEON_MAPS = new Set(['chasm']);

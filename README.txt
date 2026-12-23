@@ -45,8 +45,8 @@ so keep TotK Notes in a folder of its own.
 Where its files are
 -------------------
 - The program: the folder you unzipped.
-- Its data (the map built from your game, your settings, its log): %LOCALAPPDATA%\TotK Notes
-  (paste that into the Explorer address bar).
+- Its data (the map built from your game, your settings, copies of the voice memory sound files you added, its log):
+  %LOCALAPPDATA%\TotK Notes (paste that into the Explorer address bar).
 
 To remove it, delete both folders. Nothing else is installed.
 

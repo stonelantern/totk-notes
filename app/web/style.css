@@ -840,3 +840,217 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
   border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 #card button[data-act]:hover { background: rgba(233, 207, 122, .3); }
 #card .cmsg { margin-top: 6px; color: #ffb0a0; font-size: 12px; }
+
+/* ---- voice memories: the book's page (voice.js), the player and the bar over the map (voiceplay.js) */
+.vm { display: flex; flex-direction: column; min-height: 100%; }
+.vmwhos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.vmwho { display: flex; align-items: center; gap: 12px; height: 66px; padding: 0 14px 0 0; border-radius: 8px; overflow: hidden; text-align: left;
+         background: rgba(255, 255, 255, .03); border: 1px solid var(--line); color: var(--muted); font: inherit; cursor: pointer; }
+.vmwho img { height: 100%; flex: none; margin-left: -28px; filter: brightness(.6) saturate(.7); transition: filter .15s; }
+.vmwho b { display: block; color: var(--text); font-size: 15px; white-space: nowrap; }
+.vmwho small { font-size: 12px; white-space: nowrap; }
+.vmwho:hover { border-color: rgba(255, 228, 138, .5); }
+.vmwho.on { background: rgba(233, 207, 122, .12); border-color: rgba(255, 228, 138, .5); }
+.vmwho.on img { filter: none; }
+.vmwho.on b { color: var(--glow); }
+.vmintro { margin: 12px 0 0; padding: 9px 12px; border-left: 2px solid var(--gold); background: rgba(233, 207, 122, .07); color: var(--text); max-width: 760px; }
+.vmbar { display: flex; align-items: center; gap: 14px; margin: 12px 0 8px; }
+.vmbar .grow { flex: 1; }
+.vmbar .seg { margin: 0; }
+.vmbar .seg button { white-space: nowrap; padding: 4px 10px; }
+.vmbar .btn small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.btn:disabled { opacity: .4; cursor: default; }
+.vmlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(430px, 100%), 1fr)); gap: 4px 14px; align-content: start; flex: 1; }
+.vmrow { display: grid; grid-template-columns: 96px 34px 1fr auto; align-items: center; gap: 10px; height: 62px; padding: 3px 8px 3px 4px; border-radius: 6px; }
+.vmrow:not(.shut):hover { background: rgba(255, 255, 255, .05); }
+.vmrow.on { background: rgba(233, 207, 122, .12); }
+.vmpic { display: block; width: 96px; height: 54px; padding: 0; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.vmrow.todo .vmpic { filter: saturate(.35) brightness(.7); }
+.vmrow.shut .vmpic { cursor: default; border-style: dashed; background: rgba(255, 255, 255, .02); }
+.vmno { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.vmname { min-width: 0; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.vmname small { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
+.vmrow.shut .vmname, .vmrow.shut .vmno { color: rgba(169, 165, 143, .5); letter-spacing: .1em; }
+.vmrow.todo .vmname { color: var(--muted); }
+.vmadd { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; padding: 6px 2px; }
+.vmadd:hover { color: var(--glow); }
+.vmfoot { position: sticky; bottom: -20px; margin: 12px -16px -20px; padding: 10px 16px 12px; background: rgba(14, 17, 15, .97); border-top: 1px solid var(--line); z-index: 2; }
+.vsensor { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.vswords { flex: 1; min-width: 230px; }
+.vswords b { display: block; }
+.vswords small { color: var(--muted); font-size: 12px; }
+.vsensor[data-s="2"] .vswords b { color: var(--glow); }
+.vsensor .sw { padding: 0; gap: 7px; }
+.vmvol { display: flex; align-items: center; gap: 7px; }
+.vmvol input { width: 84px; accent-color: #d9b75a; }
+.vmreset { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.vmreset a, .cfact a { color: var(--gold); cursor: pointer; }
+.vmplayer:not(:empty) { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; gap: 0 18px; align-items: center; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.vmplayer .vp { margin: 0; min-width: 0; }
+
+/* The game's own sensor (HUD layout EnvironmentInfo_00: a disc of 63, the icon's parts of 48, the wave up to 99 on it), in its
+   gold. The arcs light one after another as in PaAppMapSensor_00's Loop, 60 frames; more of them while a memory is near. */
+.vsens { position: relative; width: 42px; height: 42px; flex: none; display: inline-block; }
+.vsens i { position: absolute; }
+.vsens .vb { inset: 0; border-radius: 50%; background: rgba(0, 0, 0, .78); }
+.vsens .va { inset: 12%; background: rgb(217, 190, 0); -webkit-mask: var(--m) center / 100% 100% no-repeat; mask: var(--m) center / 100% 100% no-repeat; opacity: .13; }
+.vsens .a0 { --m: url("/api/effecttex?name=SeekSensor_00~s"); opacity: .86; }
+.vsens .a1 { --m: url("/api/effecttex?name=SeekSensor_01~s"); }
+.vsens .a2 { --m: url("/api/effecttex?name=SeekSensor_02~s"); }
+.vsens .a3 { --m: url("/api/effecttex?name=SeekSensor_03~s"); }
+[data-s="off"] .vsens, [data-s="wait"] .vsens { filter: grayscale(1); opacity: .6; }
+[data-s="1"] .a1, [data-s="2"] .a1, .vbhead .a1 { animation: vsArc 2s linear infinite; }
+[data-s="1"] .a2, [data-s="2"] .a2, .vbhead .a2 { animation: vsArc 2s linear .2s infinite; }
+[data-s="2"] .a3, .vbhead .a3 { animation: vsArc 2s linear .4s infinite; }
+@keyframes vsArc { 0%, 3.3% { opacity: .13; } 16.7% { opacity: 1; } 76.7%, 100% { opacity: .13; } }
+.vsens .vw { inset: -32%; background: rgb(255, 214, 92); opacity: 0; -webkit-mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; }
+
+/* The player: back to the start, play, the sound's shape as its time line, and the line said now (or, on the page, all of them). */
+.vp { --p: 0; margin-top: 8px; }
+.vprow { display: flex; align-items: center; gap: 9px; }
+.vpb { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; cursor: pointer;
+       border: 1px solid rgba(255, 228, 138, .55); background: rgba(233, 207, 122, .14); }
+.vpb:hover:not(:disabled) { background: rgba(233, 207, 122, .32); }
+.vpb i { width: 12px; height: 13px; margin-left: 2px; background: var(--glow); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.on > .vpb i, .on > .vprow .vpb i { margin-left: 0; clip-path: polygon(0 0, 34% 0, 34% 100%, 0 100%, 0 0, 66% 0, 100% 0, 100% 100%, 66% 100%, 66% 0); }
+.vpstart { flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: var(--muted); cursor: pointer; margin-right: -3px;
+           clip-path: polygon(22% 25%, 32% 25%, 32% 48%, 76% 24%, 76% 76%, 32% 52%, 32% 75%, 22% 75%); }
+.vpstart:hover { background: var(--glow); }
+.vpw { flex: 1; min-width: 40px; height: 32px; position: relative; cursor: pointer; background: rgba(234, 226, 200, .28);
+       -webkit-mask: var(--shape) 0 0 / 100% 100% no-repeat; mask: var(--shape) 0 0 / 100% 100% no-repeat; }
+.vpw i { position: absolute; inset: 0 auto 0 0; width: calc(var(--p) * 100%); background: var(--glow); }
+.vpt { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vpline { display: none; margin: 7px 0 0; min-height: 2.8em; line-height: 1.4; text-align: center; text-wrap: balance; color: rgb(255, 252, 198); text-shadow: 0 1px 3px #000; }
+.vpline.used { display: block; }
+.vpline.new { animation: vpLine .3s ease-out; }
+@keyframes vpLine { from { opacity: 0; } }
+.vptext { margin: 6px 0 0; max-height: 5.6em; overflow-y: auto; line-height: 1.4; color: var(--muted); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.vptext:empty { display: none; }
+.vptext span { cursor: pointer; }
+.vptext span:hover { color: var(--text); }
+.vptext span.on { color: rgb(255, 252, 198); }
+.vface { flex: none; width: 40px; height: 40px; padding: 2px; border-radius: 50%; background: rgb(229, 222, 172); }
+.vface i { display: block; width: 100%; height: 100%; border-radius: 50%; background-color: rgb(52, 88, 83); background-repeat: no-repeat; }
+.vbwho { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.vbwho > div { min-width: 0; }
+.vbwho b { display: block; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.vbwho small { color: var(--muted); font-size: 12px; }
+
+#card .vcard { position: relative; height: 84px; margin: 7px 0 0; border-radius: 6px; overflow: hidden; border: 1px solid var(--line);
+               background: linear-gradient(90deg, rgba(49, 108, 107, .75), rgba(55, 67, 58, .5)); }
+#card .vcard img { position: absolute; left: 0; top: 0; height: 100%; }
+#card .vcard span { position: absolute; right: 10px; bottom: 6px; font-size: 12px; font-weight: 700; color: rgb(229, 222, 172); text-shadow: 0 1px 3px #000; }
+
+/* What plays, over the map's foot; with the picture of the place while it was only just found. */
+#voicebar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; width: min(420px, calc(100% - 32px)); padding: 10px 14px 11px;
+            border-radius: 10px; background: var(--glass-hi); border: 1px solid rgba(255, 228, 138, .35); box-shadow: 0 6px 24px rgba(0, 0, 0, .55); animation: vbIn .35s ease-out; }
+#voicebar[hidden] { display: none; }
+@keyframes vbIn { from { opacity: 0; transform: translate(-50%, 14px); } }
+#voicebar .vbx { position: absolute; right: 6px; top: 4px; z-index: 1; border: 0; background: none; color: var(--muted); font-size: 19px; line-height: 1; padding: 3px 6px; cursor: pointer; }
+body:not(.compact) #voicebar.found .vbx { right: 17px; top: 14px; padding: 1px 6px 3px; border-radius: 5px; background: rgba(14, 17, 15, .8); }
+#voicebar .vbx:hover { color: var(--text); }
+#voicebar .vbwho { padding-right: 18px; }
+.vbhead { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; font-size: 16px; color: var(--glow); }
+.vbpic { position: relative; max-width: 100%; margin: 0 0 10px; border-radius: 6px; border: 1px solid var(--line); }
+/* (where in it the memory is) */
+.vbpic::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -9px; border: 3px solid var(--glow); border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(20, 14, 0, .75), inset 0 0 0 1.5px rgba(20, 14, 0, .75), 0 0 9px 3px rgba(255, 228, 138, .5); }
+.vbacts { display: flex; align-items: center; gap: 8px; margin-top: 9px; color: var(--muted); font-size: 12px; }
+.vbacts:empty { display: none; }
+.vbacts button { font: inherit; color: var(--text); background: rgba(233, 207, 122, .12); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.vbacts button:hover:not(:disabled) { background: rgba(233, 207, 122, .3); }
+.vbacts button:disabled { opacity: .35; cursor: default; }
+body:has(#heropathbar:not([hidden])) #voicebar { bottom: 112px; }
+body:has(#voicebar:not([hidden])) #korokhint { bottom: auto; top: 104px; }
+
+/* In the Compact window it takes the place of the list of what is nearest, and the words stand over it, on the map. */
+#voicesub { display: none; }
+#voicestack { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+#voicestack #voicebar { position: relative; left: auto; bottom: auto; width: auto; transform: none; padding: 7px 10px 8px; pointer-events: auto; animation-name: vbInCompact; }
+@keyframes vbInCompact { from { opacity: 0; transform: translateY(10px); } }
+#voicestack .vp { margin-top: 5px; }
+#voicestack .vpline { display: none; }
+#voicestack .vface { width: 32px; height: 32px; }
+#voicestack .vbacts { margin-top: 6px; }
+body.compact #compactbar { transition: opacity .3s; }
+body.compact:has(#voicebar:not([hidden])) #compactbar { opacity: 0; pointer-events: none; }
+
+/* The words as the game writes the voice in the temples (MessageDungeon_00; the numbers are its panes', at --k of their size, and its
+   animations' frames at 30 a second: see voiceSub). */
+#voicestack #voicesub { --k: .5; display: block; position: relative; height: 104px; }
+#voicesub .vsb { position: absolute; left: 50%; top: 50%; animation: vsBack 1.333s cubic-bezier(.33, 0, .67, 1) both; }
+#voicesub.out .vsb { animation: vsBackOut 1s cubic-bezier(.33, 0, .67, 1) both; }
+@keyframes vsBack { from { opacity: 0; } }
+@keyframes vsBackOut { to { opacity: 0; } }
+#voicesub .vsb > i { position: absolute; width: calc(443px * var(--k)); height: calc(223px * var(--k)); background: rgba(0, 166, 163, .667);
+  -webkit-mask: url("/api/effecttex?name=MessageSh_00~s") 0 0 / 100% 100%; mask: url("/api/effecttex?name=MessageSh_00~s") 0 0 / 100% 100%; }
+#voicesub .vsb > i:nth-of-type(1) { right: 0; bottom: 0; }
+#voicesub .vsb > i:nth-of-type(2) { left: 0; bottom: 0; transform: scaleX(-1); }
+#voicesub .vsb > i:nth-of-type(3) { right: 0; top: 0; transform: scaleY(-1); }
+#voicesub .vsb > i:nth-of-type(4) { left: 0; top: 0; transform: scale(-1); }
+#voicesub .vsb > b { position: absolute; left: calc((var(--x) - var(--w) / 2) * var(--k) * 1px); top: calc((var(--y) - 75) * var(--k) * 1px);
+  width: calc(var(--w) * var(--k) * 1px); height: calc(150px * var(--k)); opacity: .784; animation: vsLetter 1.667s ease-out; }
+#voicesub.out .vsb > b { animation: vsLetterOut 1s ease-in both; }
+@keyframes vsLetter { from { opacity: 0; transform: scale(.9); } 40% { opacity: .784; } to { transform: scale(1); } }
+@keyframes vsLetterOut { to { opacity: 0; transform: scale(1.16); } }
+#voicesub .vsb s { position: absolute; inset: 0; background: rgb(0, 193, 106); -webkit-mask: var(--m) 0 0 / 100% 100%; mask: var(--m) 0 0 / 100% 100%; }
+#voicesub .vsb s + s { inset: 0 calc(-21px * var(--k)); background: rgb(0, 255, 34); opacity: .392; mix-blend-mode: plus-lighter; }
+#voicesub .vst { position: absolute; inset: 0; display: grid; place-items: center; padding: 0 14px; }
+.vsl { grid-area: 1 / 1; display: grid; max-width: 372px; font-size: 17px; line-height: 1.5; font-weight: 600; text-align: center; text-wrap: balance;
+       animation: vsGrow 9s linear both; }
+@keyframes vsGrow { to { transform: scale(1.1); } }
+.vsl span { grid-area: 1 / 1; }
+.vsl .tx { color: rgb(132, 250, 234); animation: vsText .5s cubic-bezier(.33, 0, .67, 1) both; }
+.vsl .sh { color: rgb(12, 64, 0); -webkit-text-stroke: 3px rgb(6, 34, 6); filter: blur(2.5px); animation: vsText .5s cubic-bezier(.33, 0, .67, 1) both; }
+.vsl .li { color: rgb(0, 195, 149); filter: blur(4px); mix-blend-mode: plus-lighter; -webkit-mask: url("/api/effecttex?name=Kumo64_00~r") 0 0 / 120px 120px;
+           mask: url("/api/effecttex?name=Kumo64_00~r") 0 0 / 120px 120px; mask-mode: luminance; animation: vsText .5s ease-out both, vsCloud 9.333s linear infinite; }
+.vsl .fl { color: #fff; filter: blur(1px); mix-blend-mode: plus-lighter; animation: vsFlash .7s ease-out both; }
+@keyframes vsText { from { opacity: 0; } }
+@keyframes vsCloud { to { mask-position: 240px 0; -webkit-mask-position: 240px 0; } }
+@keyframes vsFlash { from { opacity: 0; } 35% { opacity: .85; } to { opacity: .16; } }
+.vsl.gone .tx, .vsl.gone .sh, .vsl.gone .li { animation: vsGone .55s cubic-bezier(.33, 0, .67, 1) both; }
+.vsl.gone .fl { animation: vsFlashOut .6s ease-in-out both; }
+@keyframes vsGone { to { opacity: 0; } }
+@keyframes vsFlashOut { from { opacity: .16; } 30% { opacity: .8; transform: scale(1.01); } to { opacity: 0; transform: scale(1.06); } }
+
+/* Bringing the sound files in (voiceimport.js). */
+.vihead { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.vihead b { font-size: 15px; }
+.vmwhos + .vinote { margin-top: 12px; }
+.vinote { margin: 0 0 10px; padding: 7px 12px; border-left: 2px solid var(--gold); background: rgba(233, 207, 122, .07); }
+.vidrop { display: grid; place-items: center; gap: 4px; padding: 30px 20px; border: 2px dashed var(--line); border-radius: 12px; text-align: center; }
+.vidrop.over { border-color: var(--glow); background: rgba(233, 207, 122, .1); }
+.vidrop b { font-size: 17px; }
+.vidrop span { color: var(--muted); }
+.vidrop div { display: flex; gap: 8px; margin-top: 12px; }
+.vm > .note { max-width: 780px; margin: 10px 0 0; }
+.vihave { display: flex; gap: 10px; margin-top: 16px; }
+.vihave div { display: flex; align-items: center; gap: 10px; padding-right: 14px; height: 48px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.vihave img { height: 100%; margin-left: -20px; }
+.vihave span { color: var(--muted); }
+.vibar { height: 8px; max-width: 560px; margin-top: 10px; border-radius: 4px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.vibar i { display: block; height: 100%; background: var(--gold); transition: width .2s; }
+.vm h3 { margin: 16px 0 6px; font-size: 14px; color: var(--gold); }
+.vm h3 small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.virow { display: grid; grid-template-columns: 20px 34px minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 10px; padding: 4px 6px; border-radius: 6px; }
+.virow:hover { background: rgba(255, 255, 255, .04); }
+.virow.bad { opacity: .55; }
+.virow input[type="checkbox"] { accent-color: #d9b75a; margin: 0; }
+.virow .vpb { width: 28px; height: 28px; }
+.viname, .viwho { min-width: 0; }
+.viname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viname small, .viwho small { display: block; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.viwho small { color: var(--gold); }
+.viwho input { width: 100%; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: inherit; font: inherit; }
+.viwho input:focus { outline: none; border-color: rgba(255, 228, 138, .5); }
+.viask { margin: 4px 0 12px; padding: 10px 14px; border: 1px solid rgba(255, 228, 138, .35); border-radius: 8px; background: rgba(233, 207, 122, .06); }
+.viask p { margin: 0 0 8px; }
+.viask p:last-child { margin: 0; }
+.vicuts { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; }
+.vicuts button { width: 34px; padding: 3px 0; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
+.vicuts button:hover, .vicuts button.on { color: var(--glow); border-color: rgba(255, 228, 138, .5); }
+.vm details { margin-top: 12px; color: var(--muted); }
+.vm summary { cursor: pointer; }
+.vifoot { position: sticky; bottom: -20px; display: flex; gap: 8px; margin: auto -16px -20px; padding: 10px 16px 14px; background: rgba(14, 17, 15, .97); border-top: 1px solid var(--line); }
+.vm > .note:last-of-type, .vm > details { margin-bottom: 14px; }
+.vititles { align-self: flex-start; padding: 6px 0 0; }

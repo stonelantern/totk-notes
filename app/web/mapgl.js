@@ -92,6 +92,7 @@ function renderGL() {
     drawMarkersGL(w, h, now / 1000);
   }
   drawWarps(now / 1000);
+  if (typeof drawVoicePulse === 'function') drawVoicePulse(now / 1000);      // (the voice memories' sensor, round Link's arrow: voice.js)
   drawLink(now);
   korokHint();
   GLR.end();

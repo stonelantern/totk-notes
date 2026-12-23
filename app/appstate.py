@@ -52,3 +52,11 @@ LAYOUTS_FILE = os.path.join(t.DATA, 'layouts.json')
 
 
 GUIDE_FILE = os.path.join(t.DATA, 'guide.json')       # the steps of the experimental-version guide done, by build
+
+
+# The voice memories (voicememories.py): which are found, the sensor's switch and which file is each one's sound; and the
+# player's own sound files, copied (voicefiles.py). Both are the player's: no build of the app's data touches them.
+VOICE_FILE = os.path.join(t.DATA, 'voice.json')
+
+
+VOICE_DIR = os.path.join(t.DATA, 'voices')

@@ -91,7 +91,8 @@ function renderBook() {
       return;
     }
     body.innerHTML = autobuildHtml();
-  } else body.innerHTML = achievementsHtml();
+  } else if (book.view === 'voice') { voiceRender(body); return; }        // (voice.js, voiceimport.js: wired there)
+  else body.innerHTML = achievementsHtml();
   wireBook(body);
 }
 

@@ -297,7 +297,8 @@ player adds fixes and features.
    With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download ran
    first at this tag, and made the draft.
 7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
-   issue 1). What is known, the plan and what is left to measure: "Voice memories" below.
+   issue 1). BUILT 2026-12-23, reviewed and checked on the running game, not released: it waits for the player's own test
+   with real sound files. What was decided, where it departs from the official app and what to test: "Voice memories" below.
 8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 9. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
@@ -380,49 +381,63 @@ move, the Daily Bonus.
 
 Zelda Notes plays 240 voiced memories in TotK (Zelda 150 on the surface, Rauru 35 in the sky, Kohga 55 in the Depths) when Link
 reaches their places. None of it is in the game's files (1.4.3 looked through 2026-12-21). The app ships no sound, picture or
-script of them: the player supplies the sound files. No Switch 2 here, so the behaviour is taken from players' recordings of
-the official app, and what is not measured is said to be so.
+script of them: the player supplies the sound files. How the official app behaves, and where every number comes from:
+docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch 2 here).
 
-**Known** (2026-12-22):
-- Places: Zelda Wiki and Zelda Dungeon each list all 240 with the coordinates the game's HUD shows (x, north = -z, height
-  above the app's `SEA_LEVEL`: the ground's height in the game's own files is a median 105.3 to 105.5 above theirs on the
-  surface and in the sky). Written down apart from each other, the two agree within 15 units across, median 4.2, but for three
-  slips of the pen (Rauru 2 and 14, Zelda 123), each of which the ground's height or the other list can settle. They are
-  places where someone stood, not the app's own points.
-- How near: read off a stream of the official app beside the game (its map shows the place it has for Link), the map's scale
-  from memories of known places. Not at 27 and 22 units; played at the next reading, at 8 and 10. So a radius of 10 to 22,
-  from two memories, each distance good to a few units. Players call it small. Whether height counts is not measured.
-- The app's reading of Link comes every 1.4 to 2.7 s (the same stream; Nintendo says "every few seconds").
-- The sensor: on the Voice Memories page it beeps, near 2,320 Hz with a softer second pulse 0.3 s after, on a beat of 2.50 s
-  (16 beats of one recording). It is not one of the game's own sensor chimes. Players say it grows stronger and more frequent
-  nearer the place, over a wide area: neither those steps nor their distances are measured. It can be turned off.
-- Found: a sheet slides up, "Voice memory located.", the narrator's portrait, then the player about 2 s later: a picture of
-  the place, region, title, a waveform, back to the start, pause, and the whole text. The list is by narrator and number,
-  "???" until found, "N discovered", Sort; a found one plays again at any time. On the map: narrator icons, dimmed once
-  found, "Hide Discovered Destinations", and a setting to play a memory when found. Found is shared by both of the game's
-  saves, unlike the rest of the map (one player's test). Nothing found says that story progress changes them.
-
-**The plan:**
-1. Measure first, from the stream's uncut recording: the radius to about 2 units from many approaches, whether height counts,
-   and the sensor's steps from recordings with its sound. The radius stays marked provisional until then.
-2. The places: both lists put together, each checked against the game's ground and walked by Link on the recomp.
-3. The feature: a Voice Memories view in the book, the narrators on the map under one Legend entry, the found sheet and the
-   player. The sensor's sounds from the player's own game (`Sys_Item_PuruaSensor_Low`, `_Mid`, `_High`: DSP-ADPCM, decoded
-   2026-12-22), as the official one is in no file here. Found is kept by the app for all saves, with a reset.
-4. Bringing the files in: drop files, a folder or a zip, or choose a folder. Each is matched by narrator and number, then by
-   title (any of the game's languages); a full set without names is matched by its order, only after the player agrees. A list
-   shows matched, to check, and missing; "to check" ones are played and put right by hand. One long recording is cut at its
-   silences, and only offered when the pieces are as many as the narrator has. Every file is opened to see that it plays, and
-   copied to the app's data folder so that updates keep it. A text file of the same name gives the text. A memory without a
-   file is still found, and says that it has no sound.
+**Where it stands** (2026-12-23): BUILT, not released: it waits for the player's test ("Left" below). The places, the sensor and
+the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, the page in `web/voice.js`, `voiceplay.js`
+and `voiceimport.js`. Seven tests, 423 planted bugs, all caught. Reviewed (24 findings, all fixed). Checked twice with the
+packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with the window in view, behind the
+game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the running game"); Windows' own file window.
 
 **Decided by the player** (2026-12-22):
-- The plan above is agreed. The public repository carries the 240 places (narrator, number, title, coordinates); both lists as
-  read, without titles, are in `spike/voice_places.tsv`.
 - The rule for the whole feature: as close to the official experience as possible, better where the official app is limited, and
   tasteful additions of our own that only this map can give. Each departure from the official app is named as one here.
-- The first such: Link's position is checked continuously, where the official app reads it every few seconds and can miss a
-  place he runs past.
+- The public repository carries the 240 places (narrator, number, title, coordinates; `app/voice_memories.json`); both lists as
+  read, without titles, are in `spike/voice_places.tsv`.
+- Every memory counts as not found at first, for everyone.
+- "Show undiscovered" off: one not found is shown nowhere, and only the sensor's sound leads to it. Once found it is on the map and
+  plays whenever the player wants.
+- "Show undiscovered" on: all of them are on the map, and each plays from its icon's card, found or not. The card has the
+  narrator's picture, the play button and the words.
+- The words also show as subtitles over the Compact window's map while the sound plays, in the game's fonts and with an
+  animation after the game's own (the voice in the temples).
+- Of the additions offered: the nearest one in Find with Pin and Route, a listening journey, the words in the Compact window.
+  Not wanted: marking those Hero's Path had already passed.
+
+**Where it departs from the official app**, on purpose:
+1. Link's whole way is looked at, so running past a place finds it. The official app looks once every 2.5 s and can miss one.
+2. The sounds and the words are the player's own files. A memory without one is found all the same, and says it has no sound.
+3. The game's own map of the place stands where the official app has a photo of it; the portraits are the game's Character
+   Profiles'. One inside a temple or Hyrule Castle is on that one's own map, on its floor, as every marker here.
+4. The sensor's sounds are the game's Shrine Sensor's (Low far, High near, Mid when one is found); the official one is in no
+   file here. It is off until turned on, and nothing is found while it is off; then it works whatever page is open, and
+   shows as a wave round Link on the map.
+5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends.
+6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
+   ones stay on it with "Hide completed" on, as they are there to be played again.
+7. Pin and Route in Find take the place of the official voice guidance.
+8. The listening journey, and the subtitles over the Compact window's map, are ours.
+9. Several found at once wait their turn, each with its sheet. (Not seen in any recording.)
+10. There is no "mark as found" by hand, and playing one not found from its card does not find it.
+
+**Chosen by Claude on the way**, each easily changed if the player wants it otherwise:
+- The player's bar goes away 8 s after a memory's end. A button pressed in either window takes the playing over; closing the player
+  or beginning a journey also lets go of the found ones still waiting for their turn.
+- In the Compact window the player takes the list's place at its foot; the subtitles stand over the map.
+- A journey takes 2.2 s to glide to each place, and ends when the map is moved elsewhere while it plays. Paused, the map is the
+  player's; playing on goes back to the place.
+- The import page keeps the titles of those not found to itself unless a file names them or its box is ticked. A file of its own goes
+  before its part of a long recording. A sound that is replaced takes its words with it, unless the new one brings its own.
+- "Show on the map" pins the memory where only pinned icons are shown.
+
+**Left:**
+- By the player, before the release: with their own sound files, how the sound, the chimes and the subtitles are in the app's two
+  windows (the checklist's "Voice memories"). The checks above ran on made-up sounds, at 3% volume or none.
+- An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they
+  stand within about 6 units of ours).
+- Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
+  Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window.
 
 ## The stack, reviewed again (2026-12-17)
 

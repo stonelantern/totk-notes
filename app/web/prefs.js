@@ -39,8 +39,9 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 (() => {
-  // Not kept: the time of the last ping, which only holds the two open windows off each other for 2 s.
-  const LOCAL_ONLY = new Set(['totknotes.pingat', 'totknotes.leaveat']);
+  // Not kept: the time of the last ping, which only holds the two open windows off each other for 2 s, and what the two tell
+  // each other of a voice memory playing (voice.js, voiceplay.js).
+  const LOCAL_ONLY = new Set(['totknotes.pingat', 'totknotes.leaveat', 'totknotes.voicebeat', 'totknotes.voicenow']);
   const mine = (k) => typeof k === 'string' && k.startsWith('totknotes.') && !LOCAL_ONLY.has(k);
   let kept = null;
   const upload = {};

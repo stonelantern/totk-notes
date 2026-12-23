@@ -1,0 +1,477 @@
+// Voice memories (1.5.0), as Nintendo's Zelda Notes has them: 240 places where Zelda, Rauru or Master Kohga has something to
+// tell when Link comes near. The server holds the places, which are found and what the sensor says (app/voicememories.py),
+// and plays the player's own sound files (app/voicefiles.py): the app ships neither the sound nor the words.
+// Here: what the page knows of them, their icons on the map, the sensor's pulse and chime, and the book's page. The player,
+// its words, the sheet when one is found, the Compact window's subtitles and the listening journey are voiceplay.js; bringing
+// the files in is voiceimport.js.
+// Who sees what (the player, 2026-12-22): a memory found is on the map and can be played at any time; one not found is shown
+// nowhere and only the sensor leads to it, unless "Show undiscovered" is on: then all are on the map and can be played.
+'use strict';
+
+// The narrators, in the official app's order. `pic`: their Character Profile's pictures in the game's own files (_Icon,
+// 320 x 125, and _Picture), which stand for the official app's portraits; `face`: the middle of the face in _Icon and half the
+// width of the square round it, read off the three pictures.
+const VOICE_WHO = {
+  Zelda: { name: 'Zelda', layer: 'surface', pic: 'Dm_Npc_Zelda_Search_Improve', face: [108, 61, 57] },
+  Rauru: { name: 'Rauru', layer: 'sky', pic: 'Dm_Npc_Raul', face: [113, 58, 55] },
+  Kohga: { name: 'Master Kohga', layer: 'depths', pic: 'Enemy_Assassin_Senior', face: [107, 59, 57] },
+};
+const voiceOfLayer = (layer) => Object.keys(VOICE_WHO).find((who) => VOICE_WHO[who].layer === layer);
+const voicePic = (who, kind) => `/assets/profiles/${VOICE_WHO[who].pic}_${kind}.png`;
+const voiceNo = (v) => `${VOICE_WHO[v.who].name} ${String(v.no).padStart(3, '0')}`;       // (three digits, as the official list)
+
+const voice = {
+  ver: null, on: false,              // the server's version of all this, and the sensor's switch
+  list: [], byId: new Map(),         // the memories: {id, who, no, pos, layer, title, found: when or 0, sound, words}
+  markers: [], asking: null,
+  held: false, aside: [],            // the server's file of all this: open in another program; broken, and kept as these
+  state: null, running: false,       // the sensor's: null while off, 0 nothing near, 1 one in reach, 2 near one; the game's
+  beat: -Infinity, pulses: [],       // when its last beat began, and that beat's rings (seconds, performance.now)
+  timer: 0,                          // the next one's
+  who: null, sort: 'number', sure: false,                 // the book's page
+};
+
+// Whether a memory's title is shown and it can be played.
+const voiceOpen = (v) => !!v && (!!v.found || state.showUndiscovered);
+
+// The player's choices for the sound, kept as the page's other settings are and shared by the two windows.
+const VOICE_PREFS = 'totknotes.voice';
+const voicePrefs = { chime: true, auto: true, vol: 0.8 };
+function loadVoicePrefs() {
+  try { Object.assign(voicePrefs, JSON.parse(localStorage.getItem(VOICE_PREFS) || '{}')); } catch (e) { /* the defaults */ }
+}
+loadVoicePrefs();
+function setVoicePref(key, value) {
+  voicePrefs[key] = value;
+  try { localStorage.setItem(VOICE_PREFS, JSON.stringify(voicePrefs)); } catch (e) { /* not kept */ }
+  voiceVolume();
+}
+
+// ---- from the server
+
+function loadVoice() {
+  if (!voice.asking) {
+    voice.asking = getJSON('/api/voice').then(takeVoice, () => {}).finally(() => { voice.asking = null; });
+  }
+  return voice.asking;
+}
+
+function takeVoice(res) {
+  const had = voice.list.length ? voice.byId : null, held = voice.held;
+  voice.ver = res.ver;
+  voice.on = res.on;
+  voice.held = !!res.held;
+  voice.aside = res.aside || [];
+  voice.list = res.memories;
+  voice.byId = new Map(res.memories.map((v) => [v.id, v]));
+  voiceSounds.clear();
+  voiceWake();
+  // (the page's start: what is found already is no news. The portraits at once, or the first icons of another layer, and
+  // of one just found, would be missing until theirs has come)
+  if (!had) { Object.keys(VOICE_WHO).forEach(voiceFace); return; }
+  if (voice.list.some((v) => !v.found !== !(had.get(v.id) || {}).found)) { setDone(); doneChanged(); }
+  voicePage();
+  // (nor is what stands in a file that could not be read until now)
+  const news = held ? [] : voice.list.filter((v) => v.found && !(had.get(v.id) || {}).found);
+  if (news.length) voiceFound(news.map((v) => v.id));
+}
+
+// Their markers, which main() puts right after the importer's in state.markers, and their done flags in the same order,
+// which setDone puts after the server's (main.js): the app keeps what is found itself, for all saves. One inside a temple or
+// the Castle says so, as the importer's do: it is on that one's map, on its floor (dungeon.js, whose maps come first).
+function voiceMarkers() {
+  voice.markers = voice.list.map((v) => {
+    const inside = typeof dungeonAt === 'function' && dungeonAt(v.pos);
+    return { type: 'voice', name: v.title, detail: voiceNo(v), layer: v.layer, pos: v.pos, who: v.who, no: v.no, vid: v.id,
+             ...(inside ? { dungeon: inside.key, floor: inside.floor } : {}) };
+  });
+  return voice.markers;
+}
+const voiceDone = () => voice.markers.map((m) => (voice.byId.get(m.vid).found ? '1' : '0')).join('');
+
+// Every live reading brings the sensor's state and the version of what is found (livedata.live_sample), with the game
+// closed too: a sound added in the other window shows here by it.
+function noteVoice(res) {
+  if (!res.voice) return;
+  const [now, ver] = res.voice, running = !!res.running;
+  if (ver !== voice.ver && voice.list.length) loadVoice();
+  if (now !== voice.state || running !== voice.running) { Object.assign(voice, { state: now, running }); voiceSensorUI(); }
+  voiceBeat(performance.now() / 1000);
+}
+
+// ---- the icons on the map
+
+const voiceFaces = new Map();          // who -> {img, ok}
+function voiceFace(who) {
+  let f = voiceFaces.get(who);
+  if (!f) {
+    voiceFaces.set(who, f = { img: new Image(), ok: false });
+    f.img.onload = () => { f.ok = true; iconsArrived(); };
+    f.img.src = voicePic(who, 'Icon');
+  }
+  return f.ok ? f.img : null;
+}
+
+// As the official app's map draws them: the narrator's portrait on a dark teal disc in a thin cream ring, dimmed once found
+// (the colours read off recordings of it; the portrait is the game's own).
+const VOICE_DISC = ['rgb(49, 108, 107)', 'rgb(55, 67, 58)'], VOICE_RING = 'rgb(229, 222, 172)', VOICE_DIM = 'rgba(14, 22, 20, .5)';
+function voiceSprite(who, s, done, alpha, finer = 1) {
+  const face = voiceFace(who);
+  if (!face) return null;
+  const r = s / 2, half = Math.ceil(r + 6), dpr = devicePixelRatio * finer, inner = r * 0.92;
+  const c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(half * 2 * dpr);
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, half * dpr, half * dpr);
+  const disc = (radius, fill) => { g.fillStyle = fill; g.beginPath(); g.arc(0, 0, radius, 0, 2 * Math.PI); g.fill(); };
+  g.shadowColor = 'rgba(0, 0, 0, .8)';
+  g.shadowBlur = 4 * dpr;
+  disc(r, VOICE_RING);
+  g.shadowColor = 'transparent';
+  const teal = g.createLinearGradient(0, -r, 0, r);
+  VOICE_DISC.forEach((colour, k) => teal.addColorStop(k, colour));
+  disc(inner, teal);
+  g.save();
+  g.clip();
+  const [x, y, w] = VOICE_WHO[who].face;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(face, x - w, y - w, 2 * w, 2 * w, -inner, -inner, 2 * inner, 2 * inner);
+  g.restore();
+  if (done) disc(r, VOICE_DIM);
+  if (alpha < 1) {
+    g.globalCompositeOperation = 'destination-in';
+    g.globalAlpha = alpha;
+    g.fillRect(-half, -half, 2 * half, 2 * half);
+  }
+  return { c, half };
+}
+
+// The same as a small picture, for the rows of Find (nearby.js, search.js): made once its portrait is in.
+const voiceIconUrls = new Map();
+function voiceIconUrl(who) {
+  if (!voiceIconUrls.has(who)) {
+    const sp = voiceSprite(who, 38, false, 1);
+    if (!sp) return '';
+    voiceIconUrls.set(who, sp.c.toDataURL());
+  }
+  return voiceIconUrls.get(who);
+}
+
+// The game's map round a memory as a CSS background, w x h pixels: where the official app shows a photo of the place, which
+// is Nintendo's. From the map's own tiles of one zoom level (core.js LEVELS), in the state this save gives them.
+function voiceMapCss(v, w, h, level) {
+  const side = SECTION * LEVELS[level], out = [];
+  const left = (v.pos[0] - X0) * LEVELS[level] - w / 2, top = (v.pos[2] - Z0) * LEVELS[level] - h / 2;
+  for (let row = Math.floor(top / side); row * side < top + h; row++) {
+    for (let col = Math.floor(left / side); col * side < left + w; col++) {
+      if (col < 0 || row < 0 || col >= COLS || row >= ROWS) continue;
+      const cr = `${String(col).padStart(2, '0')}-${String(row).padStart(2, '0')}`;
+      out.push(`url('/tiles/${v.layer}/${level}/${cr}.png?v=${encodeURIComponent(variant(v.layer, cr))}') ` +
+               `${Math.round(col * side - left)}px ${Math.round(row * side - top)}px / ${side}px ${side}px no-repeat`);
+    }
+  }
+  return `width:${w}px;height:${h}px;background:${out.join(',')}`;
+}
+
+// ---- the sensor
+
+// Its beat, as recordings of the official app have it (docs/RESEARCH.md "Voice memories"): every 2.5 s one pulse while a
+// memory is in reach, two of them 0.3 s apart once it is near.
+const VOICE_BEAT = 2.5, VOICE_SECOND = 0.3;
+// A pulse is the wave of the game's own sensor in its HUD (layout EnvironmentInfo_00, animations SensorWaveP and, for the
+// second, SensorWaveS, key for key the same): its size in layout units and its alpha by [frame, value, slope], 30 frames a
+// second. Its texture is the game's too (G_Beam^s); the game's is blue, this one the gold of the sensor's icon and of the
+// official app's pulse.
+const VOICE_WAVE = { size: [[0, 64, 0], [2, 64, 0], [2, 64, 3.562], [10, 88, 2.041], [40, 99, 0]],
+                     alpha: [[1, 1, 0], [16, 1, 0], [16, 1, -0.125], [24, 0, -0.125], [24, 0, 0]], frames: 24 };
+const VOICE_GOLD = 'rgb(255, 214, 92)';
+
+// (A live reading sets a timer for the next one, as they come once a second only while Link stands still. Without readings
+// nobody knows where he is, and it ends.)
+function voiceBeat(now) {
+  if (!(voice.state > 0)) { voice.beat = -Infinity; clearTimeout(voice.timer); voice.timer = 0; return; }
+  const due = voice.beat + VOICE_BEAT - now;
+  if (due > 0.002) {
+    voice.timer = voice.timer || setTimeout(() => { voice.timer = 0; voiceBeat(performance.now() / 1000); }, due * 1000);
+    return;
+  }
+  clearTimeout(voice.timer);
+  voice.timer = 0;
+  voice.beat = now;
+  voice.pulses = voice.state === 2 ? [now, now + VOICE_SECOND] : [now];
+  voiceWaves();
+  if (voicePrefs.chime) {
+    const which = voice.state === 2 ? 'high' : 'low', times = voice.pulses.map((at) => at - now);
+    // (not over a memory being told, nor into the moment before it is: voiceplay.js, the sheet of one just found)
+    voiceMine().then((mine) => {
+      if (mine && !voiceTelling() && (!vsheet.id || vsheet.ready)) times.forEach((wait) => voiceChime(which, wait));
+    });
+  }
+  draw();
+}
+
+// Both windows have the same news at the same moment, and one of them is to sound: the one whose name stands here, for as
+// long as it goes on (a name VOICE_HOLD ms old is no longer kept, and a window that is closed takes it away). With none, both
+// write theirs at once, and which one is left is known a moment later (the two pages tell each other of a change in a few ms).
+const VOICE_WIN = `${COMPACT ? 'compact' : 'main'}-${Math.random().toString(36).slice(2, 10)}`;
+const VOICE_BEAT_KEY = 'totknotes.voicebeat', VOICE_HOLD = 4000, VOICE_AGREE = 60;
+async function voiceMine() {
+  const kept = () => { try { return JSON.parse(localStorage.getItem(VOICE_BEAT_KEY)); } catch (e) { return null; } };
+  const last = kept(), held = !!last && Date.now() - last.t < VOICE_HOLD;
+  if (held && last.win !== VOICE_WIN) return false;
+  try { localStorage.setItem(VOICE_BEAT_KEY, JSON.stringify({ win: VOICE_WIN, t: Date.now() })); } catch (e) { return true; }
+  if (held) return true;
+  await new Promise((r) => { setTimeout(r, VOICE_AGREE); });
+  const now = kept();
+  return !now || now.win === VOICE_WIN;
+}
+addEventListener('pagehide', () => { try { localStorage.removeItem(VOICE_BEAT_KEY); } catch (e) { /* none there */ } });
+
+// The chimes are the game's own of its Shrine Sensor (voicememories.CHIMES), from the player's copy of it. Where a game has
+// no such file, a short tone of the same pitch.
+const VOICE_TONES = { low: [1020, 1020], mid: [870, 1160], high: [960, 1300] };
+const voiceChimes = { ctx: null, bufs: {}, next: null };         // next: the last one asked for ahead of its time
+const VOICE_LATE = 0.5;                // seconds after its moment at which a pulse's is let go: the next one comes
+async function voiceChime(which, wait = 0) {
+  try {
+    const ctx = voiceChimes.ctx = voiceChimes.ctx || new AudioContext(), due = performance.now() / 1000 + wait;
+    // (in a window of a browser that was never clicked no sound may start yet: each would be kept, and all come at the click)
+    if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => { setTimeout(r, VOICE_LATE * 1000); })]);
+    if (ctx.state !== 'running') return;
+    if (voiceChimes.bufs[which] === undefined) {
+      voiceChimes.bufs[which] = await fetch(`/api/voice/chime?k=${which}`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && ctx.decodeAudioData(b)).catch(() => null);
+    }
+    const left = due - performance.now() / 1000;
+    if (left < -(which === 'mid' ? VOICE_SHEET : VOICE_LATE)) return;        // (that of a find: while its sheet is up)
+    const buf = voiceChimes.bufs[which], gain = ctx.createGain(), when = ctx.currentTime + Math.max(0, left);
+    let from;
+    if (buf) {
+      from = ctx.createBufferSource();
+      from.buffer = buf;
+      gain.gain.value = voicePrefs.vol;
+    } else {
+      from = ctx.createOscillator();
+      const [a, b] = VOICE_TONES[which];
+      from.frequency.setValueAtTime(a, when);
+      from.frequency.setValueAtTime(b, when + 0.08);
+      gain.gain.setValueAtTime(0.15 * voicePrefs.vol, when);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.3);
+      from.stop(when + 0.3);
+    }
+    from.connect(gain).connect(ctx.destination);
+    from.start(when);
+    if (wait) voiceChimes.next = from;
+  } catch (e) { /* no sound here */ }
+}
+// The second pulse of a beat already begun is not to sound into the chime of a memory just found.
+function voiceChimeHold() {
+  try { if (voiceChimes.next) voiceChimes.next.stop(); } catch (e) { /* it has sounded */ }
+  voiceChimes.next = null;
+}
+
+// The pulse on the map: the wave round Link's arrow (mapgl.js renderGL, under the arrow).
+let voiceRing = null;
+function voiceRingTexture() {
+  if (!voiceRing) {
+    voiceRing = { c: null };
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      const g = c.getContext('2d');
+      // (a shade behind it, as the sensor's icon has in the HUD: gold alone is lost on the map's pale ground)
+      g.shadowColor = 'rgba(40, 24, 0, .9)';
+      g.shadowBlur = 5;
+      g.drawImage(img, 0, 0);
+      g.drawImage(img, 0, 0);
+      const t = document.createElement('canvas');
+      t.width = c.width;
+      t.height = c.height;
+      const h = t.getContext('2d');
+      h.drawImage(img, 0, 0);
+      h.globalCompositeOperation = 'source-in';
+      h.fillStyle = VOICE_GOLD;
+      h.fillRect(0, 0, t.width, t.height);
+      g.shadowColor = 'transparent';
+      g.drawImage(t, 0, 0);
+      g.drawImage(t, 0, 0);
+      voiceRing.c = c;
+      draw();
+    };
+    img.src = `/api/effecttex?name=${encodeURIComponent('G_Beam~s')}`;
+  }
+  return voiceRing.c;
+}
+// And the same ring round the icon of the memory in the player, until it is told, on the map that has the icon: its layer's, or
+// a temple's (dungeon.js). (vnow: voiceplay.js, which a frame drawn at the start can come before.)
+function drawVoiceTold() {
+  const id = typeof vnow !== 'undefined' && vnow && !vnow.done ? vnow.id : null, m = id && voice.markers.find((x) => x.vid === id);
+  const c = m && voiceRingTexture();
+  if (!c || (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer)) return;
+  const [x, y] = toScreen(m.pos[0], m.pos[2]), size = TYPES.voice.size * iconScale() * 1.55;
+  GLR.picture(GLR.pictureTexture(c), x - size / 2, y - size / 2, size, size, { alpha: 0.95 });
+}
+function drawVoicePulse(now) {
+  drawVoiceTold();
+  if (!voice.pulses.length || !state.live) return;
+  const ld = state.linkDungeon, dg = state.dungeon;
+  if (dg && (!ld || ld.key !== dg.key)) return;            // (no arrow there either: markers.js drawLink)
+  if (now - voice.pulses.at(-1) > VOICE_WAVE.frames / UI_FPS) { voice.pulses = []; return; }
+  frameAnimated = true;
+  const c = voiceRingTexture(), s = state.shown || { x: state.live[0], z: state.live[2] };
+  if (!c) return;
+  const [x, y] = toScreen(s.x, s.z);
+  for (const t0 of voice.pulses) {
+    const f = (now - t0) * UI_FPS;
+    if (f < 0 || f > VOICE_WAVE.frames) continue;
+    // (the texture's ring is 104 of its 114 pixels across)
+    const size = evalCurve(VOICE_WAVE.size, f) * 114 / 104 * playerScale() / PLAYER.scale * iconScale() * 1.25;
+    GLR.picture(GLR.pictureTexture(c), x - size / 2, y - size / 2, size, size, { alpha: evalCurve(VOICE_WAVE.alpha, f) });
+  }
+}
+
+// ---- the sensor on the book's page: the game's own, its icon's arcs lit by how strong it is as in the HUD (style.css .vsens)
+
+const voiceSensorHtml = () => '<span class="vsens"><i class="vb"></i><i class="va a0"></i><i class="va a1"></i><i class="va a2"></i>' +
+  '<i class="va a3"></i><i class="vw"></i><i class="vw"></i></span>';
+// The words of the official app's page, for when it searches and when one is near.
+function voiceSensorWords() {
+  if (!voice.on) return ['The sensor is off', 'Turn it on, and it reacts when Link gets close to a voice memory.'];
+  if (!voice.running) return ['The sensor is on', 'It reacts once the game is running and Link gets close to a voice memory.'];
+  if (voice.state === 2) return ['Voice memory detected nearby.', 'Go up to it to find it.'];
+  return ['Searching for voice memory…', voice.state ? 'One is within reach: a second pulse means it is near.' : 'It pulses when Link gets close to one.'];
+}
+function voiceSensorUI() {
+  for (const el of document.querySelectorAll('.vsensor')) {
+    el.dataset.s = !voice.on ? 'off' : !voice.running ? 'wait' : String(voice.state || 0);
+    const [head, more] = voiceSensorWords();
+    if (el.querySelector('b').textContent !== head) el.querySelector('b').textContent = head;
+    if (el.querySelector('small').textContent !== more) el.querySelector('small').textContent = more;
+  }
+}
+function voiceWaves() {
+  const f = VOICE_WAVE.frames, at = (k) => ({ transform: `scale(${evalCurve(VOICE_WAVE.size, k) / 99})`, opacity: evalCurve(VOICE_WAVE.alpha, k), offset: k / f });
+  for (const el of document.querySelectorAll('.vsens')) {
+    const waves = el.querySelectorAll('.vw');
+    voice.pulses.forEach((t0, k) => {
+      if (waves[k] && waves[k].animate) {
+        waves[k].animate([0, 4, 7, 10, 16, 20, 24].map(at), { duration: f / UI_FPS * 1000, delay: (t0 - voice.pulses[0]) * 1000 });
+      }
+    });
+  }
+}
+
+// ---- the book's page
+
+function voiceRender(body) {
+  if (voiceImporting()) { voiceImportRender(body); return; }
+  if (!voice.list.length) { body.innerHTML = '<p class="note">Loading.</p>'; return; }
+  if (!voice.who) voice.who = voiceOfLayer(state.live ? layerOf(state.live) : state.layer) || 'Zelda';
+  const tabs = Object.entries(VOICE_WHO).map(([who, w]) => {
+    const all = voice.list.filter((v) => v.who === who), found = all.filter((v) => v.found).length;
+    return `<button class="vmwho${who === voice.who ? ' on' : ''}" data-vmwho="${who}"><img src="${voicePic(who, 'Icon')}" alt="">` +
+      `<span><b>${w.name}</b><small>${found} of ${all.length} found</small></span></button>`;
+  }).join('');
+  const mine = voice.list.filter((v) => v.who === voice.who), can = mine.filter((v) => voiceOpen(v) && v.sound).length;
+  if (voice.sort === 'found') mine.sort((a, b) => b.found - a.found || a.no - b.no);
+  const sounds = voice.list.filter((v) => v.sound).length;
+  const files = sounds
+    ? `<button class="btn" data-vm="files" title="Add or replace sound files, or take them away">Sound files <small>${sounds} of ${voice.list.length}</small></button>`
+    : '<button class="btn gold" data-vm="files">Add your sound files</button>';
+  body.innerHTML = `<div class="vm">
+    <div class="vmwhos">${tabs}</div>
+    ${sounds || voice.held ? '' : `<p class="vmintro">TotK Notes knows the 240 places and their titles. The recordings are Nintendo's and are not in the app:
+      if you have them as sound files, add them here and each plays where it belongs. Finding them works without.</p>`}
+    ${voiceImportSaid()}${voiceTrouble()}
+    <div class="vmbar">
+      <button class="btn" data-vm="journey" ${can ? '' : 'disabled'} title="Plays ${state.showUndiscovered ? 'every one that has a sound' : 'what you have found'} of ${VOICE_WHO[voice.who].name} in order, while the map goes to each place">Listen in order</button>
+      <span class="seg"><span>Sort</span><button data-vmsort="number" class="${voice.sort === 'number' ? 'on' : ''}">Number</button><button data-vmsort="found" class="${voice.sort === 'found' ? 'on' : ''}">Newest found</button></span>
+      <span class="grow"></span>${files}
+    </div>
+    <div class="vmlist">${mine.map(voiceRow).join('')}</div>
+    <div class="vmfoot">
+      <div class="vmplayer"></div>
+      <div class="vsensor">${voiceSensorHtml()}<span class="vswords"><b></b><small></small></span>
+        <label class="sw" title="Listens for voice memories while the game runs"><input type="checkbox" data-vmset="on" ${voice.on ? 'checked' : ''}><u></u><span>Sensor</span></label>
+        <label class="sw" title="The sensor's chime (its pulse on the map stays)"><input type="checkbox" data-vmset="chime" ${voicePrefs.chime ? 'checked' : ''}><u></u><span>Chime</span></label>
+        <label class="sw" title="Plays a memory by itself when it is found"><input type="checkbox" data-vmset="auto" ${voicePrefs.auto ? 'checked' : ''}><u></u><span>Play when found</span></label>
+        <label class="vmvol" title="How loud the memories and the chime are">Volume <input type="range" min="0" max="100" value="${Math.round(voicePrefs.vol * 100)}" data-vmset="vol"></label>
+      </div>
+      <div class="vmreset">${voice.sure ? 'Mark every memory as not found, for all narrators? <a data-vm="resetyes">Yes, start over</a> · <a data-vm="resetno">No</a>'
+        : 'What you find counts for all your saves. <a data-vm="reset">Start over</a>'}</div>
+    </div></div>`;
+  voiceSensorUI();
+  voiceDock();
+}
+
+// What the player found and added is not all here (voicememories.Memories.load): why, and where it is.
+function voiceTrouble() {
+  const text = voice.held ? "Another program has the app's file of your voice memories open, so what you have found and added is not shown yet. The app tries again every few seconds."
+    : voice.aside.length ? `The app could not read its file of the voice memories you had found and added. It is kept in the app's data folder as ${voice.aside.join(', ')}; this note goes when you remove it there.` : '';
+  return text && `<p class="vinote">${escapeHtml(text)}</p>`;
+}
+
+function voiceRow(v) {
+  const no = String(v.no).padStart(3, '0');
+  if (!voiceOpen(v)) return `<div class="vmrow shut"><span class="vmpic"></span><span class="vmno">${no}</span><span class="vmname">???</span></div>`;
+  const when = v.found ? `Found ${new Date(v.found * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not found yet';
+  return `<div class="vmrow${v.found ? '' : ' todo'}" data-vmid="${v.id}" title="${when}">
+    <button class="vmpic" data-vm="show" title="Show it on the map" style="${voiceMapCss(v, 96, 54, 2)}"></button>
+    <span class="vmno">${no}</span>
+    <span class="vmname">${escapeHtml(v.title)}<small>${escapeHtml(regionOf(v))}${v.found ? '' : ' · not found yet'}</small></span>
+    ${v.sound ? `<button class="vpb" data-vm="play" title="Play"><i></i></button>` : '<button class="vmadd" data-vm="add" title="It has no sound file yet: choose one">No sound</button>'}</div>`;
+}
+
+// The page drawn again where it is open (not while an import is under way: voiceimport.js has the page then).
+function voicePage() {
+  if (book.view === 'voice' && !$('book').hidden && !voiceImporting()) renderBook();
+}
+
+async function voiceDo(act, id) {
+  const v = voice.byId.get(id);
+  if (act === 'play') voicePress(id);
+  else if (act === 'show') {
+    closeBook();
+    // (asked for, so shown: with the kind off in the Legend the map would only move)
+    if (!state.enabled.voice) { state.enabled.voice = true; savePrefs(); renderFilters(); }
+    const i = state.markers.findIndex((m) => m.vid === id), m = state.markers[i];
+    if (!m) return;
+    // (while others are pinned the map shows only those: pinned with them, as a result of Quick search is)
+    if (!focusKeeps(m, !!v.found)) { focus.icons.add(keyOf(m)); focusChanged(); }
+    focusMarker(i);
+    openCard();
+  } else if (act === 'add') voiceImportOpen(v);
+  else if (act === 'files') voiceImportOpen(null);
+  else if (act === 'journey') {
+    closeBook();
+    voiceJourney(voice.list.filter((x) => x.who === voice.who && voiceOpen(x) && x.sound).map((x) => x.id));
+  } else if (act === 'reset' || act === 'resetno') { voice.sure = act === 'reset'; voicePage(); }
+  else if (act === 'resetyes') {
+    voice.sure = false;
+    await postJSON('/api/voice/reset').catch(() => null);
+    await loadVoice();
+    voicePage();
+  }
+}
+$('bookbody').addEventListener('click', (e) => {
+  if (book.view !== 'voice') return;
+  const to = (attr) => e.target.closest(`[data-${attr}]`), who = to('vmwho'), sort = to('vmsort'), act = to('vm'), row = to('vmid');
+  if (who) { voice.who = who.dataset.vmwho; renderBook(); $('bookbody').scrollTop = 0; }
+  else if (sort) { voice.sort = sort.dataset.vmsort; renderBook(); }
+  else if (act) voiceDo(act.dataset.vm, row && row.dataset.vmid);
+});
+$('bookbody').addEventListener('input', async (e) => {
+  const key = book.view === 'voice' && e.target.dataset.vmset;
+  if (!key) return;
+  if (key === 'vol') { setVoicePref('vol', e.target.value / 100); return; }
+  if (key !== 'on') { setVoicePref(key, e.target.checked); if (key === 'chime' && e.target.checked) voiceChime('low'); return; }
+  const on = e.target.checked;
+  const res = await postJSON('/api/voice/on', { on }).catch(() => ({ ok: false }));
+  if (!res.ok) { e.target.checked = !on; loadVoice(); return; }
+  voice.on = on;
+  if (on && voicePrefs.chime) voiceChime('low');
+  loadVoice();
+  voiceSensorUI();
+});

@@ -49,6 +49,42 @@ def pick_folder(title):
     return path.value if ok else None
 
 
+class OPENFILENAME(ctypes.Structure):
+    _fields_ = [('lStructSize', wt.DWORD), ('hwndOwner', wt.HWND), ('hInstance', wt.HINSTANCE), ('lpstrFilter', ctypes.c_void_p),
+                ('lpstrCustomFilter', ctypes.c_void_p), ('nMaxCustFilter', wt.DWORD), ('nFilterIndex', wt.DWORD),
+                ('lpstrFile', ctypes.c_void_p), ('nMaxFile', wt.DWORD), ('lpstrFileTitle', ctypes.c_void_p),
+                ('nMaxFileTitle', wt.DWORD), ('lpstrInitialDir', wt.LPCWSTR), ('lpstrTitle', wt.LPCWSTR), ('Flags', wt.DWORD),
+                ('nFileOffset', wt.WORD), ('nFileExtension', wt.WORD), ('lpstrDefExt', wt.LPCWSTR), ('lCustData', wt.LPARAM),
+                ('lpfnHook', ctypes.c_void_p), ('lpTemplateName', wt.LPCWSTR), ('pvReserved', ctypes.c_void_p),
+                ('dwReserved', wt.DWORD), ('FlagsEx', wt.DWORD)]
+
+
+def picked(text):
+    """The full paths in what the file dialog writes: one path; or, for several, the folder and then each name, with a NUL
+    between them. (Its end, two NULs, is already cut off.)"""
+    parts = [p for p in text.split('\0') if p]
+    return [os.path.join(parts[0], n) for n in parts[1:]] if len(parts) > 1 else parts
+
+
+def pick_files(title, kinds):
+    """The files chosen in Windows' file dialog (any number), or [] if it was cancelled. kinds: [(name, '*.mp3;*.ogg')]."""
+    comdlg32 = ctypes.windll.comdlg32
+    ctypes.windll.ole32.CoInitialize(None)
+    listed = ctypes.create_unicode_buffer(''.join(f'{name}\0{ends}\0' for name, ends in kinds) + '\0')
+    room = ctypes.create_unicode_buffer(1 << 19)       # (thousands of names: with too little room the dialog gives none)
+    o = OPENFILENAME(lStructSize=ctypes.sizeof(OPENFILENAME), lpstrFilter=ctypes.addressof(listed), nFilterIndex=1,
+                     lpstrFile=ctypes.addressof(room), nMaxFile=len(room), lpstrTitle=title,
+                     # explorer's look, several files, they must exist, no "read only" box, the program's folder left as
+                     # it is, not in Windows' list of recent files
+                     Flags=0x80000 | 0x200 | 0x1000 | 0x800 | 0x4 | 0x8 | 0x02000000)
+    if not comdlg32.GetOpenFileNameW(ctypes.byref(o)):
+        if comdlg32.CommDlgExtendedError() == 0x3003:          # FNERR_BUFFERTOOSMALL
+            raise ValueError('too many files at once: choose their folder instead')
+        return []
+    text = room[:]
+    return picked(text[:text.index('\0\0')])
+
+
 def game_folder(choose=False):
     """The recomp's folder, asking for it if needed; None if the user gives up."""
     cfg = t.load_config()

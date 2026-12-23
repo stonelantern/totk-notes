@@ -82,6 +82,7 @@
             <button class="btn" data-view="profiles">Profiles</button>
             <button class="btn" data-view="achievements">Achievements</button>
             <button class="btn" data-view="autobuild">Autobuild</button>
+            <button class="btn" data-view="voice">Voice Memories</button>
           </div>
         </section>
         <section>
@@ -144,6 +145,9 @@
   <div id="korokhint" hidden></div>
   <div id="coords" class="coord"></div>
   <div id="highlight" hidden></div>
+  <!-- a voice memory: found, or playing; and the Compact window's subtitles (voiceplay.js) -->
+  <div id="voicebar" hidden></div>
+  <div id="voicesub" aria-live="polite"></div>
 
   <!-- compact window: what is nearest, over the map -->
   <div id="compactbar" hidden>
@@ -168,6 +172,7 @@
         <button data-view="profiles">Profiles</button>
         <button data-view="achievements">Achievements</button>
         <button data-view="autobuild">Autobuild</button>
+        <button data-view="voice">Voice Memories</button>
       </nav>
       <button id="bookclose" class="btn" title="Close (Esc)">✕</button>
     </header>
@@ -209,6 +214,9 @@
 <script src="route.js"></script>
 <script src="focus.js"></script>
 <script src="card.js"></script>
+<script src="voice.js"></script>
+<script src="voiceplay.js"></script>
+<script src="voiceimport.js"></script>
 <script src="tour.js"></script>
 </body>
 </html>

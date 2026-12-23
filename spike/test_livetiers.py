@@ -1,6 +1,7 @@
 """Checks the live sampler's two paces (livedata.live_sample) on a made-up game, on a made-up clock: what the page's
 timed features use is read at every reading (Link's position and facing, the camera, the warp word, the loading
-screen, the map's name); what changes at moments (the places, the game's layer and the ground's, the horse, the
+screen, the map's name), and the voice memories are asked at every one, with those (a place run past in 0.1 s must not
+be missed); what changes at moments (the places, the game's layer and the ground's, the horse, the
 riding word, the map area, the number of the map's stamps and pins) at most every 1/30 s, its last value sent in
 between and read again at once for another run of the game, another layout (the riding words a worked-out layout
 switches to) and a clock gone back; the marks' number read outside LIVE_LOCK (their reader takes its own lock first,
@@ -24,6 +25,7 @@ import health  # noqa: E402
 import livedata  # noqa: E402
 import livegame  # noqa: E402
 import mapmarks  # noqa: E402
+import voicememories  # noqa: E402
 import savefields  # noqa: E402
 import savestate  # noqa: E402
 
@@ -52,6 +54,8 @@ class Game:
         self.prof = {}          # the layout in use (livegame.Live.prof: made anew when it changes)
         self.ride, self.fail = False, set()
         self.marks_locked = []
+        self.load = {'on': False}
+        self.heard = []         # what the voice memories were asked with
 
     def _got(self, name, value):
         self.calls[name] += 1
@@ -72,7 +76,7 @@ class Game:
         return self._got('warping', False)
 
     def loading_screen(self):
-        return self._got('loading_screen', {'on': False})
+        return self._got('loading_screen', self.load)
 
     def map_name(self):
         return self._got('map_name', 'MainField')
@@ -111,6 +115,10 @@ class Game:
         self.marks_locked.append(livegame.LIVE_LOCK._is_owned())
         return self._got('marks_version', 0x1234ABCD)
 
+    def note(self, pos, where, loading):
+        self.heard.append((pos, where, loading))
+        return self._got('voice', [1, 77])
+
 
 @contextlib.contextmanager
 def sampler(game, clock):
@@ -127,6 +135,7 @@ def sampler(game, clock):
         s.enter_context(patched(applog, note=lambda what, err: None))
         s.enter_context(patched(appstate, STATE=None))
         s.enter_context(patched(mapmarks, medallion_spots=lambda a, b: [], marks_version=game.marks_version))
+        s.enter_context(patched(voicememories, MEMORIES=game))
         s.enter_context(patched(time, time=clock))
         yield
 
@@ -149,7 +158,7 @@ def check_paces():
             clock.t = t
             if k == 50:
                 game.ride = True
-            samples.append(livedata.live_sample())
+            samples.append(livedata.live_sample(True))
         for name in EVERY_READING:
             check(f'{name}: read at every one of 100 readings', game.calls[name] == 100, game.calls[name])
         want = by_rule(times)
@@ -166,6 +175,15 @@ def check_paces():
         check('... and not before it was read', not any(s['riding'] for s in samples[:50]))
         check("the marks' number in every sample", all(s['marks'] == 0x1234ABCD for s in samples), [s['marks'] for s in samples[:3]])
         check("... read without LIVE_LOCK held, every time", game.marks_locked and not any(game.marks_locked), game.marks_locked[:5])
+        check('the voice memories: asked at every one of 100 readings, with the position, the map and that nothing loads',
+              game.heard == [([1.0, 2.0, 3.0], 'MainField', False)] * 100 and all(s['voice'] == [1, 77] for s in samples), (len(game.heard), game.heard[:1]))
+        # One the server makes for itself (its first one, at the start): a memory found by it would be found unheard.
+        check('... but not by a reading that goes to no page', livedata.live_sample()['voice'] is None and len(game.heard) == 100, len(game.heard))
+        game.load = {'on': True}
+        clock.t += STEP / 2
+        livedata.live_sample(True)
+        check('... and that something loads, when it does', game.heard[-1] == ([1.0, 2.0, 3.0], 'MainField', True), game.heard[-1])
+        game.load = {'on': False}
         # Another run of the game (its pid) within the period: everything is read again at once.
         before = dict(game.calls)
         game.pid = 2
@@ -226,6 +244,12 @@ def check_failures():
         livedata.live_sample()
         check("the map's name (every reading) failing: kept under 'map'", 'map' in health._FAILED,
               sorted(health._FAILED))
+        game.fail = {'voice'}
+        health._FAILED.clear()
+        clock.t += 0.001
+        s = livedata.live_sample(True)
+        check("the voice memories failing: kept under 'voice', the reading itself whole", 'voice' in health._FAILED and s['voice'] is None
+              and s['pos'] == [1.0, 2.0, 3.0], (sorted(health._FAILED), s['voice']))
 
 
 # ---- live_done: worked out again only when something it comes from changed

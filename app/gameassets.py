@@ -33,33 +33,45 @@ def rail_distance(pos, line):
 _MAPOPEN = None
 
 
-_EFFECT_TEX = {}
-EFFECT_TEXTURES = ('Sd_CmnTexWallBoxPartsFiberB_00~s', 'Abstract04~w', 'CmnTexWallBoxPartsFiberB_00~r', 'Cloud512_01~o')
+_EFFECT_TEX, _EFFECT_LOCK = {}, threading.Lock()
+# In groups that are used together: finding one means reading the whole bank (39 MB, 60 ms), so its group is written with it.
+#  - the map's: the map-opening effect's fibre pattern's alpha (Sd_CmnTexWallBoxPartsFiberB_00^s) and noise (Abstract04^w),
+#    and the dungeon map's background (PaLargeDungeonMap_00 P_BG_00): the fibre pattern itself (CmnTexWallBoxPartsFiberB_00^r,
+#    one channel) and the cloud (Cloud512_01^o, sRGB);
+#  - the voice memories' sensor: the Shrine Sensor of the HUD (EnvironmentInfo_00), its icon's parts, disc and wave;
+#  - their subtitles: the voice heard in the temples (MessageDungeon_00), its backing, its light's cloud, and the 14
+#    ancient letters behind it with their glow.
+EFFECT_GROUPS = (
+    ('Sd_CmnTexWallBoxPartsFiberB_00~s', 'Abstract04~w', 'CmnTexWallBoxPartsFiberB_00~r', 'Cloud512_01~o'),
+    ('G_Beam~s', 'Nt_Circle64_00~s', *(f'SeekSensor_{k:02}~s' for k in range(5))),
+    ('MessageSh_00~s', 'Kumo64_00~r', *(f'Ancient2_{k:02}{glow}~s' for k in range(14) for glow in ('', '_Sh'))),
+)
 
 
 def effect_texture(name):
-    """The PNG of one of the layout textures the map's effects draw with, from the game's layout texture bank
-    (timg/__Combined.bntx): the map-opening effect's fibre pattern's alpha (Sd_CmnTexWallBoxPartsFiberB_00^s) and noise
-    (Abstract04^w), and the dungeon map's background (PaLargeDungeonMap_00 P_BG_00): the fibre pattern itself
-    (CmnTexWallBoxPartsFiberB_00^r, one channel) and the cloud (Cloud512_01^o, sRGB). Names use ~ for ^."""
-    if name not in EFFECT_TEXTURES:
+    """The PNG of one of the layout textures the app's effects draw with (EFFECT_GROUPS), from the game's layout texture
+    bank (timg/__Combined.bntx), or None. Names use ~ for ^."""
+    group = next((g for g in EFFECT_GROUPS if name in g), None)
+    if group is None:
         return None
-    if name not in _EFFECT_TEX:
-        r = appstate.TILES.r if appstate.TILES else t.RomFS()
-        path = next(p for p in sorted(r.find('UI/LayoutArchive/Common.Product.')) if p.endswith('.blarc.zs'))
-        bank = t.sarc_files(r.read(path))['timg/__Combined.bntx']
-        import tiles as tl
-        for n, fmt, w, h, mip0, bhl, compsel in tl.bntx_textures(bank):
-            if n.replace('^', '~') == name:
+    with _EFFECT_LOCK:
+        if name not in _EFFECT_TEX:
+            r = appstate.TILES.r if appstate.TILES else t.RomFS()
+            path = next(p for p in sorted(r.find('UI/LayoutArchive/Common.Product.')) if p.endswith('.blarc.zs'))
+            bank = t.sarc_files(r.read(path))['timg/__Combined.bntx']
+            import tiles as tl
+            for n, fmt, w, h, mip0, bhl, compsel in tl.bntx_textures(bank):
+                n = n.replace('^', '~')
+                if n not in group:
+                    continue
                 px = tl.decode_texture(bank, fmt, w, h, mip0, bhl)
                 px = px and tl.apply_compsel(px, compsel)
                 if px is not None:
-                    out = os.path.join(appstate.CACHE, 'vtiles', 'effect_' + name + '.png')
+                    out = os.path.join(appstate.CACHE, 'vtiles', 'effect_' + n + '.png')
                     os.makedirs(os.path.dirname(out), exist_ok=True)
                     tl.write_png(out, w, h, px, alpha=True)
-                    _EFFECT_TEX[name] = out
-                break
-    return _EFFECT_TEX.get(name)
+                    _EFFECT_TEX[n] = out
+        return _EFFECT_TEX.get(name)
 
 
 def map_open_effect():

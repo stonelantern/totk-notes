@@ -18,8 +18,10 @@ function counts() {
 }
 
 function legendIcon(type) {
-  let c = legendCanvases.get(type);
-  if (!c) { c = legendIconDrawn(type); legendCanvases.set(type, c); }
+  // (the voice memories: the narrator of the layer on view)
+  const key = TYPES[type].voice ? `${type}|${state.layer}` : type;
+  let c = legendCanvases.get(key);
+  if (!c) { c = legendIconDrawn(type); legendCanvases.set(key, c); }
   return c;
 }
 
@@ -65,7 +67,8 @@ function legendIconDrawn(type) {
     // The Korok friend is the plain Korok (fitted exactly as the Korok's own entry is, so the two Koroks are the same size
     // and in the same place) with its x2 badge drawn on top: the badge is left out of the fitting.
     const as = t.legendAs || type, k = 90 / (TYPES[as].size * TYPES[as].scale);
-    fitIcon(g, (x, y) => drawMarker({ type: as, badge: t.legendBadge }, done, st, x, y, k, 0),
+    const who = t.voice && typeof voiceOfLayer === 'function' ? voiceOfLayer(state.layer) : undefined;
+    fitIcon(g, (x, y) => drawMarker({ type: as, badge: t.legendBadge, who }, done, st, x, y, k, 0),
       t.legendBadge && ((x, y) => drawMarker({ type: as }, done, st, x, y, k, 0)));
   }
   return c;
@@ -109,7 +112,7 @@ function fitIcon(g, draw, core = null, solid = SOLID) {
 // what is pinned (icons, kinds and Compendium places, focus.js) still shows. Any other preset or a kind switched on
 // shows the pins again (state.enabled.pinned).
 const LEGEND_PLACES = new Set(['shrine', 'lightroot', 'tower', 'cave', 'well', 'chasm', 'dispenser', 'location']);
-const LEGEND_COLLECT = new Set(['korok', 'korok_carry', 'bubbul', 'chest', 'addison', 'oldmap']);
+const LEGEND_COLLECT = new Set(['korok', 'korok_carry', 'bubbul', 'chest', 'addison', 'oldmap', 'voice']);
 function legendKinds() {
   return Object.entries(TYPES).filter(([, t]) => t.legend !== false).map(([k]) => k);
 }
@@ -118,13 +121,22 @@ function presetOf(k) {
   return { all: () => true, none: () => false, pinned: () => false, places: (kind) => place(kind) ? true : collect(kind) ? false : state.enabled[kind],
            collect: (kind) => collect(kind) ? true : place(kind) ? false : state.enabled[kind] }[k];
 }
-function presetNow() {
-  const kinds = legendKinds(), pins = state.enabled.pinned !== false;
+function presetNow(kinds = legendKinds()) {
+  const pins = state.enabled.pinned !== false;
   return ['all', 'places', 'collect', 'pinned', 'none'].find((k) => {
     const f = presetOf(k);
     return (k === 'none' ? !pins : pins) && kinds.every((kind) => !!f(kind) === !!state.enabled[kind]);
   }) || null;
 }
+// A kind that an update brought (voice memories, 1.5.0) is as the preset has it that all the others are on: who had chosen
+// None, Pinned only or Places finds the map as it was. In a choice of the player's own it is as TYPES has it.
+function presetNewKinds() {
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem('totknotes.types2')); } catch (e) { /* none kept */ }
+  const had = kept ? legendKinds().filter((k) => k in kept) : [], p = had.length ? presetNow(had) : null;
+  if (p) for (const k of legendKinds()) state.enabled[k] = !!presetOf(p)(k);
+}
+presetNewKinds();
 for (const b of document.querySelectorAll('#presets button')) {
   b.onclick = () => {
     const f = presetOf(b.dataset.k), before = {};

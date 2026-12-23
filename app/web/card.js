@@ -23,7 +23,7 @@ const CARD_KIND = {
   cherry: 'Cherry-blossom tree', shops: 'Shop or inn', towns: 'Town or stable', bargainer: 'Bargainer statue',
   forge: 'Forge Construct', refinery: 'Crystal Refinery', fairy: 'Great Fairy Fountain', tears: "Dragon's Tear",
   relief: 'Zonai relief', minigame: 'Shield-surfing goal', misko: "Misko's Treasure", temples: 'Temple entrance',
-  labs: 'Ancient tech lab', start: 'Travel point',
+  labs: 'Ancient tech lab', start: 'Travel point', voice: 'Voice memory',
 };
 const LAYER_WORDS = { surface: 'the Surface', sky: 'the Sky', depths: 'the Depths' };
 // The words of a state, [done, not done], by what each kind's done flag is (importer.py: a shrine's DungeonState
@@ -35,6 +35,7 @@ const CARD_STATE = {
   cave: ['Visited', 'Not visited yet'], well: ['Visited', 'Not visited yet'], chasm: ['Visited', 'Not visited yet'],
   addison: ['Done', 'Not done yet'], chest: ['Opened', 'Not opened'], oldmap: ['Treasure found', 'Not found yet'],
   fairy: ['Open', 'Closed'], minigame: ['Done', 'Not done yet'], misko: ['Treasure found', 'Not found yet'],
+  voice: ['Found', 'Not found yet'],
 };
 // (m: its marker; key: its noteKey, by which it is found again when the markers are made again: pinning, a save
 // loaded, a live reading of the stamps)
@@ -75,7 +76,8 @@ function cardRows(m, done, st, i) {
   const sub = [what !== name ? what : '', region].filter(Boolean).join(' · ');
   const tag = cardState(m, done, st, i);
   const facts = [];
-  if (m.detail) facts.push(`<div class="cfact">${escapeHtml(m.detail)}</div>`);
+  if (m.type === 'voice') facts.push(voiceCardHtml(m));             // (who tells it, and its player: voiceplay.js)
+  else if (m.detail) facts.push(`<div class="cfact">${escapeHtml(m.detail)}</div>`);
   if (m.contents) facts.push(`<div class="cfact devs">${dispenserHtml(m, i)}</div>`);
   if (lootShown(m, done, i)) facts.push(lootHtml(m, i));
   if (m.type === 'korok' || m.type === 'korok_carry') {
@@ -188,6 +190,7 @@ function renderCard(force = false) {
 
 function wireCard(m) {
   const el = card.el;
+  if (m.type === 'voice') voiceShow();
   el.querySelector('.cclose').onclick = closeCard;
   const edit = el.querySelector('.cnoteedit'), input = edit.querySelector('input'), msg = el.querySelector('.cmsg');
   const saveNote = () => { setPinNote(m, input.value); renderCard(true); };
@@ -348,6 +351,7 @@ function closeCard() {
   card.html = '';
   clearInterval(card.timer);
   if (card.el) card.el.hidden = true;
+  if (typeof voiceBar === 'function') voiceBar();       // (a memory's player goes on in the bar over the map)
 }
 
 // Whether the card shows this marker (its tooltip is not shown over it: input.js hoverAt).

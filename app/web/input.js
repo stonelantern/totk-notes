@@ -195,6 +195,7 @@ function resumeFollow(force = false) {
   if (!followPause) return;
   const now = performance.now() / 1000;
   if (!force && (drag || !linkMoving(now) || now - followPause.at < (followPause.moving ? FOLLOW_DELAY : STILL))) return;
+  if (!force && typeof voiceGuiding === 'function' && voiceGuiding()) return;     // (a listening journey has the map: voiceplay.js)
   followPause = null;
   followUI();
 }

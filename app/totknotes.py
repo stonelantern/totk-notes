@@ -46,6 +46,9 @@ from gamesetup import game_folder, message  # noqa: E402
 TITLE = 'TotK Notes'
 # WebView2's arguments for drawing without the graphics card (config.json "software_drawing", webview_app).
 SOFTWARE_ARGS = '--use-angle=swiftshader --enable-unsafe-swiftshader'
+# And always: a voice memory found, and the sensor's chime, sound by themselves while the player is in the game. Without it
+# the browser plays nothing until the window has been clicked once in its life (web/voice.js, voiceplay.js).
+SOUND_ARGS = '--autoplay-policy=no-user-gesture-required'
 MUTEX = 'Local\\TotKNotes.App'      # held while the app runs, so a second start finds the first
 _mutex = None
 
@@ -293,12 +296,14 @@ def webview_app(server):
     server.WINDOWS.update(compact=compact, topmost=topmost, software=software, hotkey=set_hotkey)
     # (for an update: webview.start returns once every window is gone, and main with it)
     server.CLOSE_WINDOWS = lambda: [w.destroy() for w in list(shown.values())]
+    # (after any the player set themselves)
+    args = [os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', ''), SOUND_ARGS]
     if t.load_config().get('software_drawing'):
         # SwiftShader, Chromium's own software renderer: WebGL2 with float render targets without the graphics card
         # (checked on this PC, 2026-11-17: ANGLE on SwiftShader, EXT_color_buffer_float there).
-        # (after any the player set themselves; the Game setup's "Use the graphics card again" turns it off: gamereport.game_hardware)
-        had = os.environ.get('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '')
-        os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = f'{had} {SOFTWARE_ARGS}'.strip()
+        # (the Game setup's "Use the graphics card again" turns it off: gamereport.game_hardware)
+        args.append(SOFTWARE_ARGS)
+    os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = ' '.join(a for a in args if a)
     # The windows' icon: the program's own (app/web/app.ico, tools/make_icon.py), the player's choice over the game's
     # Travel Medallion marker the first run used to make (2026-11-24).
     icon_path = os.path.join(server.WEB, 'app.ico')
@@ -372,7 +377,7 @@ def main():
         # (started in the data folder: a browser that stays running in the background would otherwise keep the program
         # folder as its working folder, and an update could not rename it)
         subprocess.Popen([exe, f'--app={url}', f'--user-data-dir={profile}', '--window-size=1400,900',
-                          '--no-first-run', '--no-default-browser-check'], cwd=t.DATA)
+                          '--no-first-run', '--no-default-browser-check', SOUND_ARGS], cwd=t.DATA)
         wait_for_windows()
         return ended(server)
     webbrowser.open(url)

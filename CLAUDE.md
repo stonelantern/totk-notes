@@ -128,6 +128,15 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   900 units after the area grid's borders and is shown nowhere: docs/RESEARCH.md), not used. `app/areagrid.py`: the card's
   region line, the game's own map area at Link's position from `Ecosystem/FieldMapArea` (app/areas.py); the
   nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
+- Voice memories (1.5.0; docs/RESEARCH.md "Voice memories", and PLANNED.md "Voice memories" names each departure from the
+  official app): `app/voicememories.py` (the 240 places of `voice_memories.json`, what is found, the sensor;
+  `MEMORIES.note` runs at every live reading), `app/voicefiles.py` (the player's sound files: matched by name, copied into
+  `voices/` and named in `voice.json`, both the player's own: no build of the data may touch them), `app/bwav.py` (the
+  game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the book's page),
+  `voiceplay.js` (the player, one record both windows share through localStorage; the found sheet, the journey, the
+  subtitles), `voiceimport.js` (reading and cutting the files, the review list). The repository carries narrators,
+  numbers, titles and places only, never Nintendo's sound, pictures or words. A minimised WebView2 window holds back its
+  first sound file (`voiceWake` lifts it); test pages play aloud: mute `voiceAudio` and `vimpAudio`, and empty `voiceChime`, at each load.
 - `app/frametime.py`: the game's frame-time object, whose scaled frame length the HUD's stamina wheel times its red
   sprint stretch with (`web/stamina.js gaugeSpeed`, docs/RESEARCH.md "The rest of the HUD's wheel"), and whose unscaled
   seconds (they run on while the map stops the game's clock) time the marks' settling (`mapmarks.settle_seconds`: the
@@ -161,7 +170,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
   `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), `card.js`
-  (an icon's card on a left click; `spike/test_card.js`), and
+  (an icon's card on a left click; `spike/test_card.js`), `voice.js`, `voiceplay.js` and `voiceimport.js` (voice memories), and
   `tour.js` last (the first-start tour; a renamed or moved element it points at fails `spike/test_tour.py`). The side
   panel is tabbed (Find / Notes / Legend / Status under the Link card).
 - `app/` also holds everything the app ships that reads the game (moved from `spike/` 2026-11-23, audit step 9): the
@@ -202,7 +211,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `check_notes.py` and `spike/test_*.js` (exit code 1 if any fails); `spike/test_http.py` checks what the server refuses (paths, Host, Origin,
   bodies). The JS checks run the page's own scripts under node (`build/tools/node/node.exe`, portable v26.13.1, not
   installed in Windows; without node they show as SKIP): `spike/jskit.js` loads a whole script or cuts named
-  declarations out of the page's scripts (`loadParts(files, names)`), so a rename or a move fails the check. Python checks share `spike/testkit.py`: `check`,
+  declarations out of the page's scripts (`loadParts(files, names)`), so a rename or a move fails the check, or runs whole
+  files in one window (`loadPage`); `spike/voicekit.js` is a made-up browser on a clock of its own for one or two windows
+  (localStorage, `<audio>`, the live readings), so minutes of playing take no time. Python checks share `spike/testkit.py`: `check`,
   `scratch()` (a `totknotes-test-*` folder, always removed), `patched(obj, name=value)` (put back after the block: use it
   for every change to a shipped module), `save_bytes` (a progress.sav from scratch, byte-checked against a real slot)
   and `Memory` (a made-up process). A check must never touch the app's data folder, the game's saves or config.json.
@@ -287,11 +298,11 @@ build) before and after the user's in-game action, diff, and look the hashes up 
 Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
 `spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
 
-## Where things stand (2026-12-22)
+## Where things stand (2026-12-23)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
   sharp) and 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built and checked on the game, which waits for the player's test with their own sound files; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

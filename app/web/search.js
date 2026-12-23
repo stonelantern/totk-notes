@@ -4,7 +4,8 @@
 
 // Type a name, a kind or a region ("bubbul", "hebra shrine", "hylian shroom"): every word must be in an icon's name,
 // its kind (the legend's label) or its region, or in what a chest holds where that may be told ("hylian shield", "old
-// map": markers.js lootShown), and the matches are pinned as the legend pins (focus.js): Pin all, or
+// map": markers.js lootShown), or in a voice memory's narrator and number ("zelda 012"), and the matches are pinned as the
+// legend pins (focus.js): Pin all, or
 // only the ones not done (the icons; Compendium entries by their rows, or when nothing else was found); a row pins
 // that one and shows it; Enter pins all, Escape clears. Searched: the icons the map
 // draws (the places with an icon of their own, not the place names, whose shrines would come twice) and the
@@ -48,7 +49,7 @@ function searchable(m) {
 function searchWords(m, s, i) {
   let t = searchText.get(m);
   if (t === undefined) {
-    t = { all: `${s.name} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase() };
+    t = { all: `${s.name} ${m.who ? m.detail : ''} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase() };
     searchText.set(m, t);
   }
   // (what a chest holds is not kept: it changes with the save, markers.js lootOf)
@@ -100,10 +101,10 @@ function runSearch() {
   }
   for (const e of markers.slice(0, SEARCH_ROWS - rows)) {
     const region = regionOf(e.m);
-    html += `<li data-i="${e.i}" title="${escapeHtml(`${TYPES[e.kind].label}${region ? ` · ${region}` : ''}${e.done ? ' · done' : ''}`)}\nClick: pin it">` +
+    html += `<li data-i="${e.i}" title="${escapeHtml(`${TYPES[e.kind].label}${e.m.who ? ` · ${e.m.detail}` : ''}${region ? ` · ${region}` : ''}${e.done ? ' · done' : ''}`)}\nClick: pin it">` +
       // (a chest whose contents are shown: the item's own icon, as the row names it; the chest's if it cannot be had)
       (e.loot && lootItems(e.m, e.i).length
-        ? `<img src="${lootIconUrl(lootItems(e.m, e.i)[0])}" alt="" data-fallback="${e.kind}">` : `<img src="${smallIcon(e.kind)}" alt="">`) +
+        ? `<img src="${lootIconUrl(lootItems(e.m, e.i)[0])}" alt="" data-fallback="${e.kind}">` : `<img src="${e.m.who ? voiceIconUrl(e.m.who) : smallIcon(e.kind)}" alt="">`) +
       `<span class="name">${escapeHtml(e.name)}</span>` +
       `<span class="dist">${e.far ? escapeHtml(e.m.layer) : e.d < 1000 ? `${Math.round(e.d)} m` : `${(e.d / 1000).toFixed(1)} km`}</span></li>`;
     rows++;

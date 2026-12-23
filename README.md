@@ -21,6 +21,8 @@ Kingdom are trademarks of Nintendo.
 - **Find tab:** what is worth going to next, and a walking route through your pins over the real ground (measured
   run, climb, swim, glide and fall).
 - **Notes, Legend and Status tabs;** the Hyrule Compendium, the Adventure Log and the Character Profiles.
+- **Voice memories:** the 240 places of Zelda Notes' voice memories, a sensor that leads you to them, and a player with
+  subtitles, for sound files you supply (the app has none).
 - **A compact window** that stays on top of the game.
 - **Updates in one click** from this repository's GitHub releases (the gear's TotK Notes card; the check sends the
   app's version only, and can be turned off).

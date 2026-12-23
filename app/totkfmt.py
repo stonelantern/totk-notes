@@ -20,11 +20,12 @@ WORK = os.path.join(DATA, 'work')
 CONFIG = os.path.join(DATA, 'config.json')
 
 
-def write_json(path, data, **kw):
+def write_json(path, data, tries=20, **kw):
     """Writes path whole or not at all: to a file of its own beside it, then put in its place, so a crash or a full disk
     mid-write leaves the old file (written in place, a torn config.json lost the chosen game folder: audit 2026-11-17).
     Windows refuses the swap while another program has the file open (a virus scanner, the search indexer), so it is
-    tried again for up to a second before the error is given (a bound on the wait, not a measured delay)."""
+    tried again for up to a second before the error is given (a bound on the wait, not a measured delay; tries: 1 for a
+    caller that cannot wait and tries again itself)."""
     os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     tmp = f'{path}.{os.getpid()}-{threading.get_ident()}.tmp'
     try:
@@ -32,12 +33,12 @@ def write_json(path, data, **kw):
             json.dump(data, f, **kw)
             f.flush()
             os.fsync(f.fileno())
-        for i in range(20):
+        for i in range(tries):
             try:
                 os.replace(tmp, path)
                 return
             except PermissionError:
-                if i == 19:
+                if i == tries - 1:
                     raise
                 time.sleep(0.05)
     finally:

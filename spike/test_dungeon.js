@@ -83,6 +83,9 @@ check('a world icon with no tag, inside it seen from above: shown at any height'
 check('a world icon on another layer: not', !D.dungeonShows({ type: 'shrine', layer: 'sky', pos: [500, 900, 0] }));
 check('a chest or a Korok outside the dungeon (the app\'s own kinds): not',
       !D.dungeonShows({ type: 'chest', layer: 'surface', pos: [500, 0, 0] }) && !D.dungeonShows({ type: 'korok', layer: 'surface', pos: [500, 0, 0] }));
+const told = (more) => D.dungeonShows({ type: 'voice', layer: 'surface', pos: [10, 5, 10], ...more });
+check('a voice memory in it: on its floor only', told({ dungeon: 'LargeDungeonX', floor: state.dungeon.floor }) && !told({ dungeon: 'LargeDungeonX', floor: state.dungeon.floor + 1 }) && !told({ dungeon: 'LargeDungeonY', floor: state.dungeon.floor }));
+check('... one under or over it, seen from above in it: not', !told({ pos: [10, -300, 10] }) && !told({ pos: [10, 900, 10] }));
 check('a chasm, inside the dungeon or round it: not', !D.dungeonShows({ type: 'chasm', layer: 'surface', pos: [500, 0, 0] })
       && !D.dungeonShows({ type: 'chasm', layer: 'surface', dungeon: 'LargeDungeonX', floor: 1, pos: [0, 25, 0] }));
 check('a shrine inside the dungeon, tagged B1: shown on 2F too',

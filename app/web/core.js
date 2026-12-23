@@ -79,6 +79,9 @@ const TYPES = {
   // Device Dispensers (the game's RecycleBox part), shown wherever they are and at every zoom, as the game's map does.
   dispenser:   { label: 'Device Dispensers', part: 'PaMapIconRecycleBox_00', size: 35, scale: 1, on: true, zoom: 0,
                  frames: () => ({ In: 4 }) },
+  // Voice memories (voice.js): each narrator's portrait. Found ones stay with Hide completed on: they are there to be
+  // played again.
+  voice:       { label: 'Voice memories', voice: true, size: 44, scale: 1, on: true, zoom: FAR_SCALE },
   // The spots old maps mark in the Depths (PaMapIconTargetTreasure), with the check mark once their chest is open.
   // Just the spot's picture: the blue circle and beam around it are the part's FocusIn look, for a spot being pointed out.
   oldmap:      { label: 'Old map spots', part: 'PaMapIconTargetTreasure_00', size: 46, scale: 1, on: true, zoom: FAR_SCALE,

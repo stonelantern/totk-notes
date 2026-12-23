@@ -62,7 +62,7 @@ def meshcodec_checked(src):
 MODULES = ['server', 'tilestore', 'firstrun', 'actors', 'importer', 'iconparts', 'layout', 'tiles', 'save', 'totkfmt',
            'memprobe', 'tilerules', 'appicon', 'gamecode', 'dragonscan', 'compendium', 'areas', 'dragonmodel', 'bfres', 'adventure', 'livestamps', 'boolexp', 'autobuild', 'gamedata', 'partmodel', 'applog',
            'appstate', 'savefields', 'gamereport', 'savestate', 'livegame', 'gameassets', 'livedata', 'health', 'mapmarks',
-           'updates']
+           'updates', 'voicememories', 'voicefiles', 'bwav']
 
 
 def write_version_info(path):
@@ -107,6 +107,8 @@ def main():
             # The fast travel's arm and disarm (tools/armwatch/armwatch.c; fasttravel._armwatch finds it beside it).
             '--add-binary', f'{os.path.join(ROOT, "app", "armwatch.dll")}{sep}.',
             '--add-data', f'{os.path.join(ROOT, "app", "live_sigs.json")}{sep}.',
+            # The voice memories' places and titles (voicememories.PLACES finds it beside the modules).
+            '--add-data', f'{os.path.join(ROOT, "app", "voice_memories.json")}{sep}.',
             # The MeshCodec helper (tools/mc_decode, GPL-2.0: a separate program, with its licence and source).
             '--add-binary', f'{os.path.join(ROOT, "build", "mc", "mc_decode.exe")}{sep}.',
             # (its source, MeshCodec's and the front end's, goes beside the program: mc_decode-source, below)

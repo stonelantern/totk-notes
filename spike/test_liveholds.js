@@ -88,7 +88,7 @@ M.marksLive.posting = 0;
 (async () => {
   const ds = { loot: { 0: ['saved'] }, stats: null };
   const reply = { ver: 1, done: '01', states: '00', loot: { 0: ['live'] }, stats: { weapon_level: 3 } };
-  const D = loadParts(['main.js'], ['savedDone', 'savedStats', 'mergedStats', 'liveDone', 'doneChanged', 'noteDone'], {
+  const D = loadParts(['main.js'], ['savedDone', 'savedStats', 'mergedStats', 'liveDone', 'serverDone', 'setDone', 'doneChanged', 'noteDone'], {
     state: ds, renderFilters: () => {}, draw: () => {}, renderStats: () => {},
     getJSON: () => Promise.resolve(reply),
   });
@@ -96,7 +96,16 @@ M.marksLive.posting = 0;
   D.noteDone({ dv: 1 });
   for (let i = 0; i < 5; i++) await Promise.resolve();
   check('live: the game\'s chest contents', shows(ds.loot) === shows(reply.loot), ds.loot);
+  check('live: what is found is the game\'s', ds.done === '01', ds.done);
   D.noteDone({ dv: null });
   check('live off: the save\'s chest contents again', shows(ds.loot) === shows({ 0: ['saved'] }), ds.loot);
+  check('live off: what is found is the save\'s again', ds.done === '00', ds.done);
+  // The voice memories' own digits stand after the server's, and a change of only those keeps the server's.
+  D.voiceDone = () => '10';
+  D.setDone('01');
+  check('the voice memories come after the server\'s', ds.done === '0110', ds.done);
+  D.voiceDone = () => '11';
+  D.setDone();
+  check('one found: the server\'s as they were', ds.done === '0111', ds.done);
   done();
 })();

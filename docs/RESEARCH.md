@@ -51,6 +51,7 @@ game readers until 2026-11-23; `server.py` was split into modules the same day: 
     - [A port that keeps the game's memory in a window](#a-port-that-keeps-the-games-memory-in-a-window)
     - [The riding and fast-travel "words" are pointers](#the-riding-and-fast-travel-words-are-pointers)
   - [Every marker's done flag, live (`gamedata.py read_many`, `server.py live_done`, 2026-11-06)](#every-markers-done-flag-live-gamedatapy-read_many-serverpy-live_done-2026-11-06)
+- [Voice memories (`app/voicememories.py`, `app/voicefiles.py`, `web/voice.js`, 1.5.0, 2026-12-22)](#voice-memories-appvoicememoriespy-appvoicefilespy-webvoicejs-150-2026-12-22)
 
 ## The app
 
@@ -3942,3 +3943,137 @@ The review of the change (2026-12-07): the DLL must be committed, as `astc.dll` 
 a check that matched three of the error messages by the word "arm" let a dropped arm check through (now exact); a DLL
 that is there but will not load now leaves its own reason in the log, not only "missing"; the refusal got the
 player's words in `livedata.PLAIN`; a watch size other than 4 or 8 has its own error (-5).
+
+## Voice memories (`app/voicememories.py`, `app/voicefiles.py`, `web/voice.js`, 1.5.0, 2026-12-22)
+
+Nintendo's Zelda Notes tells 240 short voiced memories where Link comes near their places: Zelda 150 on the surface, Rauru
+35 in the sky, Kohga 55 in the Depths. None of it is in the game's files (1.4.3 looked through 2026-12-21), and there is no
+Switch 2 here, so all that is said of the official app below was read off players' public recordings of it, watched in a
+browser; no sound or picture of them was kept. What the player decided and each way the feature departs from the official
+app: PLANNED.md "Voice memories".
+
+### How near: 15 units, straight through the air
+
+From a recording of 110 finds with the phone beside the game (a player's, public). Forty of its map views were laid over
+the app's own map tiles (normalised cross-correlation, 0.85 to 0.98 for most), which gives each view's scale and the memory
+in it; Link's arrow was followed every quarter second. The sheet "Voice memory located." comes 0.3 to 4.3 s after the
+arrow's last move, whatever the arrow does: the official app looks on a timer of its own, and the 2.5 s beat of its sensor
+fits every one. So the radius of each find lies between how far Link was at the sheet and how far he was one beat before
+(his way taken as straight between the arrow's updates, 2.75 s apart). The finds on level ground with the map open:
+
+| Zelda | at the sheet | one beat before |     | Zelda | at the sheet | one beat before |
+|------:|-------------:|----------------:|-----|------:|-------------:|----------------:|
+|    40 |         11.4 |            16.1 |     |   126 |          9.4 |            23.9 |
+|    45 |         11.0 |            20.9 |     |   128 |         10.8 |            15.0 |
+|   113 |         13.6 |            19.3 |     |   132 |          7.2 |            15.9 |
+|   114 |         14.6 |            25.6 |     |   135 |          5.8 |            28.9 |
+|   117 |         11.7 |            27.1 |     |   148 |         13.3 |            26.2 |
+|   125 |          8.1 |            22.6 |     |       |              |                 |
+
+The farthest find was made at 14.6 and the nearest look without one at 15.0, each good to about a unit: 15. (This replaces
+the "10 to 22" of the first two memories read off a stream.) Finds that fit less well have their reason in the picture: 34
+and 78 while diving, 12 and 124 while climbing, 16 while the map was being zoomed, and those with the map just opened, whose
+sheet comes 1.5 to 5.7 s later. One has none: Zelda 120, within 15 for about 7 s before it was found.
+
+**Height counts.** In the same recording Zelda 4, 45 above Zelda 5, is not found with it; Zelda 10, 130 above Zelda 9, is found
+only after an Ascend; and both dives find theirs near the ground. So the distance is the one through the air.
+
+**The app looks at Link's whole way.** The official app looks once a beat and can miss a place he runs past. The live readings
+come 4 to 13 ms apart, and between two of them the straight way is looked at (`voicememories.way_off`), unless it is longer
+than 60 units or a second (a travel, a load) or a loading screen is up. A look at every place takes 40 us; `Memories.seen`
+holds how far Link may go before anything can change, so a reading costs 1.1 us on average.
+
+### The sensor: a beat of 2.5 s, one pulse or two
+
+On the page "The sensor below will react when you get close to a voice memory", every 2.50 s: one pulse far, two of them 0.27
+to 0.33 s apart near. The step between them is at about 40 units (one pulse at 47 and 49, two at 33 to 39). Players'
+"stronger and more frequent" is that second pulse; the beat does not change. The page says "Searching for voice memory..." in
+both states and "Voice memory detected nearby." for the last 0.3 to 1.1 s before some finds. Single pulses are still heard 140
+units from any memory, and no recording shows a silent sensor that is on, so the reach of 200 units is the app's own choice.
+
+The official pulse, near 2,320 Hz, is in no file here. In its place stand the game's own Shrine Sensor sounds, from the
+player's copy (`Sound/Resource/Stream/Sys_Item_PuruaSensor_Low`, `_Mid`, `_High`): Low for one pulse, High for two, Mid when
+one is found. They are BWAV files with Nintendo's DSP-ADPCM, decoded by `app/bwav.py`, whose docstring has the format
+(`spike/test_bwav.py`: samples worked out by hand from the format's rule).
+
+The sensor's picture is the game's HUD Shrine Sensor (layout `EnvironmentInfo_00`): a disc 63 across with the icon's parts at
+48 (`SeekSensor_00^s`, its arcs `_01` to `_03`) in gold (217, 190, 0), and the wave `G_Beam^s`: size 64 at frame 2, 88 at
+10, 99 at 40; opaque to frame 16, gone at 24.
+
+### The places
+
+Zelda Wiki and Zelda Dungeon each list all 240 with the coordinates of the game's HUD (`spike/voice_places.tsv`); written down
+apart, they agree within 14.3 units across, median 4.2, but for three slips (Rauru 2 and 14, Zelda 123), each settled by the
+other list and the ground (`spike/voice_merge.py SLIPS`). A place is the middle of the two. Its height is the listed one plus
+105.5 (the HUD's zero; the median against the game's ground is 105.5, 105.3 and 104.0 for Rauru, Zelda and Kohga), or the
+ground's own where the two are within 3 units; for 84 the map's ground is not what one stands on (caves, buildings, an
+island's upper floor). Of the 35 the recording above shows on its map, the official icons stand within about 6 units of
+these, on the whole 0.4 east and 3 south. The titles are in the game's 15 languages: 2,876 different ones
+(compared without accents, signs and spaces), none shared by two memories.
+
+### Checked on the running game
+
+With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
+- **The map's name** (`Live.map_name`) is `MainField` on the surface, in the sky and in the Depths; inside a shrine it is the
+  shrine's own (`Dungeon005`), whose coordinates are its own too, and there the sensor is silent.
+- **The sensor:** 666 readings of a tour through the three layers all agree with the distances worked out from the places. Walking
+  up to Kohga 1: one pulse at 44.3 and 40.9 units, two from 36.3, found inside 15.
+- **22 places gone to** (7 of Zelda's, 8 of Rauru's, 7 of Kohga's), by fast travel and then on foot: all found. For 17 of them the
+  distance at the find was read off: 10.5 to 14.9 units. At 15 of those 17 Link then stood within 1.4 units of the listed
+  height. Zelda 14 is 4 above the ground beside it (the fountain of Castle Town). Zelda 67 is 9 below the ground of Lookout
+  Landing, likely in the shelter there, and was found from above. Zelda 149 is up on the Great Deku Tree: 16 below it the
+  sensor says near, and an Ascend from there leads to it; the game's own files have a start position for Link 1.2 units
+  from it (`StartPos` in `F-2_Dynamic`, 430.0, 268.2, -2146.7).
+- **In a temple or the Castle** a memory is on that one's own map and floor (`dungeonmaps`): Rauru 19 and 27, Kohga 28, Zelda 8 to 13.
+- **The beat** is 2.50 s to the millisecond while Link stands still, and only one of the two windows chimes.
+- **What leaves the speakers**, read off Windows' output meter with the app's volume at 3%: chimes 0.0038 (Low), 0.0034 (Mid) and
+  0.0028 (High), a memory 0.026, the same with the window minimised.
+
+### The player's sound files
+
+- **Which memory a file is** (`voicefiles.Matcher`): by the narrator and number in its name or its folders', or by its title in
+  any of the languages. A name that is a title and nothing else is that memory, whatever number stands with it (an album's
+  track number runs on through the three narrators). All 240 in the 15 languages under four ways of naming: none
+  wrong or unsure, 1.0 s. A full set whose names say nothing is taken in its order only after the player agrees.
+- **What is in it** is the page's to say, as only the window's own player knows what it can play. The sound is read once at the
+  import: its level every 0.02 s; where someone speaks (28 dB under the loud moments, and 6 dB over the quiet ones); and
+  its shape for the time line. A whole file decodes to 20 MB of memory a minute, so an MP3 is read in 4 MB pieces cut
+  between its frames, and other kinds over 40 minutes are only played.
+- **One long recording** is cut at its n - 1 longest pauses, n the narrator's count or the span in its name, and only where the
+  shortest of them is 1.25 times the longest pause left inside a memory (or 1 s, with none left). A part of an MP3 is
+  stored as a file of its own: a player finds a moment in a long MP3 only roughly.
+- **The words**: a .srt, .vtt, .lrc or .txt named as the sound; one text with many memories, each under its title, works too.
+  Plain text is given its times: the time someone speaks is shared out by letters, then each border between two lines is
+  put on the pause that fits best (`voiceplay.js voiceTimes`). That is an estimate, and the page says so.
+
+### The subtitles, as the game writes the voice in the temples
+
+The Compact window's subtitles are the game's layout `MessageDungeon_00` and its animation `In` (30 frames a second;
+`UI/LayoutArchive/Common.Product.140.Nin_NX_NVN.blarc.zs`), at half its size:
+- the text (132, 250, 234), clear at frame 10 and full from 50 to 160, gone at 190, with shades in (12, 64, 0), slowly growing to
+  1.1 over 270 frames;
+- a white flash as it comes and goes (`P_OverRay_00`: 0 at frame 2, full at 22, 80 of 255 from 42 to 140, full at 160, 0 at 210),
+  and a light (0, 195, 149) through a drifting cloud (`Kumo64_00^r`);
+- behind it the shade `MessageSh_00^s` (a quarter of 443 x 223, mirrored) in (0, 166, 163), and nine ancient letters of the
+  fourteen `Ancient2_*` in (0, 193, 106) with a glow, drawn at random each time; going out they grow to 1.16.
+
+Lines come faster than the game's (0.5 s in place of 1.3), as spoken lines follow each other every few seconds. The game's
+fonts are kept for the Latin scripts (`importer.FONT_RANGES`): Japanese, Korean, Russian and Chinese words are drawn in
+Windows' own font.
+
+### Two windows, and a window behind the game
+
+- **One of them sounds.** What plays is one record in the windows' shared storage, and the window whose name stands in it sounds.
+  At a `storage` event a window reads what stands there now, not what the event brought: of two written at the same moment
+  Chromium tells each window of the other's, and by that both would fall silent. A second key says which window chimes.
+- **A minimised window holds its first sound back** (WebView2 159, 2026-12-23): in a window that is hidden and has played nothing
+  since it opened, the browser puts off loading any sound file until the window is shown (it stays at `loadstart`). Behind
+  another window it plays either way (WebView2 calls a covered window visible). The chimes are not files of an `<audio>` and
+  sound at once. A muted tenth of a second played while the window was seen lifts it, but only in a window seen for about
+  a second: minimised sooner, as when the player goes straight into the game, the browser stops the muted file and the next
+  memory found stays silent (seen in the packaged program). A live stream has nothing to load: an `<audio>` with an
+  AudioContext's `createMediaStreamDestination()` plays within 1 ms, muted, in a window never seen, and after it a file
+  plays 51 to 67 ms after it is asked for. So the page plays such a silent stream once, as soon as the player has sounds
+  (`voiceplay.js voiceWake`); checked with the program minimised at its start.
+- Sound without a click needs `--autoplay-policy=no-user-gesture-required` (`totknotes.SOUND_ARGS`): the browser's rule is
+  that a page makes none until it has been clicked.

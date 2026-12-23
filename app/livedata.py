@@ -17,6 +17,7 @@ import levelsensor  # noqa: E402
 import livegame  # noqa: E402
 import mapmarks  # noqa: E402
 import savefields  # noqa: E402
+import voicememories  # noqa: E402
 
 
 def dragons_sample():
@@ -64,7 +65,7 @@ class LiveFeed:
                     self.running = False
                     return
             try:
-                sample = live_sample()
+                sample = live_sample(True)
             except Exception as e:      # a reading gone wrong must not stop every page's feed
                 # (logged once for each kind of error, so a failure that repeats every half second is seen in the
                 # log and the report without filling them)
@@ -1181,7 +1182,9 @@ def layer_now(pos, game_layer):
     return game_layer or mapmarks.ground_layer(pos)
 
 
-def live_sample():
+def live_sample(page=False):
+    """One reading of the running game, for the page. page: it goes to one (the stream, /api/live), and is not one the
+    server makes for itself."""
     with livegame.LIVE_LOCK:
         if livegame.LIVE.proc is not None or appstate.STATE and appstate.STATE.played is not None:
             _slow('save', played_check)
@@ -1253,4 +1256,11 @@ def live_sample():
     # apart, on which the page asks for them at once (web/stamps.js noteMarks). After LIVE_LOCK: the marks' reader takes
     # its own lock and then LIVE_LOCK (by the fields' names, mapmarks.named_marks), as /api/marks does.
     sample['marks'] = _slow('marks', mapmarks.marks_version, None, MOMENT_PERIOD) if sample['running'] else None
+    # The voice memories (voicememories.py): [what their sensor says for where Link is, or None while it is off; the
+    # version of what is found]. At every reading, as his whole way is looked at and not only where he is now and then.
+    # (With the game closed too: both windows learn from it that a memory was given its sound, or the switch turned.)
+    # Only a reading that goes to a page: one found by a reading no page hears of, as the first one the server makes at its
+    # start, would be found without its sheet and its sound.
+    sample['voice'] = health._try('voice', lambda: voicememories.MEMORIES.note(
+        pos, sample['map'], bool(load and load.get('on')))) if page else None
     return sample
