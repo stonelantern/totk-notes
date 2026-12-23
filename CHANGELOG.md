@@ -3,7 +3,7 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased
+## 1.4.1 (2026-12-22)
 
 - **A slow start no longer stops the map:** when the map's own files came slowly (both windows opening while the
   computer was busy), the map could stop with "The map's data did not load: COMPACT is not defined" (or another name).

@@ -277,15 +277,25 @@ player adds fixes and features.
       clears the tiles decoded before, once (`firstrun.TILES_VERSION` 2). `spike/test_tileclean.py` (34 planted bugs
       caught). Zooms 2 and 3 are as they were: not asked for, and their tiles are not whole numbers of blocks. DONE: seen
       by the player in the app the same day ("Looks right").
-6. **1.4.1:** fixes only. A slow start no longer stops the map (2026-12-22): with a page script slow to come, `main()`,
-   which runs as main.js loads, reached names of the 16 scripts after it, and the page stopped on "The map's data did
-   not load: COMPACT is not defined" (also errors in frames and in the live stream's handler). It now waits for them
-   (`main.js pageReady`; a script that never comes ends on the card after a minute instead of a page that never fills),
-   and what a frame reaches in a later script is behind `typeof`. BUILT 2026-12-22 and checked on the real page with
-   every script after main.js held back (`spike/loadorder.py`: the card and every error gone, back with the wait
-   removed), `spike/test_loadorder.js` (12 planted bugs caught), reviewed. With it, the build's artifact
-   actions on Node.js 24 (upload v7, download v8): the release job's download runs first at this tag. Waits for its
-   release.
+6. **1.4.1, released 2026-12-22:** a slow start's fix, and the game's program named in the Status tab and the report.
+   a. A slow start no longer stops the map (2026-12-22): with a page script slow to come, `main()`, which runs as
+      main.js loads, reached names of the 16 scripts after it, and the page stopped on "The map's data did not load:
+      COMPACT is not defined" (also errors in frames and in the live stream's handler). It now waits for them
+      (`main.js pageReady`; a script that never comes ends on the card after a minute instead of a page that never
+      fills), and what a frame reaches in a later script is behind `typeof`. DONE 2026-12-22, checked on the real
+      page with every script after main.js held back (`spike/loadorder.py`: the card and every error gone, back
+      with the wait removed), `spike/test_loadorder.js` (12 planted bugs caught), reviewed.
+   b. The recomp's kit and the program that runs (the player chose it for 1.4.1, 2026-12-22): the recomp folder's
+      `VERSION` names the kit that builds the game's program from the player's game, and unpacking a newer recomp
+      does not build `totk.exe` again until its setup runs (this PC's was built by 0.2.8+f469c5a on 2026-11-01 and
+      ran under the kits 0.4.0, 0.5.2 and 0.5.3: docs/RESEARCH.md "The recomp's VERSION and the program that
+      runs"). The Status tab's Game row names the program, its date and the release that built it, and says when the
+      recomp was updated without building it again; the report adds the program's size, date and SHA-256, the
+      release written in it, the setup's record (`totk-install.json`) and whether the program is that build, the
+      version files and the DLLs beside it (`health.program_build`, `game_note`; `gamereport.program_report`).
+      DONE 2026-12-22, `spike/test_recompbuild.py`, reviewed (its findings fixed).
+   With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download runs
+   first at this tag.
 7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). What is known, the plan and what is left to measure: "Voice memories" below.
 8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
@@ -352,6 +362,10 @@ move, the Daily Bonus.
   (84e4fa04...4eb8) never seen; `armwatch.dll` (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as on
   2026-12-18. The packaging is unchanged since 1.3.0 (build.py, requirements.txt), so no upload is due for this release;
   one is still due before the app is promoted.
+- 1.4.1 (2026-12-22), from main at the tag v1.4.1: a slow start's fix (item 6 a) and the game's program named in the
+  Status tab and the report (b). Checked by run_tests.py (80 of 80), pyflakes, the reviewer on each piece (its findings
+  fixed) and update_e2e.py from a 1.4.0 build (built from its tag; every check). The first start after the update
+  builds nothing again (firstrun's VERSION, STEP_VERSIONS and TILES_VERSION are 1.4.0's).
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 

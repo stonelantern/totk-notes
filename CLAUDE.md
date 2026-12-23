@@ -1,6 +1,6 @@
 # TotK Notes: working notes for Claude
 
-A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.5.3 since 2026-12-14, 0.5.2 since 2026-12-05: the folder's `VERSION`, its kit for building the game's program; the program, totk.exe, is still the build of 2026-11-01, the same file under both, so every check since ran on one program (docs/RESEARCH.md "Game versions", end); `assume_focus` 1 by default since 0.5.2; fast travel run on it with the player 2026-12-07; before, 0.4.0 since 2026-11-10, every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
+A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.5.3 since 2026-12-14, 0.5.2 since 2026-12-05: the folder's `VERSION`, its kit for building the game's program; the program, totk.exe, is still the one the recomp's 0.2.8+f469c5a built on 2026-11-01, the same file under the kits 0.4.0, 0.5.2 and 0.5.3, so every check since ran on one program (docs/RESEARCH.md "The recomp's VERSION and the program that runs", at the end of "Game versions"); `assume_focus` 1 by default since 0.5.2; fast travel run on it with the player 2026-12-07; before, 0.4.0 since 2026-11-10, every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
 spirit of Nintendo's Zelda Notes. It also works with UltraTears (its own folder, `UltraTears.exe`,
 main at 0x800000000): `app/totkfmt.py` GAMES holds both folder layouts; saves and live data follow the one running. Read this first; read `docs/RESEARCH.md` (the full technical record: formats, offsets,
 how each thing was found) only for the section you need, and `PLANNED.md` for the backlog and measured performance.
@@ -289,9 +289,9 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
 
 ## Where things stand (2026-12-22)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
-  first, the stamina wheel) and 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
-  sharp). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.4.1, a slow start's
-  fix, built; then 1.5.0, voice memories; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
+  sharp) and 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab). What is open, next and
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds
