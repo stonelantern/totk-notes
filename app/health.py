@@ -1,5 +1,6 @@
 """Which live features work on the running game (the Status tab's list, live_health), what went wrong
 with a reading (note_failure, kept for the report), and the experimental version's guide."""
+import calendar
 import json
 import math
 import os
@@ -247,27 +248,158 @@ GUIDE_VERSION = 1
 # Nothing offline can prove who made a folder (a copy of those files would pass), so the check asks for the installer
 # besides the game's code being the measured 1.4.3 (the build id, `found == 'same'`), the program totk.exe and the
 # folder's layout: a recomp that only runs the same game, with another folder layout, is experimental until its own row
-# is made. The recomp's release number does not matter (asked 2026-11-14): its VERSION file ("0.4.0+7a37fc3c") is only
-# shown in the report, for finding a problem.
+# is made. The recomp's release number does not matter (asked 2026-11-14): it is only shown (the status list's Game row,
+# the report), for finding a problem.
+#
+# The recomp's folder is a kit that builds the game's program from the player's own game, and its VERSION file names
+# the kit, not always the program that runs (docs/RESEARCH.md "Game versions", "The recomp's VERSION and the program
+# that runs", 2026-12-22). A release unpacked into the game's folder has VERSION at the top; a release's setup also
+# copies itself into build-kit/ (the recomp's installer/layout.py KIT), whose VERSION is read where the top has none.
 RECOMP_VERSION = re.compile(r'^\d+\.\d+\.\d+(\+[0-9a-f]{6,40})?$')
+KIT_FILES = ('VERSION', os.path.join('build-kit', 'VERSION'))
 
 
 _RECOMP_SEEN = {}
 
 
+def kit_versions(folder):
+    """The recomp's kit in folder: [(file, version text, the file's time)] for each of KIT_FILES that holds a version
+    ("0.4.0+7a37fc3c"); a file that holds anything else (an installer that is not totk-pc-recomp's) is left out. Each
+    file is read again only when its time or size changes."""
+    out = []
+    for name in KIT_FILES if folder else ():
+        p = os.path.join(folder, name)
+        try:
+            st = os.stat(p)
+            stamp = (st.st_mtime_ns, st.st_size)
+            if _RECOMP_SEEN.get(p, (None, None))[0] != stamp:
+                with open(p, encoding='utf8', errors='replace') as f:
+                    text = f.read(200).strip()
+                _RECOMP_SEEN[p] = (stamp, text if RECOMP_VERSION.match(text) else None)
+        except (OSError, TypeError):
+            continue
+        if _RECOMP_SEEN[p][1]:
+            out.append((name, _RECOMP_SEEN[p][1], st.st_mtime))
+    return out
+
+
 def recomp_version(folder):
-    """The recomp's own version text ("0.4.0+7a37fc3c") from the VERSION file in folder, or None when the folder has no
-    such file, or it holds anything else (an installer that is not totk-pc-recomp's, a loose-file port)."""
+    """The recomp's kit's version text ("0.4.0+7a37fc3c"; kit_versions, the folder's own file first), or None when the
+    folder has no such file (a loose-file port, UltraTears)."""
+    kits = kit_versions(folder)
+    return kits[0][1] if kits else None
+
+
+# What the recomp's setup built, in its own record (totk-install.json; the recomp's installer/state.py, format 1): each
+# step's release and finish time, and the compile step's SHA-256 of the program and CPU level. The compile step's
+# fingerprint holds the release (installer/steps.py Compile.key: the build writes VERSION into totk.exe, build_game.py
+# rt_port_version), so every release's setup builds the program again: a program built by another release than the
+# kit's means the kit was replaced and its setup has not built the program since. On this PC (2026-12-22) VERSION reads
+# 0.5.3+63570a36 (written 2026-12-14) while totk.exe is 0.2.8+f469c5a's build of 2026-11-01, by its record and by the
+# release written in it; the 1.2.1 folder has no VERSION, and its record and program name 0.4.0+7a37fc3c.
+INSTALL_RECORD = 'totk-install.json'
+# A record is about the program file when the file was written while the setup's compile step ran: the step links the
+# program, copies it in (installer/steps.py replace_file keeps the link's time), hashes it, then records 'finished'
+# (whole seconds, UTC) and 'seconds' (the step's length, to a tenth). The margin is the coarsest file time of a Windows
+# file system (FAT's 2 s). Seen on this PC: both folders' programs written 0.15 s past their record's whole second
+# (the main recomp's step took 303.7 s). The report's SHA-256 is the exact check (gamereport.program_scan).
+FILE_TIME_STEP = 2.0
+_RECORDS = {}
+
+
+def install_record(folder):
+    """The recomp's record of the program its setup built (INSTALL_RECORD's compile step): {'release', 'finished'
+    (seconds since 1970, or None), 'seconds' (the step's length, or None), 'sha256', 'cpu', 'last' (the release whose
+    setup last finished here)}; None without a record; {'why'} for a file this app does not read (another format is not
+    guessed at). Read again only when the file's time or size changes: the status list asks every second."""
+    if not folder:
+        return None
+    p = os.path.join(folder, INSTALL_RECORD)
     try:
-        p = os.path.join(folder, 'VERSION')
-        stamp = os.stat(p).st_mtime
-        if _RECOMP_SEEN.get(folder, (None, None))[0] != stamp:
-            with open(p, encoding='utf8', errors='replace') as f:
-                text = f.read(200).strip()
-            _RECOMP_SEEN[folder] = (stamp, text if RECOMP_VERSION.match(text) else None)
-        return _RECOMP_SEEN[folder][1]
+        st = os.stat(p)
     except (OSError, TypeError):
         return None
+    stamp = (st.st_mtime_ns, st.st_size)
+    if _RECORDS.get(p, (None, None))[0] != stamp:
+        _RECORDS[p] = (stamp, _read_record(p))
+    return _RECORDS[p][1]
+
+
+def _read_record(p):
+    def text(v):
+        return v.strip()[:80] if isinstance(v, str) and v.strip() else None
+    try:
+        with open(p, encoding='utf-8') as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        return {'why': f'unreadable ({type(e).__name__})'}
+    if not isinstance(data, dict) or data.get('format') != 1:
+        return {'why': f"format {data.get('format') if isinstance(data, dict) else 'unknown'}, this app reads 1"}
+    steps = data.get('steps')
+    step = steps.get('compile') if isinstance(steps, dict) else None
+    if not isinstance(step, dict) or not text(step.get('release')):
+        return {'why': 'it has no finished compile step'}
+    try:
+        finished = calendar.timegm(time.strptime(step.get('finished'), '%Y-%m-%dT%H:%M:%SZ'))
+    except (TypeError, ValueError):
+        finished = None
+    seconds = step.get('seconds')
+    return {'release': text(step['release']), 'finished': finished,
+            'seconds': float(seconds) if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) else None,
+            'sha256': text(step.get('exe_sha256')), 'cpu': text(step.get('cpu')), 'last': text(data.get('release'))}
+
+
+def record_fits(rec, mtime):
+    """Whether the program file written at mtime is the one rec's compile step wrote (see FILE_TIME_STEP)."""
+    if not rec or 'release' not in rec or rec['finished'] is None or rec['seconds'] is None:
+        return False
+    return rec['finished'] - rec['seconds'] - FILE_TIME_STEP <= mtime <= rec['finished'] + 1 + FILE_TIME_STEP
+
+
+def program_build(exe):
+    """The program of the game (exe: its path) and the recomp beside it, from the files' times and the recomp's own
+    files: {'name', 'size', 'mtime', 'kit': kit_versions' first or None, 'record': install_record's, 'built': the release
+    that built the program (the record's, when record_fits), 'behind': the kit is another release than the one that
+    built it, or, with no record to go by, a version file newer than the program}. None when exe cannot be read. Four
+    file times, and two small files kept by theirs: made for the status list every second (0.03 to 0.05 ms a call after
+    the first on this PC's three game folders, 2026-12-22)."""
+    try:
+        st = os.stat(exe)
+    except (OSError, TypeError, ValueError):
+        return None
+    folder = os.path.dirname(exe)
+    kits = kit_versions(folder)
+    kit = kits[0] if kits else None
+    rec = install_record(folder)
+    built = rec['release'] if record_fits(rec, st.st_mtime) else None
+    behind = kit is not None and (kit[1] != built if built else kit[2] > st.st_mtime)
+    return {'name': os.path.basename(exe), 'size': st.st_size, 'mtime': st.st_mtime, 'kit': kit, 'record': rec,
+            'built': built, 'behind': behind}
+
+
+def game_note(folder, exe):
+    """The status list's Game row: the game, its folder and the program that runs (program_build), with the recomp's
+    kit where it is another release than the program's."""
+    out = f"{(t.game_of(folder) or {}).get('name', 'Game')} in {folder}"
+    b = program_build(exe) if exe else None
+    if not b:
+        return out
+    day = time.strftime('%Y-%m-%d', time.localtime(b['mtime']))
+    kit, rec = b['kit'], b['record']
+    if b['built']:
+        out += f"; {b['name']} was built by the recomp's {b['built']} on {day}"
+        if b['behind']:
+            out += f": the recomp was updated to {kit[1]} without building it again (its setup does that)"
+    elif rec and 'release' in rec:
+        out += f"; {b['name']} of {day} is not the one the recomp's setup built ({rec['release']})"
+        if kit:
+            out += f"; the recomp's version file says {kit[1]}"
+    elif kit and b['behind']:
+        out += f"; {b['name']} of {day} is older than the recomp's version file ({kit[1]} of " \
+               f"{time.strftime('%Y-%m-%d', time.localtime(kit[2]))})"
+    else:
+        out += f"; {b['name']} of {day}" + (f"; the recomp's version file says {kit[1]}" if kit else '')
+    return out
 
 
 def is_official():
@@ -422,7 +554,7 @@ def live_health():
     import memprobe as mp
     exe = mp.exe_path(livegame.LIVE.pid) or ''
     if livegame.LIVE.folder:
-        row('game', 'Game', 'ok', f"{(t.game_of(livegame.LIVE.folder) or {}).get('name', 'Game')} in {livegame.LIVE.folder}")
+        row('game', 'Game', 'ok', game_note(livegame.LIVE.folder, exe))
     else:
         row('game', 'Game', 'bad', f"Running from a folder whose game files the app does not know ({os.path.dirname(exe)}); "
             f"the saves and the map shown are those of {appstate.game_root() or 'no game'}")

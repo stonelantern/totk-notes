@@ -2410,8 +2410,30 @@ LLVM and Python, the runtime's C sources in `runtime/`, a profile per game versi
 dated 2026-11-01, with the SHA-256 recorded under 0.5.2 (657aa4df...7c, "Closing the map the way the game does"), and
 the DLLs beside it (`SDL3.dll`, `libopus-0.dll`) are those of 2026-11-01 too (the kit's newer `SDL3.dll` waits in
 `bin/`). So every check of 0.5.2 and 0.5.3 ran on one program, whether its note says 0.5.2 (those of 2026-12-18 and
-2026-12-19 were written under 0.5.3) or 0.5.3; and `VERSION`, which the status list and the report show
-(`health.recomp_version`), names the kit, not always the program that runs.
+2026-12-19 were written under 0.5.3) or 0.5.3; and `VERSION` names the kit, not always the program that runs.
+The program's own build is said twice (read the same day). The setup's record beside it, `totk-install.json` (the
+recomp's `installer/state.py`, format 1: each step's release, finish time in whole UTC seconds and length; the compile
+step also the program's SHA-256 and, from 0.4.0 on, its CPU level), names 0.2.8+f469c5a for the compile step that
+finished at 2026-11-01T05:50:44Z after 303.7 s with the SHA-256 of the running totk.exe, and 0.2.8+f469c5a as the last
+release whose setup finished here; and the build writes the release into the program (`build_game.py`
+`rt_port_version`, after `rt_game_version`, 143 as a 32-bit word, and the default profile's path), where
+"0.2.8+f469c5a" stands at file offset 249,669,380. A setup run rewrites the record after each step it runs (the first
+is the check, which runs every time: `installer/runner.py run_steps`), and the record's file is of 2026-11-01: the
+folder's 0.4.0, 0.5.2 and 0.5.3 were its kit only, no setup has run in it since, and the program that ran in it since
+is 0.2.8+f469c5a's. The 1.2.1 folder (installed by 0.4.0 into a folder of its
+own) has no `VERSION`; its record and its program both name 0.4.0+7a37fc3c. The kit's compile step fingerprints the
+release (`installer/steps.py` `Compile.key`), so a release's setup always builds the program again: a program built by
+another release than `VERSION`'s means that release's setup has not run here, or not to its compile step. A setup
+also copies its release into `build-kit/` (`installer/layout.py` KIT), so a folder a later setup installed may have
+its `VERSION` only there.
+The app tells them apart since (`health.program_build` and `game_note`: the status list's Game row;
+`gamereport.program_report`: the report). The row takes the record's release when the program file was written while
+that compile step ran: from its finish less its length to the end of its whole second, give or take FAT's 2 s file
+times (both folders' programs were written 0.15 s past their record's second); file times and two small files kept by
+theirs, 0.03 ms a call. The report checks the program's SHA-256 against the record and reads the release written in
+it, in one pass over the 280 MB: 0.27 s, against 0.30 s unbuffered and 0.15 s from the file cache for the hash alone
+(a pattern that starts at the zero byte before the release took 0.96 s; it is looked for from its '+'), kept per
+file (path, size, time) for the run. `spike/test_recompbuild.py` checks it on made-up folders.
 
 ### Every marker's done flag, live (`gamedata.py read_many`, `server.py live_done`, 2026-11-06)
 The game's own copy of its save data also holds the Bools and Enums. Found by the same matching on the player's save

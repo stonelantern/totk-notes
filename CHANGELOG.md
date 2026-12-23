@@ -9,6 +9,13 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   computer was busy), the map could stop with "The map's data did not load: COMPACT is not defined" (or another name).
   It now starts its work once all of its files are there; what it asks the app for still goes out at once, and on a
   normal start the files are there already, or a hundredth of a second later.
+- **The Status tab and the report say which build of the game runs:** the recomp's version file names the recomp's own
+  files, the kit that builds the game from yours, and unpacking a newer recomp does not build the game again until its
+  setup runs. The Status tab's Game row now names the game's program, its date and the recomp release that built it,
+  and says when the recomp was updated without building it again. The report adds the program's size, date and
+  SHA-256, the release written in it, what the recomp's setup recorded building (and whether the program is that
+  build), the recomp's version files and the DLLs beside the program; with the game closed, the same of the program in
+  the game's folder.
 
 ## 1.4.0 (2026-12-22)
 

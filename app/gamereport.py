@@ -1,7 +1,9 @@
 """The Game setup panel's answers and the report (Status tab, Copy report): which game runs, its folders
 and programs, the saves chosen by hand, and everything the report carries to find a problem's cause."""
+import hashlib
 import os
 import platform
+import re
 import sys
 import threading
 import time
@@ -83,6 +85,104 @@ def played_report(st):
     return out
 
 
+# One pass over a program of the game for the report: its SHA-256 (checked against the recomp's record of what its setup
+# built, health.install_record) and the release the recomp's build writes into it (build_game.py rt_port_version: the
+# text after the game's version number, "0.2.8+f469c5a" in this PC's totk.exe, docs/RESEARCH.md "The recomp's VERSION
+# and the program that runs"). The release is looked for from its '+': a pattern that starts at the zero byte before
+# it took 0.96 s over the 280 MB program, where zero bytes are everywhere. Measured on this PC's totk.exe (NVMe drive,
+# 2026-12-22): the hash alone 0.30 s read from the disk unbuffered, 0.15 s from the file cache; the hash and the release
+# together 0.27 s. So it is made only for the report, once per program file (its path, size and time) in a run: never
+# at start, nor for the status list, which asks every second.
+SCAN_CHUNK = 8 << 20
+RELEASE_TAIL = re.compile(rb'\+[0-9a-f]{6,40}\x00')
+RELEASE_HEAD = re.compile(rb'\x00(\d{1,4}\.\d{1,4}\.\d{1,4}(?:-dev)?)\Z')
+_SCANS = {}
+
+
+def program_scan(exe):
+    """{'sha256', 'releases': the release texts written in the program} for exe, or {'why'} when it cannot be read."""
+    try:
+        st = os.stat(exe)
+        key = (os.path.normcase(os.path.abspath(exe)), st.st_size, st.st_mtime_ns)
+        if key in _SCANS:
+            return _SCANS[key]
+        sha, found, tail = hashlib.sha256(), set(), b''
+        with open(exe, 'rb', buffering=0) as f:
+            while True:
+                chunk = f.read(SCAN_CHUNK)
+                if not chunk:
+                    break
+                sha.update(chunk)
+                # (the end of the chunk before is kept, so that a release cut by the chunks' border is found whole:
+                # the longest one the patterns take is 61 bytes with its zero bytes)
+                window = tail + chunk
+                for m in RELEASE_TAIL.finditer(window):
+                    head = RELEASE_HEAD.search(window, max(0, m.start() - 24), m.start())
+                    if head:
+                        found.add((head.group(1) + m.group()[:-1]).decode('ascii'))
+                tail = window[-64:]
+    except OSError as e:
+        return {'why': f'{type(e).__name__}: {e.strerror or e}'}
+    _SCANS[key] = {'sha256': sha.hexdigest(), 'releases': sorted(found)}
+    return _SCANS[key]
+
+
+def program_report(exe, what='program'):
+    """The report's lines on a program of the game (exe: its path) and the recomp beside it: its size, time and SHA-256,
+    the release written in it, the recomp's record of what its setup built, the kit's version files and the DLLs beside
+    it (docs/RESEARCH.md "The recomp's VERSION and the program that runs"). File names only: no path is added."""
+    def when(x):
+        return time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(x))
+    b = health.program_build(exe)
+    if b is None:
+        return [f'{what}: {os.path.basename(exe or "") or "unknown"}, could not be read']
+    scan = program_scan(exe)
+    line = f"{what}: {b['name']}, {b['size']:,} bytes, written {when(b['mtime'])}"
+    if 'why' in scan:
+        line += f"; its contents could not be read ({scan['why']})"
+    else:
+        line += f"; SHA-256 {scan['sha256']}; the recomp's release written in it: {', '.join(scan['releases']) or 'none'}"
+    out = [line]
+    rec = b['record']
+    if rec is None:
+        out.append(f"  the recomp's record of what its setup built ({health.INSTALL_RECORD}): none")
+    elif 'why' in rec:
+        out.append(f"  the recomp's record of what its setup built ({health.INSTALL_RECORD}): not read, {rec['why']}")
+    else:
+        fin = time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(rec['finished'])) if rec['finished'] is not None else 'unknown'
+        same = ('the program\'s SHA-256 is not known' if 'why' in scan or not rec['sha256']
+                else 'the program is that build (its SHA-256 is the record\'s)' if scan['sha256'] == rec['sha256'].lower()
+                else f"the program is not that build: the record's SHA-256 is {rec['sha256']}")
+        out.append(f"  the recomp's record ({health.INSTALL_RECORD}): its setup built the program with {rec['release']}, "
+                   f"finished {fin} after {rec['seconds']} s, CPU level {rec['cpu'] or 'not said'}; {same}; "
+                   f"the last setup to finish here: {rec['last'] or 'not said'}")
+    kits = health.kit_versions(os.path.dirname(exe))
+    out.append("  the recomp's kit: " + ('; '.join(f"{v} ({f.replace(os.sep, '/')}, written {when(m)})" for f, v, m in kits)
+                                          or 'no version file'))
+    # Which release built the program: the one written in it, else the record's where it is about this file.
+    own = scan.get('releases') or []
+    built = own[0] if len(own) == 1 else b['built']
+    if kits and built:
+        out.append("  the kit is the release that built the program" if kits[0][1] == built else
+                   "  the kit is another release than the one that built the program: the recomp was updated without "
+                   "building the program again (its setup does that)")
+    elif kits:
+        out.append(f"  the program is {'older' if b['behind'] else 'not older'} than the kit's version file")
+    dlls = []
+    try:
+        for e in os.scandir(os.path.dirname(exe) or '.'):
+            if e.name.lower().endswith('.dll') and e.is_file():
+                st = e.stat()
+                dlls.append((e.name, st.st_size, st.st_mtime))
+    except OSError as e:
+        out.append(f'  the DLLs beside it could not be listed ({type(e).__name__})')
+    dlls.sort(key=lambda d: d[0].lower())
+    if dlls:
+        out.append('  beside it: ' + '; '.join(f'{n}, {s:,} bytes, written {when(m)}' for n, s, m in dlls[:12])
+                   + (f'; and {len(dlls) - 12} more DLLs' if len(dlls) > 12 else ''))
+    return out
+
+
 def game_report():
     '''A text for the player to send when the app cannot read their game: what the app knows of it and of the running
     program (no paths outside the game's folders, no names of the player's).'''
@@ -124,8 +224,13 @@ def game_report():
     lines.append(f'attached: {livegame.LIVE.proc is not None}; build: {livegame.LIVE.build or livegame.LIVE.found}; blocked: {bool(livegame.LIVE.blocked)}')
     if livegame.LIVE.proc is not None:
         lines.append('version: ' + ("official (valentderah's totk-pc-recomp, game 1.4.3)" if health.is_official() else 'experimental'))
-        rv = health.recomp_version(livegame.LIVE.folder) if livegame.LIVE.folder else None
-        lines.append("recomp's own version file: " + (rv or "none"))
+        exe = mp.exe_path(livegame.LIVE.pid)
+        lines += program_report(exe, 'the program that runs') if exe else ['the program that runs: its file is not known']
+    else:
+        # (the game's own programs in its folder, as a report made with the game closed is one too)
+        for name in info['exes']:
+            if os.path.isfile(os.path.join(info['folder'], name)):
+                lines += program_report(os.path.join(info['folder'], name), "the game folder's program (not running)")
     if livegame.LIVE.loading is not None:
         lines += livegame.LIVE.loading.report()
         with livegame.LIVE_LOCK:
