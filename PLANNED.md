@@ -297,8 +297,8 @@ player adds fixes and features.
    With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download ran
    first at this tag, and made the draft.
 7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
-   issue 1). BUILT 2026-12-23, reviewed and checked on the running game, not released: it waits for the player's own test
-   with real sound files. What was decided, where it departs from the official app and what to test: "Voice memories" below.
+   issue 1). BUILT 2026-12-23, reviewed and checked on the running game, not released: it waits for the player's
+   choice of how the sound and the exact words come in, then for their own test with real sound files. What was decided, where it departs from the official app and what to test: "Voice memories" below.
 8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 9. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
@@ -384,7 +384,7 @@ reaches their places. None of it is in the game's files (1.4.3 looked through 20
 script of them: the player supplies the sound files. How the official app behaves, and where every number comes from:
 docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch 2 here).
 
-**Where it stands** (2026-12-23): BUILT, not released: it waits for the player's test ("Left" below). The places, the sensor and
+**Where it stands** (2026-12-23): BUILT, not released: it waits for the player's choice and test ("Left" below). The places, the sensor and
 the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, the page in `web/voice.js`, `voiceplay.js`
 and `voiceimport.js`. Seven tests, 494 planted bugs, all caught. Reviewed (24 findings, all fixed). Checked twice with the
 packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with the window in view, behind the
@@ -439,13 +439,22 @@ came to is in the app's log, in numbers.
 **Left:**
 - By the player, before the release: with their own sound files, how the sound, the chimes and the subtitles are in the app's two
   windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
-- For the player to decide (offered 2026-12-23): **subtitles the app writes itself from the player's sound**, as Nintendo's words cannot
-  ship with it. Tried on that recording with whisper.cpp (MIT; 9 MB) on this PC, 4 threads at low priority beside the game: its small
-  English model (190 MB) needs 5.4 s a memory, some 22 minutes for all 240; the base one (60 MB) 1.8 s, 7 minutes. The two differ in
-  24 of 1,068 words, mostly names (Zonai, Purah, Lanayru), which the game's own texts could put right. Its texts went through the
-  import as they are, and show well as plain text, whose lines the app puts on the pauses itself; its own timed lines are too long
-  to show (up to 453 letters). To settle: when it is downloaded and that the player is asked first, the other languages (the
-  models for them are as large), and a mark for words the app wrote.
+- For the player to decide (asked 2026-12-23: the words must be exactly what is said, and bringing it all in as easy as it can be):
+  **how the sound and the words come in**. The ways were compared and their parts tried; nothing of it is built:
+  - **Proposed: one drop, and the app does the rest.** A player's own video of the official app's screen holds the sound and the
+    exact words, as that app shows a memory's whole text while it plays (17 looked at; the longest scroll to their last line).
+    Windows' own text recognition (`Windows.Media.Ocr`, offline, through the `winrt` packages) misread 1 of 680 words on 12 pictures
+    of 720 lines ("OK" with a zero), and 38 of 13,298 on 241 made-up pages in the game's font. Five readings at different sizes held
+    the exact text of all 241; one check number per memory (never one per word) would pick it out and confirm it. At 480 lines 26 of
+    749 words differ, at 360 lines 158, so it needs 720 lines or more. The browser pane's engine gave the right sound and the right
+    pictures out of an MP4 and a WebM (45 ms a picture; a video of 6 seconds made for it): still to try in WebView2, and a long
+    video's sound must be read in pieces.
+  - **A memory known by its sound**, whatever the file's name, order or cut: 240 loudness curves (ten values a second, 24 KB in all)
+    found every memory in copies of the recording that were shuffled, without pauses, muffled, hissing and at 22 kbit/s: 0.74 alike
+    or more at the right place, 0.66 or less anywhere else, in 3 s. Not tried with anybody else's recording or another language.
+  - Not good enough: subtitles by speech recognition. The best models miss 1 to 2 words in 100 (published figures), so half of the
+    memories or more would have a mistake. Here whisper.cpp's small English model needed 5.4 s a memory, and it and the base one
+    differed in 24 of 1,068 words, mostly names.
 - An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they
   stand within about 6 units of ours).
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
