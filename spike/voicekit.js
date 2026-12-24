@@ -1,6 +1,6 @@
 // A made-up browser for the voice memories' page code (spike/test_voicepage.js, test_voiceplay.js, test_voiceimport.js): one
-// or two windows running the shipped voice.js, voiceplay.js, voicemedia.js and voiceimport.js whole, on a clock of its own, so
-// that minutes of playing take no time and come out the same every run.
+// or two windows running the shipped voice.js, voiceplay.js, voicemedia.js, voiceimport.js and voicefix.js whole, on a clock of
+// its own, so that minutes of playing take no time and come out the same every run.
 //
 //   const pc = desk({ memories, sounds })             the clock, the server's answers and what the windows share
 //   const w = pc.open(); pc.open({ compact: true })   a window: w('an expression') is what is in it now
@@ -200,7 +200,7 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
     const listen = (kind, fn) => { (handlers[kind] = handlers[kind] || []).push(fn); };
     const mine = (fn, ms, every) => later(() => { if (w.up) fn(); }, ms, every);             // (of this window, while it is there)
     w.$('book').hidden = w.$('voicebar').hidden = true;            // (as index.html has them)
-    page = loadPage(['voice.js', 'voiceplay.js', 'voicemedia.js', 'voiceimport.js'], {
+    page = loadPage(['voice.js', 'voiceplay.js', 'voicemedia.js', 'voiceimport.js', 'voicefix.js'], {
       COMPACT: compact, $: w.$, document: { querySelector: () => null, querySelectorAll: () => [], addEventListener: listen, createElement: element, get visibilityState() { return w.hidden ? 'hidden' : 'visible'; } },
       addEventListener: listen, localStorage: storage(w), Audio: sound(w, mine), Intl, URLSearchParams, btoa, navigator: {}, Image: class { set src(url) { w.pictures.push(url); } }, File: class {},
       canvas: { addEventListener: (kind, fn) => listen(`map ${kind}`, fn) }, drag: null,

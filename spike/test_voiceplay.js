@@ -1,7 +1,8 @@
 // Checks the playing of a voice memory (app/web/voiceplay.js), and the sensor's beat, in one window and in the app's two at once, on a made-up browser
 // (voicekit.js): a memory found shows its sheet and then plays by itself, in one window only; several found at once take
 // their turn; every button works in either window and never leaves both sounding; one that cannot be played says so; the listening journey goes from one to the next and
-// ends when the player moves the map. And its words: a text cut into lines, when each is said, and the line shown.
+// ends when the player moves the map; one that was cut out of a longer file is played from its start to its end within it. And its words: a text cut into
+// lines, when each is said, and the line shown.
 //
 //   node spike/test_voiceplay.js        (spike/run_tests.py runs it with the others)
 'use strict';
@@ -54,6 +55,54 @@ async function oneWindow() {
   bar.hover = false;
   await pc.run(8500);
   check('... and else goes too', bar.hidden);
+}
+
+// A memory cut out of a recording lies in a file that is a little longer at both ends: here from its 4th second to its 14th, of 18.
+async function inside() {
+  const pc = desk({ memories: [M('Zelda', 1, { found: 1, sound: 1 }), M('Zelda', 2, { found: 1, sound: 1 })], sounds: { 'zelda-1': { length: 18, about: { long: 10, from: 4, to: 14 } }, 'zelda-2': { length: 6 } } });
+  const w = pc.open(), o = pc.open({ compact: true });
+  await pc.run(500);
+  w('voicePress')('zelda-1');
+  await pc.run(3000);
+  const since = (pc.t - w.audio.sounding.from) / 1000;
+  check('a memory within its file: it begins where the memory does', w.audio.sounding.at === 4 && near(w('voiceAt()'), since, 0.05) && near(o('voiceAt()'), since, 0.1), [w.audio.sounding, w('voiceAt()'), o('voiceAt()')]);
+  w('voicePress')('zelda-1');
+  await pc.run(500);
+  const at = w('voiceAt()');
+  check('... stopped: where it is in the memory, not in the file', near(at, since, 0.1) && near(pc.heard[0].till, 4 + at, 0.02) && near(o('voiceAt()'), at, 0.02), [at, pc.heard]);
+  w('voicePress')('zelda-1');
+  await pc.run(20000);
+  check('... and on from there, to the memory\'s end and no further', pc.heard.length === 2 && near(pc.heard[1].at, 4 + at, 0.02) && near(pc.heard[1].till, 14, 0.06) && w('vnow').done && w('vnow').at === 0 && !w('vnow').on, [pc.heard, w('vnow')]);
+  pc.heard.length = 0;
+  w('voiceTo')('zelda-1', 8);
+  w('voicePress')('zelda-1');
+  await pc.run(1000);
+  w.audio.pause();                                     // (a media key)
+  await pc.run(100);
+  check('... from a place in it, and stopped from outside', near(pc.heard[0].at, 12, 0.01) && near(w('vnow').at, pc.heard[0].till - 4, 0.02) && !w('vnow').on, [pc.heard, w('vnow')]);
+  await pc.run(8000);
+  check('... which stays so', pc.heard.length === 1 && !w('vnow').done && !w('vnow').on, w('vnow'));
+  w.audio.currentTime = 14;                            // (and moved on to its very end while it is silent)
+  await pc.run(3000);
+  check('... silent, it does not come to its end', !w('vnow').done && !w('vnow').on, w('vnow'));
+  // Its sound stands still for two seconds on the way, as while a file is being fetched.
+  pc.heard.length = 0;
+  w('voiceTo')('zelda-1', 0);
+  w('voicePress')('zelda-1');
+  await pc.run(3000);
+  w.audio.sounding.from += 2000;
+  await pc.run(20000);
+  check('it stood still for two seconds: heard to its end all the same', pc.heard.length === 1 && near(pc.heard[0].till, 14, 0.06) && w('vnow').done, [pc.heard, w('vnow')]);
+  pc.heard.length = 0;
+  w('voiceJourney')(['zelda-1', 'zelda-2']);
+  await pc.run(40000);
+  check('... in a journey: the next one after its end', ids(pc.heard) === 'zelda-1 zelda-2' && pc.heard[0].at === 4 && near(pc.heard[0].till, 14, 0.06) && pc.heard[1].at === 0 && near(pc.heard[1].till, 6, 0.02), pc.heard);
+  pc.heard.length = 0;
+  o('voicePress')('zelda-1');
+  await pc.run(4000);
+  o('voicePress')('zelda-2');
+  await pc.run(9000);
+  check('... another one begun meanwhile is not ended by it', ids(pc.heard) === 'zelda-1 zelda-2' && near(pc.heard[1].till, 6, 0.02), pc.heard);
 }
 
 async function several() {
@@ -825,7 +874,7 @@ function words() {
     const part = () => ({ dataset: {}, textContent: '', innerHTML: '', title: '', style: { setProperty() {} }, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [] }), parts = {};
     const el = { ...part(), dataset: { vpid: 'zelda-1' }, querySelector: (q) => (q === '.vpline' ? null : (parts[q] = parts[q] || part())) };
     const v = desk({ memories: [M('Zelda', 1)], feed: 0 }).open({ document: { querySelector: () => null, querySelectorAll: (q) => (q === '.vp' ? [el] : []), addEventListener() {}, createElement: () => part(), visibilityState: 'visible' } });
-    v('voiceSounds').set('zelda-1', { key: 'k', shape: '', long: 5, exact, words: { timed }, lines: [[0, 1, 'a']] });
+    v('voiceSounds').set('zelda-1', { key: 'k', shown: 'k', shape: '', long: 5, exact, words: { timed }, lines: [[0, 1, 'a']] });
     v('voiceFill')();
     return parts['.vptext'].title;
   };
@@ -834,8 +883,22 @@ function words() {
     [[true, true], [null, true], [false, true], [true, false], [false, false]].map((x) => over(...x)));
 }
 
+// A memory put right by hand (voicefix.js) has the same file as before: what the page shows of it is drawn anew all the same.
+async function mended() {
+  const part = () => ({ dataset: {}, textContent: '', innerHTML: '', title: '', scrollTop: 0, style: { setProperty() {} }, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [] }), parts = {};
+  const el = { ...part(), dataset: { vpid: 'zelda-1' }, querySelector: (q) => (q === '.vpline' ? null : (parts[q] = parts[q] || part())) };
+  const said = (s) => ({ timed: true, text: s, lines: [[0, 5, s]] }), about = { long: 10, words: said('A lime'), exact: false };
+  const pc = desk({ memories: [M('Zelda', 1)], sounds: { 'zelda-1': { length: 10, about } } });
+  const w = pc.open({ document: { querySelector: () => null, querySelectorAll: (q) => (q === '.vp' ? [el] : []), addEventListener() {}, createElement: () => part(), visibilityState: 'visible' } });
+  const shown = async () => { await pc.run(500); w('voiceFill')(); await pc.run(100); w('voiceFill')(); return [parts['.vptext'].innerHTML.replace(/<[^>]*>/g, ''), parts['.vptext'].title]; };
+  const before = await shown();
+  pc.news(() => Object.assign(about, { words: said('A line'), exact: true }));
+  const now = await shown();
+  check('put right by hand: its words on the page are the new ones, though its file is the same', JSON.stringify([before, now]) === JSON.stringify([['A lime', 'Something in these words is not as the memory has it'], ['A line', '']]), [before, now]);
+}
+
 (async () => {
   words();
-  for (const part of [oneWindow, several, buttons, slow, minimised, twoWindows, sensor, journey]) await part();
+  for (const part of [mended, oneWindow, inside, several, buttons, slow, minimised, twoWindows, sensor, journey]) await part();
   done();
 })();

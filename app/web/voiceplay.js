@@ -22,6 +22,7 @@ const voiceOwn = () => !!vnow && vnow.win === VOICE_WIN;
 // (a pause of the page's own is told from one that comes from outside: a media key, a headset taken off)
 let voiceHushed = 0;
 function voiceHush() {
+  clearTimeout(voiceEnd);
   if (voiceAudio.paused) return;
   voiceHushed++;
   voiceAudio.pause();
@@ -68,7 +69,7 @@ function voiceAt() {
   if (!vnow) return 0;
   const about = voiceSounds.get(vnow.id);
   const at = voiceOwn() && vnow.on && about && voiceAudio.dataset.key === about.key && !voiceAudio.paused
-    ? voiceAudio.currentTime : vnow.at + (vnow.on ? (Date.now() - vnow.t) / 1000 : 0);
+    ? voiceAudio.currentTime - about.from : vnow.at + (vnow.on ? (Date.now() - vnow.t) / 1000 : 0);
   return Math.max(0, Math.min(at, vnow.long || Infinity));
 }
 // Whether one is being told now, in either window. (A window that is gone without a word leaves its record behind: over once
@@ -82,12 +83,27 @@ function voiceAbout(id) {
   if (voiceSounds.has(id)) return Promise.resolve(voiceSounds.get(id));
   if (!voiceAsked.has(id)) {
     voiceAsked.set(id, getJSON(`/api/voice/about?id=${id}`).then((a) => {
+      a.shown = JSON.stringify([a.key, a.from, a.to, a.words, a.exact]);          // (what the player's look goes by: a memory put right has the same file)
+      a.from = a.from || 0;
       a.lines = voiceLines(a);
       voiceSounds.set(id, a);
       return a;
     }).catch(() => null).finally(() => voiceAsked.delete(id)));
   }
   return voiceAsked.get(id);
+}
+
+// A memory cut out of a recording lies in a file that is a little longer at both ends (from, to: where it is in it, so that its start
+// and end can be moved later on, voicefix.js): it ends before the file does, and the browser says so only at the file's end.
+let voiceEnd = 0;
+function voiceEndAt(till) {
+  clearTimeout(voiceEnd);
+  if (till == null) return;
+  const left = till - voiceAudio.currentTime;
+  voiceEnd = setTimeout(() => {
+    if (!voiceOwn() || !vnow.on || voiceAudio.paused) return;
+    if (voiceAudio.currentTime < till - 0.03) voiceEndAt(till); else voiceEnded();         // (it stood still meanwhile)
+  }, Math.max(10, left * 1000));
 }
 
 // Plays a memory from `at`; wait: so many seconds from now (a journey's way there). The buttons are voicePress and the rest.
@@ -114,13 +130,14 @@ async function voicePlay(id, at = 0, { trip = null, wait = 0 } = {}) {
       await ready;
       if (turn !== voiceTurn) return;
     }
-    if (about.long == null && Number.isFinite(voiceAudio.duration)) { about.long = voiceAudio.duration; about.lines = voiceLines(about); }
+    if (about.long == null && Number.isFinite(voiceAudio.duration)) { about.long = voiceAudio.duration - about.from; about.lines = voiceLines(about); }
     voiceAudio.volume = voicePrefs.vol;
-    voiceAudio.currentTime = at;
+    voiceAudio.currentTime = about.from + at;
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: v.title, artist: voiceNo(v), album: 'Voice memories' });
     if (!vnow.on) voiceNow({ ...vnow, on: true, at, asked: true, done: false });       // (slow to come, and taken for lost meanwhile)
     await voiceAudio.play();
     if (turn !== voiceTurn) return;
+    voiceEndAt(about.to);
     voiceNow({ ...vnow, on: true, at, long: about.long, asked: false });
   } catch (e) {
     if (turn !== voiceTurn) return;
@@ -166,7 +183,7 @@ voiceAudio.addEventListener('ended', () => { if (voiceOwn() && vnow.on) voiceEnd
 voiceAudio.addEventListener('pause', () => {
   if (voiceHushed) { voiceHushed--; return; }
   const about = voiceOwn() && vnow.on && !voiceAudio.ended && voiceSounds.get(vnow.id);
-  if (about) { voiceTurn++; voiceNow({ ...vnow, on: false, at: voiceAudio.currentTime }); }
+  if (about) { voiceTurn++; clearTimeout(voiceEnd); voiceNow({ ...vnow, on: false, at: voiceAudio.currentTime - about.from }); }
 });
 // Started from outside the page (the same keys, Windows' own player): as its play button is pressed, for a memory this window
 // has paused or told; anything else is not to sound here.
@@ -320,8 +337,8 @@ function voiceFill() {
     el.classList.toggle('now', mine);
     const long = about ? about.long : null, t = mine ? at : 0;
     el.style.setProperty('--p', long ? Math.min(1, t / long).toFixed(4) : 0);
-    if (about && el.dataset.key !== about.key) {
-      el.dataset.key = about.key;
+    if (about && el.dataset.key !== about.shown) {
+      el.dataset.key = about.shown;
       el.querySelector('.vpw').style.setProperty('--shape', voiceShape(about.shape));
       const all = el.querySelector('.vptext');
       if (all) {
@@ -375,15 +392,18 @@ function voiceShow() {
 
 // ---- the card of a memory's icon (card.js): the narrator's picture, the player, or that it has no sound yet
 
+const voiceEditHtml = (v) => `<a class="vedit" data-vfix="${v.id}" title="Change where it begins and ends, its words, and when each line is said">Edit</a>`;
 function voiceCardHtml(m) {
   const v = voice.byId.get(m.vid);
   if (!v) return '';
-  return `<div class="vcard"><img src="${voicePic(v.who, 'Icon')}" alt=""><span>${voiceNo(v)}</span></div>` +
-    (v.sound ? voicePlayerHtml(v.id) : `<div class="cfact">No sound file for this one yet.${COMPACT ? '' : ` <a data-vadd="${v.id}">Add one</a>`}</div>`);
+  const wants = COMPACT ? [] : voiceWants(v), said = wants.join('; ');
+  return `<div class="vcard"><img src="${voicePic(v.who, 'Icon')}" alt=""><span>${voiceNo(v)}</span>${v.sound && !COMPACT && !said ? voiceEditHtml(v) : ''}</div>` +
+    (v.sound ? voicePlayerHtml(v.id) + (said ? `<div class="cfact"><span class="vwarn">${escapeHtml(voiceSentence(said))}.</span> <a data-vfix="${v.id}">Put it right</a></div>` : '') : `<div class="cfact">No sound file for this one yet.${COMPACT ? '' : ` <a data-vadd="${v.id}">Add one</a>`}</div>`);
 }
 document.addEventListener('click', (e) => {
-  const a = e.target.closest('[data-vadd]');
-  if (a) voiceImportOpen(voice.byId.get(a.dataset.vadd));
+  const a = e.target.closest('[data-vadd], [data-vfix]');
+  if (a && a.dataset.vfix) voiceFixOpen(a.dataset.vfix);
+  else if (a) voiceImportOpen(voice.byId.get(a.dataset.vadd));
 });
 
 // ---- found
@@ -436,7 +456,7 @@ function voiceStay() {
 
 // ---- the bar over the map: what plays, wherever it was started from (not where the card or the book's page shows it)
 
-const voicePageOpen = () => book.view === 'voice' && !$('book').hidden && !voiceImporting();
+const voicePageOpen = () => book.view === 'voice' && !$('book').hidden && !voiceImporting() && !voiceFixing();
 function voiceBar() {
   const el = $('voicebar');
   if (vsheet.id && vsheet.ready && voiceTelling() && vsheet.id !== vnow.id) vsheet.id = null;
@@ -485,7 +505,7 @@ function voiceDock() {
   const v = vnow && voice.byId.get(vnow.id), key = v ? v.id : '';
   if (box.dataset.key === key) return;
   box.dataset.key = key;
-  box.innerHTML = v ? `<div class="vbwho"><span class="vface">${voiceFaceHtml(v.who)}</span><div><b>${escapeHtml(v.title)}</b><small>${escapeHtml(voiceNo(v))} · ${escapeHtml(regionOf(v))}</small></div></div>${voicePlayerHtml(v.id, true)}` : '';
+  box.innerHTML = v ? `<div class="vbwho"><span class="vface">${voiceFaceHtml(v.who)}</span><div><b>${escapeHtml(v.title)}</b><small>${escapeHtml(voiceNo(v))} · ${escapeHtml(regionOf(v))} · ${voiceEditHtml(v)}</small></div></div>${voicePlayerHtml(v.id, true)}` : '';
 }
 
 // ---- the listening journey: a narrator's memories in order, the map going to each place while it is told

@@ -4208,11 +4208,9 @@ In the MP3 the least is 0.93, in the film 0.95. In 340 minutes of speech that is
 that memory, and 0.73 to 0.8 is a perhaps, which its title or its words settle, or the player. All 84 minutes against all 240
 prints: 1.3 s.
 
-**A piece missing.** A recording begun too late or ended too early, or a memory stopped while it was told, still sounds like itself: with
-its first second gone 93 of the 240 are at 0.8 or more, with its last second gone 132, with its first two 19. So how long it is counts
-too, which the prints know: its place in the sound must not reach over an end of the file by more than 0.5 s, nor may what is said
-there be more than 1.2 s shorter (`voiceimport.js` VOICE_GONE; of 600 whole ones, 360 made bad on purpose among them, the shortest
-came out 1.0 s short). One that fails is said to lack a piece, and is not ticked where a sound of it is there already.
+**A piece missing.** A recording begun too late or ended too early, or a memory stopped while it was told, can still sound like itself:
+with its first second gone 93 of the 240 are at 0.8 or more, with its last second gone 132, with its first two 19. What is missing or
+wrong is told by laying the print along the sound piece by piece ("What is wrong with a sound, and where" below).
 
 **The words off a picture.** Windows' own text recognition (`Windows.Media.Ocr`, through the `winrt` packages; offline) reads the
 picture; the memory's text is the lines that begin at one left edge and stand evenly under each other. That part is read again at
@@ -4260,6 +4258,66 @@ beside a test server: 24 to 29 s (466 pictures), and 76 s with the hiss (1,367).
 then (2 of 3,392, and once 4 of 1,600; each after a second, the server never hears of it; the cause was not found, and a plain client
 making 16,800 never saw it). So the import's requests are asked again, up to three times, and asking twice changes nothing. A file's own
 length and bytes are asked for again as well: before that, one of many files could be called one that cannot be played.
+
+### What is wrong with a sound, and where
+
+The player asked (2026-12-24) that the app shows what is wrong with a recording, sound or words, so that it is easy to put right by hand.
+`voicecheck.compare` says for one memory [kind, at, long]: its start or end is missing, a piece of it is skipped, it stops and goes on, it
+is silent where the memory speaks, something else is heard, or it is another memory. The print is laid along the sound step by step by
+the cheapest way (dynamic programming): each step costs how far its loudness is off, a step left out costs less than one that does
+not fit, and every break costs as much as thirteen steps left out, so that only a real one is made. Then every step is compared with how loud
+this very sound usually is at that step: echo, hiss and music under all of it are its usual. It takes 12 to 54 ms a memory.
+
+Measured on the recording of all 240, each made bad on purpose at a place chosen by a fixed seed (2026-12-24):
+
+| What was done | Told, of 120 |
+|:--|--:|
+| the start missing for 0.5, 1, 2, 5 s | 120, 120, 120, 119 |
+| the end missing for as long | 120, 120, 120, 120 |
+| stopped for 0.5, 1, 2 s, then going on | 120, 120, 120 |
+| silent for 0.5, 1, 2 s while it goes on | 118, 119, 108 |
+| 0.5, 1, 2 s skipped | 114, 115, 105 |
+| a tone over it as loud as the voice, 0.7 and 1.5 s | 36, 107 |
+| a tone twice as loud, 1.5 s | 120 |
+
+Most of those not told as what they are lie a word or two from an end: all up to that end is then said to be missing. Places and lengths are
+right to a tenth of a second. The same 240 whole, in seven qualities (as they are; very quiet; in a room with echo and hiss; in a far one; their
+loudness levelled out; music 20 and 10 dB under the voice): nothing is said of any of the 1,680.
+
+**One that is not there whole is still known** (`voicecheck.find`). `voicematch.find` compares whole courses: of eight memories spoilt in a
+recording made for a trial it knew four and did not speak of the others. So where no whole one is, windows of 4 s of every print are
+looked for, and the print goes on from there both ways as long as that saves something. 1,200 memories spoilt in fifteen ways (cut to a
+half or a third, 2 or 5 s missing at the start, 3 at the end, stopped for 1.5 or 6 s, 2 or 5 s skipped, 2 s silent; halves in a room, a far
+one, with music, levelled out), eight to a recording and 1.5 s apart: 1,178 known surely, 12 perhaps, 10 not, none taken for another. Where they begin
+and end is right to 1.5 s in 1,092 of the 1,178; the others keep what lies past a long silence out, or a little of the next one in, and can be moved by
+hand. Speech that is no memory (the recording backwards, and its breaths shuffled, 40 minutes each; the first in a far room; the second
+levelled out): nothing in the first two, one place taken for a memory in the third, three perhaps in the fourth. The whole recording takes 1.2 s
+against all 240 instead of 1.1.
+
+**The words.** The code says only whether a whole text is right (one code for each memory, slow to try: the player's rule). What helps to find
+the mistake comes from elsewhere: every word of a memory's text that the game's own English texts never use is shown, those first and
+alone that are one of Windows' usual misreadings away from a word they do use. With one letter misread on purpose in one of the 240 texts, 718
+times in all, the word is pointed out in 712 (0.07 others beside it on the average). And all 240 begin with a capital letter and end with
+a sign, so that a text that does not has lost something there: the page says so (Zelda 58 of that film, whose last word it never shows). Whether a
+text is in English at all is told by the same words: of each memory's at least 0.91 are the game's, of the game's own texts in seven other
+languages at most 0.59.
+
+**Putting it right** (`web/voicefix.js`; the book's Voice Memories page, "N to put right", "Fix"; the import's list, "Put it right"). Each fault
+is a sentence with a place to hear it; the sound is a wave whose two ends can be dragged, moved by tenths and heard; where the recording has more
+of the memory than was taken one press takes that. For that a memory is cut out of a recording with up to 4 s more on both sides
+(`VOICE_SPARE`), and its entry says where in its file it begins and ends ("from", "to"); the times of its lines are the file's, so that moving an
+end moves none. Words are written and checked there, and the moment each line begins is set by pressing as it is heard: a press comes late, so the
+line begins where the voice last set in up to 0.8 s before it. A fault that is no fault can be called fine.
+Tried in a hidden browser on a scratch server (2026-12-24) with a recording of eight memories, six of them spoilt (the start or the end
+missing, a stop, a tone over the voice, a piece skipped, a silence): all eight found, each of the six with what was done to it and where to 0.3 s,
+nothing said of the two whole ones; kept, listed, opened, their ends dragged with a real mouse and put back by the one press. The film of all 240 in 33 s: no word of a fault in any sound, 239 texts right, one listed.
+
+**Another memory's sound under this one's name** (the player's file, or ends dragged onto the neighbour). Laid along a sound that is not its own a print still
+fits here and there, and `compare` alone then speaks of missing pieces: in 23 of 720 pairs of the recording's memories. So where something is
+wrong, the page's comparison (`voicefiles.heard`) also asks `find` which memory lies there: all 720 are then named as the one they are.
+Where the recording holds both, one after the other, the neighbour's stretch is named in 238 of 238, and the place of the wanted one is right in 237. The other
+way round, none of 1,600 spoilt memories is said to be another one, and of the 240 whole ones nothing is said. It takes 86 ms on the
+average, 350 at most.
 
 ### The subtitles, as the game writes the voice in the temples
 

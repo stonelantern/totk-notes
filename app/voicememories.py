@@ -255,7 +255,17 @@ class Memories:
             return {'ver': self.ver, 'on': self.data['on'], 'held': self.unread, 'aside': self.asides(), 'memories': [
                 {**m, 'found': found.get(m['id'], 0), **({'sound': 1} if m['id'] in sounds else {}),
                  **({'words': 1} if sounds.get(m['id'], {}).get('text') else {}),
-                 **({'exact': 1} if sounds.get(m['id'], {}).get('exact') else {})} for m in self.all]}
+                 **({'exact': 1} if sounds.get(m['id'], {}).get('exact') else {}), **self.looks(sounds.get(m['id'], {}))} for m in self.all]}
+
+    @staticmethod
+    def looks(sound):
+        """What the page marks a memory for, as something to put right: wrong, the kinds of what is wrong with its sound
+        (voicecheck.py), and unlike: its words are known not to be its own to the letter; or fine, where the player has said that it is
+        all right as it is."""
+        if sound.get('fine'):
+            return {'fine': 1}
+        wrong = [w[0] for w in sound.get('wrong') or ()]
+        return {**({'wrong': wrong} if wrong else {}), **({'unlike': 1} if sound.get('text') and sound.get('exact') is False else {})}
 
     def report(self):
         """The report's line (gamereport.game_report): numbers only, no names of the player's files."""

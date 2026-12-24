@@ -2,8 +2,9 @@
 narrator and number, by title in every language of the game, in albums, folders and sets without names), two files for one
 memory, the words beside a sound and those of many in one text, zips and folders, the copies kept and what is removed,
 the memories cut out of a film or a long recording, the titles in a film's pictures, which words are taken and whether they are
-right (the memories' own are made up here), several requests at once, and that nothing outside the app's own copies is ever touched. No sound is needed for any of
-it: the files are a few made-up bytes.
+right (the memories' own are made up here), a memory's own place in a file that holds more than it, what the player puts right by hand
+later, several requests at once, and that nothing outside the app's own copies is ever touched. No sound is needed for any of it: the
+files are a few made-up bytes (what is heard in one: test_voicecheck.py).
 
   test_voicefiles.py     runs every check; exit code 1 if one fails
 """
@@ -19,6 +20,7 @@ import numpy as np
 
 from testkit import check, done, patched, scratch
 import appstate
+import voicecheck
 import voicefiles as vf
 import voicematch
 import voicememories as vm
@@ -27,13 +29,13 @@ import voiceread
 
 @contextlib.contextmanager
 def fresh():
-    """An app data folder with nothing in it, and a folder of the player's beside it."""
+    """An app data folder with nothing in it, and a folder of the player's beside it; of the game's own words nothing is at hand."""
     with scratch() as tmp:
         data, mine = os.path.join(tmp, 'data'), os.path.join(tmp, 'mine')
         os.makedirs(data)
         os.makedirs(mine)
         with patched(appstate, VOICE_FILE=os.path.join(data, 'voice.json'), VOICE_DIR=os.path.join(data, 'voices')), \
-                patched(vm, MEMORIES=vm.Memories()), patched(vf, CURRENT=None):
+                patched(vm, MEMORIES=vm.Memories()), patched(vf, CURRENT=None), patched(voicecheck, _known=lambda: None):
             yield mine
 
 
@@ -703,10 +705,7 @@ def check_beside():
         imp.look()
         a = imp.correct('zelda-1', '  ')
         imp.keep([{'i': 0, 'id': 'zelda-1'}])
-        check('words the player has taken out: none', a == {'text': '', 'exact': False} and 'text' not in kept()['zelda-1'], (a, kept()))
-    with fresh():
-        longs = vf.start().look()['longs']
-        check('how long each memory is', len(longs) == 240 and min(longs.values()) == 8.9 and max(longs.values()) == 35.7, (len(longs), min(longs.values()), max(longs.values())))
+        check('words the player has taken out: none', a == {'text': '', 'exact': False, 'doubts': []} and 'text' not in kept()['zelda-1'], (a, kept()))
 
 
 def check_best():
@@ -748,7 +747,7 @@ def check_best():
             imp = vf.start()
             imp.add_paths([put(mine, f'{name}/Zelda 1.ogg', name.encode()), *(put(mine, f'{name}/Zelda 1.{e}', b) for e, b in files.items())])
             imp.look()
-            with patched(voicematch, find=lambda levels: [[{'id': 'zelda-1', 'sure': found}]] if found is not None else [[]]):
+            with patched(voicecheck, find=lambda levels: [[{'id': 'zelda-1', 'sure': found}]] if found is not None else [[]]):
                 imp.match({0: b''})
             for what in more:
                 what(imp)
@@ -773,9 +772,9 @@ def check_best():
         check('... whose words, in another language, go with it', got is None and 'text' not in s, (got, s))
         # Nearly right (one letter; the last word of a film's never shown), then the same recording without its words.
         got, s, _ = again('f2', txt=near)
-        check('nearly right: said not to be', got == {'text': near, 'exact': False} and s['exact'] is False, (got, s))
+        check('nearly right: said not to be', got == {'text': near, 'exact': False, 'doubts': []} and s['exact'] is False, (got, s))
         got, s, _ = again('f3', found=True)
-        check('... a new sound that brings no words does not take them away', got == {'text': near, 'exact': False} and s['exact'] is False and vf.said('zelda-1')['text'] == near and body(s['file']) == b'f3', (got, s))
+        check('... a new sound that brings no words does not take them away', got == {'text': near, 'exact': False, 'doubts': []} and s['exact'] is False and vf.said('zelda-1')['text'] == near and body(s['file']) == b'f3', (got, s))
         got, s, _ = again('f4', found=True, txt=near.replace('raining', 'rainy'))
         check('... one that brings its own: those', s['exact'] is False and vf.said('zelda-1')['text'] == near.replace('raining', 'rainy'), (got, s))
         got, s, _ = again('f5')
@@ -797,6 +796,170 @@ def check_best():
 
 
 got_ = []
+
+
+# ---- what is wrong with a sound, and putting it right
+
+def check_listen():
+    with fresh():
+        imp = vf.start()
+        imp.add_held('all.mp4', 1, 0)
+        imp.add_held('one.mp4', 2, 1)
+        asked, says_ = [], ([['gap', 1.0, 2.0]], [0.5, 3.0])
+        with patched(voicecheck, find=lambda files: [[] for _ in files], compare=lambda id_, levels, apart=0.0: asked.append((id_, levels, apart)) or says_):
+            imp.match({0: bytes(range(200)), 1: b'other'})
+            got = imp.listen([(0, 'zelda-1', (1.0, 2.0)), (1, 'zelda-2', None)])
+            check('what is wrong with a sound: asked of its own stretch of the file, 50 levels a second, or of all of it', asked == [('zelda-1', bytes(range(50, 100)), 0.0), ('zelda-2', b'other', 0.0)] and got == [says_, says_], (asked, got))
+            check('... of a file whose sound never came, or of no memory: refused', says(lambda: vf.start().listen([(0, 'zelda-1', None)])) is not None and says(lambda: imp.listen([(0, 'zelda-999', None)])) is not None)
+
+
+def check_place():
+    """The memory's own place in a file that holds a few seconds more on both sides."""
+    srt = '1\n00:00:12,000 --> 00:00:14,000\nIt was raining,\n\n2\n00:00:14,000 --> 00:00:14,500\nand I was at home.\n'
+
+    def cut(mine, lead, name='all', srt=srt, **more):
+        imp = vf.start()
+        imp.add_held(f'{name}.mp4', 1 << 30, 0)
+        if srt:
+            imp.add_paths([put(mine, f'{name}.srt', srt)])
+        imp.look()
+        with patched(voicecheck, find=lambda files: [[{'id': 'zelda-1', 'sure': True}]]):
+            imp.match({0: b''})
+        imp.add_part('zelda-1', '.m4a', io.BytesIO(name.encode()).read, len(name))
+        imp.keep([{'i': 0, 'id': 'zelda-1', 'from': 10.0, 'to': 15.0, 'lead': lead, 'long': 5.0, **more}])
+        return kept()['zelda-1'], vf.about('zelda-1')
+    lines = [[2.0, 4.0, 'It was raining,'], [4.0, 4.5, 'and I was at home.']]
+    with fresh() as mine, ours():
+        s, about = cut(mine, 4.0, wrong=[['end', 4.96, 1.23]])
+        check('cut out wider than it is: where in its file it begins and ends', (s['from'], s['to'], about['from'], about['to'], about['long']) == (4.0, 9.0, 4.0, 9.0, 5.0), s)
+        check('... its lines with the file\'s times there, and with its own for the page', vf.said('zelda-1')['lines'] == [[a + 4, b + 4, w] for a, b, w in lines] and about['words'] == {'timed': True, 'lines': lines} and about['exact'] is True, (vf.said('zelda-1'), about))
+        check('... and what is wrong with it', s['wrong'] == [['end', 5.0, 1.2]] == about['wrong'] and about['fine'] is False, s)
+        s, about = cut(mine, 0.5, 'b', srt=None)
+        check('the same out of another recording, without words: those from before, at the same moments of it', (s['from'], s['to']) == (0.5, 5.5) and about['words']['lines'] == lines and about['exact'] is True and about['wrong'] is None, (s, about))
+        s, about = cut(mine, 0, 'c', srt=None, wrong=[])
+        check('... cut out just as it is; looked at, and nothing is wrong', (s['from'], s['to']) == (0.0, 5.0) and about['words']['lines'] == lines and about['wrong'] == [], (s, about))
+        # Words that come later, without a sound, for one that begins four seconds into its file; the last line of a .lrc has no end.
+        cut(mine, 4.0, 'd', srt=None)
+        for name, text, want in ('Zelda 1.srt', '1\n00:00:01,000 --> 00:00:03,000\nIt was raining,\n\n2\n00:00:03,000 --> 00:00:04,000\nand I was at home.\n', [1.0, 3.0, 3.0, 4.0]), ('Zelda 1.lrc', '[00:01.00]It was raining,\n[00:03.00]and I was at home.\n', [1.0, 3.0, 3.0, 5.0]):
+            imp = vf.start()
+            imp.add_paths([put(mine, f'later/{name}', text)])
+            imp.look()
+            imp.keep([])
+            about, inside = vf.about('zelda-1'), vf.said('zelda-1')['lines']
+            check(f'words that come later, without a sound: at their moments of the memory, wherever it begins in its file ({name})',
+                  [x for a, b, _ in about['words']['lines'] for x in (a, b)] == want and [x for a, b, _ in inside for x in (a, b)] == [x + 4 for x in want], (about['words'], inside))
+    with fresh() as mine:
+        for name, bad in {'no such kind': [['loud', 1, 1]], 'no list': 'start', 'half of one': [['start', 1]]}.items():
+            check(f'what is said to be wrong is of the kinds there are ({name})', 'wrong' not in vf.reading({'wrong': bad}))
+        imp = vf.start()
+        imp.add_paths([put(mine, 'Zelda 1.mp3')])
+        imp.look()
+        imp.keep(take(imp, ('Zelda 1.mp3', 'zelda-1', {'long': 9.0})))
+        check('a sound of its own: from its beginning, to wherever its file ends', (vf.about('zelda-1')['from'], vf.about('zelda-1')['to']) == (0.0, None) and 'from' not in kept()['zelda-1'])
+
+
+def check_mend():
+    with fresh() as mine, ours():
+        imp = vf.start()
+        imp.add_paths([put(mine, 'Zelda 1.mp3', b'one'), put(mine, 'Zelda 1.srt', '1\n00:00:05,000 --> 00:00:07,000\nIt was reigning,\n\n2\n00:00:07,000 --> 00:00:08,000\nand I was at home.\n')])
+        imp.look()
+        imp.keep(take(imp, ('Zelda 1.mp3', 'zelda-1', {'long': 20.0, 'wrong': [['more', 1, 2]]})))
+        first = kept()['zelda-1']
+
+        def mend(**row):
+            return vf.mend('zelda-1', {'from': 4.5, 'to': 9.0, 'long': 4.5, **row}), kept()['zelda-1'], vf.about('zelda-1')
+        _, s, about = mend()
+        check('its start and its end moved: that, and its words stay at their moments of the file', (s['from'], s['to'], s['long'], s['text'], s['file']) == (4.5, 9.0, 4.5, first['text'], 'zelda-1.mp3') and 'wrong' not in s
+              and [x[:2] for x in about['words']['lines']] == [[0.5, 2.5], [2.5, 3.5]], (s, about['words']))
+        got, s, about = mend(lines=[[5.25, 7, 'It was  raining,'], [7, 8.5, 'and I was at home.']], wrong=[['gap', 1, 1]])
+        check('its lines written and timed by hand: kept with the file\'s times, and right to the letter now', got == {'text': RIGHT['zelda-1'], 'exact': True} and s['exact'] is True and s['wrong'] == [['gap', 1.0, 1.0]]
+              and vf.said('zelda-1')['lines'] == [[5.25, 7.0, 'It was raining,'], [7.0, 8.5, 'and I was at home.']] and about['words']['lines'][0][:2] == [0.75, 2.5], (got, s, vf.said('zelda-1')))
+        there = [n for n in os.listdir(appstate.VOICE_DIR) if n != 'incoming']
+        check('... the text it had goes, its sound stays', sorted(there) == sorted([s['file'], s['text']]) and body(s['file']) == b'one', there)
+        got, s, about = mend(text='It was raining, and I was at hone.', fine=True)
+        check('a text without times: so too; and the player said it is fine', got['exact'] is False and s['exact'] is False and about['words'] == {'timed': False, 'text': 'It was raining, and I was at hone.'} and s['fine'] is about['fine'] is True, (got, s))
+        marks = {m['id']: (m.get('fine'), m.get('unlike'), m.get('wrong')) for m in vm.MEMORIES.public()['memories'] if m['id'] == 'zelda-1'}
+        check('... then the pages mark nothing', marks == {'zelda-1': (1, None, None)}, marks)
+        got, s, _ = mend(text=LATIN, wrong=[['end', 3, 2], ['end', 4, 1]])
+        marks = next(m for m in vm.MEMORIES.public()['memories'] if m['id'] == 'zelda-1')
+        check('... changed again: it is looked at anew; in another language nothing tells whether it is right', got == {'text': LATIN, 'exact': None} and 'exact' not in s and 'fine' not in s and set(marks['wrong']) == {'end'} and 'unlike' not in marks, (got, s, marks))
+        mend(text='That is not what she said at all.')
+        check('... words known not to be its own: the pages are told', next(m for m in vm.MEMORIES.public()['memories'] if m['id'] == 'zelda-1').get('unlike') == 1)
+        _, s, about = mend(text=' ')
+        check('its words taken out: none', 'text' not in s and 'exact' not in s and about['words'] is None and [n for n in os.listdir(appstate.VOICE_DIR) if n != 'incoming'] == ['zelda-1.mp3'], s)
+
+        # What could not be compared this time keeps what was said of it, at the same places of the sound.
+        mend(**{'from': 4.5}, wrong=[['start', 0, 2], ['gap', 1, 1], ['end', 3, 2]], fine=True)
+        _, s, about = mend(**{'from': 5.0}, unheard=True)
+        check('it could not be compared: still marked as it was, and where that is now', s['wrong'] == about['wrong'] == [['start', 0.0, 2.0], ['gap', 0.5, 1.0], ['end', 2.5, 2.0]] and about['fine'] is True, s)
+        _, s, about = mend(wrong=[])
+        check('... compared again: what is said now', about['wrong'] == [] and about['fine'] is False, s)
+        _, s, about = mend(unheard=True)
+        check('... one of which nothing was wrong: so still', about['wrong'] == [], s)
+        # Whether words are right takes long to work out on purpose: Link's way past the memories must not wait for it.
+        free = []
+
+        def right(id_, text, real=vf.right):
+            def ask():
+                if mem.lock.acquire(blocking=False):
+                    mem.lock.release()
+                    free.append(not vf._KEEPING.locked())
+            other = threading.Thread(target=ask)
+            other.start()
+            other.join()
+            return real(id_, text)
+        mem = vm.MEMORIES
+        with patched(vf, right=right):
+            mend(text=RIGHT['zelda-1'])
+        check('whether the words are right is worked out while nothing else waits', free == [True], free)
+
+        before, there = kept(), sorted(os.listdir(appstate.VOICE_DIR))
+        for name, row in {'it ends before it begins': {'from': 9, 'to': 9}, 'before the file': {'from': -1}, 'no number': {'from': 'x'}, 'none': {'from': float('nan')}, 'no lines': {'lines': []}, 'lines that are none': {'lines': [[1, 2]]}}.items():
+            check(f'refused, and nothing changed: {name}', says(lambda: mend(**row)) is not None and (kept(), sorted(os.listdir(appstate.VOICE_DIR))) == (before, there))
+        check('... a memory without a sound', says(lambda: vf.mend('zelda-2', {'from': 0, 'to': 1})) is not None)
+
+        def full():
+            raise OSError('the disk is full')
+        with patched(vm.MEMORIES, keep=full):
+            try:
+                mend(text='New words.')
+                check('it cannot be written: said', False)
+            except OSError:
+                check('it cannot be written: as it was before, and nothing is left behind', (kept(), sorted(os.listdir(appstate.VOICE_DIR))) == (before, there) and vm.MEMORIES.data['sounds'] == before, (kept(), os.listdir(appstate.VOICE_DIR)))
+
+
+def check_heard():
+    """What the page is told while a memory is put right (the sound itself: made up)."""
+    with fresh():
+        levels, asked = bytes(200), []
+
+        def compare(id_, some, apart=0.0):
+            asked.append((len(some), apart))
+            return ([['other', 0.0, 4.0]], None) if id_ == 'zelda-2' else ([['start', 0.0, 1.0]], [1.5, 3.0])
+        def holds(*rows):
+            return patched(voicecheck, compare=compare, find=lambda files: [[{'id': i, 'from': a, 'to': b, 'sure': sure} for i, a, b, sure in rows] for _ in files])
+        with holds(('zelda-1', 1.5, 3.0, True), ('rauru-1', 3.1, 4.0, True)):
+            got = vf.heard('zelda-1', levels, (1.0, 3.0))
+            check('what is wrong with the stretch, and where the memory is in all that was sent, others\' sound beside it', got == {'wrong': [['start', 0.0, 1.0]], 'place': [1.5, 3.0], 'other': None} and asked == [(200, voicecheck.APART), (100, 0.0)], (got, asked))
+        with holds(('kohga-1', 0.0, 1.6, True), ('rauru-1', 1.5, 3.0, True), ('kohga-2', 3.1, 4.0, True)):
+            check('it is another memory: which, by what most of the stretch is', vf.heard('zelda-2', levels, (1.0, 3.0)) == {'wrong': [['other', 0.0, 2.0]], 'place': None, 'other': 'rauru-1'}, vf.heard('zelda-2', levels, (1.0, 3.0)))
+            check('... also where, compared with it alone, a piece of this one seems to be in it', vf.heard('zelda-1', levels, (1.0, 3.0)) == {'wrong': [['other', 0.0, 2.0]], 'place': None, 'other': 'rauru-1'})
+        with holds(('rauru-1', 1.0, 2.5, True), ('zelda-1', 2.6, 4.0, False)):
+            check('... and this one is beside it: where', vf.heard('zelda-1', levels, (1.0, 2.5)) == {'wrong': [['other', 0.0, 1.5]], 'place': [1.5, 3.0], 'other': 'rauru-1'}, vf.heard('zelda-1', levels, (1.0, 2.5)))
+        with holds(('rauru-1', 1.0, 3.0, False)):
+            check('... like none of them surely: it cannot be told what is wrong with it', vf.heard('zelda-2', levels, (1.0, 3.0)) == {'wrong': None, 'place': None, 'other': None})
+            check('... but of one that is there in part it can', vf.heard('zelda-1', levels, (1.0, 3.0)) == {'wrong': [['start', 0.0, 1.0]], 'place': [1.5, 3.0], 'other': None})
+        with holds(('rauru-1', 3.1, 4.0, True), ('kohga-1', 0.0, 0.9, True)):
+            check('... a memory that is surely there, but beside the stretch: that is not what is in it', vf.heard('zelda-2', levels, (1.0, 3.0)) == {'wrong': None, 'place': None, 'other': None}, vf.heard('zelda-2', levels, (1.0, 3.0)))
+        with patched(voicecheck, compare=lambda *a: ([], [1.5, 3.0]), find=lambda files: 1 / 0):
+            check('nothing is wrong with it: it is not compared with the others', vf.heard('zelda-1', levels, (1.0, 3.0)) == {'wrong': [], 'place': [1.5, 3.0], 'other': None})
+        check('... of no memory: refused', says(lambda: vf.heard('x', levels, (0, 1))) is not None)
+    words_ = frozenset('the sun was out and so i it raining at home we are gate is you one of'.split())
+    with fresh(), ours():
+        for known in None, words_:
+            with patched(voicecheck, _known=lambda: known):
+                got = [vf.right('zelda-1', s) for s in (RIGHT['zelda-1'], RIGHT['zelda-1'].replace('home', 'hone'), LATIN)]
+                check(f'whether words are right: they are, they are not, or it cannot be told ({"by the game" if known else "without the game"}\'s words)', got == [True, False, None], got)
 
 
 def check_pictures():
@@ -895,7 +1058,7 @@ def check_pictures():
         imp.add_held('a.mp4', 1, 0)
         imp.add_held('b.mp4', 2, 1)
         asked = []
-        with patched(voicematch, find=lambda files: asked.append(files) or [[{'id': 'zelda-1', 'sure': True}, {'id': 'zelda-2', 'sure': False}], []][:len(files)]):
+        with patched(voicecheck, find=lambda files: asked.append(files) or [[{'id': 'zelda-1', 'sure': True}, {'id': 'zelda-2', 'sure': False}], []][:len(files)]):
             got = imp.match({0: b'a', 1: b'b', 2: b'none', -1: b'x', 'z': b'z'})
         check('which memories they hold: asked for the files there are, each answer its own; those known surely are in English', asked == [[b'a', b'b']] and got == {0: [{'id': 'zelda-1', 'sure': True}, {'id': 'zelda-2', 'sure': False}], 1: []}
               and imp.english == {'zelda-1'}, (asked, got, imp.english))
@@ -924,6 +1087,6 @@ def check_upload():
     check('... none', gamesetup.picked('') == [])
 
 
-for part in (check_names, check_look, check_words, check_zip, check_keep, check_undone, check_parts, check_at_once, check_checked, check_beside, check_best, check_pictures, check_upload):
+for part in (check_names, check_look, check_words, check_zip, check_keep, check_undone, check_parts, check_at_once, check_checked, check_beside, check_best, check_listen, check_place, check_mend, check_heard, check_pictures, check_upload):
     part()
 done()

@@ -419,8 +419,8 @@ docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch
 
 **Where it stands** (2026-12-23): BUILT, not released: it waits for the player's test ("Left" below). The places, the sensor and
 the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, what is known of a memory's sound and words in
-`app/voicematch.py`, the reading of its words in `app/voiceread.py`, the page in `web/voice.js`, `voiceplay.js`, `voicemedia.js` and
-`voiceimport.js`. Checked twice with the packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with
+`app/voicematch.py`, what is wrong with either in `app/voicecheck.py`, the reading of its words in `app/voiceread.py`, the page in
+`web/voice.js`, `voiceplay.js`, `voicemedia.js`, `voiceimport.js` and `voicefix.js`. Checked twice with the packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with
 the window in view, behind the game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the running game");
 Windows' own file window.
 
@@ -488,8 +488,8 @@ be). The ways were compared, and Claude was left the choice. Built is the easies
   own), subtitles by speech recognition (1 to 2 words wrong in 100).
 
 **Left:**
-- By the player, before the release: with their own recording, bringing it in, and how the sound, the chimes and the subtitles are in
-  the app's two windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
+- By the player, before the release: with their own recording, bringing it in, putting one right on its page, and how the sound, the chimes
+  and the subtitles are in the app's two windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
 - Not tried, as there is none here: a recording in another language, one by somebody else, a phone's own screen recording (films of a
   phone's tall shape were made from the one here, and read), a PC without text recognition for English.
 - An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they
@@ -497,6 +497,14 @@ be). The ways were compared, and Claude was left the choice. Built is the easies
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).
+**What is wrong, shown and put right by hand** (2026-12-24; the player: easy to see what is wrong with a recording, sound or words, and to fix it
+by hand). Built: each fault of a sound is told in a sentence, with where it is; a memory of which only a part is there is known all the same; a
+text that is not right gets hints (words the game never writes, a sentence that breaks off). The book's list has "N to put right" and a "Fix" at
+each, the import's list "Put it right": a page to hear each fault, drag the start and the end (a kept memory's file holds up to 4 s more on both
+sides), write and check the words, set by ear when each line is said, use another file, or call it fine as it is. How well it knows them:
+docs/RESEARCH.md "What is wrong with a sound, and where". Of the English recordings only, as the prints and codes are. The reviewer's 15 findings
+of the same day are fixed, each with a check that a planted fault makes fail.
+
 
 ## The stack, reviewed again (2026-12-17)
 

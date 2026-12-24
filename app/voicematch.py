@@ -4,7 +4,7 @@ is ten times a second in 16 steps (its print: nothing can be heard or read out o
 (code: nothing can be read out of that either; it only says whether a text the player's own recording gave is the right one).
 
   find(files)          which memories are in these sounds, and where
-  longs()              how long each memory is
+  steps(id)            a memory's print, for what is wrong with a sound of it (voicecheck.py)
   exact(id, text)      whether this is a memory's text, letter by letter
 Made by spike/voice_prints.py."""
 import functools
@@ -44,9 +44,14 @@ def _file():
     return {voicememories.ident(who, no): (np.array([int(c, 16) for c in loud], float), code_) for who, no, loud, code_ in rows}
 
 
-def longs():
-    """{memory: how long its English recording is, in seconds, from its first word to its last}."""
-    return {i: round(len(p) * PER * STEP, 1) for i, (p, _) in _file().items()}
+def ids():
+    """Every memory that has a print."""
+    return list(_file())
+
+
+def steps(id_):
+    """A memory's print: how loud its English recording is each tenth of a second, 15 the loudest (printed)."""
+    return _file()[id_][0]
 
 
 def course(levels):

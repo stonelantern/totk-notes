@@ -133,8 +133,8 @@ def routes(tmp, req):
           and not any(w in o[0] for o in odd for w in ('Zelda', '2026', 'a]', 'True')), odd)
 
     with patched(voicefiles.voiceread, MISSING='why it is'):
-        said, _ = logged('/api/voice/import/heard', {'files': 1, 'sure': 1, 'sound': 1, 'lacks': 2})
-    check('... why nothing can be read, and how many seem to lack a piece', said == 'voice memories: an import, 1 files, 1 matched (1 by sound), 0 that do not play; words for 0, 0 exact (no text recognition here: why it is); 2 that seem to lack a piece', said)
+        said, _ = logged('/api/voice/import/heard', {'files': 1, 'sure': 1, 'sound': 1, 'wrong': 2})
+    check('... why nothing can be read, and in how many something is wrong with the sound', said == 'voice memories: an import, 1 files, 1 matched (1 by sound), 0 that do not play; words for 0, 0 exact (no text recognition here: why it is); something wrong in the sound of 2', said)
 
     # -- what is known of them by their sound, off their pictures, and of their words
     post('/api/voice/import/held', {'n': n, 'name': 'C:\\Videos\\My film.mp4', 'size': 900 << 20, 'held': 0})
@@ -150,10 +150,10 @@ def routes(tmp, req):
     check('a film on the disk: read piece by piece', st == 206 and h['content-type'] == ['video/x-matroska'] and b == SOUND[:4], (st, h.get('content-type'), b))
     imp.items.pop()
     asked = []
-    with patched(voicefiles.voicematch, find=lambda files: asked.append(files) or [[{'id': 'zelda-9', 'from': 1.0, 'to': 9.5, 'like': 0.9, 'sure': True, 'again': False}]] * len(files)):
+    with patched(voicefiles.voicecheck, find=lambda files: asked.append(files) or [[{'id': 'zelda-9', 'from': 1.0, 'to': 9.5, 'like': 0.9, 'sure': True, 'again': False}]] * len(files)):
         st, got = post('/api/voice/import/match', {'n': n, 'levels': {'0': 'AAEC', '1': '//8='}})
     check('their loudness sent: which memories they hold', st == 200 and asked == [[b'\0\1\2', b'\xff\xff']] and set(got['found']) == {'0', '1'} and got['found']['1'][0]['id'] == 'zelda-9', (st, asked, got))
-    with patched(voicefiles.voicematch, find=lambda files: [[] for _ in files]):
+    with patched(voicefiles.voicecheck, find=lambda files: [[] for _ in files]):
         st, got = post('/api/voice/import/match', {'n': n, 'levels': {'0': 'A' * (3 << 20)}})
         check('... of hours of sound', st == 200 and got == {'ok': True, 'found': {'0': []}}, (st, got))
         bad = [why('match', {'n': n, 'levels': w}) for w in ('x', {'0': 5}, None, {'x': 'AAEC'}, {'0': 'A'})]
@@ -161,6 +161,13 @@ def routes(tmp, req):
     js = {**key, 'Content-Type': 'application/json'}
     check('... more than there can be: refused before it is read', [req('POST', '/api/voice/import/match', {**js, 'Content-Length': str(k)})[0] for k in (9 << 20, 1 << 40)] == [413] * 2)
     check('... and any other route takes less', req('POST', '/api/voice/import/look', {**js, 'Content-Length': str(2 << 20)})[0] == 413)
+
+    asked = []
+    with patched(voicefiles.voicecheck, compare=lambda id_, levels, apart=0.0: asked.append((id_, levels)) or ([['gap', 1.0, 2.0]], [0.0, 0.1])):
+        st, got = post('/api/voice/import/listen', {'n': n, 'rows': [{'i': 0, 'id': 'zelda-1', 'from': 0.02, 'to': 0.06}, {'i': 0, 'id': 'zelda-2'}]})
+        check('what is wrong with their sound, and where they are in it', st == 200 and got == {'ok': True, 'wrong': [[['gap', 1.0, 2.0]]] * 2, 'places': [[0.0, 0.1]] * 2} and [a[0] for a in asked] == ['zelda-1', 'zelda-2'] and len(asked[0][1]) == 2, (st, got, len(asked[0][1])))
+        bad = [why('listen', {'n': n, 'rows': w}) for w in ('x', [{'i': 77, 'id': 'zelda-1'}], [{'i': 0, 'id': 'x'}])]
+        check('... of which is not said, or none of this import: refused', [b[0] for b in bad] == [400] * 3, bad)
 
     seen = []
     with patched(voicefiles.Import, title=lambda self, gray: seen.append(gray) or {'id': 'zelda-9', 'lang': 'en'}, picture=lambda self, *a: seen.append(a) or {'text': 'What – she says', 'exact': False}):
@@ -184,7 +191,7 @@ def routes(tmp, req):
         bad = [why('check', {'n': n, 'rows': w}) for w in ('x', [5], [{'i': 0}], [{'id': 'zelda-1'}], [{'i': '0', 'id': 'zelda-1'}], [{'i': 99, 'id': 'zelda-1'}], [{'i': 0, 'id': 'zelda-1', 'to': 5}], [{'i': 0, 'id': 'zelda-1', 'from': 'a', 'to': 5}])]
         check('... of which files is not said: refused', [b[0] for b in bad] == [400] * 8 and [b[1] for b in bad[:6]] == ['which files is not said'] * 5 + ['not a file of this import'], bad)
         st, got = post('/api/voice/import/correct', {'n': n, 'id': 'zelda-9', 'text': 'What she  says – no.'})
-        check('words put right by hand: not yet', st == 200 and got == {'ok': True, 'text': 'What she says – no.', 'exact': False}, (st, got))
+        check('words put right by hand: not yet', st == 200 and got == {'ok': True, 'text': 'What she says – no.', 'exact': False, 'doubts': []}, (st, got))
         bad = [why('correct', {'n': n, **w}) for w in ({'id': 'zelda-9'}, {'id': 'zelda-9', 'text': ['x']}, {'id': 'x', 'text': 'x'}, {'text': 'x'})]
         check('... none, or of no memory: refused', [b[0] for b in bad] == [400] * 4 and [b[1] for b in bad[:2]] == ['no words were sent'] * 2 and 'no words were sent' not in (bad[2][1], bad[3][1]), bad)
     imp.hand.clear()
@@ -199,6 +206,26 @@ def routes(tmp, req):
     ms = {m['id']: m for m in json.loads(get('/api/voice')[2])['memories']}
     check('the list says which have a sound, and words', ms['zelda-1'].get('sound') == 1 and ms['zelda-1'].get('words') == 1 and ms['rauru-2'].get('sound') == 1
           and 'words' not in ms['rauru-2'] and 'sound' not in ms['zelda-5'])
+
+    # -- one put right by hand
+    fix = lambda what, **w: post(f'/api/voice/fix/{what}', w)       # noqa: E731
+    asked = []
+    with patched(voicefiles, heard=lambda id_, levels, span: asked.append((id_, levels, span)) or {'wrong': [], 'place': None, 'other': None}):
+        st, got = fix('look', id='zelda-1', levels='AAEC', **{'from': 1, 'to': 2.5})
+        check('what is wrong with a stretch of it', st == 200 and got == {'ok': True, 'wrong': [], 'place': None, 'other': None} and asked == [('zelda-1', b'\0\1\2', (1.0, 2.5))], (st, got, asked))
+        check('... of hours of sound', fix('look', id='zelda-1', levels='A' * (3 << 20), **{'from': 1, 'to': 2})[0] == 200)
+        bad = [fix('look', **w) for w in ({'id': 'zelda-1', 'from': 1, 'to': 2}, {'id': 'zelda-1', 'levels': 'AAEC'}, {'id': 'zelda-1', 'levels': 'A', 'from': 1, 'to': 2}, {'id': 'zelda-1', 'levels': 'AAEC', 'from': 'x', 'to': 2})]
+        check('... no sound, or not which part of it: refused', [b[0] for b in bad] == [400] * 4 and bad[0][1]['error'] == 'no sound was sent', bad)
+    with patched(voicefiles.voicematch, exact=lambda id_, text: text == 'What she says – yes.'), patched(voicefiles.voicecheck, doubts=lambda text: ['tbe']):
+        got = [fix('words', id='zelda-1', text=s) for s in ('What she says – yes.', 'And this is not what she says at all.', 'Il pleuvait.')]
+        check('whether words are its own; where not, those perhaps misread', got == [(200, {'ok': True, 'exact': True, 'doubts': []}), (200, {'ok': True, 'exact': False, 'doubts': ['tbe']}), (200, {'ok': True, 'exact': None, 'doubts': []})], got)
+        check('... of no memory, or none: refused', [fix('words', **w)[0] for w in ({'id': 'x', 'text': 'a'}, {'text': 'a'}, {'id': 'zelda-1'}, {'id': ['a'], 'text': 'a'})] == [400] * 4)
+        st, got = fix('keep', id='zelda-1', text='What she says – yes.', long=3.5, wrong=[], **{'from': 0.25, 'to': 3.25})
+        about = json.loads(get('/api/voice/about?id=zelda-1')[2])
+        check('kept as it was put right, and told so to the page', st == 200 and got == {'ok': True, 'text': 'What she says – yes.', 'exact': True} and (about['from'], about['to'], about['exact'], about['wrong'], about['words']) == (0.25, 3.25, True, [], {'timed': False, 'text': 'What she says – yes.'}), (st, got, about))
+        said, (st, got) = logged('/api/voice/fix/keep', {'id': 'zelda-5', 'from': 0, 'to': 1})
+        check('... one without a sound: refused, with why', st == 400 and 'no sound' in got['error'] and said == 'voice memories: fix/keep came to nothing (ValueError)', (st, got, said))
+        check('... nor without its place', fix('keep', id='zelda-1')[0] == 400)
 
     # -- playing one: whole, and in the parts a player asks for
     st, h, b = get('/api/voice/sound?id=zelda-1')
@@ -299,6 +326,6 @@ def routes(tmp, req):
 
 with scratch() as tmp_:
     with patched(appstate, STATE=object(), CACHE=tmp_, VOICE_FILE=os.path.join(tmp_, 'voice.json'), VOICE_DIR=os.path.join(tmp_, 'voices')), \
-            patched(voicememories, MEMORIES=voicememories.Memories()), patched(voicefiles, CURRENT=None):
+            patched(voicememories, MEMORIES=voicememories.Memories()), patched(voicefiles, CURRENT=None), patched(voicefiles.voicecheck, _known=lambda: None):
         main(tmp_)
 done()

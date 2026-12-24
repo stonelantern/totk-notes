@@ -5,11 +5,14 @@ so that an update, or moving the files they came from, loses nothing. The app sh
 An import goes in steps, each a request of the page's (web/voiceimport.js):
   start()            a new import; add_paths / add_upload / add_held fill it
   look()             which memory each sound is by its name (Matcher), as a list the page shows: matched, to check, missing
-  match(levels)      which memories they hold by their sound (voicematch.py), and where in them
+  match(levels)      which memories they hold by their sound (voicecheck.find), and where in them
   title, picture     a film's pictures: which memory one shows, and its words read off it (voiceread.py)
   check, correct     whether the words of the texts, or those the player put right, are the memories' own
+  listen             what is wrong with a sound, and where (voicecheck.compare)
   add_part           a memory's sound, cut out of a film or a long recording by the page
   keep(take)         what the player agreed to: copied, and written in voice.json ("sounds")
+Later on a memory can be put right by hand (web/voicefix.js): heard says what is wrong with its sound, mend writes down where
+in its file it begins and ends, its words, and when each of them is said.
 Whether a file plays, how long it is, its shape and its pauses are the page's to say: only the window's own player reads
 every kind of sound it can play."""
 import concurrent.futures
@@ -24,6 +27,7 @@ import zipfile
 import zlib
 
 import appstate
+import voicecheck
 import voicematch
 import voicememories
 import voiceread
@@ -258,6 +262,7 @@ class Import:
     def __init__(self, n):
         self.n, self.items, self.texts, self.said, self.other = n, [], {}, {}, 0
         self.parts = {}              # memory -> its sound cut out of one of the items (add_part)
+        self.levels = {}             # item -> how loud it is all along (match)
         self.reads = {}              # memory -> what was read of its words off a film's pictures (voiceread.Words)
         self.hand = {}               # memory -> its words as the player put them right
         self.right = {}              # (memory, what is said in a text) -> whether these are its own words (judge; None: it cannot be told)
@@ -416,7 +421,7 @@ class Import:
                 taken[it['id']] = it
         texts_left = self.other_words(match)
         have = mem.data['sounds']
-        return {'n': self.n, 'other': self.other, 'texts_left': texts_left, 'order': self.order(mem), 'words': sorted(self.said), 'longs': voicematch.longs(),
+        return {'n': self.n, 'other': self.other, 'texts_left': texts_left, 'order': self.order(mem), 'words': sorted(self.said),
                 'reads': bool(voiceread.languages()),
                 'items': [{'i': it['i'], 'name': it['name'], 'size': it['size'], 'id': it['id'], 'sure': it['sure'], 'how': it['how'],
                            'who': it['who'], 'span': it['span'], 'note': it['note'], 'text': bool(it['text']),
@@ -476,12 +481,25 @@ class Import:
     # ---- which memories they are, by their sound
 
     def match(self, levels):
-        """Which memories these items hold and where (voicematch.find). levels: {item: how loud it is all along}."""
+        """Which memories these items hold and where (voicecheck.find). levels: {item: how loud it is all along}."""
         self.here()
         at = [i for i in levels if self.has(i)]
-        found = voicematch.find([levels[i] for i in at])
+        self.levels.update((i, levels[i]) for i in at)
+        found = voicecheck.find([levels[i] for i in at])
         self.english.update(p['id'] for places in found for p in places if p['sure'])
         return dict(zip(at, found))
+
+    def listen(self, rows):
+        """What is wrong with each of these sounds, and where in it the memory is (voicecheck.compare: ([[kind, at, long], ...], [from, to] or None)), in
+        seconds from where the sound begins. rows: as texts_of's. The page asks only for those that are the English recordings: of others
+        it cannot be told."""
+        self.here()
+        out = []
+        for i, id_, span in rows:
+            if i not in self.levels or id_ not in voicememories.MEMORIES.load().by_id:
+                raise ValueError(f'not a sound of this import: {i!r}, {id_!r}')
+            out.append(voicecheck.compare(id_, stretch(self.levels[i], span)))
+        return out
 
     # ---- the words, off a film's pictures or out of a text
 
@@ -525,7 +543,8 @@ class Import:
         w.add(gray)
         if last:
             w.finish()
-        return {'text': w.text, 'exact': w.exact, 'coded': w.coded, 'more': len(w.rows) > before, 'box': w.box}
+        return {'text': w.text, 'exact': w.exact, 'coded': w.coded, 'more': len(w.rows) > before, 'box': w.box,
+                **({'doubts': voicecheck.doubts(w.text)} if last and w.coded and not w.exact else {})}
 
     def correct(self, id_, text):
         """The words of a memory as the player put them right: whether they are its own now."""
@@ -534,13 +553,13 @@ class Import:
             raise ValueError(f'no memory: {id_!r}')
         text = self.hand[id_] = voicematch.plain(text)
         ok = self.right[id_, text] = bool(text) and voicematch.exact(id_, text)
-        return {'text': text, 'exact': ok}
+        return {'text': text, 'exact': ok, **({} if ok else {'doubts': voicecheck.doubts(text)})}
 
     def texts_of(self, rows):
         """What the texts of this import say of each memory: {memory: [(ending, text), ...]}, first the one beside its sound (of a
         recording's the lines of its part; without times it is that of the one memory taken out of it, and of several it does not say
         whose words are whose), then one that came by itself.
-        rows: [(item, memory, its (from, to) in the item where it is a part of it, else None)]."""
+        rows: [(item, memory, its (from, to) in the item where it is a part of it, else None)]. The times are counted from the memory's own start."""
         out, spans = {}, {}
         for i, id_, span in rows:
             path = self.items[i]['text']
@@ -578,7 +597,7 @@ class Import:
         for id_ in dict.fromkeys([*texts, *(id_ for _, id_, _ in rows)]):
             if got := self.best(id_, texts.get(id_, ())):
                 ending, text, ok = got
-                out[id_] = {'text': said_in(ending, text), 'exact': ok}
+                out[id_] = {'text': said_in(ending, text), 'exact': ok, **({'doubts': voicecheck.doubts(said_in(ending, text))} if ok is False else {})}
         return out
 
     def judge(self, texts):
@@ -604,7 +623,8 @@ class Import:
             ending, text = read_text(os.path.join(appstate.VOICE_DIR, s['text']))
         except OSError:
             return None
-        return (ending, text, s.get('exact')) if 'exact' in s or english([spoken(lines_of(text, ending))]) else None
+        # (its times are of the file it came with, in which the memory may begin later)
+        return (*moved(ending, text, -(s.get('from') or 0.0)), s.get('exact')) if 'exact' in s or english([spoken(lines_of(text, ending))]) else None
 
     def best(self, id_, texts=()):
         """The best there is of a memory's words, (ending, text, whether they are right: None where that cannot be told), or None: any
@@ -629,8 +649,9 @@ class Import:
     def keep(self, take):
         """Copies what the player agreed to into the data folder and writes it down. take: [{'i': the item, 'id': the
         memory, and the page's reading of it: 'long' its length in seconds, 'shape' how loud it is along it, 'talk' where in
-        it someone speaks; for one that is a part of a film or a longer recording also 'from', 'to', the seconds it is at there: its
-        sound was cut out (add_part)}]. The words found apart from the sounds (other_words) go with every memory that has a
+        it someone speaks, 'wrong' what is wrong with it (listen); for one that is a part of a film or a longer recording also 'from', 'to', the
+        seconds it is at there: its sound was cut out (add_part), a little wider than it is, by 'lead' seconds at its start, so that
+        its start and end can still be moved (mend)}]. The words found apart from the sounds (other_words) go with every memory that has a
         sound then. All of it or nothing: where it fails on its way (a full disk, given up), what was there before is there
         still."""
         mem = voicememories.MEMORIES.load(change=True)
@@ -640,7 +661,7 @@ class Import:
             if not isinstance(i, int) or not 0 <= i < len(self.items) or id_ not in mem.by_id or id_ in ids:
                 raise ValueError(f'not a file and a memory of this import: {i!r}, {id_!r}')
             ids.add(id_)
-            span = [float(row[k]) for k in ('from', 'to')] if row.get('to') is not None else None
+            span = [float(row[k]) for k in ('from', 'to')] + [max(0.0, float(row.get('lead') or 0))] if row.get('to') is not None else None
             if span and not 0 <= span[0] < span[1]:
                 raise ValueError(f'{id_}: from {span[0]} to {span[1]}')
             path = self.parts.get(id_) if span else self.path(i)
@@ -661,15 +682,17 @@ class Import:
         os.makedirs(appstate.VOICE_DIR, exist_ok=True)
         # Each copy goes under a name not in use, then voice.json names it, then what nothing names any more is removed: at
         # no moment does voice.json name a file that is not whole.
-        new, texts = {}, self.texts_of([(i, id_, span) for i, id_, span, *_ in todo])
+        new, texts = {}, self.texts_of([(i, id_, span and span[:2]) for i, id_, span, *_ in todo])
         self.judge(texts)                    # (what the page has not asked about)
 
-        def words_of(id_):
+        def words_of(id_, begins):
+            # (a text's times are kept as those of the sound's file, in which the memory begins at `begins`: moving that later moves no line)
             got = self.best(id_, texts.get(id_, ()))
-            return {} if got is None else {'text': _write(id_, *got[:2]), **({} if got[2] is None else {'exact': got[2]})}
+            return {} if got is None else {'text': _write(id_, *moved(*got[:2], begins)), **({} if got[2] is None else {'exact': got[2]})}
         for i, id_, span, path, read in todo:
             self.here()
-            new[id_] = {'name': self.items[i]['name'].rpartition('/')[2], **read, 'file': _copy(path, id_), **words_of(id_)}
+            place = {'from': round(span[2], 3), 'to': round(span[2] + span[1] - span[0], 3)} if span else {}
+            new[id_] = {'name': self.items[i]['name'].rpartition('/')[2], **read, **place, 'file': _copy(path, id_), **words_of(id_, place.get('from', 0.0))}
         with mem.lock:
             before = mem.data['sounds']
             sounds = mem.data['sounds'] = {**before, **new}
@@ -677,7 +700,7 @@ class Import:
             told = [i for i in self.said if i in before and i not in new]
             try:
                 for i in told:
-                    sounds[i] = {**{k: v for k, v in before[i].items() if k not in ('text', 'exact')}, **words_of(i)}
+                    sounds[i] = {**{k: v for k, v in before[i].items() if k not in ('text', 'exact')}, **words_of(i, before[i].get('from') or 0.0)}
                 mem.keep()
             except Exception:
                 mem.data['sounds'] = before
@@ -771,12 +794,15 @@ ENGLISH = frozenset('the and to of a i you it is that in was for my this be have
 
 
 def english(texts):
-    """Whether these texts, taken together, are in English."""
-    ws = re.findall(r"[^\W\d_]+", ' '.join(texts).lower())
+    """Whether these texts, taken together, are in English: by the game's own words, or by the commonest where these are not at hand."""
+    texts = ' '.join(texts)
+    if (said := voicecheck.english(texts)) is not None:
+        return said
+    ws = re.findall(r"[^\W\d_]+", texts.lower())
     return sum(w in ENGLISH for w in ws) > 0.2 * len(ws)
 
 
-def heard(req):
+def log_line(req):
     """The log's line for what the page made of an import (a player's report has the log's end): how many files there were, what was
     known by its sound, how many words are right, and what each long recording was taken apart by. Only numbers, and the names of a
     few kinds, are taken from what it says."""
@@ -790,8 +816,8 @@ def heard(req):
     blind = '' if n(req, 'reads') else f" (no text recognition here{': ' if voiceread.MISSING else ''}{voiceread.MISSING or ''})"
     said = (f"voice memories: an import, {n(req, 'files')} files, {n(req, 'sure')} matched ({n(req, 'sound')} by sound), {n(req, 'broken')} that do not play; "
             f"words for {n(req, 'words')}, {n(req, 'exact')} exact{blind}")
-    if n(req, 'lacks'):
-        said += f"; {n(req, 'lacks')} that seem to lack a piece"
+    if n(req, 'wrong'):
+        said += f"; something wrong in the sound of {n(req, 'wrong')}"
     long = req.get('long')
     for c in [c for c in long if isinstance(c, dict)][:10] if isinstance(long, list) else []:
         said += f"; a {'film' if n(c, 'film') else 'recording'} of {n(c, 'secs')} s{' (' + kind(c, 'shows') + ')' if kind(c, 'shows') else ''}: "
@@ -813,16 +839,25 @@ def reading(row):
         out['shape'] = shape
     if isinstance(talk, list) and 0 < len(talk) <= 2000:
         out['talk'] = [[round(float(a), 2), round(float(b), 2)] for a, b in talk]
+    wrong = row.get('wrong')
+    # (an empty list is something else than none: it was looked at, and nothing is wrong)
+    if isinstance(wrong, list) and len(wrong) <= 100 and all(isinstance(w, list) and len(w) == 3 and w[0] in WRONG for w in wrong):
+        out['wrong'] = [[kind, round(float(a), 1), round(float(b), 1)] for kind, a, b in wrong]
     return out
+
+
+WRONG = ('start', 'end', 'skip', 'gap', 'gone', 'more', 'other')      # (voicecheck.py)
+
+
+def stretch(levels, span):
+    """The part of a sound's levels that lies between span's (from, to), in seconds; all of it where that is None."""
+    return levels if span is None else levels[max(0, round(span[0] / voicematch.STEP)):round(span[1] / voicematch.STEP)]
 
 
 def part_lines(words_, spans):
     """A recording's words (lines_of) shared out among its parts [(from, to), ...]: for each, a .vtt of its own lines, its
     times counted from its start; '' for one without any. A line goes to the one part it is up in the longest: one of the
     next part can come up a little before the cut, and one of the last stay a little after it."""
-    def clock(s):
-        ms = round(s * 1000)
-        return f'{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}.{ms % 1000:03}'
     rows = [[] for _ in spans]
     for x, y, w in words_['lines'] if words_['timed'] else ():
         # (a line without an end, the last of a .lrc, is up to the end of the part it begins in)
@@ -830,8 +865,25 @@ def part_lines(words_, spans):
         k = up.index(max(up))
         if up[k] > 0:
             a, b = spans[k]
-            rows[k].append(f'\n{clock(max(0.0, x - a))} --> {clock((b if y is None else min(y, b)) - a)}\n{w}\n')
-    return ['WEBVTT\n' + ''.join(r) if r else '' for r in rows]
+            rows[k].append([max(0.0, x - a), (b if y is None else min(y, b)) - a, w])
+    return [vtt(r) if r else '' for r in rows]
+
+
+def vtt(lines):
+    """Lines [(from, to, words)] as the text of a .vtt file."""
+    def clock(s):
+        ms = round(s * 1000)
+        return f'{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}.{ms % 1000:03}'
+    return 'WEBVTT\n' + ''.join(f'\n{clock(a)} --> {clock(b)}\n{w}\n' for a, b, w in lines)
+
+
+def moved(ending, text, by):
+    """(ending, text) of a text whose times are to be `by` seconds later; as it is where it has none."""
+    words_ = lines_of(text, ending) if by else {'timed': False}
+    if not words_['timed']:
+        return ending, text
+    # (a line without an end, the last of a .lrc: up as long as its letters take to say)
+    return '.vtt', vtt([(max(0.0, a + by), max(0.0, (a + max(2.0, len(w) / 15) if b is None else b) + by), w) for a, b, w in words_['lines']])
 
 
 def _free(stem, ending):
@@ -961,8 +1013,10 @@ def said(id_):
 
 
 def about(id_):
-    """What the page needs to play a memory: its own reading of it at the import (reading), its words, and whether these are the
-    memory's to the letter (None: that cannot be told). None where it has no sound."""
+    """What the page needs to play a memory: its own reading of it at the import (reading), from which second of its file to which it is
+    played (to: None, to the file's end), its words, their times counted from there, and whether these are the memory's to the
+    letter (None: that cannot be told); wrong: what is wrong with its sound (None: that cannot be told), fine: the player has said it is
+    all right so. None where it has no sound."""
     path, s = sound(id_)
     if s is None:
         return None
@@ -970,6 +1024,86 @@ def about(id_):
         made = os.stat(path).st_mtime_ns // 1000000
     except OSError:
         made = 0
+    begins, words_ = s.get('from') or 0.0, said(id_)
+    if words_ and words_['timed']:
+        words_['lines'] = [[max(0.0, round(a - begins, 3)), None if b is None else max(0.0, round(b - begins, 3)), w] for a, b, w in words_['lines']]
     # (key: another sound for the same memory has another one, for what the page keeps loaded)
-    return {'key': f"{s['file']}-{made}", 'long': s.get('long'), 'shape': s.get('shape', ''), 'talk': s.get('talk', []),
-            'name': s.get('name', ''), 'words': said(id_), 'exact': s.get('exact')}
+    return {'key': f"{s['file']}-{made}", 'long': s.get('long'), 'from': begins, 'to': s.get('to'), 'shape': s.get('shape', ''), 'talk': s.get('talk', []),
+            'name': s.get('name', ''), 'words': words_, 'exact': s.get('exact'), 'wrong': s.get('wrong'), 'fine': bool(s.get('fine'))}
+
+
+# ---- a memory put right by hand, any time after (web/voicefix.js)
+
+def heard(id_, levels, span):
+    """What is wrong with the part `span`, (from, to), of a sound that is taken for a memory: {'wrong': as voicecheck.compare says it, each `at` in
+    seconds from the part's start, or None where it cannot be told (it is like none of the English recordings, which the app knows
+    alone), 'place': where in the whole sound the memory is, [from, to] or None, 'other': the memory the part surely is instead, or None}."""
+    if id_ not in voicememories.MEMORIES.load().by_id:
+        raise ValueError(f'no memory: {id_!r}')
+    _, place = voicecheck.compare(id_, levels, voicecheck.APART)
+    wrong, _ = voicecheck.compare(id_, stretch(levels, span))
+    other, part = None, {'from': span[0], 'to': span[1]}
+    if wrong:
+        # (compared with the one memory alone, another's sound can seem to be a piece of it: 23 of 720 real ones did. Compared with all of them each
+        # of the 240 is known for what it is, 2026-12-24)
+        found = voicecheck.find([levels])[0]
+        there = [x for x in found if x['sure'] and voicecheck.over(x, part)]
+        if there and all(x['id'] != id_ for x in there):
+            other = max(there, key=lambda x: min(x['to'], span[1]) - max(x['from'], span[0]))['id']
+            wrong = [['other', 0.0, round(span[1] - span[0], 1)]]
+            place = place if any(x['id'] == id_ for x in found) else None
+    return {'wrong': None if place is None and other is None else wrong, 'place': place, 'other': other}
+
+
+def right(id_, text):
+    """Whether these are a memory's own words: None where that cannot be told, as they are in another language than English."""
+    if voicematch.exact(id_, text):
+        return True
+    return False if english([text]) else None
+
+
+def mend(id_, row):
+    """What the player put right with a memory they have a sound of: row has the page's reading of it (reading), and 'from', 'to', the
+    seconds of its file it is played from and to; where the words are others than before also 'text' (none: there are to be none), or
+    'lines', [[from, to, words], ...] in seconds of the file, where it is known when each is said; 'fine': whether it is to be
+    left as it is, whatever seems wrong with it; and 'unheard': that it could not be compared with the memory this time, so that it keeps what was
+    said to be wrong with it. Gives its words as they are now: {'text', 'exact'}."""
+    mem = voicememories.MEMORIES.load(change=True)
+    begins, ends = float(row['from']), float(row['to'])
+    if not 0 <= begins < ends < 86400:
+        raise ValueError(f'from {begins} to {ends}')
+    lines, text = row.get('lines'), row.get('text')
+    if lines is not None:
+        if not isinstance(lines, list) or not 0 < len(lines) <= 2000:
+            raise ValueError('no lines were sent')
+        lines = [(max(0.0, float(a)), max(0.0, float(b)), voicematch.plain(str(w))) for a, b, w in lines]
+        text = ' '.join(w for *_, w in lines)
+    text = None if text is None else voicematch.plain(text)
+    # (before anything is locked: the calculation is a slow one on purpose, and Link's way past the memories waits for the same lock)
+    ok = right(id_, text) if text else None
+    with _KEEPING, mem.lock:
+        before = mem.data['sounds']
+        if id_ not in before:
+            raise ValueError('it has no sound any more')
+        old = before[id_]
+        now = {k: v for k, v in old.items() if k not in ('wrong', 'fine')}
+        if row.get('unheard') is True:
+            by = begins - (old.get('from') or 0.0)
+            now.update({k: old[k] for k in ('wrong', 'fine') if k in old})
+            if now.get('wrong'):
+                now['wrong'] = [[kind, at if kind in ('start', 'other') else round(max(0.0, at - by), 1), long] for kind, at, long in now['wrong']]
+        now.update(reading(row), **{'from': round(begins, 3), 'to': round(ends, 3)}, **({'fine': True} if row.get('fine') is True else {}))
+        if text is not None:
+            now = {k: v for k, v in now.items() if k not in ('text', 'exact')}
+            if text:
+                now.update({'text': _write(id_, '.vtt', vtt(lines)) if lines else _write(id_, '.txt', text)}, **({} if ok is None else {'exact': ok}))
+        mem.data['sounds'] = {**before, id_: now}
+        try:
+            mem.keep()
+        except Exception:
+            mem.data['sounds'] = before
+            mem.changed()
+            raise
+        finally:
+            clear_unused()
+    return {'text': text, 'exact': now.get('exact')}

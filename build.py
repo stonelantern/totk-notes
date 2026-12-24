@@ -62,7 +62,7 @@ def meshcodec_checked(src):
 MODULES = ['server', 'tilestore', 'firstrun', 'actors', 'importer', 'iconparts', 'layout', 'tiles', 'save', 'totkfmt',
            'memprobe', 'tilerules', 'appicon', 'gamecode', 'dragonscan', 'compendium', 'areas', 'dragonmodel', 'bfres', 'adventure', 'livestamps', 'boolexp', 'autobuild', 'gamedata', 'partmodel', 'applog',
            'appstate', 'savefields', 'gamereport', 'savestate', 'livegame', 'gameassets', 'livedata', 'health', 'mapmarks',
-           'updates', 'voicememories', 'voicefiles', 'voicematch', 'voiceread', 'bwav']
+           'updates', 'voicememories', 'voicefiles', 'voicematch', 'voicecheck', 'voiceread', 'bwav']
 
 
 def write_version_info(path):

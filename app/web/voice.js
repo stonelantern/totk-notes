@@ -29,6 +29,7 @@ const voice = {
   beat: -Infinity, pulses: [],       // when its last beat began, and that beat's rings (seconds, performance.now)
   timer: 0,                          // the next one's
   who: null, sort: 'number', sure: false,                 // the book's page
+  worded: false, mend: false,        // most of the sounds have words; the page shows only what is to be put right (voicefix.js)
 };
 
 // Whether a memory's title is shown and it can be played.
@@ -64,6 +65,8 @@ function takeVoice(res) {
   voice.aside = res.aside || [];
   voice.list = res.memories;
   voice.byId = new Map(res.memories.map((v) => [v.id, v]));
+  const told = voice.list.filter((v) => v.sound);
+  voice.worded = told.filter((v) => v.words).length > told.length / 2;
   voiceSounds.clear();
   voiceWake();
   // (the page's start: what is found already is no news. The portraits at once, or the first icons of another layer, and
@@ -366,15 +369,18 @@ function voiceWaves() {
 // ---- the book's page
 
 function voiceRender(body) {
+  if (voiceFixing()) { voiceFixRender(body); return; }
   if (voiceImporting()) { voiceImportRender(body); return; }
   if (!voice.list.length) { body.innerHTML = '<p class="note">Loading.</p>'; return; }
   if (!voice.who) voice.who = voiceOfLayer(state.live ? layerOf(state.live) : state.layer) || 'Zelda';
+  const mend = voiceToMend();
+  voice.mend = voice.mend && mend.length > 0;
   const tabs = Object.entries(VOICE_WHO).map(([who, w]) => {
     const all = voice.list.filter((v) => v.who === who), found = all.filter((v) => v.found).length;
-    return `<button class="vmwho${who === voice.who ? ' on' : ''}" data-vmwho="${who}"><img src="${voicePic(who, 'Icon')}" alt="">` +
+    return `<button class="vmwho${who === voice.who && !voice.mend ? ' on' : ''}" data-vmwho="${who}"><img src="${voicePic(who, 'Icon')}" alt="">` +
       `<span><b>${w.name}</b><small>${found} of ${all.length} found</small></span></button>`;
   }).join('');
-  const mine = voice.list.filter((v) => v.who === voice.who), can = mine.filter((v) => voiceOpen(v) && v.sound).length;
+  const mine = voice.mend ? mend : voice.list.filter((v) => v.who === voice.who), can = voice.mend ? 0 : mine.filter((v) => voiceOpen(v) && v.sound).length;
   if (voice.sort === 'found') mine.sort((a, b) => b.found - a.found || a.no - b.no);
   const sounds = voice.list.filter((v) => v.sound).length;
   const files = sounds
@@ -388,9 +394,10 @@ function voiceRender(body) {
     <div class="vmbar">
       <button class="btn" data-vm="journey" ${can ? '' : 'disabled'} title="Plays ${state.showUndiscovered ? 'every one that has a sound' : 'what you have found'} of ${VOICE_WHO[voice.who].name} in order, while the map goes to each place">Listen in order</button>
       <span class="seg"><span>Sort</span><button data-vmsort="number" class="${voice.sort === 'number' ? 'on' : ''}">Number</button><button data-vmsort="found" class="${voice.sort === 'found' ? 'on' : ''}">Newest found</button></span>
-      <span class="grow"></span>${files}
+      <span class="grow"></span>${mend.length ? `<button class="btn vmmend${voice.mend ? ' on' : ''}" data-vm="mend" title="${voice.mend ? 'Shows all of them again' : 'Shows only the memories whose sound or words have something wrong, of all narrators'}">${voiceMendWord(mend.length)}</button>` : ''}${files}
     </div>
-    <div class="vmlist">${mine.map(voiceRow).join('')}</div>
+    ${voice.mend ? '<p class="note">Something in the sound or the words of these is not as it should be. Fix says what it is, and where.</p>' : ''}
+    <div class="vmlist${voice.mend ? ' mend' : ''}">${mine.map(voiceRow).join('')}</div>
     <div class="vmfoot">
       <div class="vmplayer"></div>
       <div class="vsensor">${voiceSensorHtml()}<span class="vswords"><b></b><small></small></span>
@@ -414,19 +421,22 @@ function voiceTrouble() {
 }
 
 function voiceRow(v) {
-  const no = String(v.no).padStart(3, '0');
-  if (!voiceOpen(v)) return `<div class="vmrow shut"><span class="vmpic"></span><span class="vmno">${no}</span><span class="vmname">???</span></div>`;
+  const no = voice.mend ? `${VOICE_WHO[v.who].name.split(' ').pop()} ${v.no}` : String(v.no).padStart(3, '0'), wants = voiceWants(v), what = escapeHtml(voiceSentence(wants.join('; ')));
+  const fix = !v.sound ? '' : wants.length ? `<button class="vmfix off" data-vm="fix" title="${what}. Press to put it right">Fix</button>`
+    : '<button class="vmfix" data-vm="fix" title="Change where it begins and ends, its words, and when each line is said">Edit</button>';
+  if (!voiceOpen(v)) return `<div class="vmrow shut"${voice.mend ? ` data-vmid="${v.id}"` : ''}><span class="vmpic"></span><span class="vmno">${no}</span><span class="vmname">${voice.mend ? `Not found yet<small class="vwarn">${what}</small>` : '???'}</span>${voice.mend ? fix : ''}</div>`;
   const when = v.found ? `Found ${new Date(v.found * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not found yet';
   return `<div class="vmrow${v.found ? '' : ' todo'}" data-vmid="${v.id}" title="${when}">
     <button class="vmpic" data-vm="show" title="Show it on the map" style="${voiceMapCss(v, 96, 54, 2)}"></button>
     <span class="vmno">${no}</span>
-    <span class="vmname">${escapeHtml(v.title)}<small>${escapeHtml(regionOf(v))}${v.found ? '' : ' · not found yet'}</small></span>
-    ${v.sound ? `<button class="vpb" data-vm="play" title="Play"><i></i></button>` : '<button class="vmadd" data-vm="add" title="It has no sound file yet: choose one">No sound</button>'}</div>`;
+    <span class="vmname">${escapeHtml(v.title)}${voice.mend ? `<small class="vwarn">${what}</small>` : `<small>${escapeHtml(regionOf(v))}${v.found ? '' : ' · not found yet'}</small>`}</span>
+    ${v.sound ? `<span class="vmacts">${fix}<button class="vpb" data-vm="play" title="Play"><i></i></button></span>` : '<button class="vmadd" data-vm="add" title="It has no sound file yet: choose one">No sound</button>'}</div>`;
 }
 
-// The page drawn again where it is open (not while an import is under way: voiceimport.js has the page then).
+// The page drawn again where it is open (not while an import is under way or a memory is being put right: voiceimport.js and
+// voicefix.js have the page then).
 function voicePage() {
-  if (book.view === 'voice' && !$('book').hidden && !voiceImporting()) renderBook();
+  if (book.view === 'voice' && !$('book').hidden && !voiceImporting() && !voiceFixing()) renderBook();
 }
 
 async function voiceDo(act, id) {
@@ -443,6 +453,8 @@ async function voiceDo(act, id) {
     focusMarker(i);
     openCard();
   } else if (act === 'add') voiceImportOpen(v);
+  else if (act === 'fix') voiceFixOpen(id);
+  else if (act === 'mend') { voice.mend = !voice.mend; renderBook(); $('bookbody').scrollTop = 0; }
   else if (act === 'files') voiceImportOpen(null);
   else if (act === 'journey') {
     closeBook();
@@ -458,7 +470,7 @@ async function voiceDo(act, id) {
 $('bookbody').addEventListener('click', (e) => {
   if (book.view !== 'voice') return;
   const to = (attr) => e.target.closest(`[data-${attr}]`), who = to('vmwho'), sort = to('vmsort'), act = to('vm'), row = to('vmid');
-  if (who) { voice.who = who.dataset.vmwho; renderBook(); $('bookbody').scrollTop = 0; }
+  if (who) { Object.assign(voice, { who: who.dataset.vmwho, mend: false }); renderBook(); $('bookbody').scrollTop = 0; }
   else if (sort) { voice.sort = sort.dataset.vmsort; renderBook(); }
   else if (act) voiceDo(act.dataset.vm, row && row.dataset.vmid);
 });

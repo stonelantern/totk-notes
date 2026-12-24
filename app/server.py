@@ -80,6 +80,7 @@ import livegame  # noqa: E402
 import mapmarks  # noqa: E402
 import savestate  # noqa: E402
 import updates  # noqa: E402
+import voicecheck  # noqa: E402
 import voicefiles  # noqa: E402
 import voicememories  # noqa: E402
 import voiceread  # noqa: E402
@@ -559,10 +560,10 @@ class Handler(BaseHTTPRequestHandler):
     MOST_LEVELS = 1 << 23              # characters of an import/match: more than 30 hours of sound
 
     def post_voice(self, q, p):
-        """POST /api/voice/*: the voice memories' switch, reset and import (voicememories.py, voicefiles.py). What cannot be
+        """POST /api/voice/*: the voice memories' switch, reset, import and putting right (voicememories.py, voicefiles.py). What cannot be
         done is answered {"ok": false, "error": why}, in words the page shows."""
         what = p[len('/api/voice/'):]
-        req = self.read_json(self.MOST_LEVELS if what == 'import/match' else 1 << 20)
+        req = self.read_json(self.MOST_LEVELS if what in ('import/match', 'fix/look') else 1 << 20)
         try:
             if what == 'on':
                 voicememories.MEMORIES.set_on(req.get('on') is True)
@@ -590,6 +591,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('no sound was sent')
                 got = voicefiles.current(req.get('n')).match({int(i): base64.b64decode(x) for i, x in levels.items()})
                 return self.send_json({'ok': True, 'found': got})
+            elif what == 'import/listen':
+                got = voicefiles.current(req.get('n')).listen(self.voice_rows(req.get('rows')))
+                return self.send_json({'ok': True, 'wrong': [wrong for wrong, _ in got], 'places': [place for _, place in got]})
             elif what == 'import/check':
                 return self.send_json({'ok': True, 'words': voicefiles.current(req.get('n')).check(self.voice_rows(req.get('rows')))})
             elif what == 'import/correct':
@@ -604,7 +608,18 @@ class Handler(BaseHTTPRequestHandler):
                 print(f"voice memories: {got['kept']} sounds added, {got['words']} with words, {got['exact']} of them exact")
                 return self.send_json(got)
             elif what == 'import/heard':
-                print(voicefiles.heard(req))
+                print(voicefiles.log_line(req))
+            elif what == 'fix/look':
+                if not isinstance(req.get('levels'), str):
+                    raise ValueError('no sound was sent')
+                return self.send_json({'ok': True, **voicefiles.heard(req.get('id'), base64.b64decode(req['levels']), (float(req['from']), float(req['to'])))})
+            elif what == 'fix/words':
+                if not isinstance(req.get('text'), str) or req.get('id') not in voicememories.MEMORIES.load().by_id:
+                    raise ValueError('no words were sent')
+                ok = voicefiles.right(req['id'], req['text'])
+                return self.send_json({'ok': True, 'exact': ok, 'doubts': voicecheck.doubts(req['text']) if ok is False else []})
+            elif what == 'fix/keep':
+                return self.send_json({'ok': True, **voicefiles.mend(req.get('id'), req)})
             elif what == 'import/cancel':
                 voicefiles.cancel()
             else:

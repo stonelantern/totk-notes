@@ -16,6 +16,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
     picture beside the words for you to put right. Nothing leaves your computer.
   - Sound files work too, in any order and under any name: one long recording, or one for each memory; a folder or a zip. A text
     file beside a sound (.srt, .vtt, .lrc, .txt) gives its words, and they are checked as well.
+  - When something is wrong with a recording, the app says what and where: a missing start or end, a stop, a silence, a skipped
+    piece, another sound over the voice, or words that are not exactly right. A memory that is only partly in your recording is
+    still recognized. "Fix" opens a page where you hear the problem, drag the start and the end on a picture of the sound, correct
+    the words (possible misreadings are pointed out) and set when each line appears, or say that it is fine as it is.
   - Recordings in the game's other languages are told by the titles in their pictures, or by the files' names. There the
     words stay as they were read, as the app can check the English ones only.
   - With "Show undiscovered" on, every memory is on the map and plays from its icon's card. One inside a temple or Hyrule
