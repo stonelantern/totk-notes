@@ -179,8 +179,8 @@ MAIN = types.SimpleNamespace(
     by_name=TRAVEL_FN, by_pose=POSE_FN, thunk=THUNK, thunk_words=THUNK_WORDS, magic=PAGE_MAGIC, pointers=CODE_POINTERS)
 
 # Whether the older versions' way is on offer. It is a new way of writing into the game, so no release has it before the player
-# has watched one run of it (PLANNED.md "Fast travel from the app's map"): on in the app run from its scripts, off in the
-# packaged program, which says so instead (NOT_RELEASED). Once a run has been watched this becomes True.
+# says so (PLANNED.md "Fast travel from the app's map"): on in the app run from its scripts, off in the packaged program, which
+# says so instead (NOT_RELEASED). On their word this becomes True.
 OLDER_VERSIONS = not getattr(sys, 'frozen', False)
 
 

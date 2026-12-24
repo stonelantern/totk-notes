@@ -4165,10 +4165,20 @@ with 1.0.0):
   script's four travels once more: as before (16 to 18 ms on 1.2.1, 19 to 22 on 1.0.0). UltraTears and 1.4.3, whose own way shares the checks
   before a travel, went to a shrine, a tower and a medallion as they did (16 to 17 ms). The player's own saves, settings and logs of both
   games (3,361 files) were the same before and after.
+- As a player does it, at the player's word (the app's own window beside each game's, a real click on the card's Travel, real keys in the
+  game; the game with its own settings but for the size of its window and no sound, on copies of the saves): eight travels on each. From the
+  Depths on 1.2.1, from the surface on 1.0.0, to a shrine; from inside it to a tower; to a medallion; with the game's map open; after the
+  game's own Travel from its map; after a save made then had been loaded in the same session; and two with the game pausing behind other
+  windows (0.4.0's `assume_focus` 0, Weeping's `game.pause_unfocused` 1), one of them with its map open. There the app had the game in front
+  0.05 to 0.1 s after the click and the travel went through within a second; the game heard the keyboard afterwards. Taken after 16 to 18 ms
+  on 1.2.1 and 19 to 30 on 1.0.0; one loading screen each (counted on 14 of the 16), up as long after the click as after the game's own
+  Travel, 5 to 6 s. Refused, with the reason on the card: with the inventory open, while a save was loading, and while Link was still stepping
+  into a shrine ("Link is already travelling."). The game's own Travel, its menus, walking, its autosaves, a save and its loading went as ever,
+  at 60 frames a second, and nothing of the app's was left in the travel screen after any of them.
 - The app's data built from each version's own files has the same 295 icons a travel may go to, at the same places and with the same names, as
   1.4.3's.
 
-No release has it yet: it is a new way of writing into the game, and the player watches a run of it first. Till then it is on offer in the
+No release has it yet: it is a new way of writing into the game, and the player has the last word on it. Till then it is on offer in the
 app run from its scripts alone, and the packaged program says that it cannot travel on this version yet (`fasttravel.OLDER_VERSIONS`).
 
 The loading screen's counters are read in both as on 1.4.3, all six objects, and so are the menus: a screen's id is the murmur3 hash of its

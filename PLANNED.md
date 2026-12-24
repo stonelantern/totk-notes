@@ -314,8 +314,8 @@ player adds fixes and features.
    player's own test. What was decided, where it departs from the official app and what to test: "Voice memories" below.
    On main with it, done and checked, for 1.5.0 or for a release before it should one be wanted:
    a. Travel on every recomp of game 1.4.3, tried on UltraTears (the last points of "Fast travel from the app's map" below). With it, but
-      in no release before the player has watched one run: Travel on game 1.2.1 and 1.0.0 (the last of those points says how it is held
-      back). A release made before that run leaves them out of its text too: they have an entry of their own in CHANGELOG.md.
+      in no release before the player says so: Travel on game 1.2.1 and 1.0.0 (the last of those points says how it is held
+      back). A release made before that leaves them out of its text too: they have an entry of their own in CHANGELOG.md.
    b. The update's popup (the player, 2026-12-24: that it really works). It did in a real 1.4.1 against the real GitHub: it came by
       itself 6 s after the start, and Update led to 1.4.2, open again 9.4 s after the press. Three things made better: its title was that
       of the version the player has ("What's new in ...") and it had no button to update; it cut a text off at 4,000 characters; and
@@ -705,9 +705,10 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   1.0.0"). Tried by Claude on both running games: harmless calls first, 160 on each, 40 of them with the whole game stopped at a random
   moment; then a shrine, out of a shrine to a tower, a Travel Medallion, with the game's map open, from the page's own cards, and with the
   game stopped just as the app writes. Reviewed the same day: eight findings, all fixed, the main one that a new frame of the game is now
-  counted and no longer taken from the time that has passed. **It is in no release until the player has watched one run of it** (a new way of
-  writing into the game): `fasttravel.OLDER_VERSIONS` has it on in the app run from the source and off in a packaged one; once watched, it
-  becomes True and the comment above it goes. Checklist `tvl16`. Not built: 1.1.0 (not on this PC to look into) and the versions between,
+  counted and no longer taken from the time that has passed. At the player's word Claude then went through it as a player does, the app's own
+  window beside each game's: eight travels on each, all of checklist `tvl16` and the games pausing behind other windows too; nothing went
+  wrong. **It is in no release until the player says so** (a new way of writing into the game): `fasttravel.OLDER_VERSIONS` has it on in the
+  app run from the source and off in a packaged one; on their word it becomes True and the comment above it goes. Not built: 1.1.0 (not on this PC to look into) and the versions between,
   each of which needs its places measured and a row of its own.
 
 ## The order of the work (the player, 2026-11-24; the Release roadmap of 2026-11-30 replaced it)
