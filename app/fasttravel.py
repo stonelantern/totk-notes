@@ -19,11 +19,15 @@ disarms with one more. How tight that has to be was measured inside a real serve
 only place the measurement counts (one made in a process of its own flattered it badly): see `_armed`, which the
 shipped travel and the research canary (`spike/travel_load.py`) both go through, so the numbers are this code's.
 
-Only the program the whole of this was measured on offers it: the main recomp's own totk.exe running game 1.4.3
-(`_official` and `builds.is_base`). Every address below is that build's, and unlike the rest of the app's live
-reading they cannot be found by signature alone: what makes this safe is not where the stub is but that its globals
-are null and its call sites dead, which has to be re-read per build -- and per recomp, since each has a lift of its
-own. Anywhere else `why_not` says so and nothing is offered.
+Only game 1.4.3 offers it (`builds.is_base`). Every address below is that build's, and unlike the rest of the app's
+live reading they cannot be found by signature alone: what makes this safe is not where the stub is but that its
+globals are null and its call sites dead, which has to be re-read per build. Which recomp runs that build does not
+matter, but each has a lift of its own, so the running program is asked, never known by its name: every function the
+app hands the game must be in the program's own table of lifted functions (`_lacking`), and the game's addresses must
+be the program's own, as the app's pages and writes take them to be (`_must_be_measured`). Until 2026-12-24 the main
+recomp's totk.exe alone was let through, as nobody had looked into another. UltraTears has all five functions too, its
+table at its own base, and reads the game's memory as plain host loads as well (its src/runtime/dispatch.c, cpu.h).
+Anywhere else `why_not` says why and nothing is offered.
 """
 import contextlib
 import ctypes
@@ -44,7 +48,7 @@ import livestamps as ls
 import memprobe as mp
 import totkfmt as t
 
-# --- the measured layout (TotK 1.4.3, the main recomp; builds.is_base) -------------------------------------------
+# --- the measured layout (TotK 1.4.3, measured on the main recomp; builds.is_base) -------------------------------
 UIMGR = 0x395DC70          # the UI manager: *(*(UIMGR)) -> it, + 0x1E8 its screen manager
 SCREEN = 0x20              # the travel helper's screen id
 REAL_VT = 0x36D8F38        # that screen's own vtable: 19 entries, slots 19 and 20 zero, slot 21 another class
@@ -364,40 +368,48 @@ class Game:
         self.write(addr, struct.pack('<Q', value))
 
 
-_OFFICIAL = {}             # a program's file -> whether it is the main recomp's own totk.exe
-
-
-def _official(pid):
-    """Whether the process is the main recomp's own program: totk.exe, in a folder the recomp's setup made.
-
-    The build id is not enough. UltraTears runs the same game, 1.4.3, with its globals at the same addresses
-    (PLANNED.md, 2026-11-11), so `builds.is_base` says yes there too -- but it is another recomp, with a lift of its
-    own, and nobody has checked that the stub and the travel call are function starts of it. Writing one that is not
-    as a code pointer makes the game branch nowhere (audit, 2026-12-02). This is the same rule health.is_official
-    uses for the app's "official" label, read from the process itself so that it does not need livegame."""
-    exe = mp.exe_path(pid) or ''        # (asked each time: Windows gives a process's number again, and may not answer once)
-    if exe not in _OFFICIAL:
-        _OFFICIAL[exe] = os.path.basename(exe).lower() == 'totk.exe' and t.made_by_setup(os.path.dirname(exe))
-    return _OFFICIAL[exe]
-
-
-# The game's functions the app gives the game as code pointers. The recomp runs such a pointer through one table of the
-# functions it has lifted (its runtime/dispatch.h: their addresses in the game, 8 bytes each, strictly ascending) and
-# stops the game at one that is not in it. Every release lifts the game anew: 0.5.4's was the first other program since
-# this was measured (2026-12-23), and it has them all. So a program is asked for them before travel is offered on it.
+# The game's functions the app gives the game as code pointers. A recomp runs such a pointer through one table of the
+# functions it has lifted (the main recomp's runtime/dispatch.h, UltraTears' src/runtime/dispatch.c: their addresses in
+# the game, 8 bytes each, strictly ascending) and stops the game at one that is not in it. Every recomp lifts the game its
+# own way, and every release of one anew: 0.5.4's was the first other program of the main recomp since this was measured
+# (2026-12-23), and it has them all, as UltraTears 0.4.0's has. So a program is asked for them before travel is offered on it.
 CODE_POINTERS = (STUB, RET_SLOT7, TRAVEL_FN, THUNK, POSE_FN)
-TABLE_LOOK = 8             # how many entries each side of one must ascend too, for the 8 bytes to be the table's
-_LACKS = {}                # a program (its file, size and time) -> which of them it lacks
+TABLE_LEAST = 1000         # a run of fewer rising addresses is no table of a program's functions (the game has more than 200,000)
+_LACKS = {}                # a program (its file, size and time, and where the game's main program sits) -> which of them it lacks
 
 
-def _table_entry(words, off):
-    """Where the table of lifted functions in words (a program file as 8-byte numbers) has the game's function at
-    main + off, or -1."""
-    for i in np.flatnonzero(words == mp.MAIN_BASE + off).tolist():
-        row = words[max(0, i - TABLE_LOOK):i + TABLE_LOOK + 1]
-        if (row[1:] > row[:-1]).all():
-            return i
-    return -1
+def _run(words, i, block=1 << 16):
+    """From where to where the numbers round place i of words rise, each beyond the one before it: (first, last + 1)."""
+    a, b = i, i + 1
+    while a:
+        row = words[max(0, a - block):a + 1]
+        falls = np.flatnonzero(row[1:] <= row[:-1])
+        if len(falls):
+            a += int(falls[-1]) + 2 - len(row)
+            break
+        a -= len(row) - 1
+    while b < len(words):
+        row = words[b - 1:b + block]
+        falls = np.flatnonzero(row[1:] <= row[:-1])
+        if len(falls):
+            b += int(falls[0])
+            break
+        b += len(row) - 1
+    return a, b
+
+
+def _not_in_table(words, base):
+    """Which of CODE_POINTERS the table of lifted functions in words (a program file as 8-byte numbers) has not. The table is one long run
+    of rising addresses, so they must all be in the same one: a function's address stands in other places too, and by chance between
+    others that rise."""
+    places, best, seen = {off: np.flatnonzero(words == base + off) for off in CODE_POINTERS}, list(CODE_POINTERS), 0
+    for i in sorted({int(i) for some in places.values() for i in some}):
+        if i < seen:
+            continue                    # (in the run looked at last)
+        a, seen = _run(words, i)
+        if seen - a >= TABLE_LEAST:
+            best = min(best, [off for off, at in places.items() if not ((at >= a) & (at < seen)).any()], key=len)
+    return best
 
 
 def _read_only(words):
@@ -416,56 +428,63 @@ def _read_only(words):
     return words[:0]
 
 
-def _lacking(exe):
-    """Which of CODE_POINTERS the program file exe has not in its table of lifted functions. The table is in the program's
-    read-only data, 13 of 0.5.4's 208 MB, as it was in the one the kit 0.4.0 made (both looked through whole, 2026-12-24);
-    the whole file is looked through where it is not (0.16 s for 271 MB)."""
+def _lacking(exe, base):
+    """Which of CODE_POINTERS the program file exe has not in its table of lifted functions. base is where the game's main
+    program sits in it, which the table's addresses are counted from: 0x7000000000 in the main recomp, 0x800000000 in
+    UltraTears (looked for at the main recomp's, UltraTears seemed to lack all five, 2026-12-23). The table is in the
+    program's read-only data, 13 of 0.5.4's 208 MB, as it was in the one the kit 0.4.0 made (both looked through whole,
+    2026-12-24); the whole file is looked through where it is not (0.16 s for 271 MB)."""
     words = np.memmap(exe, '<u8', 'r', shape=os.path.getsize(exe) // 8)
     for part in (_read_only(words), words):
-        lacks = [off for off in CODE_POINTERS if _table_entry(part, off) < 0]
+        lacks = _not_in_table(part, base)
         if len(lacks) < len(CODE_POINTERS):
             break
     return lacks
 
 
-def _lacks(pid):
+def _lacks(pid, base):
     """_lacking of the running program, asked once for each program; None where its file cannot be read now."""
     try:
-        exe = mp.exe_path(pid) or ''
+        exe = mp.exe_path(pid) or ''        # (asked each time: Windows gives a process's number again, and may not answer once)
         st = os.stat(exe)
-        key = exe, st.st_size, st.st_mtime_ns
+        key = exe, st.st_size, st.st_mtime_ns, base
         if key not in _LACKS:
-            _LACKS[key] = _lacking(exe)
+            _LACKS[key] = _lacking(exe, base)
         return _LACKS[key]
     except (OSError, ValueError):
         return None
 
 
+ANOTHER_WAY = "this recomp runs the game's travel another way"
+
+
 def _must_be_measured(pid, proc, base):
-    """Refused for a game fast travel was not measured on, or whose program lacks a function it needs."""
-    if not _official(pid) or not builds.is_base(proc, base):
+    """Refused for a game version fast travel was not measured on, and for a program it cannot be shown to work in: one that
+    keeps the game's memory in a window (memprobe.GuestProc: the game's addresses are not the program's own there, and a
+    page of the app's would not be seen by the game), or one whose table lacks a function it needs."""
+    if not builds.is_base(proc, base):
         raise Refused('this game version has not been measured for fast travel')
-    lacks = _lacks(pid)
+    if getattr(proc, 'start', 0):
+        raise Refused(ANOTHER_WAY)
+    lacks = _lacks(pid, base)
     if lacks is None:
         raise Refused("the app could not read the game's program")
     if lacks:
-        raise Refused("this release of the recomp runs the game's travel another way")
+        raise Refused(ANOTHER_WAY)
 
 
 def _open(pid=None, proc=None, base=None):
     """One look at the running game, or Refused. With `proc` and `base` it borrows a process livegame already holds
     (the status list, once a second, under livegame's lock: finding the game afresh cost 8.8 ms a time, 8.3 of them a
     process snapshot, against 0.05 ms for the checks themselves -- measured 2026-12-02). Otherwise it opens the game
-    `pid` names, or the main recomp's totk.exe, and the caller closes it."""
+    `pid` names, or the first of the game's programs that runs (totkfmt.game_exes), and the caller closes it."""
     if proc is not None and base and pid:
         _must_be_measured(pid, proc, base)
         return Game(proc, base, pid, owned=False)
     if pid is None:
-        pid = mp.pid_of('totk.exe')
+        pid = mp.pid_of_any(t.game_exes())[0]
     if not pid:
         raise Refused('the game is not running')
-    if not _official(pid):                   # (before another program is opened)
-        raise Refused('this game version has not been measured for fast travel')
     p = mp.Proc(pid)
     try:
         base = gamecode.main_base(p)
@@ -600,9 +619,6 @@ def _clear_index(g, s):
 
 def _alloc_page(g):
     """A page of the app's own in the game's process, readable and writable, not executable; or Refused."""
-    if getattr(g.p, 'start', 0):
-        # (a game read through a window of its own addresses, memprobe.GuestProc: its code would not see the page)
-        raise Refused('this game version has not been measured for fast travel')
     k = _win32()
     page = k.VirtualAllocEx(g.h, None, PAGE, 0x3000, 0x04)        # MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
     if not page:
@@ -1107,10 +1123,11 @@ def _window(pid):
     return found[0] if found else None
 
 
-def report():
-    """What a report carries about fast travel (gamereport.game_report): whether it is on offer, why not, and every
-    attempt the app has made in this run, which is what a problem has to be findable from."""
-    out = {'why_not': why_not(), 'names': len(names() or ()), 'attempts': []}
+def report(pid=None):
+    """What a report carries about fast travel (gamereport.game_report): whether it is on offer in the game pid names
+    (else the first that runs, _open), why not, and every attempt the app has made in this run, which is what a problem has
+    to be findable from."""
+    out = {'why_not': why_not(pid), 'names': len(names() or ()), 'attempts': []}
     try:
         import health
         out['attempts'] = list(health._HEALTH.get('travel') or ())
@@ -1118,9 +1135,7 @@ def report():
         pass
     g = None
     try:
-        pid = mp.pid_of('totk.exe')
-        out['lacks'] = _lacks(pid) if pid else None
-        g = _open()
+        g = _open(pid)
         out['measured_build'] = True
         out['globals'] = [g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))]
     except Exception as e:                   # noqa: BLE001
@@ -1129,4 +1144,6 @@ def report():
     finally:
         if g is not None:
             g.close()
+    # (the functions a program was found to lack, whichever program was asked in this run: _lacks)
+    out['lacks'] = {os.path.basename(key[0]): lacks for key, lacks in _LACKS.items() if lacks}
     return out

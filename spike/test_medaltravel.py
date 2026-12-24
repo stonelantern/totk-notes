@@ -258,7 +258,7 @@ def failures():
     w = PoseWriter(m)
     got, pages = run(m, w, 0, POS, ROT, deadline=0.2)
     check('a game read through a window of its own: refused before a page is asked for',
-          'not been measured' in got.get('why', '') and not pages.allocs, (got, pages.allocs))
+          'another way' in got.get('why', '') and not pages.allocs, (got, pages.allocs))
 
 
 def left_page(m, vt_in_page=True, target=BASE + THUNK):

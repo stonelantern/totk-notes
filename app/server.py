@@ -1104,7 +1104,7 @@ def warm_live():
         # it -- the status row would simply refuse and hide the button (review, 2026-12-01).
         try:
             import fasttravel
-            if fasttravel.recover():
+            if fasttravel.recover(pid=livegame.LIVE.pid):
                 # (printed, as the log's lines are: applog.note takes an error, and called without one it raised,
                 # so a repair was logged as a failure to look for one; 2026-12-07)
                 print('a fast travel setup left behind was taken out of the game', flush=True)

@@ -24,6 +24,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
     writes in its temples.
   - "Listen in order" plays a narrator's memories one after another while the map goes to each place, and Find's new
     "Voices" filter lists the nearest ones, to pin or route to.
+- **Travel in UltraTears:** the Travel button now works there as in the main recomp: on shrines, lightroots, towers and Travel Medallions, from
+  inside a shrine and with the game's map open. It should work in any other recomp of game version 1.4.3 too, and where it cannot, the
+  Status tab says why. With older versions of the game there is still no Travel button.
 
 ## 1.4.2 (2026-12-24)
 

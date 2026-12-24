@@ -706,9 +706,10 @@ def live_health():
             row('load', 'Fast travel timing', 'read', 'Found; confirmed at the next fast travel')
         else:
             row('load', 'Fast travel timing', 'wait', "Looking for the loading screen in the game's code")
-    # Fast travel from the app's own map: only the build the whole of it was measured on offers it, because
+    # Fast travel from the app's own map: only the game version the whole of it was measured on offers it, because
     # what makes it safe is read per build, not found by signature (docs/RESEARCH.md "Fast travel from the app
-    # (route A)"). The row says why it is not on offer where it is not.
+    # (route A)"), on any recomp whose program has what it needs. The row says why it is not on offer where it is not,
+    # in the words the page's cards use; the report has the reason's own code beside it (gamereport.game_report).
     import fasttravel
     # Lent livegame's own process (this runs with its lock held, once a second): finding the game afresh cost
     # 8.8 ms a time against 0.07 ms this way, measured 2026-12-02. The default is a refusal, not None: this decides
@@ -723,7 +724,7 @@ def live_health():
     # and an earlier version turned it to 'read' for a minute after one refusal -- which hid the very button the
     # refusal told the player to press again (audit, 2026-12-02).
     if why:
-        row('travel', 'Fast travel from the map', 'off', why[0].upper() + why[1:])
+        row('travel', 'Fast travel from the map', 'off', livedata.PLAIN.get(why, why[0].upper() + why[1:]))
     elif recent and not recent['ok']:
         row('travel', 'Fast travel from the map', 'ok', 'Ready; the last one did not go through: %s' % recent['why'])
     elif recent and recent.get('map') not in (None, 'closed', 'the map was no longer open on its own'):

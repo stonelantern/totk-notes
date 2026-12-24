@@ -187,7 +187,7 @@ SETUP_MARKS = ('TotK-Setup.exe', 'installer', 'totk-install.json', os.path.join(
 
 
 def made_by_setup(folder):
-    """Whether folder is a game that valentderah's totk-pc-recomp's setup made (health.is_official, fasttravel._official)."""
+    """Whether folder is a game that valentderah's totk-pc-recomp's setup made (health.is_official)."""
     return bool(folder) and any(os.path.exists(os.path.join(folder, x)) for x in SETUP_MARKS)
 
 

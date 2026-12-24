@@ -103,11 +103,14 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   (`/api/live` or the stream): poll it during a play test, and log every `autolayout.discover` result (wrap it).
 - Official and experimental: only valentderah's totk-pc-recomp with game 1.4.3 is official (`health.is_official`: the build id, the program totk.exe and anything the recomp's setup leaves in its folder, `totkfmt.made_by_setup`; the release number does not matter; the "main recomp"); every other game,
   version or recomp is experimental and its status list opens with the guide's steps (`guide_of`, kept per build in
-  `guide.json`; `spike/test_guide.py`). A test server must redirect `appstate.GUIDE_FILE` to a scratch file.
+  `guide.json`; `spike/test_guide.py`). Being experimental turns no feature off (the player, 2026-12-24): what a feature needs is
+  looked for in the running game or program, and where it is missing the status row says why. A test server must redirect `appstate.GUIDE_FILE` to a scratch file.
 - A new release of the recomp builds the game's program anew. Every reading is of the game's own memory and does not depend on it; fast
   travel gives the game pointers to five of its functions, which must be in the program's own table (`fasttravel.CODE_POINTERS`,
   `_lacks`: looked for before Travel is offered). After an update: `spike/gamerun.py`, and the list in docs/RESEARCH.md
-  "The recomp 0.5.4". A travel may begin in the world or inside a shrine (`livedata.TRAVEL_FROM`).
+  "The recomp 0.5.4". A travel may begin in the world or inside a shrine (`livedata.TRAVEL_FROM`). Travel is offered on any recomp of
+  game 1.4.3 whose program has them (UltraTears too, at its own main address), and on no other version of the game: 1.2.1 and 1.0.0
+  write the two words it borrows themselves (docs/RESEARCH.md "Travel on other recomps, and on other versions").
 - Fast travel follows the loading screen's own frame counters, read from the game (`app/loadingfade.py`, the live reading's
   `load`, docs/RESEARCH.md "When a fast travel shows"): the UI manager's table (found through the code that asks for the screen's
   id, 0x012EA343), the screen's entry, its animation controllers matched to the running game's own `pai1` data, each
@@ -238,7 +241,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   and `Memory` (a made-up process). A check must never touch the app's data folder, the game's saves or config.json.
 - The browser pane is often hidden: requestAnimationFrame does not run there. Set a viewport (resize_window
   1400x900) and drive frames with `requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 7)`.
-- In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24) has the game play by itself in a small window
+- In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24; a fourth word, UltraTears' folder, runs that one) has the game play by itself in a small window
   behind the others, silent, on a copy of the saves, its buttons from a file, and ends it: about 20 s until Link is in the world, then
   SECONDS. The player's saves, settings and log stay as they are. Its docstring has the script's format and how a test server is
   pointed at the copy. Say in the chat when such a run begins and when the last one is over: the player cannot start the game

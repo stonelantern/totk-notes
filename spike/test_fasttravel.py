@@ -18,6 +18,8 @@ import sys
 import time
 import types
 
+import numpy as np
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
 sys.path.insert(0, HERE)
@@ -160,23 +162,25 @@ class K32:
         return 1
 
 
-def table(*left_out):
-    """The recomp's table of lifted functions as its program file holds it (runtime/dispatch.h, seen in 0.5.4's program at a
-    multiple of 8): the functions' addresses in the game, 8 bytes each, ascending; here every 0x40 bytes of the game's
-    code, and the five functions the app names."""
-    mine = {STUB, TRAVEL_FN, RET_SLOT7, 0x283340C, 0x1FD1470}
-    starts = {a + 8 for a in range(0, 0x2bb9000, 0x40)} | mine
-    return b''.join(q(0x7000000000 + a) for a in sorted(starts - set(left_out)))
+def table(*left_out, base=BASE, only=None):
+    """A recomp's table of lifted functions as its program file holds it (the main recomp's runtime/dispatch.h, seen in
+    0.5.4's program at a multiple of 8; UltraTears' src/runtime/dispatch.c, its main program at another base): the
+    functions' addresses in the game, 8 bytes each, ascending; here every 0x40 bytes of the game's code, and the five
+    functions the app names (only: none of them but these)."""
+    five, every = {STUB, TRAVEL_FN, RET_SLOT7, 0x283340C, 0x1FD1470}, np.arange(8, 0x2bb9000, 0x40, '<u8')
+    others = every[~np.isin(every, np.array([*five, *left_out], '<u8'))]
+    named = np.array(sorted((five if only is None else set(only)) - set(left_out)), '<u8')
+    return (np.sort(np.concatenate([others, named])) + np.uint64(base)).astype('<u8').tobytes()
 
 
-def driving(m, w, official=True, lacks=(), measured=True):
+def driving(m, w, lacks=(), measured=True, pid=PID):
     """Everything that would reach the real machine, pointed at the made-up game instead; the mutex given a name of
     its own so that a running copy of the app cannot make this test wait, or be made to wait by it."""
-    return (patched(mp, Proc=lambda pid: m, pid_of=lambda *a, **k: PID, k32=K32),
+    return (patched(mp, Proc=lambda pid: m, pid_of_any=lambda names: (pid, 'totk.exe'), k32=K32),
             patched(gamecode, main_base=lambda p: BASE),
             patched(builds, is_base=lambda p, b: measured),
             patched(ls, open_writer=lambda pid, reader: 1, write=lambda *a: w.write(*a)),
-            patched(ft, _official=lambda pid: official, _lacks=lambda pid: lacks, MUTEX=r'Local\TotKNotesTest-%d' % os.getpid(),
+            patched(ft, _lacks=lambda pid, base: lacks, MUTEX=r'Local\TotKNotesTest-%d' % os.getpid(),
                     names=lambda romfs=None: {'StartPos_CDungeon133'}))
 
 
@@ -243,38 +247,34 @@ def gate():
         got = ft.go('StartPos_CDungeon133', deadline=0.5)
     check('a made-up game is not handed to the DLL', got.get('ok') and not used, (got, used))
 
-    # The program itself: only the main recomp's totk.exe is driven (UltraTears shares the build id, so the build
-    # alone is not enough -- audit, 2026-12-02), and no fallback to whatever game program happens to be running.
+    # The running program is asked, never known by its name (2026-12-24): any recomp of the measured build whose own table
+    # has the five functions, looked for where the game's main program sits in it. Its name only finds it.
+    asked = []
+    for exe in ('ultratears.exe', 'some other recomp.exe'):
+        m = build_game()
+        w = Writer(m)
+        with nested(*driving(m, w)), patched(mp, pid_of_any=lambda names: (4343, exe)), patched(ft, _lacks=lambda *a: asked.append(a) or []):
+            why = ft.why_not()
+            got = ft.go('StartPos_CDungeon133', deadline=0.5)
+        check('another recomp of the same build, its functions all there, is offered it: ' + exe, why is None and got.get('ok'), (why, got))
+    check('... each asked for them where its main program sits', set(asked) == {(4343, BASE)}, asked)
+    with patched(mp, pid_of_any=lambda names: (None, None)):
+        check('none of the game\'s programs running: the game is not running', ft.why_not() == 'the game is not running', ft.why_not())
+    # One that keeps the game's memory in a window (memprobe.GuestProc: `start`, where the window lies): the game's addresses
+    # are not the program's own there, so what the app would write and allocate is not what the game would read.
     m = build_game()
-    w = Writer(m)
-    with nested(*driving(m, w, official=False)):
-        why = ft.why_not()
-        got = ft.go('StartPos_CDungeon133', deadline=0.2)
-    check('another program running the same build is not offered it', why and 'not been measured' in why, why)
-    check('and is not written to', got.get('ok') is False and not w.writes, w.writes[:2])
-    with patched(mp, pid_of=lambda *a, **k: None, pid_of_any=lambda names: (4343, 'ultratears.exe')):
-        with patched(ft, _official=lambda pid: True):
-            check('no totk.exe running: the game is not running, whatever else is',
-                  ft.why_not() == 'the game is not running', ft.why_not())
+    m.start = 0x100000000000
+    w, closed = Writer(m), []
+    m.close = lambda: closed.append(1)
+    with nested(*driving(m, w)), patched(ft, _lacks=lambda *a: 1 / 0):
+        why, borrowed, got = ft.why_not(PID, m, BASE), list(closed), ft.go('StartPos_CDungeon133', deadline=0.2)
+    check('a recomp that keeps the game\'s memory in a window is not offered it', why and 'another way' in why, why)
+    check('... and is not written to', got.get('ok') is False and got.get('why') == why and not w.writes, (got, w.writes[:2]))
+    check('... and closed again where it was opened for this, not where it was borrowed', borrowed == [] and closed == [1], (borrowed, closed))
     with scratch() as d:
-        exe = os.path.join(d, 'totk.exe')
-        open(exe, 'wb').close()
-        with patched(mp, exe_path=lambda pid: exe), patched(ft, _OFFICIAL={}):
-            check('totk.exe without what the recomp\'s setup leaves beside it is not the main recomp', not ft._official(1))
-        for mark in ('TotK-Setup.exe', 'totk-install.json', os.path.join('build-kit', 'installer', 'steps.py')):
-            p = os.path.join(d, mark)
-            os.makedirs(os.path.dirname(p), exist_ok=True)
-            open(p, 'wb').close()
-            with patched(mp, exe_path=lambda pid: exe), patched(ft, _OFFICIAL={}):
-                check('totk.exe with it is: ' + mark, ft._official(1))
-            os.remove(p)
-        open(os.path.join(d, 'TotK-Setup.exe'), 'wb').close()
-        other = os.path.join(d, 'UltraTears.exe')
-        with patched(mp, exe_path=lambda pid: other), patched(ft, _OFFICIAL={}):
-            check('another recomp program in the same folder is not', not ft._official(1))
-
-        # Its table of lifted functions must have every one the app hands the game (a release lifts the game anew). The
-        # program's other bytes hold the same numbers too, but not among ascending ones, or not at a multiple of 8.
+        # Its table of lifted functions must have every one the app hands the game (each recomp lifts the game its own way,
+        # and each release anew). The program's other bytes hold the same numbers too, but not among ascending ones, or not
+        # at a multiple of 8, or in lists of other things that ascend as well.
         lone = b''.join(q(7) * 9 + q(0x7000000000 + a) for a in (STUB, TRAVEL_FN, RET_SLOT7, 0x283340C, 0x1FD1470)) + q(7) * 9
         down = b''.join(q(0x7000000000 + a) for a in range(STUB + 0x400, STUB - 0x400, -4))
 
@@ -301,37 +301,58 @@ def gate():
         for what, wrap in (('in its read-only data', lambda *p: sections((b'.text', lone), (b'.rdata', b''.join(p)), (b'.data', lone))),
                            ('in another part of it', lambda *p: sections((b'.rdata', lone), (b'.data', b''.join(p)))),
                            ('a file that says nothing of its parts', lambda *p: b'MZ' * 40 + b''.join(p))):
-            check('a program with all of them, ' + what, ft._lacking(program(wrap(lone, down, table(), lone, b'end'))) == [])
+            check('a program with all of them, ' + what, ft._lacking(program(wrap(lone, down, table(), lone, b'end')), BASE) == [])
             for off, name in zip(five, ('the stub', 'the empty slot', 'the travel', 'the thunk', 'the medallion\'s')):
-                got = ft._lacking(program(wrap(lone, down, table(off), lone)))
+                got = ft._lacking(program(wrap(lone, down, table(off), lone)), BASE)
                 check('... without ' + name + ', though its number stands elsewhere: named', got == [off], got)
-            check('... none at all: all five', sorted(ft._lacking(program(wrap(lone, down)))) == sorted(five))
-        check('... a table not at a multiple of 8 is no table', len(ft._lacking(program(b'MZ' * 42, b'xyz', table()))) == 5)
+            check('... none at all: all five', sorted(ft._lacking(program(wrap(lone, down)), BASE)) == sorted(five))
+        check('... a table not at a multiple of 8 is no table', len(ft._lacking(program(b'MZ' * 42, b'xyz', table()), BASE)) == 5)
+        halves = table(only=(STUB, RET_SLOT7)), table(only=(TRAVEL_FN, 0x283340C, 0x1FD1470))
+        check('... two lists with some of them each: what the better one lacks', [sorted(ft._lacking(program(*p), BASE)) for p in (halves, halves[::-1])] == [[STUB, RET_SLOT7]] * 2)
+        few = b''.join(q(BASE + a) for a in sorted({*five, *range(0x40, 0x2bb9000, 0x20000)}))
+        check('... nor are a few hundred that ascend a table, with all five among them', len(few) // 8 < 400 and len(ft._lacking(program(few), BASE)) == 5, len(few) // 8)
+        long, small = np.array([7, 7, *range(10, 500), 3, *range(5, 90), 90, 1], np.uint64), [3, 5, 5, 6, 7, 1]
+        check('from where to where numbers rise, however far off that is', [ft._run(long, i, block) for i in (1, 200, 491, 493, 577) for block in (4, 50, 1 << 16)] ==
+              [r for r in ((1, 492), (1, 492), (1, 492), (492, 579), (492, 579)) for _ in range(3)] and [ft._run(np.array(small), i) for i in range(6)] == [(0, 2), (0, 2), (2, 5), (2, 5), (2, 5), (5, 6)],
+              [ft._run(long, i, 4) for i in (1, 200, 491, 493, 577)])
+        theirs = program(sections((b'.rdata', table(base=0x800000000))), name='UltraTears.exe')
+        check('a program whose main sits elsewhere: its table is looked for there', ft._lacking(theirs, 0x800000000) == [])
+        check('... and at the main recomp\'s address it has none', sorted(ft._lacking(theirs, BASE)) == sorted(five))
         read = []
-        with patched(ft, _table_entry=lambda words, off, real=ft._table_entry: read.append(words.nbytes) or real(words, off)):
-            ft._lacking(program(sections((b'.text', q(3) * 400000), (b'.rdata', table()))))
+        with patched(ft, _not_in_table=lambda words, base, real=ft._not_in_table: read.append(words.nbytes) or real(words, base)):
+            ft._lacking(program(sections((b'.text', q(3) * 400000), (b'.rdata', table()))), BASE)
         check('only the read-only data is read where the table is there', set(read) == {len(table()) + -len(table()) % 0x200}, set(read))
         asked = []
         exe = program(table())
-        with patched(ft, _LACKS={}, _lacking=lambda p: asked.append(p) or []), patched(mp, exe_path=lambda pid: exe):
-            check('a program is asked once, whichever run of it', [ft._lacks(1), ft._lacks(1), ft._lacks(2)] == [[]] * 3 and asked == [exe], asked)
+        with patched(ft, _LACKS={}, _lacking=lambda p, base: asked.append((p, base)) or []), patched(mp, exe_path=lambda pid: exe):
+            check('a program is asked once, whichever run of it',
+                  [ft._lacks(1, BASE), ft._lacks(1, BASE), ft._lacks(2, BASE)] == [[]] * 3 and asked == [(exe, BASE)], asked)
+            check('... and again where its main program sits elsewhere', ft._lacks(1, 0x800000000) == [] and asked[1:] == [(exe, 0x800000000)], asked)
             program(table(), b'updated')
-            check('... and again once another one is in its place, with the same number too', ft._lacks(2) == [] and asked == [exe, exe], asked)
+            check('... and again once another one is in its place, with the same number too', ft._lacks(2, BASE) == [] and asked[2:] == [(exe, BASE)], asked)
         with patched(ft, _LACKS={}), patched(mp, exe_path=lambda pid: None):
-            first = ft._lacks(1), ft._official(1)
+            first = ft._lacks(1, BASE)
             with patched(mp, exe_path=lambda pid: exe):
-                check('a program Windows did not name: not known, and asked again', first == (None, False) and ft._lacks(1) == [] and ft._official(1), first)
-    for lacks, code in (([STUB], 'another way'), (None, 'could not read')):
-        m = build_game()
-        w = Writer(m)
-        with nested(*driving(m, w, lacks=lacks)):
-            why, got, mine, kept = ft.why_not(), ft.go('StartPos_CDungeon133', deadline=0.2), ft.why_not(PID, m, BASE), ft.report()
-        check('a release that lacks one of them (or cannot be asked) is not offered it, and why', why and code in why and mine == why, (why, mine))
-        check('... and is not written to', got.get('ok') is False and got.get('why') == why and not w.writes, (got, w.writes[:2]))
-        check('... and the report names what it lacks', kept.get('lacks') == lacks, kept)
+                check('a program Windows did not name: not known, and asked again', first is None and ft._lacks(1, BASE) == [], first)
+        # What the gate and the report make of it: the program asked for real, through its file.
+        for name, parts, code, lacks in (('totk.exe', (table(STUB),), 'another way', {'totk.exe': [STUB]}),
+                                         ('UltraTears.exe', (table(),), None, {}), ('gone.exe', None, 'could not read', {})):
+            exe = program(*parts, name=name) if parts else os.path.join(d, name)
+            m = build_game()
+            w = Writer(m)
+            with nested(*driving(m, w)[:-1]), patched(mp, exe_path=lambda pid: exe), \
+                    patched(ft, _LACKS={}, MUTEX=r'Local\TotKNotesTest-%d' % os.getpid(), names=lambda romfs=None: {'StartPos_CDungeon133'}):
+                why, mine = ft.why_not(), ft.why_not(PID, m, BASE)
+                got, kept = ft.go('StartPos_CDungeon133', deadline=0.5), ft.report(PID)
+            if code:
+                check('a program that lacks one of them (or cannot be asked) is not offered it, and why: ' + name, why and code in why and mine == why, (why, mine))
+                check('... and is not written to', got.get('ok') is False and got.get('why') == why and not w.writes, (got, w.writes[:2]))
+            else:
+                check('... one with all of them is, by whatever name: ' + name, why is None and mine is None and got.get('ok'), (why, mine, got))
+            check('... and the report names what it lacks', kept.get('lacks') == lacks and kept['why_not'] == why, kept)
     # Another version of the game: that is what is wrong with it, whatever its program's table has, and the table is not asked.
     m = build_game()
-    with nested(*driving(m, Writer(m), measured=False)), patched(ft, _lacks=lambda pid: 1 / 0):
+    with nested(*driving(m, Writer(m), measured=False)), patched(ft, _lacks=lambda *a: 1 / 0):
         why = ft.why_not(), ft.why_not(PID, m, BASE), ft.go('StartPos_CDungeon133', deadline=0.2).get('why')
     check('another version of the game is told so, not that its release differs', set(why) == {'this game version has not been measured for fast travel'}, why)
 
@@ -858,6 +879,21 @@ def map_close():
     check('  and the report keeps it', [e.get('map') for e in kept] == ['closed', None], kept)
     for code in ('a dialog is open on the map', 'the map is opening or closing', 'the app cannot close the map'):
         check('  in words for the player: %s' % code, livedata.PLAIN.get(code) not in (None, code))
+    # The status list's row, which the page offers Travel by: why it is not on offer, in the card's words.
+    with scratch() as d, patched(appstate, GUIDE_FILE=os.path.join(d, 'guide.json')), \
+            patched(livegame.LIVE, proc=object(), pid=PID, base=BASE, folder='', found='same'), patched(mp, exe_path=lambda pid: None):
+        def travel_row(why):
+            # (Link seen well past the time the list waits after a save's load: before that no row says it is missing)
+            fresh = dict(health._HEALTH, pid=PID, rows=(0.0, None), got=set(), travel=[], since=time.time() - 3600,
+                         sample=dict.fromkeys(('map', 'dv', 'vals', 'horse', 'riding'), None) | {'pos': (1.0, 2.0, 3.0)})
+            with patched(health, _HEALTH=fresh, _FAILED={}), patched(ft, why_not=lambda *a: why):
+                return next(r for r in health.live_health()['rows'] if r['key'] == 'travel')
+        check('the status row: Travel on offer', travel_row(None)['state'] == 'ok', travel_row(None))
+        for code in ('this game version has not been measured for fast travel', ft.ANOTHER_WAY, "the app could not read the game's program", 'no save is loaded'):
+            row = travel_row(code)
+            check('... not on offer, and why in words for the player: ' + code, row['state'] == 'off' and row['note'] == livedata.PLAIN[code], row)
+        row = travel_row('a reason with no words of its own')
+        check('... a reason with none: itself', row['state'] == 'off' and row['note'] == 'A reason with no words of its own', row)
 
 
 class Live:

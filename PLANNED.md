@@ -305,7 +305,8 @@ player adds fixes and features.
    and before called every game that a setup since 0.5.0 installed into a folder of its own experimental). Hearts, rupees and what
    is found come with Link when a save is loaded with the app open. DONE, checked on the game (docs/RESEARCH.md "The recomp
    0.5.4"). Travel works from inside a shrine, as on the game's map (the player, 2026-12-24): DONE, checked on the game but for a
-   Proving Grounds shrine not done yet (docs/RESEARCH.md "Travel from inside a shrine").
+   Proving Grounds shrine not done yet, where the game gives Link's own gear back just as when he walks out (the player,
+   2026-12-24; docs/RESEARCH.md "Travel from inside a shrine").
 8. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). BUILT 2026-12-23, reviewed and checked on the running game; the same day the import of one recording that brings the
    sound and the exact words. Not released: it waits for the player's own test. What was decided, where it departs from the official
@@ -639,8 +640,8 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
 - **Menus (the player, 2026-12-01):** Travel is refused while the inventory or any other menu is open, and while
   the menus cannot be read; with the game's map open it closes the map the way the game does (queue, then
   `MapData.IsWarpRequested`), the player's choice, built and watched 2026-12-07.
-- **The audit of 2026-12-02** (docs/RESEARCH.md "Audit of 2026-12-02"): only the main recomp's own totk.exe is
-  driven (UltraTears matched the build id), the server checks the destination itself (only `DungeonNNN` and
+- **The audit of 2026-12-02** (docs/RESEARCH.md "Audit of 2026-12-02"): only the main recomp's own totk.exe was
+  driven from then on (UltraTears matched the build id; since 2026-12-24 the program itself is asked, last point below), the server checks the destination itself (only `DungeonNNN` and
   `CheckPointNNN` the live game data says are done), anything unreadable refuses, recovery holds the lock and the
   mutex, the status check costs 0.07 ms under the live lock instead of 8.8, the thread priority lift was found never
   to have worked and ships off until measured, and 21 planted bugs each fail `spike/test_fasttravel.py`.
@@ -673,8 +674,14 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
     through main+0x283340c, a vtable copy and the pair in a page of the app's own in the game's process): the canary
     20 of 20 and one travel matching the game's own Travel to the unit and the facing; a second, medallion 1 in the
     Depths, the same day: (-822.98, -420.39, 2198.92), yaw -0.6205, its stored Rot -0.62043.
-  - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel, nor does a program of the main recomp
-    without the five functions of the game that Travel needs (`fasttravel._lacks`, 2026-12-24; 0.5.4 has them).
+- **On every recomp of game 1.4.3** (2026-12-24, the player: no feature held back for a recomp being experimental): the running program
+  is asked for the five functions of the game that Travel needs (`fasttravel._lacks`), not its name. Done on UltraTears 0.4.0, three
+  travels (docs/RESEARCH.md "Travel on other recomps, and on other versions"). No Travel, with the reason in the Status tab: a program that
+  keeps the game's memory in a window (SkyboundTOTK), and every other version of the game.
+- **Travel on game 1.2.1 and 1.0.0: not built, needs another way in.** All of its places were found in both (same section, a table), but
+  the two words of the game that hand the call its arguments are free in 1.4.3 alone: the older versions set and clear them themselves
+  round every menu they build, so borrowing them could crash the game. Wanted: another function, or two in a row, that calls a target with an
+  argument, both the app's. 1.1.0 is not on this PC to look into.
 
 ## The order of the work (the player, 2026-11-24; the Release roadmap of 2026-11-30 replaced it)
 

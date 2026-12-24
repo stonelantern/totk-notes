@@ -301,8 +301,8 @@ PLAIN = {
     'a menu is open: a menu': "Close the game's menu first, then press Travel.",
     'this game version has not been measured for fast travel':
         'This game version has not been measured for fast travel, so the app will not try it.',
-    "this release of the recomp runs the game's travel another way":
-        'This release of the recomp has changed something fast travel needs, so the app will not try it.',
+    "this recomp runs the game's travel another way":
+        'This recomp runs the game in a way the app cannot travel in safely, so it will not try it.',
     "the app could not read the game's program": "The app could not read the game's program to check it; try again in a moment.",
     'the game has no travel screen yet': 'The game is not ready yet.',
     'the travel screen is not as the app left it': 'The game is busy with something else; try again in a moment.',

@@ -1962,7 +1962,8 @@ frame / 30), so a game that hitches stretches the page's animation as it does th
   frame is above 0 and either came from about nothing (below 1) or has moved since it was first seen: the state word
   is not used, nor is a frame left at its end by the screen before (140 on the map change at the making of some
   screens). `spike/test_loadingfade.py` has both cases.
-- Not verified: the other builds (1.1.0, UltraTears, SkyboundTOTK). The report (`gamereport.game_report`) carries the route (the
+- Not verified: the other builds (1.1.0, SkyboundTOTK; UltraTears' were confirmed over three travels on 2026-12-24). The report
+  (`gamereport.game_report`) carries the route (the
   globals the code gave, the entry found), the controllers matched and each travel's timeline, so a player's report
   says what failed. `spike/test_loadingfade.py` checks the finding and the reading on a made-up game, and that 1.4.3's
   real code gives 0x3960158 first.
@@ -2451,7 +2452,7 @@ anew; read off the folder it made, its files and the words in its program).
   two things it knew an official one by: it was called experimental and offered no Travel, as 1.4.1 and before do with every
   game a setup since 0.5.0 installed into a folder of its own. Now `totkfmt.game_at` goes from a folder that held the game to the
   one inside it that holds it today (with its program there), and `totkfmt.made_by_setup` takes any of the four things a setup
-  leaves (`SETUP_MARKS`), for `health.is_official` and `fasttravel._official` alike. The app's data are built once more
+  leaves (`SETUP_MARKS`), for `health.is_official`. The app's data are built once more
   for the moved folder, by themselves (52 s).
 - *The players.* Its menu (Game, Save profile) keeps the saves of four players apart: `profile/` is Player 1's, `profile/player-2/`
   to `player-4/` the others', and the one chosen stands in `totk.ini` as `profile_dir`, which the app follows
@@ -2463,8 +2464,10 @@ anew; read off the folder it made, its files and the words in its program).
   depends on the program. Fast travel does: it gives the game pointers to five of its own functions, and the recomp runs
   such a pointer only where the function is in its table of lifted ones (`runtime/dispatch.h`; in the program file 228,250
   addresses, 8 bytes each, strictly ascending) and stops the game otherwise. `fasttravel._lacking` looks for the five in the file
-  before Travel is offered, once for each program, and the report names those a program lacks: 0.5.4 has them all; the program
-  0.4.0 built of game 1.2.1 and UltraTears' have none of them. The table is in the file's read-only data (13 of its 208 MB, looked
+  before Travel is offered, once for each program, and the report names those a program lacks: 0.5.4 has them all. They count only
+  where all five stand in one such run of rising numbers, of at least 1,000: a number that happens to be in the file elsewhere is no table. So has
+  UltraTears, which was first said to have none: they had been looked for at this recomp's 0x7000000000, and its main program sits
+  at 0x800000000 ("Travel on other recomps, and on other versions"). The table is in the file's read-only data (13 of its 208 MB, looked
   through in 8 ms) and has the same form in the program 0.4.0 made on 2026-11-12, so the releases between are read alike.
 - *Checked on the running game* (`spike/gamerun.py`: it plays by itself from a script, in the background, on a copy of the
   saves; runs of about a minute). Confirmed: Link's position (the one the game prints in its own log), his facing, the
@@ -3556,8 +3559,9 @@ Fixed in commit b06f56b and the ones after it.
   globals at the same addresses (PLANNED.md), so it said yes there; `_open` also fell back to any game program
   running. A different recomp has a lift of its own, and nobody has checked that the stub and the travel call are
   function starts of it. `fasttravel._official` now requires the main recomp's own totk.exe with its installer
-  beside it -- the rule `health.is_official` uses -- and the fallback is gone. (Since 2026-12-24 the program file itself is
-  asked too whether it has them: `_lacks`, "The recomp 0.5.4" at the end of "Game versions".)
+  beside it -- the rule `health.is_official` uses -- and the fallback is gone. (Since 2026-12-24 the program that runs is
+  asked itself whether it has them, `_lacks`, whatever its name, and `_official` is gone: "Travel on other recomps, and on
+  other versions".)
 - *The server trusted the page.* "Only a shrine or lightroot the save says is done" lived in `card.js` alone; any
   page holding the server's key could send any of the tables' hundreds of start positions, minigames and story
   events included. `livedata.travel_to` now takes only `DungeonNNN` and `CheckPointNNN` keys and checks the marker's
@@ -4003,12 +4007,64 @@ Checked on the running game (0.5.4, by itself with `spike/gamerun.py`):
 - Into Kamizun Shrine ("Proving Grounds: Beginner") and from inside it to Kyononis Shrine, both by the app: the game's quick
   saves before and after differ in 36 of 576,964 words: places and directions, clocks, counters and one flag of a talk. What he
   carries is the same.
-- Not seen: a Proving Grounds shrine not done yet, which takes his things at the door. Every save on this PC has all 152 done,
-  and a done one leaves him his things. Whatever gives them back comes after the request, which is the game's own either way.
+- Not seen by the app: a Proving Grounds shrine not done yet, which takes his things at the door. Every save on this PC has all 152
+  done, and a done one leaves him his things. The player knows it from the game (2026-12-24): it gives them back on a travel exactly
+  as when he walks out. That comes after the request, which is the game's own either way.
 
 For a test that goes into a shrine: a travel to it puts Link 1.94 to 1.97 m in front of the gate with his back to it, never more
 than 0.08 m to the side (all 152, from the start-position table's Trans and Rot and the shrines' places). The gate is walked
 into and asks for no button, so the stick straight back for 2.2 s takes him in (the player's tip).
+
+### Travel on other recomps, and on other versions (2026-12-24, the player asked)
+Until then only valentderah's recomp was offered it, by its name and its folder: nobody had looked into another ("Audit of
+2026-12-02"). The player asked that a recomp being experimental should not cost it the feature. Two questions decide it, and neither is
+the recomp's name.
+
+**Can this program be handed the game's functions?** It can if they are in its own table of lifted functions, so it is asked
+(`fasttravel._lacking`), at the address its main program sits at: all five must stand in one run of rising addresses, which such a table is (228,250
+of them in both programs here, all five in each once; found in 9 and 8 ms). UltraTears 0.4.0 runs game 1.4.3 with main at 0x800000000 and has all
+five. Its source agrees: `rt_dispatch` (`src/runtime/dispatch.c`) looks an address up in the sorted table and stops the game at one that
+is not there, as valentderah's does; and it reads the game's memory with plain loads (`LD64`, `cpu.h`), so the game's code sees the page the app
+allocates for a medallion. A program that keeps the game's memory in a window of its own addresses (SkyboundTOTK, `memprobe.GuestProc`)
+is refused before that: the game's addresses are not the program's there, and such a page would be out of the game's sight. Of a recomp nobody has
+tried yet this much can be told before a travel, and no more: that it has the functions. Whether its game sees a page the app allocates (only a
+travel to a medallion needs one) shows when the first such travel is made.
+
+Checked on UltraTears by itself, without a window or a sound, on a copy of its saves (`spike/gamerun.py` with its folder), pressed on the app's own
+page: to a shrine (Link stood at its gate 20 s after the press, loading included), from inside that shrine to a Travel Medallion (on it to
+the hundredth of a unit), and with the game's map open, which closed as after the game's own Travel. The app's three requests went through in 9,
+16 and 16 ms. Every other row of its status list was confirmed or read there too.
+
+**Are the two borrowed words free in this version of the game?** They are in 1.4.3 alone, of the three versions looked into. They are the
+memory hooks of the game's menu library (NintendoWare Ui2d: a function that frees, and what is handed to it). 1.4.3 reads them and never writes
+them ("The sequence, hardened before any write"). 1.2.1 and 1.0.0 do write them: the library's start (1.2.1 main+0xe4ed30, 1.0.0
+main+0xe1afd0) sets all three (allocate, free, context), and the game calls it with its own before it takes a menu's layout down or
+builds one, and with zeros after (1.2.1 main+0x107f714, which 57 places call). A travel's loading screen is itself such a layout. A word of the
+app's there would be overwritten in the middle, or the app's own clean-up would leave the game calling address 0. That the words read 0
+between two menus, which the app's check would see, says nothing. So those versions stay refused.
+
+All else a travel needs was found in both, by matching 1.4.3's code (eight instructions at a time, addresses masked), and is written down here for
+whoever finds another way to hand the call its two arguments. The screen is 0x20 in all three, its manager's and its own fields are at the same
+offsets (+0x1e8, +0x50, +0x58; +0x18, +0x40, the medallion's index +0x150).
+
+| | 1.4.3 | 1.2.1 | 1.0.0 |
+|:--|:--|:--|:--|
+| the travel by name (helper, &name) | 0x1fd1700 | 0x198ce64 | 0x19437fc |
+| the travel to a pose (helper, &pos, &rot) | 0x1fd1470 | 0x198ca5c | 0x1943438 |
+| the map's own Travel handler | 0x215b0c8 | 0x1afaec0 | 0x1aac818 |
+| the screen's vtable, its slot 7 (a bare `ret`) | 0x36d8f38, 0x1fd146c | 0x4391788, 0x2807760 | 0x42c5ef8, 0x27a3e74 |
+| the UI manager's global (through the loader's table) | 0x395dc70 | 0x462e180 | 0x4557a20 |
+| the per-frame lists' global, the long one's count | 0x3a75ce0, +0x67 | 0x46c08c0, +0x67 | 0x45e7890, +0x66 |
+| the sequence manager's global (through the table) | 0x395dff8 | 0x462e3e8 | 0x4557b30 |
+| the start positions' global (through the table) | 0x3961b10 | 0x4631658 | 0x455adf0 |
+| the thunk to a pose: the word it tests, its slot | 0x283340c, +0xf8, 27 | 0x2a3f120, +0x100, 26 | 0x29ccacc, +0x100, 26 |
+| the stub over the two words | 0x609848 | 0xfa4f94 | 0xfac850 |
+
+No other function start of theirs will do as the stub does: `spike/travel_forwarder.py`'s search over all of them (247,000 and 243,000; a word
+the loader fills counted as the address it holds) finds, besides it, five in each that hand over a target and an argument of the app's.
+Three go through an object of the game's own. The other two take theirs from the screen's own words, and then take down what lies beside
+those, where the screen has its name: the nearest (1.2.1 main+0xf6a8fc, 1.0.0 main+0x86d450) calls through +0xb0 with +0xa8 and even clears that
+after its one call, but goes on to free what is at +0x40, +0x60 and +0x80. A way that needs two functions in a row was not looked for.
 
 ## Voice memories (`app/voicememories.py`, `app/voicefiles.py`, `web/voice.js`, 1.5.0, 2026-12-22)
 

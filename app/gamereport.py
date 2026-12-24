@@ -289,13 +289,13 @@ def game_report():
     # is what a problem with it has to be findable from (docs/RESEARCH.md).
     try:
         import fasttravel
-        ft = fasttravel.report()
+        ft = fasttravel.report(livegame.LIVE.pid if livegame.LIVE.proc is not None else None)
         lines.append('fast travel from the map: ' + ('on offer' if not ft['why_not'] else 'not on offer (%s)' % ft['why_not']))
         two = ft.get('globals')
         lines.append(f"  places the game knows: {ft['names']}; the two words it borrows: "
                      + (', '.join(hex(v) for v in two) if two else ft.get('globals_why', '-')))
-        if ft.get('lacks'):
-            lines.append("  functions of the game that its program's table lacks: " + ', '.join('main+%#x' % off for off in ft['lacks']))
+        for exe, offs in (ft.get('lacks') or {}).items():
+            lines.append(f"  functions of the game that {exe}'s own table lacks: " + ', '.join('main+%#x' % off for off in offs))
         for a in ft['attempts']:
             # (the reason code as the app gave it, not the player's sentence: several codes share one sentence)
             what = ('went through' + ('' if a.get('ms') is None else ' in %.1f ms' % a['ms'])) if a['ok']                 else 'refused: ' + (a.get('code') or a.get('why') or '?')
