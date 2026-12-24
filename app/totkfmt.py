@@ -94,8 +94,10 @@ class editing_config:
 # addresses, guest = host, with the game's own code in memory; see gamecode.main_base). Both pack the game's files
 # the same way (romfs.bin with an index.json of path, offset, size) and write the game's own save files.
 #   totk-pc-recomp: totk.exe, romfs/, saves in profile/save/<user>/slot_0N, Autobuild pictures in profile/cache (another
-#   player's in a folder of its own: _of_profile). RecompLauncher keeps the game in game/ inside the recomp's folder
-#   (game_at), and the setup keeps itself in build-kit/ inside the game's (made_by_setup).
+#   player's in a folder of its own: _of_profile). RecompLauncher keeps the game in game/ inside the recomp's folder;
+#   the setup from GitHub, run by hand, puts it straight into the empty folder the player names, and its own folder may be
+#   deleted after (find_games finds both, game_at follows one into the other). Either way the setup keeps itself in
+#   build-kit/ inside the game's (made_by_setup).
 #   UltraTears (github.com/kuraeow/ultratears, checked with 0.3.1): UltraTears.exe, data/romfs/, saves in
 #   userdata/save/<user>/slot_0N, its cache in userdata/cache.
 GAMES = [
@@ -183,7 +185,8 @@ def _of_profile(root, parts):
 # What the recomp's setup leaves in a game folder. An early release was unpacked into the game's folder itself
 # (TotK-Setup.exe and installer/ beside totk.exe); a setup run from a folder of its own leaves the record of what it built
 # (totk-install.json, in every folder seen since 0.2.8), and since 0.5.0 a copy of itself in build-kit/.
-SETUP_MARKS = ('TotK-Setup.exe', 'installer', 'totk-install.json', os.path.join('build-kit', 'installer'))
+SETUP_EXE = 'TotK-Setup.exe'
+SETUP_MARKS = (SETUP_EXE, 'installer', 'totk-install.json', os.path.join('build-kit', 'installer'))
 
 
 def made_by_setup(folder):
@@ -405,35 +408,46 @@ def _names(path):
         return []
 
 
-def find_game(path):
-    """The game's folder in or under path (the folder itself, or up to two folders down: Weeping of the Empire's
-    setup folder holds game\\<its program's folder>), or None. A folder called game is looked in first: it is where a recomp's
-    setup puts it, and a copy the player keeps beside it (backup\\) comes before it by name."""
-    if not path or not os.path.isdir(path):
-        return None
+def has_program(root):
+    """Whether the game in root has its program there: game files alone may be another recomp's that only looks the same, or a
+    copy. A game the player pointed to by hand has been asked about already (its program may be a folder further in)."""
+    g = game_of(root)
+    return bool(g) and (bool(g.get('custom')) or os.path.isfile(os.path.join(root, g['exe'])))
+
+
+def _games_of(path):
+    """The games that path is the folder of: path itself; else the one in its folder called game, which is where RecompLauncher
+    has the recomp's setup put it; else those one deeper there (Weeping of the Empire's own setup keeps its program in
+    game\\<its date and commit>, so there may be an older one beside it)."""
     if game_of(path):
-        return path
-    for a in sorted(_names(path), key=lambda a: a.lower() != 'game'):
-        sub = os.path.join(path, a)
-        if os.path.isdir(sub):
-            if game_of(sub):
-                return sub
-            if a.lower() == 'game':
-                for b in _names(sub):
-                    if game_of(os.path.join(sub, b)):
-                        return os.path.join(sub, b)
-    return None
+        return [path]
+    if not os.path.isdir(os.path.join(path, 'game')):       # (asked for by name: listing each folder of a big one took 2.4 s)
+        return []
+    # (spelled as it is on the disk: the app's data are built again for a folder spelled another way, firstrun.plan)
+    sub = os.path.join(path, next((a for a in _names(path) if a.lower() == 'game'), 'game'))
+    return [sub] if game_of(sub) else [d for d in (os.path.join(sub, b) for b in _names(sub)) if game_of(d)]
+
+
+def find_games(path):
+    """The games that a folder the player names may stand for: those it is the folder of (_games_of), whatever copies lie beside
+    them (backup\\); else those of the folders just under it, by name: a launcher's library, or any folder of games. Several
+    mean that only the player can say which: until 2026-12-24 the first by name was taken, which in a library of many
+    games was whichever came first. Game files without their program count only where there is nothing else."""
+    if not path or not os.path.isdir(path):
+        return []
+    under = (os.path.join(path, a) for a in _names(path))
+    found = _games_of(path) or [g for d in under if os.path.isdir(d) for g in _games_of(d)]
+    return [g for g in found if has_program(g)] or found
 
 
 def game_at(path):
-    """The game folder path names: itself, or the one now inside it, where a recomp's folder that held the game holds it in
-    a folder of its own today (RecompLauncher's game/: the player's own folder after 0.5.4, 2026-12-23). None when there
-    is no game there, or only game files without their program (another recomp that looks the same: gamesetup asks)."""
+    """The game folder path names: itself for as long as its game files are there, else the one now inside it, where a recomp's
+    folder that held the game holds it in a folder of its own today (RecompLauncher's game/: the player's own folder after
+    0.5.4, 2026-12-23). None when there is none inside it either, or several, or game files without their program (gamesetup asks)."""
     if not path or is_recomp(path):
         return path or None
-    found = find_game(path)
-    g = game_of(found) if found else None
-    return found if g and os.path.isfile(os.path.join(found, g['exe'])) else None
+    found = find_games(path)
+    return found[0] if len(found) == 1 and has_program(found[0]) else None
 
 
 def save_files(root):

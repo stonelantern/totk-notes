@@ -73,7 +73,10 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   the release ends there.
 - `app/gamesetup.py`: finding the game folder at start and the picker for a game the app has no layout for (also the panel's gear, `gamereport.game_choose`).
   The panel's gear shows the Game setup cards in the panel's place (Game, Saves with Change..., Program); a saves folder the player
-  chose is kept in config.json "saves" and `totkfmt.save_root` / `save_files` follow it (`spike/test_saves.py`). A folder that
+  chose is kept in config.json "saves" and `totkfmt.save_root` / `save_files` follow it (`spike/test_saves.py`). The recomp is installed
+  two ways: by RecompLauncher (`game/` inside the recomp's folder in its library), or by hand with GitHub's setup (straight into the folder the
+  player names; the setup's own is often deleted). `totkfmt.find_games` takes the game's folder, the recomp's or one they are in;
+  several games are the player's to choose from. A folder that
   held the game and now holds it in one inside it (RecompLauncher's `game/`) is followed by `totkfmt.game_at`; the saves of the
   recomp's four players by `profile_dir` in its totk.ini (`totkfmt.ini_value`, `_of_profile`). Never put `'profile'` or the
   game's folder together by hand: `save_root`, `cache_root`, `appstate.game_root`.

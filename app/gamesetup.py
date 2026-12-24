@@ -97,19 +97,28 @@ def game_folder(choose=False):
         path = pick_folder('Choose the Tears of the Kingdom game folder (the recomp\'s, with totk.exe, or UltraTears\')')
         if path is None:
             return None
-        # The folder itself, or up to two levels in (a picked parent folder that holds the recomp; Weeping of the Empire's
-        # setup folder holds game\\<the program's folder>).
-        found = t.find_game(path)
-        if found:
+        # The game's own folder, the recomp's whose game is in it (RecompLauncher's), or a folder that either is in.
+        games = t.find_games(path)
+        if len(games) > 1:
+            message(f'There is more than one game in\n{path}\n\n' + '\n'.join(games) + '\n\nChoose the folder of the one you play.')
+            continue
+        if games:
+            found = games[0]
             g = t.game_of(found)
             # Game files laid out like a known recomp's, but not its program: another recomp that only looks the same
             # (the saves and the running game would be looked for in the wrong places), so the player may say where they are.
-            if g in t.GAMES and not os.path.isfile(os.path.join(found, g['exe'])):
+            if g in t.GAMES and not t.has_program(found):
                 if ask(f"The folder\n{found}\nhas game files like {g['name']}'s but not its program ({g['exe']}), so it "
                        'may be another recomp. Do you want to point the app to its files, saves and program yourself?') \
                         and custom_setup(found):
                     return found
             return found
+        # The setup downloaded from GitHub is a folder of its own, and it puts the game into another one the player names: there
+        # is no game here to point the app to by hand, which is what the question below would lead to.
+        if os.path.isfile(os.path.join(path, t.SETUP_EXE)):
+            message(f'This is the folder of the recomp\'s setup, not of the game:\n{path}\n\nChoose the folder you had the setup install '
+                    'the game in: it has a "romfs" folder in it. If the setup has not installed the game yet, do that first.')
+            continue
         # Not a layout the app knows (the recomp's "romfs" folder next to totk.exe, UltraTears' "data\\romfs", Weeping of the
         # Empire's player.txt): the player can say where the game's files and saves are.
         if ask(f'The app does not know how the game in\n{path}\nis laid out.\n\nDo you want to point it to the game\'s files '

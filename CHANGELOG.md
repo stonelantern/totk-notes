@@ -38,6 +38,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Updates are announced more clearly:** the window that opens when a new version is out now says so in its title and has an "Update"
   button. Before, it looked like the notes of the version you already have. After an update it opens once more by itself, to show what
   changed.
+- **Your game is found however you installed it:** with RecompLauncher, or with the setup from GitHub in a folder of your own. When the app
+  asks for the game folder, you can also choose the folder it is in, such as the launcher's library. If there are several games in there, the
+  app lists them and lets you choose; before, it took the first one without asking. If you choose the setup's folder by mistake, it says so.
 
 ## 1.4.2 (2026-12-24)
 

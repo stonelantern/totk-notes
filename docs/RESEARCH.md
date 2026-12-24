@@ -2461,6 +2461,21 @@ anew; read off the folder it made, its files and the words in its program).
   one inside it that holds it today (with its program there), and `totkfmt.made_by_setup` takes any of the four things a setup
   leaves (`SETUP_MARKS`), for `health.is_official`. The app's data are built once more
   for the moved folder, by themselves (52 s).
+- *Set up by hand* (2026-12-24: the player had set up game 1.1.0 so that day, and asked about the folders; read off both installs and
+  the setup's own files). The setup from GitHub (`TotK-Setup-<version>-windows.zip`) is a folder of its own. It asks for an install folder,
+  which must be empty (`installer/steps.py`), and puts the game straight into that: the same files as in the launcher's `game/`, which
+  is that setup run on a folder the launcher's step names itself (`installer/recomplauncher.py`, `GAME_DIR`). The setup's folder may be
+  deleted after, as the player did: what is needed later is in the game's own `build-kit/` (`installer/layout.py`, "Build kit").
+  The game's menu looks for a new release from there too (Updates, Check for updates: `installer/updates.py`, which downloads the
+  new setup into `build-cache/update-setup/` and starts it on the game's folder; read in the files, not tried). So the app needs
+  nothing of the setup's folder, and `SETUP_MARKS` finds two marks in the game's in either case.
+- *The folders a player may name* for either (`totkfmt.find_games`): the game's own, the recomp's (the launcher's), and one that these
+  are in. The first two were found before. The launcher's library was not looked into deep enough: it gave the first other game
+  in it by name (here SkyboundTOTK), or none. And a folder of games could give another game's files, which look the same
+  (`Pack/ZsDic.pack.zs`), for being first by name. Now several games are the player's to choose from, one with its program goes before
+  files alone, and the setup's own folder is told from a game's (it led to the question about pointing the app to a game by hand). 4 ms
+  for a library of 32 folders. The setup's window also writes the folder it last installed into to
+  `%LOCALAPPDATA%\TotK Recomp\setup.json` ("dest"; not when the launcher runs it): the app does not read it.
 - *The players.* Its menu (Game, Save profile) keeps the saves of four players apart: `profile/` is Player 1's, `profile/player-2/`
   to `player-4/` the others', and the one chosen stands in `totk.ini` as `profile_dir`, which the app follows
   (`totkfmt._of_profile`; `ini_value` reads the file as the recomp's own setup does: a key in any case, with or without `totk_`

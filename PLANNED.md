@@ -325,6 +325,11 @@ player adds fixes and features.
       10 s, told once and not again at the next start; a new version made to hang: the old one back after 90 s. The version a player has
       draws the popup: 1.4.2 and older announce the next release the old way, without the button (the gear has it) and cut at 4,000
       characters, and the new one then tells that the update worked.
+   c. The game's folder, however the recomp was installed (the player, 2026-12-24): by RecompLauncher, in `game/` inside the recomp's
+      folder, or by hand with GitHub's setup, straight in the folder the player names, with the setup's own folder deleted or not. Both were
+      found from the game's folder and the one above it. New: from the launcher's library too; with several games in the folder the
+      player is asked, where the first by name was taken; and the setup's own folder is told from the game's (docs/RESEARCH.md "The
+      recomp 0.5.4", "Set up by hand"; `spike/test_saves.py`). Tried on every install on this PC through the app's own chooser.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
@@ -710,7 +715,9 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   wrong. Then the player set up a recomp with game 1.1.0 and gave their word for the next release, once it was tested there: the same two
   functions, its places measured, a row of its own, 80 harmless calls, twelve travels by itself and 15 as a player does, in the packaged
   program, from the saddle of a horse and from a ledge among them; nothing went wrong. What held it back from releases is gone from the
-  code. Not built: the versions between (1.1.1, 1.1.2, 1.2.0) and 1.4.0 to 1.4.2, each of which needs its places measured and a row of its own.
+  code. The versions between (1.1.1, 1.1.2, 1.2.0) and 1.4.0 to 1.4.2 have no Travel, and that is settled (the player, 2026-12-24: leave
+  it as it is and block what is not supported). Each would need its places measured and a row of its own: only when a recomp that people
+  play brings one of them.
 - Open, a small one (seen on 1.1.0 on 2026-12-24; the code is every version's): a travel asked for while Link talks to someone is refused, as it
   should be, but with "Link is already travelling." for its reason, since the game's word for a travel is set in a talk too.
 

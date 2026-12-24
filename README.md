@@ -44,9 +44,10 @@ build/venv/Scripts/python -m pip install -r requirements.txt
 "TotK Notes.bat"                      (or: build/venv/Scripts/python app/totknotes.py [--choose] [--browser])
 ```
 
-The first start asks for the game's folder (the one with the game program and a `romfs` folder; a running game is
-found by itself) and builds the app's data from it into `%LOCALAPPDATA%\TotK Notes` (a minute or so). The dragons'
-3D models need `mc_decode` (`tools/mc_decode/build.sh`); without it they are drawn as pictures.
+The first start asks for the game's folder (the one with the game program and a `romfs` folder, or a folder it is in,
+such as RecompLauncher's; a running game is found by itself) and builds the app's data from it into
+`%LOCALAPPDATA%\TotK Notes` (a minute or so). The dragons' 3D models need `mc_decode` (`tools/mc_decode/build.sh`);
+without it they are drawn as pictures.
 
 The shared program: `build/venv/Scripts/python build.py` makes `dist/TotK Notes/` and `dist/TotK-Notes.zip`, with
 the third-party notices generated from what actually ships (`tools/notices.py`). See `build.py`'s docstring.
