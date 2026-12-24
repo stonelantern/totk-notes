@@ -294,16 +294,23 @@ player adds fixes and features.
       release written in it, the setup's record (`totk-install.json`) and whether the program is that build, the
       version files and the DLLs beside it (`health.program_build`, `game_note`; `gamereport.program_report`).
       DONE 2026-12-22, `spike/test_recompbuild.py`, reviewed (its findings fixed).
-   With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download runs
-   first at this tag.
-7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
+   With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download ran
+   first at this tag, and made the draft.
+7. **1.4.2, released 2026-12-24:** the recomp 0.5.4, and Travel from inside a shrine. The recomp's launcher keeps the game in a
+   folder inside the recomp's, built its program anew and keeps four players' saves apart (the player installed it anew on
+   2026-12-23): the moved folder and the chosen player are followed, and such a game is official again with Travel on offer (1.4.1
+   and before called every game that a setup since 0.5.0 installed into a folder of its own experimental). Hearts, rupees and what
+   is found come with Link when a save is loaded with the app open. DONE, checked on the game (docs/RESEARCH.md "The recomp
+   0.5.4"). Travel works from inside a shrine, as on the game's map (the player, 2026-12-24): DONE, checked on the game but for a
+   Proving Grounds shrine not done yet (docs/RESEARCH.md "Travel from inside a shrine").
+8. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). What is known, the plan and what is left to measure: "Voice memories" below.
-8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
+9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
-9. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
-10. **3.0.0, an idea so far** (the player, 2026-12-22): a daily bonus of the app's own, more fun than Zelda Notes' one. Not designed;
+10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
+11. **3.0.0, an idea so far** (the player, 2026-12-22): a daily bonus of the app's own, more fun than Zelda Notes' one. Not designed;
    what the game has for it and what stands in the way: "Daily item bonuses" below.
-11. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+12. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first
@@ -366,6 +373,10 @@ move, the Daily Bonus.
   Status tab and the report (b). Checked by run_tests.py (80 of 80), pyflakes, the reviewer on each piece (its findings
   fixed) and update_e2e.py from a 1.4.0 build (built from its tag; every check). The first start after the update
   builds nothing again (firstrun's VERSION, STEP_VERSIONS and TILES_VERSION are 1.4.0's).
+- 1.4.2 (2026-12-24), on top of 1.4.1 and not from main, which held the voice memories by then (the player: "Release 1.4.2"):
+  the recomp 0.5.4, and Travel from inside a shrine (item 7). Main's `099f3e0` is the same change; the tag's two commits are not in
+  main. Checked before the tag by run_tests.py (80 of 80), pyflakes, the reviewer and the audit agent on the change (their findings
+  fixed), update_e2e.py from a 1.4.1 build (built from its tag; every check) and its own packaged program beside the running game.
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 

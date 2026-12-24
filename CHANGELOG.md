@@ -3,7 +3,7 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased
+## 1.4.2 (2026-12-24)
 
 - **The recomp 0.5.4 and its launcher:** the launcher keeps the game in a folder of its own inside the recomp's. The app finds it
   there by itself (its data are built once more, about a minute), and knows such a game as the official one again: it was called
