@@ -7,7 +7,7 @@ between and read again at once for another run of the game, another layout (the 
 switches to) and a clock gone back; the marks' number read outside LIVE_LOCK (their reader takes its own lock first,
 then LIVE_LOCK, as /api/marks does), and not while the game does not run; and a failure
 is still kept under the reading's own name (the status rows' keys: 'riding' for the horse and the riding word, 'layer'
-for both layers). That live_done works its strings out again only when something they come from changed (a Bool or an
+for both layers). No stamina while the loading screen is up. That live_done works its strings out again only when something they come from changed (a Bool or an
 Enum read, the per-object flags, the save, the slot, the game data, the map tiles' data), while the scalars it sends
 (rupees) are read at every refresh. And that Link's position is the first copy another agrees with (Live.agreeing).
 
@@ -206,6 +206,24 @@ def check_paces():
         livedata.live_sample()
         check('the clock gone back: read again at once', all(game.calls[n] == before[n] + 1 for n in AT_MOMENTS),
               [(n, before[n], game.calls[n]) for n in AT_MOMENTS])
+
+
+def check_loading():
+    """No stamina while the loading screen is up: the game shows no wheel then, and that of a loading save is still its default."""
+    game, clock = Game(), Clock(4000.0)
+    with sampler(game, clock):
+        game.load = {'on': True, 'st': 2}
+        s = livedata.live_sample()
+        check('the loading screen up: no stamina, the rest as ever', s['stamina'] is None and s['pos'] == [1.0, 2.0, 3.0] and s['map'] == 'MainField'
+              and s['area'] == 'Hyrule Field', (s['stamina'], s['pos'], s['map'], s['area']))
+        game.load = {'on': False}
+        clock.t += 0.001
+        s = livedata.live_sample()
+        check('... gone: read at once', s['stamina'] == {'now': 2400, 'tired': False, 'extra': 0}, s['stamina'])
+        game.load = None
+        clock.t += 2 * MOMENT
+        s = livedata.live_sample()
+        check('a game whose loading screen is not read: read all the same', s['stamina'] is not None and game.calls['stamina'] == 2, game.calls['stamina'])
 
 
 def check_marks_off():
@@ -570,8 +588,61 @@ def check_stamina():
     check('... before that: waiting', st(False, {'Float': {'entries': 1}}, False)[0] == 'wait' and st(False, None, False)[0] == 'wait')
 
 
+def check_looked_up_again():
+    """Live._gamedata: what was looked up before a save was loaded is looked up again as soon as one is (at the title screen the fields hold
+    their defaults, and their places are told by the save's values), once; and 30 s after a type was not found, as before."""
+    import types
+    import gamedata
+    clock, where, made = [1000.0], [None], []
+
+    class GD:
+        def __init__(self, p, mgr, sv):
+            self.p, self.types = p, {}
+            made.append(self)
+
+    def map_name():
+        if isinstance(where[0], Exception):
+            raise where[0]
+        return where[0]
+
+    live = livegame.Live()
+    ask = lambda typ='Float': live._gamedata(typ)
+    with patched(live, proc=object(), map_name=map_name, _global=lambda off: 1), patched(gamedata, GameData=GD), \
+            patched(livegame, time=types.SimpleNamespace(time=lambda: clock[0]), S=types.SimpleNamespace(Save=types.SimpleNamespace(load=lambda p: None))), \
+            patched(livegame.t, save_files=lambda root: [__file__]):
+        first = ask()
+        clock[0] += 5
+        check('at the title screen: looked up, and kept', first is made[0] and ask() is first and len(made) == 1, len(made))
+        where[0] = OSError('the game is starting')
+        check('... the map not to be read: kept', ask() is first)
+        where[0] = 'MainField'
+        second = ask()
+        check('a save is loaded: looked up again at once', second is not first and len(made) == 2, len(made))
+        clock[0] += 100
+        check('... once', ask() is second and ask('Bool') is second, len(made))
+        where[0] = None
+        check('... and kept while the map has no name (between two)', ask() is second and len(made) == 2, len(made))
+        where[0] = 'MainField'
+        check('... and after', ask() is second and len(made) == 2, len(made))
+        second.types['Enum'] = None
+        check('a type not found, long after it was made: looked up again', ask('Enum') is made[2] and len(made) == 3, len(made))
+        made[2].types['Enum'] = None
+        clock[0] += 29
+        check('... within 30 s of that: not yet', ask('Enum') is made[2] and len(made) == 3, len(made))
+        clock[0] += 2
+        check('... after them: again', ask('Enum') is made[3] and len(made) == 4, len(made))
+        live.proc, where[0] = object(), None
+        check('the game started anew: looked up at its title screen', ask() is made[4] and made[4].p is live.proc and len(made) == 5, len(made))
+        where[0] = 'Dungeon029'
+        check('... and again once its save is loaded, in a shrine too', ask() is made[5] and ask() is made[5] and len(made) == 6, len(made))
+        live.proc = object()
+        check('the app started in play: looked up once', ask() is made[6] and ask() is made[6] and len(made) == 7, len(made))
+
+
 def main():
+    check_looked_up_again()
     check_paces()
+    check_loading()
     check_marks_off()
     check_failures()
     check_done()

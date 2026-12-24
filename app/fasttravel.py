@@ -36,6 +36,8 @@ import threading
 import time
 from ctypes import wintypes as wt
 
+import numpy as np
+
 import builds
 import gamecode
 import livestamps as ls
@@ -362,25 +364,92 @@ class Game:
         self.write(addr, struct.pack('<Q', value))
 
 
-_OFFICIAL = {}             # pid -> whether it is the main recomp's own totk.exe (a running program does not change)
+_OFFICIAL = {}             # a program's file -> whether it is the main recomp's own totk.exe
 
 
 def _official(pid):
-    """Whether the process is the main recomp's own program: totk.exe, in a folder with the recomp's installer.
+    """Whether the process is the main recomp's own program: totk.exe, in a folder the recomp's setup made.
 
     The build id is not enough. UltraTears runs the same game, 1.4.3, with its globals at the same addresses
     (PLANNED.md, 2026-11-11), so `builds.is_base` says yes there too -- but it is another recomp, with a lift of its
     own, and nobody has checked that the stub and the travel call are function starts of it. Writing one that is not
     as a code pointer makes the game branch nowhere (audit, 2026-12-02). This is the same rule health.is_official
     uses for the app's "official" label, read from the process itself so that it does not need livegame."""
-    if pid not in _OFFICIAL:
-        import os
+    exe = mp.exe_path(pid) or ''        # (asked each time: Windows gives a process's number again, and may not answer once)
+    if exe not in _OFFICIAL:
+        _OFFICIAL[exe] = os.path.basename(exe).lower() == 'totk.exe' and t.made_by_setup(os.path.dirname(exe))
+    return _OFFICIAL[exe]
+
+
+# The game's functions the app gives the game as code pointers. The recomp runs such a pointer through one table of the
+# functions it has lifted (its runtime/dispatch.h: their addresses in the game, 8 bytes each, strictly ascending) and
+# stops the game at one that is not in it. Every release lifts the game anew: 0.5.4's was the first other program since
+# this was measured (2026-12-23), and it has them all. So a program is asked for them before travel is offered on it.
+CODE_POINTERS = (STUB, RET_SLOT7, TRAVEL_FN, THUNK, POSE_FN)
+TABLE_LOOK = 8             # how many entries each side of one must ascend too, for the 8 bytes to be the table's
+_LACKS = {}                # a program (its file, size and time) -> which of them it lacks
+
+
+def _table_entry(words, off):
+    """Where the table of lifted functions in words (a program file as 8-byte numbers) has the game's function at
+    main + off, or -1."""
+    for i in np.flatnonzero(words == mp.MAIN_BASE + off).tolist():
+        row = words[max(0, i - TABLE_LOOK):i + TABLE_LOOK + 1]
+        if (row[1:] > row[:-1]).all():
+            return i
+    return -1
+
+
+def _read_only(words):
+    """The part of words (a program file as 8-byte numbers) that is its read-only data, by the file's own list of sections;
+    empty where it has none."""
+    head = words[:512].tobytes()
+    try:
+        pe = struct.unpack_from('<I', head, 0x3C)[0]
+        n, size = struct.unpack_from('<H', head, pe + 6)[0], struct.unpack_from('<H', head, pe + 20)[0]
+        for i in range(n if head[pe:pe + 4] == b'PE\0\0' else 0):
+            name, _, _, length, start = struct.unpack_from('<8sIIII', head, pe + 24 + size + 40 * i)
+            if name.rstrip(b'\0') == b'.rdata':
+                return words[start // 8:(start + length) // 8]
+    except struct.error:
+        pass
+    return words[:0]
+
+
+def _lacking(exe):
+    """Which of CODE_POINTERS the program file exe has not in its table of lifted functions. The table is in the program's
+    read-only data, 13 of 0.5.4's 208 MB, as it was in the one the kit 0.4.0 made (both looked through whole, 2026-12-24);
+    the whole file is looked through where it is not (0.16 s for 271 MB)."""
+    words = np.memmap(exe, '<u8', 'r', shape=os.path.getsize(exe) // 8)
+    for part in (_read_only(words), words):
+        lacks = [off for off in CODE_POINTERS if _table_entry(part, off) < 0]
+        if len(lacks) < len(CODE_POINTERS):
+            break
+    return lacks
+
+
+def _lacks(pid):
+    """_lacking of the running program, asked once for each program; None where its file cannot be read now."""
+    try:
         exe = mp.exe_path(pid) or ''
-        folder = os.path.dirname(exe)
-        _OFFICIAL[pid] = (os.path.basename(exe).lower() == 'totk.exe'
-                          and (os.path.isfile(os.path.join(folder, 'TotK-Setup.exe'))
-                               or os.path.isdir(os.path.join(folder, 'installer'))))
-    return _OFFICIAL[pid]
+        st = os.stat(exe)
+        key = exe, st.st_size, st.st_mtime_ns
+        if key not in _LACKS:
+            _LACKS[key] = _lacking(exe)
+        return _LACKS[key]
+    except (OSError, ValueError):
+        return None
+
+
+def _must_be_measured(pid, proc, base):
+    """Refused for a game fast travel was not measured on, or whose program lacks a function it needs."""
+    if not _official(pid) or not builds.is_base(proc, base):
+        raise Refused('this game version has not been measured for fast travel')
+    lacks = _lacks(pid)
+    if lacks is None:
+        raise Refused("the app could not read the game's program")
+    if lacks:
+        raise Refused("this release of the recomp runs the game's travel another way")
 
 
 def _open(pid=None, proc=None, base=None):
@@ -389,22 +458,20 @@ def _open(pid=None, proc=None, base=None):
     process snapshot, against 0.05 ms for the checks themselves -- measured 2026-12-02). Otherwise it opens the game
     `pid` names, or the main recomp's totk.exe, and the caller closes it."""
     if proc is not None and base and pid:
-        if not _official(pid) or not builds.is_base(proc, base):
-            raise Refused('this game version has not been measured for fast travel')
+        _must_be_measured(pid, proc, base)
         return Game(proc, base, pid, owned=False)
     if pid is None:
         pid = mp.pid_of('totk.exe')
     if not pid:
         raise Refused('the game is not running')
-    if not _official(pid):
+    if not _official(pid):                   # (before another program is opened)
         raise Refused('this game version has not been measured for fast travel')
     p = mp.Proc(pid)
     try:
         base = gamecode.main_base(p)
         if not base:
             raise Refused('the game is not running')
-        if not builds.is_base(p, base):
-            raise Refused('this game version has not been measured for fast travel')
+        _must_be_measured(pid, p, base)
     except BaseException:
         p.close()
         raise
@@ -1051,6 +1118,8 @@ def report():
         pass
     g = None
     try:
+        pid = mp.pid_of('totk.exe')
+        out['lacks'] = _lacks(pid) if pid else None
         g = _open()
         out['measured_build'] = True
         out['globals'] = [g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))]

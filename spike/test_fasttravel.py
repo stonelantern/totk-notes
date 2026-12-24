@@ -10,6 +10,7 @@ are played by its memory: a few reads after the app arms, it fills the helper, a
 
   test_fasttravel.py     runs every check; exit code 1 if one fails
 """
+import ast
 import gc
 import os
 import struct
@@ -159,14 +160,23 @@ class K32:
         return 1
 
 
-def driving(m, w, official=True):
+def table(*left_out):
+    """The recomp's table of lifted functions as its program file holds it (runtime/dispatch.h, seen in 0.5.4's program at a
+    multiple of 8): the functions' addresses in the game, 8 bytes each, ascending; here every 0x40 bytes of the game's
+    code, and the five functions the app names."""
+    mine = {STUB, TRAVEL_FN, RET_SLOT7, 0x283340C, 0x1FD1470}
+    starts = {a + 8 for a in range(0, 0x2bb9000, 0x40)} | mine
+    return b''.join(q(0x7000000000 + a) for a in sorted(starts - set(left_out)))
+
+
+def driving(m, w, official=True, lacks=(), measured=True):
     """Everything that would reach the real machine, pointed at the made-up game instead; the mutex given a name of
     its own so that a running copy of the app cannot make this test wait, or be made to wait by it."""
     return (patched(mp, Proc=lambda pid: m, pid_of=lambda *a, **k: PID, k32=K32),
             patched(gamecode, main_base=lambda p: BASE),
-            patched(builds, is_base=lambda p, b: True),
+            patched(builds, is_base=lambda p, b: measured),
             patched(ls, open_writer=lambda pid, reader: 1, write=lambda *a: w.write(*a)),
-            patched(ft, _official=lambda pid: official, MUTEX=r'Local\TotKNotesTest-%d' % os.getpid(),
+            patched(ft, _official=lambda pid: official, _lacks=lambda pid: lacks, MUTEX=r'Local\TotKNotesTest-%d' % os.getpid(),
                     names=lambda romfs=None: {'StartPos_CDungeon133'}))
 
 
@@ -250,13 +260,80 @@ def gate():
         exe = os.path.join(d, 'totk.exe')
         open(exe, 'wb').close()
         with patched(mp, exe_path=lambda pid: exe), patched(ft, _OFFICIAL={}):
-            check('totk.exe without the recomp installer beside it is not the main recomp', not ft._official(1))
+            check('totk.exe without what the recomp\'s setup leaves beside it is not the main recomp', not ft._official(1))
+        for mark in ('TotK-Setup.exe', 'totk-install.json', os.path.join('build-kit', 'installer', 'steps.py')):
+            p = os.path.join(d, mark)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, 'wb').close()
+            with patched(mp, exe_path=lambda pid: exe), patched(ft, _OFFICIAL={}):
+                check('totk.exe with it is: ' + mark, ft._official(1))
+            os.remove(p)
         open(os.path.join(d, 'TotK-Setup.exe'), 'wb').close()
-        with patched(mp, exe_path=lambda pid: exe), patched(ft, _OFFICIAL={}):
-            check('totk.exe with the installer beside it is', ft._official(1))
         other = os.path.join(d, 'UltraTears.exe')
         with patched(mp, exe_path=lambda pid: other), patched(ft, _OFFICIAL={}):
             check('another recomp program in the same folder is not', not ft._official(1))
+
+        # Its table of lifted functions must have every one the app hands the game (a release lifts the game anew). The
+        # program's other bytes hold the same numbers too, but not among ascending ones, or not at a multiple of 8.
+        lone = b''.join(q(7) * 9 + q(0x7000000000 + a) for a in (STUB, TRAVEL_FN, RET_SLOT7, 0x283340C, 0x1FD1470)) + q(7) * 9
+        down = b''.join(q(0x7000000000 + a) for a in range(STUB + 0x400, STUB - 0x400, -4))
+
+        def program(*parts, name='totk.exe'):
+            p = os.path.join(d, name)
+            with open(p, 'wb') as f:
+                f.write(b''.join(parts))
+            return p
+
+        def sections(*parts, pe=0x80):
+            """A program file as Windows' own format has it (its numbers from Microsoft's description of it): MZ, the place of
+            PE\\0\\0 at 0x3C, 20 bytes that say how many sections there are and how long the header between is, then 40 bytes a section."""
+            head = bytearray(0x400)
+            head[:2], head[0x3C:0x40], head[pe:pe + 4] = b'MZ', struct.pack('<I', pe), b'PE\0\0'
+            head[pe + 4:pe + 24] = struct.pack('<HHIIIHH', 0x8664, len(parts), 0, 0, 0, 0xF0, 0x22)
+            at, body = 0x400, b''
+            for i, (name, data) in enumerate(parts):
+                data += b'\0' * (-len(data) % 0x200)
+                head[pe + 24 + 0xF0 + 40 * i:pe + 24 + 0xF0 + 40 * i + 40] = struct.pack(
+                    '<8sIIIIIIHHI', name, len(data), 0x1000 * (i + 1), len(data), at + len(body), 0, 0, 0, 0, 0)
+                body += data
+            return bytes(head) + body
+        five = (STUB, RET_SLOT7, TRAVEL_FN, 0x283340C, 0x1FD1470)
+        for what, wrap in (('in its read-only data', lambda *p: sections((b'.text', lone), (b'.rdata', b''.join(p)), (b'.data', lone))),
+                           ('in another part of it', lambda *p: sections((b'.rdata', lone), (b'.data', b''.join(p)))),
+                           ('a file that says nothing of its parts', lambda *p: b'MZ' * 40 + b''.join(p))):
+            check('a program with all of them, ' + what, ft._lacking(program(wrap(lone, down, table(), lone, b'end'))) == [])
+            for off, name in zip(five, ('the stub', 'the empty slot', 'the travel', 'the thunk', 'the medallion\'s')):
+                got = ft._lacking(program(wrap(lone, down, table(off), lone)))
+                check('... without ' + name + ', though its number stands elsewhere: named', got == [off], got)
+            check('... none at all: all five', sorted(ft._lacking(program(wrap(lone, down)))) == sorted(five))
+        check('... a table not at a multiple of 8 is no table', len(ft._lacking(program(b'MZ' * 42, b'xyz', table()))) == 5)
+        read = []
+        with patched(ft, _table_entry=lambda words, off, real=ft._table_entry: read.append(words.nbytes) or real(words, off)):
+            ft._lacking(program(sections((b'.text', q(3) * 400000), (b'.rdata', table()))))
+        check('only the read-only data is read where the table is there', set(read) == {len(table()) + -len(table()) % 0x200}, set(read))
+        asked = []
+        exe = program(table())
+        with patched(ft, _LACKS={}, _lacking=lambda p: asked.append(p) or []), patched(mp, exe_path=lambda pid: exe):
+            check('a program is asked once, whichever run of it', [ft._lacks(1), ft._lacks(1), ft._lacks(2)] == [[]] * 3 and asked == [exe], asked)
+            program(table(), b'updated')
+            check('... and again once another one is in its place, with the same number too', ft._lacks(2) == [] and asked == [exe, exe], asked)
+        with patched(ft, _LACKS={}), patched(mp, exe_path=lambda pid: None):
+            first = ft._lacks(1), ft._official(1)
+            with patched(mp, exe_path=lambda pid: exe):
+                check('a program Windows did not name: not known, and asked again', first == (None, False) and ft._lacks(1) == [] and ft._official(1), first)
+    for lacks, code in (([STUB], 'another way'), (None, 'could not read')):
+        m = build_game()
+        w = Writer(m)
+        with nested(*driving(m, w, lacks=lacks)):
+            why, got, mine, kept = ft.why_not(), ft.go('StartPos_CDungeon133', deadline=0.2), ft.why_not(PID, m, BASE), ft.report()
+        check('a release that lacks one of them (or cannot be asked) is not offered it, and why', why and code in why and mine == why, (why, mine))
+        check('... and is not written to', got.get('ok') is False and got.get('why') == why and not w.writes, (got, w.writes[:2]))
+        check('... and the report names what it lacks', kept.get('lacks') == lacks, kept)
+    # Another version of the game: that is what is wrong with it, whatever its program's table has, and the table is not asked.
+    m = build_game()
+    with nested(*driving(m, Writer(m), measured=False)), patched(ft, _lacks=lambda pid: 1 / 0):
+        why = ft.why_not(), ft.why_not(PID, m, BASE), ft.go('StartPos_CDungeon133', deadline=0.2).get('why')
+    check('another version of the game is told so, not that its release differs', set(why) == {'this game version has not been measured for fast travel'}, why)
 
     # A game that is not drawing (this recomp pauses whenever its window is not in front): refused, nothing
     # written, and go itself never touches the game's window (livedata decides that, once, on the player's press).
@@ -853,8 +930,9 @@ def refusals():
         ('the menus unreadable', {'key': 'Dungeon133'}, {'menu': livedata.UNREAD}, 'the app cannot see the game yet'),
         ('a loading screen up', {'key': 'Dungeon133'}, {'load': {'on': True}}, 'the game is loading'),
         ('Link already warping', {'key': 'Dungeon133'}, {'warp': True}, 'Link is already travelling'),
-        ('Link inside a shrine', {'key': 'Dungeon133'}, {'where': 'Dungeon031'},
+        ("the title screen's own map", {'key': 'Dungeon133'}, {'where': 'TitleScene'},
          'Link is somewhere the app will not travel from'),
+        ("the opening's", {'key': 'Dungeon133'}, {'where': 'OpeningField'}, 'Link is somewhere the app will not travel from'),
         ('the inventory open', {'key': 'Dungeon133'}, {'menu': 'the inventory'}, 'a menu is open: the inventory'),
         ('the map open, with a dialog up', {'key': 'Dungeon133'},
          {'menu': 'the map', 'plan': (None, 'a dialog is open on the map', 'its layer')}, 'a dialog is open on the map'),
@@ -898,6 +976,13 @@ def refusals():
                     got = livedata.travel_to({'key': 'Dungeon133'})
                 check('a done shrine, nothing in the way: the travel is asked for, on the game read',
                       got.get('ok') is True and asked == [('StartPos_CDungeon133', PID)], (got, asked))
+                # (the game's own map travels from inside a shrine as from anywhere: the player, 2026-12-24)
+                for where in ('Dungeon031', 'Dungeon133', 'Dungeon000', 'MinusField'):
+                    asked.clear()
+                    with patched(livegame, LIVE=Live(fields={0x5151: CLEAR}, where=where)), patched(livedata, menu_open=lambda: None):
+                        got = livedata.travel_to({'key': 'Dungeon133'})
+                    check('Link on the map %s: the travel is asked for' % where, got.get('ok') is True and asked == [('StartPos_CDungeon133', PID)],
+                          (got, asked))
                 asked.clear()
                 closing = {'flag': 1, 'dialog': 2, 'open': [3], 'shut': [], 'state': 0x16E}
                 with patched(livegame, LIVE=lv), patched(livedata, menu_open=lambda: 'the map',
@@ -929,10 +1014,30 @@ def refusals():
                                            'the game was not clicked in time',
                                            'the app lost sight of the game while waiting',
                                            'a part of the app is missing (armwatch.dll)'}
+    found = reasons()
+    check('the reasons are found in the code', len(found) > 25 and {'no save is loaded', 'the game did not take it', 'the travel was cancelled'} <= found, found)
+    every |= found
     missing = sorted(c for c in every if c not in livedata.PLAIN)
     check('every reason travel_to and the module give has its words', not missing, missing)
     check('and every one of those is a whole sentence (the card adds nothing to it)',
           all(v.rstrip().endswith(('.', '!', '?')) for v in livedata.PLAIN.values()))
+
+
+def reasons():
+    """Every reason a travel is answered with, read from the code of both modules: Refused('...') and {'why': '...'}. (A list kept
+    by hand here had missed one, 2026-12-24.)"""
+    out = set()
+    for mod in (ft, livedata):
+        with open(mod.__file__, encoding='utf8') as f:
+            tree = ast.parse(f.read())
+        for x in ast.walk(tree):
+            said = []
+            if isinstance(x, ast.Call) and getattr(x.func, 'id', '') == 'Refused':
+                said = x.args
+            elif isinstance(x, ast.Dict):
+                said = [v for k, v in zip(x.keys, x.values) if isinstance(k, ast.Constant) and k.value == 'why']
+            out |= {c.value for c in said if isinstance(c, ast.Constant) and c.value}
+    return out
 
 
 class Paused:

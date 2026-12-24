@@ -90,8 +90,9 @@ def game_folder(choose=False):
     cfg = t.load_config()
     if not choose:
         for cand in (os.environ.get('TOTK_RECOMP'), cfg.get('recomp'), running_game_folder()):
-            if cand and t.is_recomp(cand):
-                return cand
+            found = t.game_at(cand)
+            if found:
+                return found
     while True:
         path = pick_folder('Choose the Tears of the Kingdom game folder (the recomp\'s, with totk.exe, or UltraTears\')')
         if path is None:

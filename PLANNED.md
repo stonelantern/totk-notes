@@ -296,6 +296,14 @@ player adds fixes and features.
       DONE 2026-12-22, `spike/test_recompbuild.py`, reviewed (its findings fixed).
    With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download ran
    first at this tag, and made the draft.
+   And since then, in no release yet: **the recomp 0.5.4** (2026-12-23; the player installed it anew). Its launcher keeps the game
+   in a folder inside the recomp's, its program was built anew, and it keeps four players' saves apart. BUILT and checked on the
+   game 2026-12-24 (docs/RESEARCH.md "The recomp 0.5.4"): the moved folder and the chosen player are followed, the game is
+   official again with Travel on offer, and hearts, rupees and what is found come with Link when a save is loaded with the app
+   open. Travel also works from inside a shrine now, as on the game's map (the player, 2026-12-24; docs/RESEARCH.md "Travel from
+   inside a shrine"; not seen: a Proving Grounds shrine not done yet). The public 1.4.1 calls every game that a setup since 0.5.0
+   installed into a folder of its own experimental and offers no Travel there, so this is a commit of its own, which can go out as
+   1.4.2 before 1.5.0: the player's choice.
 7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). BUILT 2026-12-23, reviewed and checked on the running game, not released: it waits for the player's
    choice of how the sound and the exact words come in, then for their own test with real sound files. What was decided, where it departs from the official app and what to test: "Voice memories" below.
@@ -589,7 +597,8 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   position chains; everything was put back. Route A works.
 - **The app's own side is built (2026-12-01):** `app/fasttravel.py` (the live gate of eight checks, recovery of a
   setup left behind, arm and disarm), `POST /api/travel` with the app's own refusals (no game, a loading screen,
-  Link already travelling, Link inside a shrine or temple), a Travel button on an icon's card, the status row
+  Link already travelling, Link inside a shrine or temple; the last is no longer refused, a temple since 2026-12-07, a
+  shrine since 2026-12-24), a Travel button on an icon's card, the status row
   'Fast travel from the map', and every attempt kept for the report. Destinations come from the game's own StartPos
   tables, and `EnableWarpFlag` turned out to be the temples' alone.
 - **Measured again where it actually runs**, which changed the design: inside a real server the disarm slipped to
@@ -636,7 +645,8 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
     through main+0x283340c, a vtable copy and the pair in a page of the app's own in the game's process): the canary
     20 of 20 and one travel matching the game's own Travel to the unit and the facing; a second, medallion 1 in the
     Depths, the same day: (-822.98, -420.39, 2198.92), yaw -0.6205, its stored Rot -0.62043.
-  - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel.
+  - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel, nor does a program of the main recomp
+    without the five functions of the game that Travel needs (`fasttravel._lacks`, 2026-12-24; 0.5.4 has them).
 
 ## The order of the work (the player, 2026-11-24; the Release roadmap of 2026-11-30 replaced it)
 

@@ -118,13 +118,8 @@ def build_picture_size():
     when it is not set, or for a game with no such file)."""
     w, h = 1920, 1080
     try:
-        with open(os.path.join(appstate.game_root(), 'totk.ini'), encoding='utf-8', errors='replace') as f:
-            for line in f:
-                k, _, v = line.partition('=')
-                if k.strip() == 'output_res' and 'x' in v:
-                    a, b = v.strip().lower().split('x', 1)
-                    w, h = int(a), int(b)
-    except (OSError, ValueError):
+        w, h = (int(x) for x in t.ini_value(appstate.game_root(), 'output_res').lower().split('x', 1))
+    except (AttributeError, ValueError):          # (not set, or not a size)
         pass
     return [max(1, round(w / 5)), max(1, round(h / 5))]
 

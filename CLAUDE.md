@@ -1,7 +1,10 @@
 # TotK Notes: working notes for Claude
 
-A companion map app for the TotK PC recomp (game 1.4.3, recomp 0.5.3 since 2026-12-14, 0.5.2 since 2026-12-05: the folder's `VERSION`, its kit for building the game's program; the program, totk.exe, is still the one the recomp's 0.2.8+f469c5a built on 2026-11-01, the same file under the kits 0.4.0, 0.5.2 and 0.5.3, so every check since ran on one program (docs/RESEARCH.md "The recomp's VERSION and the program that runs", at the end of "Game versions"); `assume_focus` 1 by default since 0.5.2; fast travel run on it with the player 2026-12-07; before, 0.4.0 since 2026-11-10, every live read checked on 2026-11-11) in its own folder; this PC's folders are in `CLAUDE.local.md`, kept out of the repository), in the
-spirit of Nintendo's Zelda Notes. It also works with UltraTears (its own folder, `UltraTears.exe`,
+A companion map app for the TotK PC recomp (game 1.4.3; the recomp 0.5.4 since 2026-12-23, whose program totk.exe is the first built anew
+since 2026-11-01: checked on the game on 2026-12-24, all but riding and a falling stamina (docs/RESEARCH.md "The recomp 0.5.4", at the end of
+"Game versions"); every earlier check ran on the one program of 2026-11-01, under the kits 0.4.0 to 0.5.3 ("The recomp's `VERSION` and
+the program that runs", there too); `assume_focus` 1 by default since 0.5.2; this PC's folders are in `CLAUDE.local.md`, kept out of
+the repository), in the spirit of Nintendo's Zelda Notes. It also works with UltraTears (its own folder, `UltraTears.exe`,
 main at 0x800000000): `app/totkfmt.py` GAMES holds both folder layouts; saves and live data follow the one running. Read this first; read `docs/RESEARCH.md` (the full technical record: formats, offsets,
 how each thing was found) only for the section you need, and `PLANNED.md` for the backlog and measured performance.
 
@@ -20,7 +23,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   test that lets it map what it needs; the report feature (`gamereport.game_report`) must carry everything needed to find
   the cause of a problem from a player's report alone.
 - Never send the user's email to any service.
-- Allowed: moving Link in the game for tests (spike/gamectl.py), downloading needed tools.
+- Allowed: moving Link in the game for tests (`spike/gamerun.py`: by itself, in the background, on a copy of the saves;
+  `spike/gamectl.py`: with the game in front), downloading needed tools.
 - In-game steps only the user can do (open a menu, place/remove a medallion, save): take a snapshot, ask with
   AskUserQuestion, then diff. This worked well (see "Finding a field" below).
 - The user wants plain-language explanations of results; measure before and after for performance work.
@@ -69,7 +73,10 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   the release ends there.
 - `app/gamesetup.py`: finding the game folder at start and the picker for a game the app has no layout for (also the panel's gear, `gamereport.game_choose`).
   The panel's gear shows the Game setup cards in the panel's place (Game, Saves with Change..., Program); a saves folder the player
-  chose is kept in config.json "saves" and `totkfmt.save_root` / `save_files` follow it (`spike/test_saves.py`).
+  chose is kept in config.json "saves" and `totkfmt.save_root` / `save_files` follow it (`spike/test_saves.py`). A folder that
+  held the game and now holds it in one inside it (RecompLauncher's `game/`) is followed by `totkfmt.game_at`; the saves of the
+  recomp's four players by `profile_dir` in its totk.ini (`totkfmt.ini_value`, `_of_profile`). Never put `'profile'` or the
+  game's folder together by hand: `save_root`, `cache_root`, `appstate.game_root`.
 - `app/builds.py`: the layout of each measured game version (1.0.0: Weeping of the Empire; 1.2.1: the recomp 0.4.0),
   found by build id; 1.4.3 is `livegame.Live`'s class constants. A new version = a new row, measured as in PLANNED.md.
 - `app/firstrun.py`: builds `cache/` from the game's files; a build that stops goes back to the earlier game (`fall_back`, `spike/test_fallback.py`: a wrong game folder once left the app unable to start).
@@ -94,9 +101,13 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   it on a made-up game. `TOTKNOTES_NO_ROWS=1` makes a server treat every build as unknown (set `appstate.LAYOUTS_FILE`
   to a scratch file with it, as `PREFS_FILE`). A test server samples the game only while something asks it to
   (`/api/live` or the stream): poll it during a play test, and log every `autolayout.discover` result (wrap it).
-- Official and experimental: only valentderah's totk-pc-recomp with game 1.4.3 is official (`health.is_official`: the build id, the program totk.exe and its installer in the folder; the release number does not matter; the "main recomp"); every other game,
+- Official and experimental: only valentderah's totk-pc-recomp with game 1.4.3 is official (`health.is_official`: the build id, the program totk.exe and anything the recomp's setup leaves in its folder, `totkfmt.made_by_setup`; the release number does not matter; the "main recomp"); every other game,
   version or recomp is experimental and its status list opens with the guide's steps (`guide_of`, kept per build in
   `guide.json`; `spike/test_guide.py`). A test server must redirect `appstate.GUIDE_FILE` to a scratch file.
+- A new release of the recomp builds the game's program anew. Every reading is of the game's own memory and does not depend on it; fast
+  travel gives the game pointers to five of its functions, which must be in the program's own table (`fasttravel.CODE_POINTERS`,
+  `_lacks`: looked for before Travel is offered). After an update: `spike/gamerun.py`, and the list in docs/RESEARCH.md
+  "The recomp 0.5.4". A travel may begin in the world or inside a shrine (`livedata.TRAVEL_FROM`).
 - Fast travel follows the loading screen's own frame counters, read from the game (`app/loadingfade.py`, the live reading's
   `load`, docs/RESEARCH.md "When a fast travel shows"): the UI manager's table (found through the code that asks for the screen's
   id, 0x012EA343), the screen's entry, its animation controllers matched to the running game's own `pai1` data, each
@@ -177,8 +188,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   save reader `save.py`, `totkfmt.py` (romfs, zstd, SARC, config), `memprobe.py`, `gamecode.py`, `tiles.py` (+
   `astc.dll`), `importer.py` → markers.json, `iconparts.py`, `dragonmodel.py`, `adventure.py`, `compendium.py` ... and
   `live_sigs.json`. The build takes only `app/` (`build.py --paths`).
-- `spike/`: research only, nothing of it ships: `xref.py` (offline disassembly of `cache/work/main.bin`), `gamectl.py`,
-  `snapdiff.py`, the `*_cli.py` research commands of memprobe, gamecode (`make`/`locate` the signatures) and dragonscan,
+- `spike/`: research only, nothing of it ships: `xref.py` (offline disassembly of `cache/work/main.bin`), `gamerun.py`,
+  `gamectl.py`, `snapdiff.py`, the `*_cli.py` research commands of memprobe, gamecode (`make`/`locate` the signatures) and dragonscan,
   and the tests. A research script that imports the app's modules puts `app/` on its path itself.
 - Documents: `README.md` (the front page, for contributors), `CHANGELOG.md`, `docs/RESEARCH.md` (the research
   record, dated; code comments cite its sections), `PLANNED.md` (the backlog). `.gitignore`
@@ -221,12 +232,18 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   1400x900) and drive frames with `requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 7)`.
 - After changes: rebuild with `build/venv/Scripts/python.exe build.py > build/last_build.log` (about 30 s) and tell
   the user to restart the app.
-- Saves: `profile/save/<uid>/slot_0N/progress.sav` (+ `footprint.sav`, `caption.jpg`) in the recomp folder, working
-  copy in `profile/save-tx/work/`, the recomp's own backups in `profile/save-backup/` (leave them).
+- Saves: `profile/save/<uid>/slot_0N/progress.sav` (+ `footprint.sav`, `caption.jpg`) in the game's folder (since the recomp's
+  0.5.4 that is `game/` inside the recomp's), working copy in `profile/save-tx/work/`, the recomp's own backups in
+  `profile/save-backup/` (leave them).
 
 ## Editing conventions
 - Most files are CRLF. Python edit scripts must use `open(p, encoding='utf8', newline='')` and replace `\n` with the
   file's newline; plain text-mode writes on Windows also produce CRLF. Heredocs: watch `\\n` escaping and never write
+- In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24) has the game play by itself in a small window
+  behind the others, silent, on a copy of the saves, its buttons from a file, and ends it: about 20 s until Link is in the world, then
+  SECONDS. The player's saves, settings and log stay as they are. Its docstring has the script's format and how a test server is
+  pointed at the copy. Say in the chat when such a run begins and when the last one is over: the player cannot start the game
+  meanwhile.
   NUL bytes (an earlier `'\\0'` did).
 - Comments explain how a thing was found or why, in full sentences (house style); keep it.
 - Scratch files go in the session scratchpad, never in the project; delete them when done.
@@ -298,11 +315,11 @@ build) before and after the user's in-game action, diff, and look the hashes up 
 Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
 `spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
 
-## Where things stand (2026-12-23)
+## Where things stand (2026-12-24)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
   sharp) and 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built and checked on the game, which waits for the player's choice of how the sound and the exact words come in, then for their test with their own sound files; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: the recomp 0.5.4's new folder and program, followed and checked, which may go out by itself as 1.4.2; then 1.5.0, voice memories, built and checked on the game, which waits for the player's test with their own recording; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

@@ -384,7 +384,7 @@ def server():
         ('the medallions unreadable', 'Medallion0', {}, {'arrays': {}}, 'the app cannot tell whether that place is unlocked'),
         ('a fourth medallion', 'Medallion3', {}, {}, 'that is not a place'),
         ('a loading screen up', 'Medallion0', {'load': {'on': True}}, {}, 'the game is loading'),
-        ('Link inside a shrine', 'Medallion0', {'where': 'Dungeon031'}, {}, 'Link is somewhere the app will not travel from'),
+        ("the title screen's own map", 'Medallion0', {'where': 'TitleScene'}, {}, 'Link is somewhere the app will not travel from'),
         ('the inventory open', 'Medallion0', {'menu': 'the inventory'}, {}, 'a menu is open: the inventory')]
     with patched(health, _log=lambda text: None, note_failure=lambda name, e: None), \
             patched(health, _HEALTH=dict(health._HEALTH, travel=[])), \
@@ -404,6 +404,10 @@ def server():
               got.get('ok') is True and asked == [(0, POS, ROT, tf.PID, None)], (got, asked))
         check('  recorded by its name for the report', got.get('name') == 'Travel Medallion 1'
               and health._HEALTH['travel'][-1].get('key') == 'Medallion0', health._HEALTH['travel'][-1:])
+        asked.clear()
+        with patched(livegame, LIVE=MedalLive(arrays, fields={PAD: 1}, where='Dungeon031')), patched(livedata, menu_open=lambda: None):
+            got = livedata.travel_to({'key': 'Medallion0'})
+        check('  from inside a shrine too', got.get('ok') is True and asked == [(0, POS, ROT, tf.PID, None)], (got, asked))
         asked.clear()
         closing = {'flag': 1}
         with patched(livegame, LIVE=MedalLive(arrays, fields={PAD: 1})), \

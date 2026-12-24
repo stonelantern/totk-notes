@@ -194,12 +194,13 @@ class SaveState:
             return {'error': f'no slot {slot}'}
         played = slot is None and self.played == pick['slot']
         with self.lock:
+            # (of the save shown, looked through again or not: another player's is a folder of its own, and its album too)
+            self.user_dir = os.path.dirname(os.path.dirname(pick['path']))
             cached = self.cache.get(pick['path'])
             if cached and cached[0] == pick['mtime']:
                 result = cached[1]
                 self.base = self.bases.get(pick['path'], self.base)
             else:
-                self.user_dir = os.path.dirname(os.path.dirname(pick['path']))
                 result = self.evaluate(pick['path'])
                 if result is None:          # written while we read it: keep the previous result
                     return cached[1] if cached else {'error': 'save is being written, try again'}
