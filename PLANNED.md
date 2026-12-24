@@ -302,8 +302,10 @@ player adds fixes and features.
    official again with Travel on offer, and hearts, rupees and what is found come with Link when a save is loaded with the app
    open. Travel also works from inside a shrine now, as on the game's map (the player, 2026-12-24; docs/RESEARCH.md "Travel from
    inside a shrine"; not seen: a Proving Grounds shrine not done yet). The public 1.4.1 calls every game that a setup since 0.5.0
-   installed into a folder of its own experimental and offers no Travel there, so this is a commit of its own, which can go out as
-   1.4.2 before 1.5.0: the player's choice.
+   installed into a folder of its own experimental and offers no Travel there, so this is a commit of its own (`099f3e0`), which
+   can go out as 1.4.2 before 1.5.0: the player's choice. Tried on 1.4.1 (2026-12-24): the app's files take it as it is and every
+   test passes, once the made-up game of `spike/test_livetiers.py` there has its `load`, as on main; the notes and the changelog
+   are to be merged by hand.
 7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). BUILT 2026-12-23, reviewed and checked on the running game; the same day the import of one recording that brings the
    sound and the exact words. Not released: it waits for the player's own test. What was decided, where it departs from the official
