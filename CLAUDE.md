@@ -155,8 +155,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   as published), `voiceimport.js` (the import's steps and its list), `voicefix.js` (a memory put right by hand). The repository carries narrators, numbers, titles, places, and
   of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound, pictures or words (nor codes of
   lines or words, which could be tried one by one); tests use made-up texts, and neither notes nor the app's wording say where
-  recordings can be had. A minimised WebView2 window holds back its first sound file (`voiceWake` lifts it); test pages play aloud:
-  mute `voiceAudio` and `vimpAudio`, and empty `voiceChime`, at each load. A hidden Chrome plays no sound without a click
+  recordings can be had, nor name a video something was measured from (the player, 2026-12-24). A minimised WebView2 window holds
+  back its first sound file (`voiceWake` lifts it); test pages play aloud: mute `voiceAudio` and `vimpAudio`, and empty
+  `voiceChime`, at each load. A hidden Chrome plays no sound without a click
   (`--autoplay-policy=no-user-gesture-required --mute-audio`).
 - `app/frametime.py`: the game's frame-time object, whose scaled frame length the HUD's stamina wheel times its red
   sprint stretch with (`web/stamina.js gaugeSpeed`, docs/RESEARCH.md "The rest of the HUD's wheel"), and whose unscaled

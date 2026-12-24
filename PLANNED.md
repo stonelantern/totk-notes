@@ -405,7 +405,7 @@ move, the Daily Bonus.
   `armwatch.dll` (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as before. The packaging is unchanged since
   1.3.0 (build.py, requirements.txt), so no upload is due for this release; one is still due before the app is promoted.
 - 1.4.2 (2026-12-24), on top of 1.4.1 and not from main, which held the voice memories by then (the player: "Release 1.4.2"):
-  the recomp 0.5.4, and Travel from inside a shrine (item 7). Main's `099f3e0` is the same change; the tag's two commits are not in
+  the recomp 0.5.4, and Travel from inside a shrine (item 7). Main's `1be7eef` is the same change; the tag's two commits are not in
   main. Checked before the tag by run_tests.py (80 of 80), pyflakes, the reviewer and the audit agent on the change (their findings
   fixed), update_e2e.py from a 1.4.1 build (built from its tag; every check) and its own packaged program beside the running game: on
   data that named the recomp's old folder it found the moved game without asking and built its data again (50 s), was official with
