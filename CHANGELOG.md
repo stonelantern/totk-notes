@@ -5,14 +5,6 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 
 ## Unreleased
 
-- **The recomp 0.5.4 and its launcher:** the launcher keeps the game in a folder of its own inside the recomp's. The app finds it
-  there by itself (its data are built once more, about a minute), and knows such a game as the official one again: it was called
-  experimental and had no Travel. Travel is offered on a new release of the recomp once the app has seen that the game's program has
-  what it needs.
-- **Travel from inside a shrine:** Link travels from there as from anywhere, as with the game's own map; the app refused it.
-- **The recomp's other players:** with another Save profile chosen in the recomp's menu, the app shows that player's saves.
-- **Hearts, rupees and what is found at once after loading a save:** with the app open before the game they came up to 18 seconds after
-  Link. The stamina wheel no longer shows one wheel, then flashes, while a save loads.
 - **Voice memories, with your own recording:** the 240 places of Nintendo's Zelda Notes where Zelda (the surface), Rauru
   (the sky) or Master Kohga (the Depths) has something to tell, in the book's new Voice Memories page. Turn the sensor on
   there: with the game running it chimes once every 2.5 seconds when a memory is in reach and twice when it is near, and
@@ -32,6 +24,17 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
     writes in its temples.
   - "Listen in order" plays a narrator's memories one after another while the map goes to each place, and Find's new
     "Voices" filter lists the nearest ones, to pin or route to.
+
+## 1.4.2 (2026-12-24)
+
+- **The recomp 0.5.4 and its launcher:** the launcher keeps the game in a folder of its own inside the recomp's. The app finds it
+  there by itself (its data are built once more, about a minute), and knows such a game as the official one again: it was called
+  experimental and had no Travel. Travel is offered on a new release of the recomp once the app has seen that the game's program has
+  what it needs.
+- **Travel from inside a shrine:** Link travels from there as from anywhere, as with the game's own map; the app refused it.
+- **The recomp's other players:** with another Save profile chosen in the recomp's menu, the app shows that player's saves.
+- **Hearts, rupees and what is found at once after loading a save:** with the app open before the game they came up to 18 seconds after
+  Link. The stamina wheel no longer shows one wheel, then flashes, while a save loads.
 
 ## 1.4.1 (2026-12-22)
 

@@ -121,6 +121,9 @@ player adds fixes and features.
 - `updates.RELEASE` raised, CHANGELOG.md's "Unreleased" turned into the version's section, the tag `v` + RELEASE pushed;
   GitHub Actions builds it and makes a draft; the draft's text written (the app shows it as the update's popup: what
   changed, in the player's words, and anything the player must do) and published, not as a prerelease.
+- A fix that goes out while main holds work that must wait (1.4.2, with the voice memories on main): make the fix a commit of its own
+  on main, cherry-pick it onto the last tag in a `git worktree`, release from there (push the tag alone), then raise `RELEASE` and the
+  notes on main as well and build `dist/` again: a build of main that still said 1.4.1 would be offered 1.4.2, without main's work.
 - The notes, in the release's own commit: the roadmap's item for the version says released and the Released list has
   it, CLAUDE.md "Where things stand" lists it, and nothing the release closed is still called left, untested or next
   anywhere (CLAUDE.md, "Notes never go stale"; `spike/check_notes.py` fails until the first two are done).
@@ -296,26 +299,23 @@ player adds fixes and features.
       DONE 2026-12-22, `spike/test_recompbuild.py`, reviewed (its findings fixed).
    With them, the build's artifact actions on Node.js 24 (upload v7, download v8): the release job's download ran
    first at this tag, and made the draft.
-   And since then, in no release yet: **the recomp 0.5.4** (2026-12-23; the player installed it anew). Its launcher keeps the game
-   in a folder inside the recomp's, its program was built anew, and it keeps four players' saves apart. BUILT and checked on the
-   game 2026-12-24 (docs/RESEARCH.md "The recomp 0.5.4"): the moved folder and the chosen player are followed, the game is
-   official again with Travel on offer, and hearts, rupees and what is found come with Link when a save is loaded with the app
-   open. Travel also works from inside a shrine now, as on the game's map (the player, 2026-12-24; docs/RESEARCH.md "Travel from
-   inside a shrine"; not seen: a Proving Grounds shrine not done yet). The public 1.4.1 calls every game that a setup since 0.5.0
-   installed into a folder of its own experimental and offers no Travel there, so this is a commit of its own (`099f3e0`), which
-   can go out as 1.4.2 before 1.5.0: the player's choice. Tried on 1.4.1 (2026-12-24): the app's files take it as it is and every
-   test passes, once the made-up game of `spike/test_livetiers.py` there has its `load`, as on main; the notes and the changelog
-   are to be merged by hand.
-7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
+7. **1.4.2, released 2026-12-24:** the recomp 0.5.4, and Travel from inside a shrine. The recomp's launcher keeps the game in a
+   folder inside the recomp's, built its program anew and keeps four players' saves apart (the player installed it anew on
+   2026-12-23): the moved folder and the chosen player are followed, and such a game is official again with Travel on offer (1.4.1
+   and before called every game that a setup since 0.5.0 installed into a folder of its own experimental). Hearts, rupees and what
+   is found come with Link when a save is loaded with the app open. DONE, checked on the game (docs/RESEARCH.md "The recomp
+   0.5.4"). Travel works from inside a shrine, as on the game's map (the player, 2026-12-24): DONE, checked on the game but for a
+   Proving Grounds shrine not done yet (docs/RESEARCH.md "Travel from inside a shrine").
+8. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). BUILT 2026-12-23, reviewed and checked on the running game; the same day the import of one recording that brings the
    sound and the exact words. Not released: it waits for the player's own test. What was decided, where it departs from the official
    app and what to test: "Voice memories" below.
-8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
+9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
-9. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
-10. **3.0.0, an idea so far** (the player, 2026-12-22): a daily bonus of the app's own, more fun than Zelda Notes' one. Not designed;
+10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
+11. **3.0.0, an idea so far** (the player, 2026-12-22): a daily bonus of the app's own, more fun than Zelda Notes' one. Not designed;
    what the game has for it and what stands in the way: "Daily item bonuses" below.
-11. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+12. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
 Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first
@@ -323,7 +323,11 @@ release's list). Code signing is parked (the player, 2026-12-17: no free way the
 app is promoted: PyInstaller's loader built from source and the program checked on VirusTotal again (2026-12-18:
 Microsoft's machine learning flags the 1.2.0 program, 3 of 69; item 4 of the first release's list); should Microsoft
 still flag the build to be promoted, the player sends it to Microsoft as a false positive (Microsoft's file
-submission page; it clears only that build, as each build has its own fingerprint). Open, in no
+submission page; it clears only that build, as each build has its own fingerprint). To be
+understood when it shows again: `spike/test_hotkey.py`'s "...on top of the others" failed for some minutes on 2026-12-24, with 1.4.1's
+code as with the new, and passes since (36 of 36): Windows answered SetWindowPos with success and left the test's window under the
+others, while a window of a bare script beside it went on top. Not known: what on the desktop does it, and whether a press of the real
+hotkey can meet it (it gives the app the right to come to the front, which the test has not). Open, in no
 release yet (the stack review of 2026-12-17 below): a native sampler for the readings made at every reading (the
 review's rule, met: the reader is 7.2% of a core after its rework of 2026-12-18, 4.3 of it that set; in C, as
 `armwatch.dll`, that set about 1%, the reader about 3% with Link standing still and 5% with him moving, as the rest
@@ -387,6 +391,23 @@ move, the Daily Bonus.
   `mc_decode.exe` (955c6f92...0ed1; 1.4.0's was 84e4fa04...4eb8, as the workflow builds it anew each time) never seen;
   `armwatch.dll` (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as before. The packaging is unchanged since
   1.3.0 (build.py, requirements.txt), so no upload is due for this release; one is still due before the app is promoted.
+- 1.4.2 (2026-12-24), on top of 1.4.1 and not from main, which held the voice memories by then (the player: "Release 1.4.2"):
+  the recomp 0.5.4, and Travel from inside a shrine (item 7). Main's `099f3e0` is the same change; the tag's two commits are not in
+  main. Checked before the tag by run_tests.py (80 of 80), pyflakes, the reviewer and the audit agent on the change (their findings
+  fixed), update_e2e.py from a 1.4.1 build (built from its tag; every check) and its own packaged program beside the running game: on
+  data that named the recomp's old folder it found the moved game without asking and built its data again (50 s), was official with
+  Travel ready, had hearts and rupees 0.1 s after Link, and travelled by its card's button to a shrine's gate and from inside that
+  shrine to another. The installed copy's data here name the recomp's folder of before 2026-12-23, which 1.4.1 asks for in a window:
+  update_e2e.py was given a copy of `cache/` in their place (`LOCALAPPDATA`). The GitHub Actions build of the tag made the draft. Its
+  zip, downloaded once: its SHA-256 (b386a7b7...fd9f) equal to its .sha256 and to GitHub's digest, every entry's CRC good (413 entries),
+  its version.txt 1.4.2, its `armwatch.dll` and `astc.dll` equal to the committed ones, its page files equal to the tag's, and
+  update_e2e.py with that very zip, before it was published: every check. After publishing: `releases/latest` answering 1.4.2, and the
+  real GitHub API answering an installed 1.4.1 with 1.4.2 as newer (`updates.latest` and `newer` run with RELEASE 1.4.1; no installed
+  copy's popup was looked at). The first start after the update builds nothing again unless the game's folder has moved (firstrun's
+  VERSION, STEP_VERSIONS and TILES_VERSION are 1.4.1's). VirusTotal by SHA-256 only (2026-12-24): the zip, the program
+  (db160ed8...264a), `astc.dll` (e3719738...968e, unchanged since 1.4.0) and `mc_decode.exe` (6a15479f...a99d) never seen; `armwatch.dll`
+  (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as before. The packaging is unchanged since 1.3.0 (build.py,
+  requirements.txt), so no upload is due for this release.
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 

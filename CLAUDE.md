@@ -326,8 +326,9 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
 ## Where things stand (2026-12-24)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
-  sharp) and 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: the recomp 0.5.4's new folder and program, followed and checked, which may go out by itself as 1.4.2; then 1.5.0, voice memories, built and checked on the game, which waits for the player's test with their own recording; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab) and 1.4.2 (2026-12-24, on top of 1.4.1:
+  the recomp 0.5.4, Travel from inside a shrine). What is open, next and
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the player's test with their own recording; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds
