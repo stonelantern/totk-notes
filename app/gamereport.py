@@ -289,6 +289,8 @@ def game_report():
         two = ft.get('globals')
         lines.append(f"  places the game knows: {ft['names']}; the two words it borrows: "
                      + (', '.join(hex(v) for v in two) if two else ft.get('globals_why', '-')))
+        if ft.get('lacks'):
+            lines.append("  functions of the game that its program's table lacks: " + ', '.join('main+%#x' % off for off in ft['lacks']))
         for a in ft['attempts']:
             # (the reason code as the app gave it, not the player's sentence: several codes share one sentence)
             what = ('went through' + ('' if a.get('ms') is None else ' in %.1f ms' % a['ms'])) if a['ok']                 else 'refused: ' + (a.get('code') or a.get('why') or '?')

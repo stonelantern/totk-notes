@@ -300,6 +300,9 @@ PLAIN = {
     'a menu is open: a menu': "Close the game's menu first, then press Travel.",
     'this game version has not been measured for fast travel':
         'This game version has not been measured for fast travel, so the app will not try it.',
+    "this release of the recomp runs the game's travel another way":
+        'This release of the recomp has changed something fast travel needs, so the app will not try it.',
+    "the app could not read the game's program": "The app could not read the game's program to check it; try again in a moment.",
     'the game has no travel screen yet': 'The game is not ready yet.',
     'the travel screen is not as the app left it': 'The game is busy with something else; try again in a moment.',
     'the travel screen does not have the empty slot the app uses':
@@ -512,6 +515,12 @@ def map_close_plan():
 TRAVEL_KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,47}')
 # A placed Travel Medallion, by its index in the game's arrays (mapmarks.medallion_spots `i`): Medallion0 to 2.
 MEDALLION_KEY = re.compile(r'Medallion([012])')
+# The maps a travel may begin on: the world (the surface, the sky, the Depths and the temples are one) and every shrine, a map
+# of its own ('Dungeon133'), as on the game's map, which shows Travel by what the icon is and never by where Link stands, and
+# whose Travel calls the same function from everywhere (docs/RESEARCH.md "Travel from inside a shrine"). The maps left are the
+# title screen's and the opening's. Until 1.4.1 the shrines were left out too, only because it had not been tried (the player,
+# 2026-12-24).
+TRAVEL_FROM = re.compile(r'MainField|MinusField|Dungeon\d{3}')
 
 
 def _travel_point(key):
@@ -646,10 +655,7 @@ def travel_to(req, wait=True):
         return _answer(key, name, {'ok': False, 'why': 'the game is loading'})
     if warp:
         return _answer(key, name, {'ok': False, 'why': 'Link is already travelling'})
-    # Inside a shrine the game plays a map of its own (Dungeon133); outside, MainField or MinusField. The places
-    # list is not used for this: it holds a shrine's name while Link only stands at its door (CLAUDE.md), so it
-    # would refuse a travel the game itself would allow.
-    if where not in ('MainField', 'MinusField'):
+    if not TRAVEL_FROM.fullmatch(where):
         return _answer(key, name, {'ok': False, 'why': 'Link is somewhere the app will not travel from'})
     if menu == 'the map' and plan is None:
         return _answer(key, name, {'ok': False, 'why': closing or 'the app cannot close the map', 'detail': why_not})
@@ -1217,7 +1223,10 @@ def live_sample():
         riding = _slow('riding', livegame.LIVE.riding, None, MOMENT_PERIOD, 'riding: word') if pos else None
         # Link's stamina by name (Live.stamina), at most MOMENT_PERIOD apart: it moves every frame while he runs, climbs
         # or rests (5 a frame down sprinting, 15 up resting, 2026-12-18), and the card's wheel follows it (web/stamina.js).
-        stamina = _slow('stamina', livegame.LIVE.stamina, None, MOMENT_PERIOD) if pos else None
+        # Not while the loading screen is up, where the game shows no wheel either: as a save loads, the stamina stands at
+        # its default, one wheel, for the first 3 to 4 s that Link is there (2026-12-24), and the card's wheel then showed
+        # that and flashed as if it had filled.
+        stamina = _slow('stamina', livegame.LIVE.stamina, None, MOMENT_PERIOD) if pos and not (load and load.get('on')) else None
         medallions = _slow('medallions', lambda: mapmarks.medallion_spots(livegame.LIVE.field_array('Vector3Array', savefields.MEDALLIONS),
                                                                  livegame.LIVE.field_array('IntArray', savefields.MEDALLION_SET))) if pos else None
         spots = _slow('spots', live_spots) if pos else None

@@ -154,6 +154,7 @@ class Live:
         self.horse_calc = {'pid': None, 'objs': [], 'addr': None, 'scanned': 0.0, 'busy': False, 'lost': 0.0,
                            'hint': [], 'vt': None, 'vt_tried': 0.0}
         self.gd, self.gd_made = None, 0.0     # gamedata.GameData of this run of the game, and when it was made
+        self.gd_world = False                 # ... and whether a save was loaded then (_gamedata)
         self.ahead_since = None    # when the copy beside the map's name (AHEAD) went somewhere else than Link's position
         self.cam_agreed = 0        # readings in which the camera's own forward vector agreed with camera -> Link
         self.cam_trusted = False   # ... and whether it has agreed often enough to be used (CAMERA_NEEDED)
@@ -320,10 +321,16 @@ class Live:
             return None
 
     def _gamedata(self, typ):
-        """This run of the game's gamedata.GameData, made again 30 s after a type was not found."""
+        """This run of the game's gamedata.GameData: made again 30 s after a type was not found, and as soon as a save is
+        loaded if none was when it was made. At the title screen the fields hold their defaults, so their places, told by
+        the save's values, are not found there or are taken for the word beside them (the stamina read 1,000, its
+        default). With the app open before the game, the hearts, the rupees and what is found came only with the second
+        look, 17.6 s after Link on the recomp 0.5.4, which has him in the world 19 s after its start (2026-12-24)."""
         now = time.time()
         gd = self.gd
-        if gd is None or gd.p is not self.proc or (typ in gd.types and gd.types[typ] is None and now - self.gd_made > 30):
+        new = gd is None or gd.p is not self.proc
+        world = (self.gd_world and not new) or self._loaded()
+        if new or world != self.gd_world or (typ in gd.types and gd.types[typ] is None and now - self.gd_made > 30):
             mgr = self._global(self._k('GAMEDATA_MGR'))
             if not mgr:
                 return None             # (before the save folder is listed: this is asked several times a sample)
@@ -336,8 +343,16 @@ class Live:
             except (OSError, AssertionError, struct.error):
                 return None
             gd = self.gd = gamedata.GameData(self.proc, mgr, sv)
-            self.gd_made = now
+            self.gd_made, self.gd_world = now, world
         return gd
+
+    def _loaded(self):
+        """Whether a save is loaded: the game names the map Link is on (the save's data are in their places by then, 0.6 s
+        before in the run above). A build whose map is not read never says so, and waits the 30 s."""
+        try:
+            return bool(self.map_name())
+        except (OSError, struct.error, TypeError):
+            return False
 
     def horse(self):
         """The horse's position [x, y, z]: the save's horse position live (field()), else through HORSE; or None."""

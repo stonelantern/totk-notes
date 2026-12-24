@@ -21,8 +21,7 @@ def game_root():
     if livegame.LIVE.folder:
         return livegame.LIVE.folder
     if _LAST_GAME['folder'] is None:
-        last = t.load_config().get('last_game')
-        _LAST_GAME['folder'] = last if last and t.is_recomp(last) else ''
+        _LAST_GAME['folder'] = t.game_at(t.load_config().get('last_game')) or ''
     return _LAST_GAME['folder'] or t.RECOMP
 
 

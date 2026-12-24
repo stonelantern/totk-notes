@@ -3,6 +3,17 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## Unreleased
+
+- **The recomp 0.5.4 and its launcher:** the launcher keeps the game in a folder of its own inside the recomp's. The app finds it
+  there by itself (its data are built once more, about a minute), and knows such a game as the official one again: it was called
+  experimental and had no Travel. Travel is offered on a new release of the recomp once the app has seen that the game's program has
+  what it needs.
+- **Travel from inside a shrine:** Link travels from there as from anywhere, as with the game's own map; the app refused it.
+- **The recomp's other players:** with another Save profile chosen in the recomp's menu, the app shows that player's saves.
+- **Hearts, rupees and what is found at once after loading a save:** with the app open before the game they came up to 18 seconds after
+  Link. The stamina wheel no longer shows one wheel, then flashes, while a save loads.
+
 ## 1.4.1 (2026-12-22)
 
 - **A slow start no longer stops the map:** when the map's own files came slowly (both windows opening while the

@@ -543,7 +543,8 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
   position chains; everything was put back. Route A works.
 - **The app's own side is built (2026-12-01):** `app/fasttravel.py` (the live gate of eight checks, recovery of a
   setup left behind, arm and disarm), `POST /api/travel` with the app's own refusals (no game, a loading screen,
-  Link already travelling, Link inside a shrine or temple), a Travel button on an icon's card, the status row
+  Link already travelling, Link inside a shrine or temple; the last is no longer refused, a temple since 2026-12-07, a
+  shrine since 2026-12-24), a Travel button on an icon's card, the status row
   'Fast travel from the map', and every attempt kept for the report. Destinations come from the game's own StartPos
   tables, and `EnableWarpFlag` turned out to be the temples' alone.
 - **Measured again where it actually runs**, which changed the design: inside a real server the disarm slipped to
@@ -590,7 +591,8 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
     through main+0x283340c, a vtable copy and the pair in a page of the app's own in the game's process): the canary
     20 of 20 and one travel matching the game's own Travel to the unit and the facing; a second, medallion 1 in the
     Depths, the same day: (-822.98, -420.39, 2198.92), yaw -0.6205, its stored Rot -0.62043.
-  - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel.
+  - Only the main recomp (game 1.4.3) is measured; every other build offers no Travel, nor does a program of the main recomp
+    without the five functions of the game that Travel needs (`fasttravel._lacks`, 2026-12-24; 0.5.4 has them).
 
 ## The order of the work (the player, 2026-11-24; the Release roadmap of 2026-11-30 replaced it)
 

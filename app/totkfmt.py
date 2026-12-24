@@ -92,7 +92,9 @@ class editing_config:
 # The native builds of TotK 1.4.3 the app knows, told apart by their folders (both keep the game at its Switch
 # addresses, guest = host, with the game's own code in memory; see gamecode.main_base). Both pack the game's files
 # the same way (romfs.bin with an index.json of path, offset, size) and write the game's own save files.
-#   totk-pc-recomp: totk.exe, romfs/, saves in profile/save/<user>/slot_0N, Autobuild pictures in profile/cache.
+#   totk-pc-recomp: totk.exe, romfs/, saves in profile/save/<user>/slot_0N, Autobuild pictures in profile/cache (another
+#   player's in a folder of its own: _of_profile). RecompLauncher keeps the game in game/ inside the recomp's folder
+#   (game_at), and the setup keeps itself in build-kit/ inside the game's (made_by_setup).
 #   UltraTears (github.com/kuraeow/ultratears, checked with 0.3.1): UltraTears.exe, data/romfs/, saves in
 #   userdata/save/<user>/slot_0N, its cache in userdata/cache.
 GAMES = [
@@ -135,6 +137,57 @@ def _weeping(root):
     overlay = pl.get('overlay')
     return dict(WEEPING, pack=pack, index=index, overlay=overlay if overlay and os.path.isdir(overlay) else None,
                 save=(os.path.join(data, 'save'),), cache=(os.path.join(data, 'cache0'),))
+
+
+# The recomp's own settings, totk.ini beside its program: "key = value" lines in any section, a key in any case, with or
+# without totk_ before it, its last line with a value the one that counts, a value in double quotes or not, # and ; for comments
+# (its setup reads the file so, "as runtime/cfg.c": build-kit/installer/ini.py, 2026-12-24). {file: ((time, size), {key: value})},
+# read again when the file changes.
+_INI = {}
+
+
+def ini_value(root, key):
+    """What the recomp's totk.ini in root sets key to, or None where it does not (the recomp's own default then holds)."""
+    p = os.path.join(root or '', 'totk.ini')
+    try:
+        st = os.stat(p)
+        stamp = (st.st_mtime_ns, st.st_size)
+        if _INI.get(p, (None,))[0] != stamp:
+            with open(p, encoding='utf-8-sig', errors='replace') as f:
+                pairs = [line.partition('=') for line in f]          # (a comment's key has its # or ; in it: never asked for)
+            got = {}
+            for k, _, v in pairs:
+                v = v.strip()
+                v = v[1:-1] if len(v) > 1 and v[0] == v[-1] == '"' else v
+                if v:
+                    got[k.strip().lower().removeprefix('totk_')] = v
+            _INI[p] = (stamp, got)
+    except OSError:
+        return None
+    return _INI[p][1].get(key)
+
+
+def _of_profile(root, parts):
+    """The folder parts names (of GAMES: 'profile' and a folder in it) in the profile the recomp in root plays with. Since
+    0.5.4 it keeps up to four players' saves apart (its menu: Game, Save profile): the one chosen is written into
+    totk.ini as profile_dir (profile for Player 1, profile/player-2 to profile/player-4; the words in its program,
+    2026-12-23) and the game starts again with it. (A folder given to one run alone, by --profile or TOTK_PROFILE_DIR, is
+    not seen here: Game setup's Change... chooses its saves.)"""
+    chosen = ini_value(root, 'profile_dir')
+    if chosen and parts[0] == 'profile':
+        return os.path.join(os.path.normpath(os.path.join(root or '', chosen)), *parts[1:])
+    return os.path.join(root or '', *parts)
+
+
+# What the recomp's setup leaves in a game folder. An early release was unpacked into the game's folder itself
+# (TotK-Setup.exe and installer/ beside totk.exe); a setup run from a folder of its own leaves the record of what it built
+# (totk-install.json, in every folder seen since 0.2.8), and since 0.5.0 a copy of itself in build-kit/.
+SETUP_MARKS = ('TotK-Setup.exe', 'installer', 'totk-install.json', os.path.join('build-kit', 'installer'))
+
+
+def made_by_setup(folder):
+    """Whether folder is a game that valentderah's totk-pc-recomp's setup made (health.is_official, fasttravel._official)."""
+    return bool(folder) and any(os.path.exists(os.path.join(folder, x)) for x in SETUP_MARKS)
 
 
 def is_romfs(base):
@@ -343,26 +396,43 @@ def find_exes(path):
     return []
 
 
+def _names(path):
+    """The names in the folder path, in order; none where it cannot be looked into (that folder alone is then passed over)."""
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
 def find_game(path):
     """The game's folder in or under path (the folder itself, or up to two folders down: Weeping of the Empire's
-    setup folder holds game\\<its program's folder>), or None."""
+    setup folder holds game\\<its program's folder>), or None. A folder called game is looked in first: it is where a recomp's
+    setup puts it, and a copy the player keeps beside it (backup\\) comes before it by name."""
     if not path or not os.path.isdir(path):
         return None
     if game_of(path):
         return path
-    try:
-        for a in sorted(os.listdir(path)):
-            sub = os.path.join(path, a)
-            if os.path.isdir(sub):
-                if game_of(sub):
-                    return sub
-                if a.lower() == 'game':
-                    for b in sorted(os.listdir(sub)):
-                        if game_of(os.path.join(sub, b)):
-                            return os.path.join(sub, b)
-    except OSError:
-        pass
+    for a in sorted(_names(path), key=lambda a: a.lower() != 'game'):
+        sub = os.path.join(path, a)
+        if os.path.isdir(sub):
+            if game_of(sub):
+                return sub
+            if a.lower() == 'game':
+                for b in _names(sub):
+                    if game_of(os.path.join(sub, b)):
+                        return os.path.join(sub, b)
     return None
+
+
+def game_at(path):
+    """The game folder path names: itself, or the one now inside it, where a recomp's folder that held the game holds it in
+    a folder of its own today (RecompLauncher's game/: the player's own folder after 0.5.4, 2026-12-23). None when there
+    is no game there, or only game files without their program (another recomp that looks the same: gamesetup asks)."""
+    if not path or is_recomp(path):
+        return path or None
+    found = find_game(path)
+    g = game_of(found) if found else None
+    return found if g and os.path.isfile(os.path.join(found, g['exe'])) else None
 
 
 def save_files(root):
@@ -385,12 +455,13 @@ def save_root(root):
     if over:
         return over['save']
     g = game_of(root) or GAMES[0]
-    return os.path.join(root or '', *g['save'])
+    return _of_profile(root, g['save'])
 
 
 # The saves folder the player chose for a game folder (the panel's Game setup: Saves, Change...), kept in config.json's
 # "saves": {game folder: {"save": the folder, "users": False when slot_0N is directly in it}}. Only for a folder that still
-# holds saves; the automatic place (the game's own layout, GAMES) is used when none is chosen or it is gone.
+# holds saves; the automatic place (the game's own layout, GAMES) is used when none is chosen or it is gone. A game that has
+# moved (game_at) begins with the automatic place: its new folder's own settings say where its saves are (_of_profile).
 def _same(a, b):
     return os.path.normcase(os.path.abspath(a or '')) == os.path.normcase(os.path.abspath(b or ''))
 
@@ -432,11 +503,12 @@ def clear_saves(root):
 
 def cache_root(root):
     g = game_of(root) or GAMES[0]
-    return os.path.join(root or '', *g['cache'])
+    return _of_profile(root, g['cache'])
 
 
-# The recomp's folder: TOTK_RECOMP, else the one chosen on first run (config.json).
+# The recomp's folder: TOTK_RECOMP, else the one chosen on first run (config.json), or where its game is now (game_at).
 RECOMP = os.environ.get('TOTK_RECOMP') or load_config().get('recomp') or ''
+RECOMP = game_at(RECOMP) or RECOMP
 
 
 # ---- the recomp's RomFS

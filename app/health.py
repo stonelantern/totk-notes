@@ -243,9 +243,9 @@ OFFICIAL_GAME = 'TotK PC recomp'
 GUIDE_VERSION = 1
 
 
-# The recomp this app is made on is valentderah's totk-pc-recomp (github), and its folder says so: the installer that makes
-# the folder (TotK-Setup.exe, installer/) beside totk.exe, and, inside totk.exe, the paths of the author's source tree.
-# Nothing offline can prove who made a folder (a copy of those files would pass), so the check asks for the installer
+# The recomp this app is made on is valentderah's totk-pc-recomp (github), and its folder says so: what its setup leaves
+# there (totkfmt.made_by_setup), and, inside totk.exe, the paths of the author's source tree.
+# Nothing offline can prove who made a folder (a copy of those files would pass), so the check asks for the setup's files
 # besides the game's code being the measured 1.4.3 (the build id, `found == 'same'`), the program totk.exe and the
 # folder's layout: a recomp that only runs the same game, with another folder layout, is experimental until its own row
 # is made. The recomp's release number does not matter (asked 2026-11-14): it is only shown (the status list's Game row,
@@ -435,11 +435,11 @@ def game_note(folder, exe):
 
 
 def is_official():
-    # (the program's name too: a folder of loose files is named 'TotK PC recomp' by game_of whatever port it holds, and the
-    # recomp's installer)
+    # (the program's name too: a folder of loose files is named 'TotK PC recomp' by game_of whatever port it holds, and what
+    # the recomp's setup leaves)
     return (livegame.LIVE.found == 'same' and bool(livegame.LIVE.folder) and getattr(livegame.LIVE, 'exe_name', '') == 'totk.exe'
             and (t.game_of(livegame.LIVE.folder) or {}).get('name') == OFFICIAL_GAME
-            and (os.path.isfile(os.path.join(livegame.LIVE.folder, 'TotK-Setup.exe')) or os.path.isdir(os.path.join(livegame.LIVE.folder, 'installer'))))
+            and t.made_by_setup(livegame.LIVE.folder))
 
 
 # The experimental version's steps: (key, what to do, the status row that confirms it, whether it is optional). A step is

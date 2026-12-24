@@ -15,7 +15,8 @@ import threading
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..', 'app'))
-from testkit import must_have  # noqa: E402
+from testkit import must_have, patched  # noqa: E402
+import fasttravel  # noqa: E402
 
 FAILED = []
 
@@ -95,6 +96,13 @@ def main():
         report = gamereport.game_report()
         appstate.SETUP = None
         check('the report carries a setup that stopped', 'setup: step 6 of 9 (The Adventure Log); stopped: The Adventure Log: KeyError' in report)
+        # A program without functions fast travel needs (fasttravel.report 'lacks'): each named; nothing said where none is missing.
+        said = []
+        for lacks in ([0x609848, 0x1FD1470], [], None):
+            with patched(fasttravel, report=lambda: {'why_not': 'x', 'names': 1, 'attempts': [], 'globals_why': 'y', 'lacks': lacks}):
+                said.append([ln.strip() for ln in gamereport.game_report().splitlines() if 'lacks' in ln])
+        check('the report names the functions a program lacks', len(said[0]) == 1 and said[0][0].endswith('lacks: main+0x609848, main+0x1fd1470')
+              and said[1:] == [[], []], said)
     finally:
         sys.stdout, sys.stderr = real_out, real_err
         import applog

@@ -4,6 +4,7 @@ run, and nothing is written outside a temporary folder.
   test_guide.py     runs every check; exit code 1 if one fails
 """
 import os
+import shutil
 import sys
 import tempfile
 
@@ -51,8 +52,18 @@ def main():
         check('no folder: not official', not health.is_official())
         live.folder = folder
         check('the code is 1.4.3 but the folder has not the recomp\'s installer: not official', not health.is_official())
+        # what its setup leaves: unpacked into the game's folder (the early releases), its record of what it built, a copy of
+        # itself in build-kit/ (since 0.5.0: all a game made by RecompLauncher has beside the record, 2026-12-23)
+        for mark in ('installer/steps.py', 'TotK-Setup.exe', 'totk-install.json', 'build-kit/installer/steps.py'):
+            p = os.path.join(folder, *mark.split('/'))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            open(p, 'w').close()
+            check('1.4.3 in the main recomp is official (no version file needed): ' + mark, health.is_official())
+            shutil.rmtree(folder)
+            check('... and not without it', not health.is_official())
+        os.makedirs(os.path.join(folder, 'build-kit', 'python'))
+        check('a build-kit that is not the setup\'s: not official', not health.is_official())
         os.makedirs(os.path.join(folder, 'installer'))
-        check('1.4.3 in the main recomp is official (no version file needed)', health.is_official())
         check('no version file: none is read', health.recomp_version(folder) is None)
         with open(os.path.join(folder, 'VERSION'), 'w', encoding='utf8') as f:
             f.write('0.4.0+7a37fc3c\n')
@@ -137,7 +148,6 @@ def main():
                   map='read', riding='read', warp='read')) is not None)
     finally:
         server.t.game_of = real_game_of
-        import shutil
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'{len(FAILED)} failed' if FAILED else 'all passed')
     return 1 if FAILED else 0

@@ -593,7 +593,8 @@ pywebview and files, the licence and the notices, zipped as `dist/TotK-Notes.zip
 - The first run builds the app's data from that folder (`app/firstrun.py`: game data list, actors, markers, icons and
   fonts, tower regions; about 20 s) into `%LOCALAPPDATA%\TotK Notes`, showing its steps in the window. Map tiles are
   decoded as they are first shown. Data built by an older version is built again.
-- Saves are read from `<game folder>/profile/save`. Link's live position and the dragons' are read through the game's
+- Saves are read from `<game folder>/profile/save` (another player's of the recomp's four from the folder its totk.ini names:
+  `totkfmt._of_profile`). Link's live position and the dragons' are read through the game's
   globals, found again in the running game's own code on every start (see Live memory), so a recomp built from another
   game version works too as long as the recomp keeps the Switch's memory layout (guest addresses = host addresses).
   Where they cannot be found the panel says so and the map works without the live arrow.
@@ -2030,7 +2031,7 @@ search is not in a thread: it ran only while the loading screen is up, where Lin
 
 #### Which folder is the official recomp
 
-(asked 2026-11-14, `server.py` `is_official`, `recomp_version`). The official version is valentderah's totk-pc-recomp (github) with the game's code at 1.4.3: the build id is the measured one (`found == 'same'`), the program is totk.exe, the folder's layout is the recomp's (`game_of` names it 'TotK PC recomp') and its installer (`TotK-Setup.exe` or `installer/`) is beside the program. The release number does not matter (the user, 2026-11-14): the `VERSION` file (`0.4.0+7a37fc3c` in the installed one) is only listed in the report. `totk.exe` also carries the paths of the author's source tree (`.../valentderah/Desktop/Projects/zelda-totk-port`, read 2026-11-14 near the end of its 267 MB), not used: scanning the file at every start would cost too much. Nothing offline can prove who made a folder; a copy of the installer would pass. A later release that keeps the game's code stays official; one that changes it is not 'same' and becomes experimental by itself; one that breaks a reading while the build id is the same shows it as a bad row in the status list.
+(asked 2026-11-14, `server.py` `is_official`, `recomp_version`). The official version is valentderah's totk-pc-recomp (github) with the game's code at 1.4.3: the build id is the measured one (`found == 'same'`), the program is totk.exe, the folder's layout is the recomp's (`game_of` names it 'TotK PC recomp') and its installer (`TotK-Setup.exe` or `installer/`) is beside the program; since 2026-12-24 any of what its setup leaves there (`totkfmt.made_by_setup`: "The recomp 0.5.4", at the end of "Game versions"). The release number does not matter (the user, 2026-11-14): the `VERSION` file (`0.4.0+7a37fc3c` in the installed one) is only listed in the report. `totk.exe` also carries the paths of the author's source tree (`.../valentderah/Desktop/Projects/zelda-totk-port`, read 2026-11-14 near the end of its 267 MB), not used: scanning the file at every start would cost too much. Nothing offline can prove who made a folder; a copy of the installer would pass. A later release that keeps the game's code stays official; one that changes it is not 'same' and becomes experimental by itself; one that breaks a reading while the build id is the same shows it as a bad row in the status list.
 
 #### Korok friends
 
@@ -2438,6 +2439,45 @@ before, once a second. The report checks the program's SHA-256 against the recor
 it, in one pass over the 280 MB: 0.27 s, against 0.30 s unbuffered and 0.15 s from the file cache for the hash alone
 (a pattern that starts at the zero byte before the release took 0.96 s; it is looked for from its '+'), kept per
 file (path, size, time) for the run. `spike/test_recompbuild.py` checks it on made-up folders.
+
+**The recomp 0.5.4: another folder, another program, four players** (2026-12-23 and 24, after the player had installed it
+anew; read off the folder it made, its files and the words in its program).
+
+- *The folder.* RecompLauncher, which the releases bring since 0.5.2, unpacks the setup into the folder the player names and
+  lets it install the game in `game/` inside that: `totk.exe`, `romfs/`, `profile/`, `totk.ini`, `totk-install.json`, `logs/` and
+  `build-kit/`, the setup's own copy with its `VERSION` and `installer/`. The top has `TotK-Setup.exe`, `installer/` and
+  `VERSION`, and no game. So the folder the app remembered was no game any more, and the one with the game had neither of the
+  two things it knew an official one by: it was called experimental and offered no Travel, as 1.4.1 and before do with every
+  game a setup since 0.5.0 installed into a folder of its own. Now `totkfmt.game_at` goes from a folder that held the game to the
+  one inside it that holds it today (with its program there), and `totkfmt.made_by_setup` takes any of the four things a setup
+  leaves (`SETUP_MARKS`), for `health.is_official` and `fasttravel._official` alike. The app's data are built once more
+  for the moved folder, by themselves (52 s).
+- *The players.* Its menu (Game, Save profile) keeps the saves of four players apart: `profile/` is Player 1's, `profile/player-2/`
+  to `player-4/` the others', and the one chosen stands in `totk.ini` as `profile_dir`, which the app follows
+  (`totkfmt._of_profile`; `ini_value` reads the file as the recomp's own setup does: a key in any case, with or without `totk_`
+  before it, its last line that has a value counts, in double quotes or not). A quick save goes to
+  `profile/quicksave/slot/`, which is not taken for one of the save's slots.
+- *The program.* `totk.exe` was built anew, the first other one since 2026-11-01 (207,918,592 bytes, SHA-256 3cda3908...999). The
+  game is at the same addresses in it (main at 0x7000000000), and what the app reads is the game's own memory, so no reading
+  depends on the program. Fast travel does: it gives the game pointers to five of its own functions, and the recomp runs
+  such a pointer only where the function is in its table of lifted ones (`runtime/dispatch.h`; in the program file 228,250
+  addresses, 8 bytes each, strictly ascending) and stops the game otherwise. `fasttravel._lacking` looks for the five in the file
+  before Travel is offered, once for each program, and the report names those a program lacks: 0.5.4 has them all; the program
+  0.4.0 built of game 1.2.1 and UltraTears' have none of them. The table is in the file's read-only data (13 of its 208 MB, looked
+  through in 8 ms) and has the same form in the program 0.4.0 made on 2026-11-12, so the releases between are read alike.
+- *Checked on the running game* (`spike/gamerun.py`: it plays by itself from a script, in the background, on a copy of the
+  saves; runs of about a minute). Confirmed: Link's position (the one the game prints in its own log), his facing, the
+  camera, the loading screen's counters, the place, the map area, hearts, rupees, stamina, what is found, chests and
+  signs, the dragons, the save played, the map's name into a shrine; a pin and a stamp put in and taken out; the app's own fast
+  travel to a lightroot (there after 8.2 s), to a medallion (7.7 s) and out of a shrine ("Travel from inside a shrine").
+  Not seen on it: riding, and a falling stamina.
+- *Two old faults its quicker start showed* (the world is there 19 s after the program starts). With the app open before the game, the
+  places of the save's fields were looked for at the title screen, where all hold their defaults: most were not found, the
+  stamina's was taken for the word beside it (its default, 1,000), and the next look came 30 s later, so hearts, rupees and what is
+  found came 17.6 s after Link. They are looked for again as soon as the game names the map he is on (`Live._gamedata`): 0.1
+  to 1.0 s after him, in five runs. And as a save loads, the game's own stamina stands at that default for the first 3 to 4 s he
+  is there, behind the loading screen: the card's wheel showed one wheel of three and flashed as it filled. The stamina is not
+  read while that screen is up (`livedata.live_sample`), as the game shows no wheel there either.
 
 ### Every marker's done flag, live (`gamedata.py read_many`, `server.py live_done`, 2026-11-06)
 The game's own copy of its save data also holds the Bools and Enums. Found by the same matching on the player's save
@@ -2940,8 +2980,9 @@ Carried over from the first list (each belongs to the gate named):
   manager's global must each be found by signature or matched on the build; a build not measured is experimental with
   fast travel not offered. The report (`gamereport`) must carry each attempt: the addresses used, +0xa8 before and
   after, the vtable pointer written and restored, and how it ended.
-- [Partly done, 2026-12-02: the app refuses in a loading screen, while Link warps, inside a shrine, with a menu up
-  and with the game paused; events, cutscenes and dialogue are NOT detected (see "Audit of 2026-12-02").]
+- [Partly done, 2026-12-02: the app refuses in a loading screen, while Link warps, with a menu up and with the game
+  paused; events, cutscenes and dialogue are NOT detected (see "Audit of 2026-12-02"). Until 2026-12-24 it refused inside a
+  shrine too: "Travel from inside a shrine".]
 - Refusal and detection (gate 6, after the first success): unpaused open world, during an event, in a shrine trial, in
   a cutscene, mid-load. The app restores the vtable pointer, blanks the name and tells the player if bit 14 does not
   appear within a short wait (its length measured at gate 6, not guessed).
@@ -3514,7 +3555,8 @@ Fixed in commit b06f56b and the ones after it.
   globals at the same addresses (PLANNED.md), so it said yes there; `_open` also fell back to any game program
   running. A different recomp has a lift of its own, and nobody has checked that the stub and the travel call are
   function starts of it. `fasttravel._official` now requires the main recomp's own totk.exe with its installer
-  beside it -- the rule `health.is_official` uses -- and the fallback is gone.
+  beside it -- the rule `health.is_official` uses -- and the fallback is gone. (Since 2026-12-24 the program file itself is
+  asked too whether it has them: `_lacks`, "The recomp 0.5.4" at the end of "Game versions".)
 - *The server trusted the page.* "Only a shrine or lightroot the save says is done" lived in `card.js` alone; any
   page holding the server's key could send any of the tables' hundreds of start positions, minigames and story
   events included. `livedata.travel_to` now takes only `DungeonNNN` and `CheckPointNNN` keys and checks the marker's
@@ -3942,3 +3984,27 @@ The review of the change (2026-12-07): the DLL must be committed, as `astc.dll` 
 a check that matched three of the error messages by the word "arm" let a dropped arm check through (now exact); a DLL
 that is there but will not load now leaves its own reason in the log, not only "missing"; the refusal got the
 player's words in `livedata.PLAIN`; a watch size other than 4 or 8 has its own error (-5).
+
+### Travel from inside a shrine (2026-12-24, the player asked)
+Until 1.4.1 the app refused a travel while Link was inside a shrine: a precaution of the first version (2026-12-01) that nobody
+had tried. The player tried it on the game's own map, which travels from there as from anywhere, and the game's code and files
+say the same. The rule for offering Travel asks about the icon alone ("What unlocks each", above). The Travel handler
+(main+0x215b664 to 0x215be94) has no branch for where Link is and calls the same `1fd1700` as the app, which itself queues the
+name of the map to come (`NextBanc`) with the place and the turn. And none of the 152 shrines' own settings
+(`Scene/Component/SmallDungeonParam`, over the one `SmallDungeonBase`) says anything of travelling. So `livedata.travel_to` takes a
+travel asked for on `MainField`, `MinusField` and any `DungeonNNN` (`TRAVEL_FROM`); the title screen's map and the opening's
+are what it still refuses.
+
+Checked on the running game (0.5.4, by itself with `spike/gamerun.py`):
+- Out of Kyononis Shrine to its own gate, once by the app (through in 16 ms) and once from the game's own map: the same place
+  (-205.98, 126.58, -451.93), Link's facing and the camera's the same to the last digit read, the same pictures on the way (the
+  blue strands, the loading screen). After the app's, Link walked straight back in.
+- Into Kamizun Shrine ("Proving Grounds: Beginner") and from inside it to Kyononis Shrine, both by the app: the game's quick
+  saves before and after differ in 36 of 576,964 words: places and directions, clocks, counters and one flag of a talk. What he
+  carries is the same.
+- Not seen: a Proving Grounds shrine not done yet, which takes his things at the door. Every save on this PC has all 152 done,
+  and a done one leaves him his things. Whatever gives them back comes after the request, which is the game's own either way.
+
+For a test that goes into a shrine: a travel to it puts Link 1.94 to 1.97 m in front of the gate with his back to it, never more
+than 0.08 m to the side (all 152, from the start-position table's Trans and Rot and the shrines' places). The gate is walked
+into and asks for no button, so the stick straight back for 2.2 s takes him in (the player's tip).
