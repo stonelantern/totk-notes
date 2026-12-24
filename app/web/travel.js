@@ -10,7 +10,8 @@
 //  hero: Hero's Path playback where the path jumps, the Warp of the figure's own part, PaMapIconPlayerDLC_00 (the
 //        same, its inner streak green);
 //  decide: an icon chosen (clicked), the DecideEffect of PaMapIconBtnTemplate_00, the template at the centre of
-//        every map icon (30 frames: a pale streak and a blue ring), at its Select size, as when a shrine is chosen.
+//        every map icon (30 frames: a pale streak and a blue ring), at its Select size, as when a shrine is chosen. Its ring
+//        alone, in green, is the pulse of the voice memories' sensor too (voice.js voicePulsePart).
 const WARP_KINDS = {
   link: { part: 'PaLoadingFadeMapIconPlayer_00', anim: 'Warp', frames: 45, show: ['P_EfLine_12', 'P_EfLine_13', 'P_Effect_06'],
           px: () => playerScale() * 48 / 72 * iconScale() },

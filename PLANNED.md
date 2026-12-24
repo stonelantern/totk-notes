@@ -466,7 +466,8 @@ Windows' own file window.
    Profiles'. One inside a temple or Hyrule Castle is on that one's own map, on its floor, as every marker here.
 4. The sensor's sounds are the game's Shrine Sensor's (Low far, High near, Mid when one is found); the official one is in no
    file here. It is off until turned on, and nothing is found while it is off; then it works whatever page is open, and
-   shows as a wave round Link on the map.
+   shows as a green ring round Link on the map: the ring of an icon clicked, in the greens of the sensor's icon on the game's
+   map (the player, 2026-12-24, in place of a gold wave; docs/RESEARCH.md "The sensor's pulse on the map").
 5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends.
 6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
    ones stay on it with "Hide completed" on, as they are there to be played again.

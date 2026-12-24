@@ -901,7 +901,8 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .vmplayer .vp { margin: 0; min-width: 0; }
 
 /* The game's own sensor (HUD layout EnvironmentInfo_00: a disc of 63, the icon's parts of 48, the wave up to 99 on it), in its
-   gold. The arcs light one after another as in PaAppMapSensor_00's Loop, 60 frames; more of them while a memory is near. */
+   gold. The arcs light one after another as in PaAppMapSensor_00's Loop, 60 frames; more of them while a memory is near. The
+   wave is in the green of the pulse on the map (voice.js VOICE_GREEN, written out in sRGB). */
 .vsens { position: relative; width: 42px; height: 42px; flex: none; display: inline-block; }
 .vsens i { position: absolute; }
 .vsens .vb { inset: 0; border-radius: 50%; background: rgba(0, 0, 0, .78); }
@@ -915,7 +916,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 [data-s="1"] .a2, [data-s="2"] .a2, .vbhead .a2 { animation: vsArc 2s linear .2s infinite; }
 [data-s="2"] .a3, .vbhead .a3 { animation: vsArc 2s linear .4s infinite; }
 @keyframes vsArc { 0%, 3.3% { opacity: .13; } 16.7% { opacity: 1; } 76.7%, 100% { opacity: .13; } }
-.vsens .vw { inset: -32%; background: rgb(255, 214, 92); opacity: 0; -webkit-mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; }
+.vsens .vw { inset: -32%; background: rgb(69, 214, 145); opacity: 0; -webkit-mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; }
 
 /* The player: back to the start, play, the sound's shape as its time line, and the line said now (or, on the page, all of them). */
 .vp { --p: 0; margin-top: 8px; }

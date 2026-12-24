@@ -4303,7 +4303,44 @@ one is found. They are BWAV files with Nintendo's DSP-ADPCM, decoded by `app/bwa
 
 The sensor's picture is the game's HUD Shrine Sensor (layout `EnvironmentInfo_00`): a disc 63 across with the icon's parts at
 48 (`SeekSensor_00^s`, its arcs `_01` to `_03`) in gold (217, 190, 0), and the wave `G_Beam^s`: size 64 at frame 2, 88 at
-10, 99 at 40; opaque to frame 16, gone at 24.
+10, 99 at 40; opaque to frame 16, gone at 24. The app draws it so on the book's page.
+
+### The sensor's pulse on the map (2026-12-24)
+
+It was the HUD's wave in gold, and looked plain beside the rings the map has already (the player, trying it). It is now the
+ring that opens round an icon clicked, alone and in the sensor's green, with a glow; white stays an icon clicked, gold one
+pinned (`web/voice.js` `voicePulsePart`, `drawVoicePulse`; `spike/test_voicepulse.js`). Colours here are the layouts' own,
+linear light of 255, as white/black: the shader gives black + (white - black) x the beams, 1 where there is one, 2 where two
+cross.
+
+**The ring:** layer `P_Effect_00` of `PaMapIconBtnTemplate_00` under `DecideEffect` and `Select: 1`: the picture `G_Beam^s`
+twice, turned opposite ways, 10.8 to 91.8 wide x 1.5, broken into dashes as it goes, gone at frame 24. The streaks
+`P_EfLine_01` and `_02` are left out. An icon clicked has it in (90, 134, 255)/(0, 68, 255), one pinned in
+(255, 229, 62)/(17, 9, 0) (`PaMapIconChallenge_00`).
+
+**The game's greens for a sensor** (`UI/LayoutArchive/Common.Product`):
+- On the map, the icon while it looks for what the player chose (`PaAppMapSensor_00`, `IconChange` 1): the icon and its arcs
+  `P_Icon2_04` to `_07` in (15, 171, 72), on the screen (69, 214, 145); the glow behind them, `P_Icon2_02`
+  (`SeekSensorPlusGlow_all^s`), in (23, 255, 42), on the screen (85, 255, 113), at 64 of 255. The Shrine Sensor's is
+  (40, 147, 255).
+- In the HUD (`EnvironmentInfo_00`, `SensorPattern` 1) the icon stays gold, (217, 190, 0). Its glows are (15, 171, 72), from
+  nothing to full between 50 and 70 of `SensorGauge`'s 100, and its wave is (65, 143, 93)/(5, 64, 27).
+- Elsewhere: (15, 171, 72) with a glow of (5, 64, 27) in the Compendium, with one of (0, 255, 93) on Hero's Path;
+  (0, 255, 102)/(17, 9, 0) round an item's box.
+
+**The glow's shape.** The icon's glow pictures are its arcs' own pictures blurred: a Gaussian of 3.0 of their 72 pixels,
+brightened to a peak of 128 to 131 of 255 (fitted; 4.4 to 4.8 of 255 left over). So the ring's glow is its own picture blurred
+by 3 of its 114 pixels and brought to half (blurred, its peak is 0.631), with four times the blur as room all round: cut at the
+picture's border it shows as a faint square. The HUD's other glows, `Nt_CircleLine64Blur_00^s` and `CircleLineBlur^s`, are a
+thin line with a halo: behind this ring the line fills the gaps of its dashes.
+
+**Which green.** One beam has the icon's green and two its glow's, so the black is (7, 87, 102). How far the ring is from the
+white and from the gold one, on the app's own map (CIE 1976, where 2 is just seen side by side): Hyrule Field 69 and 49, Hebra
+59 and 42, the sky 40 and 29, the Depths 25 and 24 (their ground is pale: on its plain colour, in the check, the white and the
+gold one are only 7 apart). Tried beside it and shown to the player: no glow; a glow at the 64 of the map's icon, which hardly
+shows round a thin ring; one 1.6 times as strong, which makes the ring a band; all in (23, 255, 42);
+(23, 255, 42)/(15, 171, 72), a lime; (15, 171, 72)/(5, 64, 27), a mint. The HUD wave's own two colours come out nearly white as
+a ring. On the book's page the wave round the sensor's icon has the same green, and the icon keeps its gold.
 
 ### The places
 

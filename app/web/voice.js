@@ -181,10 +181,10 @@ function voiceMapCss(v, w, h, level) {
 // Its beat, as recordings of the official app have it (docs/RESEARCH.md "Voice memories"): every 2.5 s one pulse while a
 // memory is in reach, two of them 0.3 s apart once it is near.
 const VOICE_BEAT = 2.5, VOICE_SECOND = 0.3;
-// A pulse is the wave of the game's own sensor in its HUD (layout EnvironmentInfo_00, animations SensorWaveP and, for the
-// second, SensorWaveS, key for key the same): its size in layout units and its alpha by [frame, value, slope], 30 frames a
-// second. Its texture is the game's too (G_Beam^s); the game's is blue, this one the gold of the sensor's icon and of the
-// official app's pulse.
+// A pulse is a green ring round Link on the map (drawVoicePulse), and round the sensor's icon on the book's page, in the same
+// green (style.css .vsens .vw), the wave that icon has in the game's own HUD (voiceWaves; layout EnvironmentInfo_00, animations
+// SensorWaveP and, for the second, SensorWaveS, key for key the same): its size in layout units and its alpha by [frame, value,
+// slope], 30 frames a second.
 const VOICE_WAVE = { size: [[0, 64, 0], [2, 64, 0], [2, 64, 3.562], [10, 88, 2.041], [40, 99, 0]],
                      alpha: [[1, 1, 0], [16, 1, 0], [16, 1, -0.125], [24, 0, -0.125], [24, 0, 0]], frames: 24 };
 const VOICE_GOLD = 'rgb(255, 214, 92)';
@@ -273,7 +273,8 @@ function voiceChimeHold() {
   voiceChimes.next = null;
 }
 
-// The pulse on the map: the wave round Link's arrow (mapgl.js renderGL, under the arrow).
+// A ring round the icon of the memory in the player, until it is told, on the map that has the icon: its layer's, or a
+// temple's (dungeon.js). It is the pulse's texture, still, in the gold of the icon.
 let voiceRing = null;
 function voiceRingTexture() {
   if (!voiceRing) {
@@ -307,8 +308,7 @@ function voiceRingTexture() {
   }
   return voiceRing.c;
 }
-// And the same ring round the icon of the memory in the player, until it is told, on the map that has the icon: its layer's, or
-// a temple's (dungeon.js). (vnow: voiceplay.js, which a frame drawn at the start can come before.)
+// (vnow: voiceplay.js, which a frame drawn at the start can come before)
 function drawVoiceTold() {
   const id = typeof vnow !== 'undefined' && vnow && !vnow.done ? vnow.id : null, m = id && voice.markers.find((x) => x.vid === id);
   const c = m && voiceRingTexture();
@@ -316,22 +316,56 @@ function drawVoiceTold() {
   const [x, y] = toScreen(m.pos[0], m.pos[2]), size = TYPES.voice.size * iconScale() * 1.55;
   GLR.picture(GLR.pictureTexture(c), x - size / 2, y - size / 2, size, size, { alpha: 0.95 });
 }
+
+// The pulse on the map: the ring that opens round an icon clicked, without its streaks (travel.js WARP_KINDS.decide), round
+// Link and with him as he goes (mapgl.js renderGL, under his arrow). White is an icon clicked, gold one pinned (focus.js), and
+// the sensor's is green (the player, 2026-12-24), in the two greens of its icon on the game's own map while it looks for what the
+// player chose (layout PaAppMapSensor_00: P_Icon2_04 to _07, and the glow round them, P_Icon2_02). The ring is two beams that turn
+// opposite ways: where there is one of them it has the icon's green, where they cross its glow's (the material adds the second
+// one: black + (white - black) x 1 to 2). Round it lies a glow as the game makes that icon's, the picture itself blurred by 3
+// of its pixels and at half its light (measured: docs/RESEARCH.md "The sensor's pulse on the map"), here the ring's own, so that
+// it turns, breaks up and goes with the ring; in full, as the HUD's sensor shows its own once what it looks for is close.
+const VOICE_GREEN = [15, 171, 72], VOICE_GLOW = [23, 255, 42], VOICE_PULSE = 'VoicePulse';
+const VOICE_BLUR = 3, VOICE_HALF = 0.5 / 0.631;           // (blurred by 3 pixels, the ring's picture is 0.631 at its brightest)
+function voicePulsePart() {
+  if (!PARTS || PARTS[VOICE_PULSE]) return !!PARTS;
+  const of = PARTS[WARP_KINDS.decide.part], ring = of && of.layers.find((l) => l.name === 'P_Effect_00');
+  const beam = ring && icon(ring.tex);
+  if (!beam) return false;
+  // (with room round it for all of the blur: cut at the picture's border, it shows as a square)
+  const room = 4 * VOICE_BLUR, c = document.createElement('canvas'), tex = `${VOICE_PULSE}~s`;
+  c.width = beam.width + 2 * room;
+  c.height = beam.height + 2 * room;
+  const g = c.getContext('2d'), grow = c.width / beam.width;
+  g.filter = `blur(${VOICE_BLUR}px)`;
+  g.drawImage(beam, room, room);
+  images.set(tex, { img: c, ok: true });
+  const wider = (o) => (o.w == null ? o : { ...o, w: o.w * grow, h: o.h * grow });
+  const glow = { ...wider(ring), name: 'P_Glow', tex, alpha: VOICE_HALF, color: [...VOICE_GLOW, 255], black: [...VOICE_GLOW, 0],
+                 mat: { ...ring.mat, tex: [tex, tex], thr: 0 } };
+  const green = { ...ring, color: [...VOICE_GREEN, ring.color[3]], black: [...VOICE_GREEN.map((k, i) => 2 * k - VOICE_GLOW[i]), ring.black[3]] };
+  // (the ring's frames, for its glow too: but for the alphas of its colours, which break the ring into dashes and are its own)
+  const both = ({ P_Effect_00: f }) => { if (!f) return {}; const { color, black, ...rest } = f; return { P_Effect_00: f, P_Glow: wider(rest) }; };
+  const states = Object.fromEntries(Object.entries(of.states).map(([k, all]) => [k, all.map(both)]));
+  PARTS[VOICE_PULSE] = { layers: [glow, green], loop: of.loop, states };
+  return true;
+}
 function drawVoicePulse(now) {
   drawVoiceTold();
   if (!voice.pulses.length || !state.live) return;
   const ld = state.linkDungeon, dg = state.dungeon;
-  if (dg && (!ld || ld.key !== dg.key)) return;            // (no arrow there either: markers.js drawLink)
-  if (now - voice.pulses.at(-1) > VOICE_WAVE.frames / UI_FPS) { voice.pulses = []; return; }
+  // It goes round his arrow, so there is none where that is not drawn (markers.js drawLink): on the map of a temple he is not in,
+  // and once he is gone in a fast travel. On another layer's map, or another floor's, the arrow is hollow, as the game's.
+  if ((dg && (!ld || ld.key !== dg.key)) || !linkWarpLook(now)) return;
+  const { anim, frames, extra } = WARP_KINDS.decide;
+  if (now - voice.pulses.at(-1) > frames / UI_FPS) { voice.pulses = []; return; }
   frameAnimated = true;
-  const c = voiceRingTexture(), s = state.shown || { x: state.live[0], z: state.live[2] };
-  if (!c) return;
-  const [x, y] = toScreen(s.x, s.z);
+  if (!voicePulsePart()) return;
+  // (as large as the click's, and smaller as his arrow is on a map zoomed far out)
+  const s = state.shown || { x: state.live[0], z: state.live[2] }, [x, y] = toScreen(s.x, s.z), px = playerScale() / PLAYER.scale * iconScale();
   for (const t0 of voice.pulses) {
-    const f = (now - t0) * UI_FPS;
-    if (f < 0 || f > VOICE_WAVE.frames) continue;
-    // (the texture's ring is 104 of its 114 pixels across)
-    const size = evalCurve(VOICE_WAVE.size, f) * 114 / 104 * playerScale() / PLAYER.scale * iconScale() * 1.25;
-    GLR.picture(GLR.pictureTexture(c), x - size / 2, y - size / 2, size, size, { alpha: evalCurve(VOICE_WAVE.alpha, f) });
+    const f = Math.floor((now - t0) * UI_FPS);
+    if (f >= 0 && f <= frames) drawPart(VOICE_PULSE, x, y, px, { frames: { [anim]: f, ...extra }, time: now });
   }
 }
 
