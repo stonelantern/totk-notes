@@ -320,7 +320,9 @@ player adds fixes and features.
       nothing came up after an update to say that it worked. Now: "... is out" with Update and Later, 20,000 characters, and once after an
       update "... was updated to ..." with what is new. Checked from popup to popup in two packaged builds, hidden, on a copy of the
       data (their guard against a made-up release's address lifted for the trial): found 4 s after the page, updated and open again in
-      10 s, told once and not again at the next start; a new version made to hang: the old one back after 90 s.
+      10 s, told once and not again at the next start; a new version made to hang: the old one back after 90 s. The version a player has
+      draws the popup: 1.4.2 and older announce the next release the old way, without the button (the gear has it) and cut at 4,000
+      characters, and the new one then tells that the update worked.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.

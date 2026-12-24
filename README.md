@@ -66,6 +66,7 @@ the third-party notices generated from what actually ships (`tools/notices.py`).
      the app, and a recomp by its full name and version ("valentderah's totk-pc-recomp 0.5.4", not "the recomp").
    - Nothing about how it was done: no measurements, file names, tests or words of these notes (a "reading", a "row", "on offer").
    - Last, what they have to do after the update (mostly nothing).
+   - Under 4,000 characters in all: the version a player has draws the popup, and up to 1.4.2 it cuts a longer text off there.
 
    Not: "**The recomp 0.5.4 followed:** `made_by_setup` takes any of the four marks a setup leaves, so Travel is on offer again."
    But: "**Works with valentderah's totk-pc-recomp 0.5.4:** its new launcher keeps the game in another folder, and the app no longer
