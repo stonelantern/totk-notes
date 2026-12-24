@@ -19,13 +19,13 @@ disarms with one more. How tight that has to be was measured inside a real serve
 only place the measurement counts (one made in a process of its own flattered it badly): see `_armed`, which the
 shipped travel and the research canary (`spike/travel_load.py`) both go through, so the numbers are this code's.
 
-That is game 1.4.3's way, and no other version's: 1.2.1 and 1.0.0 write those two words themselves round every menu
-they build. There the app chains two functions of the game's own through a small page of data in the game's process
-(`_paired`, docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0"), and the first of the two ends the call itself: it puts
-its trigger back to 0 the moment the call returns, so nothing of the app's has to be on time.
+That is game 1.4.3's way, and no other version's: 1.2.1, 1.1.0 and 1.0.0 write those two words themselves round every
+menu they build. There the app chains two functions of the game's own through a small page of data in the game's process
+(`_paired`, docs/RESEARCH.md "Travel on game 1.2.1, 1.1.0 and 1.0.0"), and the first of the two ends the call itself: it
+puts its trigger back to 0 the moment the call returns, so nothing of the app's has to be on time.
 
-Only the measured versions offer it (`_layout`: 1.4.3 from the constants below, 1.2.1 and 1.0.0 from their rows in
-builds.py; these two in no release yet: `OLDER_VERSIONS`). Unlike the rest of the app's live reading, what it goes through cannot be found by signature alone: what
+Only the measured versions offer it (`_layout`: 1.4.3 from the constants below, the older ones from their rows in
+builds.py). Unlike the rest of the app's live reading, what it goes through cannot be found by signature alone: what
 makes the first way safe is not where the stub is but that its globals are null and its call sites dead, and what makes
 the second safe is that nothing else uses the words it takes, which has to be re-read per build. Which recomp runs that
 build does not matter, but each has a lift of its own, so the running program is asked, never known by its name: every
@@ -129,8 +129,8 @@ PAGE_POS = 0x100           # the position; the rotation ROT_GAP after it
 POSE_LIMIT = (1e4, 7.0)    # a position past 10,000 units, a rotation past 7 radians: not a medallion's (the saves'
                            # turns are yaw alone, -1.08 and 0.79 here), so not sent
 
-# --- the older versions' way: two functions in a row (docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0", 2026-12-24) --
-# Both are whole functions of the game's own, the same bytes in 1.2.1 and 1.0.0 (where each is: builds.py 'travel').
+# --- the older versions' way: two functions in a row (docs/RESEARCH.md "Travel on game 1.2.1, 1.1.0 and 1.0.0", 2026-12-24)
+# Both are whole functions of the game's own, the same bytes in all three (where each is: builds.py 'travel').
 # The first, put in the screen's empty slot 7, gets the screen in x0 as every slot does:
 #     x0 = [screen + TRIGGER]; if x0 is 0, return; call slot 4 of the object x0; [screen + TRIGGER] = 0; return
 # The second is what that slot 4 is, for an object of the app's own whose next two words are the screen and an argument:
@@ -177,11 +177,6 @@ CODE_POINTERS = (STUB, RET_SLOT7, TRAVEL_FN, THUNK, POSE_FN)
 MAIN = types.SimpleNamespace(
     pair=False, uimgr=UIMGR, lists=LISTS, listed=0x67, starts=STARTPOS_ROOT, seq=SEQ_MGR, vtable=REAL_VT, empty=RET_SLOT7,
     by_name=TRAVEL_FN, by_pose=POSE_FN, thunk=THUNK, thunk_words=THUNK_WORDS, magic=PAGE_MAGIC, pointers=CODE_POINTERS)
-
-# Whether the older versions' way is on offer. It is a new way of writing into the game, so no release has it before the player
-# says so (PLANNED.md "Fast travel from the app's map"): on in the app run from its scripts, off in the packaged program, which
-# says so instead (NOT_RELEASED). On their word this becomes True.
-OLDER_VERSIONS = not getattr(sys, 'frozen', False)
 
 
 def _layout(proc, base):
@@ -437,10 +432,10 @@ class Game:
 
         The counter goes back to 0 in one place, as the game starts to make the lists anew, and the workers that go through
         them only raise it, each after its last call has returned (1.4.3 main+0x1fd3340 and 0xea5ed0, 1.2.1 main+0x280a020 and
-        0xcd194c, 1.0.0 main+0x27a66b0 and 0xc83f5c; nothing else touches the lists but what makes and frees them). So one that
-        has moved and is no higher than before has been at 0 in between: a new frame has begun. There is one set of lists
-        for every frame, so the game is through with the one before by then (docs/RESEARCH.md "Travel on game 1.2.1 and
-        1.0.0")."""
+        0xcd194c, 1.1.0 main+0x2810620 and 0xcec868, 1.0.0 main+0x27a66b0 and 0xc83f5c; nothing else touches the lists but what
+        makes and frees them). So one that has moved and is no higher than before has been at 0 in between: a new frame has
+        begun. There is one set of lists for every frame, so the game is through with the one before by then
+        (docs/RESEARCH.md "Travel on game 1.2.1, 1.1.0 and 1.0.0")."""
         end, was = time.perf_counter() + within, self.frames()
         while count:
             left = end - time.perf_counter()
@@ -559,19 +554,15 @@ def _lacks(pid, base, wanted=CODE_POINTERS):
 
 
 ANOTHER_WAY = "this recomp runs the game's travel another way"
-NOT_RELEASED = 'travel on this game version is not in a release yet'
 
 
 def _must_be_measured(pid, proc, base):
-    """The running game's layout (_layout), or Refused: for a game version fast travel was not measured on, for one held back
-    from the releases (OLDER_VERSIONS), and for a program it cannot be shown to work in: one that keeps the game's memory in a
-    window (memprobe.GuestProc: the game's addresses are not the program's own there, and a page of the app's would not be seen
-    by the game), or one whose table lacks a function it needs."""
+    """The running game's layout (_layout), or Refused: for a game version fast travel was not measured on, and for a program
+    it cannot be shown to work in: one that keeps the game's memory in a window (memprobe.GuestProc: the game's addresses are not
+    the program's own there, and a page of the app's would not be seen by the game), or one whose table lacks a function it needs."""
     lay = _layout(proc, base)
     if lay is None:
         raise Refused('this game version has not been measured for fast travel')
-    if lay.pair and not OLDER_VERSIONS:
-        raise Refused(NOT_RELEASED)
     if getattr(proc, 'start', 0):
         raise Refused(ANOTHER_WAY)
     lacks = _lacks(pid, base, lay.pointers)
@@ -1096,7 +1087,7 @@ def _unpair(g, s, page, taken=False):
     here now is none of the app's: nothing is written, and the answer is that Link did not travel.
 
     With a travel made, the name and the index stay as the game has them, as after a travel of its own: it blanks the name as
-    Link arrives (1.2.1) or leaves it there (1.0.0), and its arrival step takes the index out."""
+    Link arrives (1.2.1, 1.1.0) or leaves it there (1.0.0), and its arrival step takes the index out."""
     if g.u64(s) != page + PAGE_VT:
         return False
     if not taken:

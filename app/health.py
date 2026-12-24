@@ -9,6 +9,7 @@ import threading
 import time
 import totkfmt as t        # noqa: E402
 import appstate  # noqa: E402
+import builds  # noqa: E402
 import livedata  # noqa: E402
 import livegame  # noqa: E402
 
@@ -464,10 +465,10 @@ def _guide_file():
     try:
         with open(appstate.GUIDE_FILE, encoding='utf-8') as f:
             data = json.load(f)
-        builds = data.get('builds') if isinstance(data, dict) and data.get('version') == GUIDE_VERSION else None
-        if not isinstance(builds, dict):
+        kept = data.get('builds') if isinstance(data, dict) and data.get('version') == GUIDE_VERSION else None
+        if not isinstance(kept, dict):
             return {'version': GUIDE_VERSION}
-        return {'version': GUIDE_VERSION, 'builds': {k: [x for x in v if isinstance(x, str)] for k, v in builds.items()
+        return {'version': GUIDE_VERSION, 'builds': {k: [x for x in v if isinstance(x, str)] for k, v in kept.items()
                                                       if isinstance(k, str) and isinstance(v, list)}}
     except (OSError, ValueError, AttributeError):
         return {'version': GUIDE_VERSION}
@@ -490,7 +491,10 @@ def guide_of(rows):
 
 def _guide_steps(by, build):
     saved = _guide_file()
-    mine = set((saved.get('builds') or {}).get(build, [])) if build else set()
+    # (a version that got its measured row since, as 1.1.0 on 2026-12-24: what the player did while the app worked its
+    # layout out was kept under the build id, and stays done)
+    ids = [build] + [b['id'].hex() for b in builds.BUILDS if b['name'] == build]
+    mine = {key for i in ids for key in (saved.get('builds') or {}).get(i, [])} if build else set()
     out, changed = [], False
     for key, label, row_key, optional in GUIDE_STEPS:
         r = by.get(row_key)
@@ -708,11 +712,11 @@ def live_health():
             row('load', 'Fast travel timing', 'read', 'Found; confirmed at the next fast travel')
         else:
             row('load', 'Fast travel timing', 'wait', "Looking for the loading screen in the game's code")
-    # Fast travel from the app's own map: only the game versions the whole of it was measured on offer it (1.4.3; and 1.2.1
-    # and 1.0.0, which no release has yet: fasttravel.OLDER_VERSIONS), because what makes it safe is read per build, not found
-    # by signature (docs/RESEARCH.md "Fast travel from the app (route A)", "Travel on game 1.2.1 and 1.0.0"), on any recomp
-    # whose program has what it needs. The row says why it is not on offer where it is not, in the words the page's cards
-    # use; the report has the reason's own code beside it (gamereport.game_report).
+    # Fast travel from the app's own map: only the game versions the whole of it was measured on offer it (1.4.3, 1.2.1,
+    # 1.1.0 and 1.0.0), because what makes it safe is read per build, not found by signature (docs/RESEARCH.md "Fast travel
+    # from the app (route A)", "Travel on game 1.2.1, 1.1.0 and 1.0.0"), on any recomp whose program has what it needs. The
+    # row says why it is not on offer where it is not, in the words the page's cards use; the report has the reason's own code
+    # beside it (gamereport.game_report).
     import fasttravel
     # Lent livegame's own process (this runs with its lock held, once a second): finding the game afresh cost
     # 8.8 ms a time against 0.07 ms this way, measured 2026-12-02. The default is a refusal, not None: this decides

@@ -1,7 +1,7 @@
 # TotK Notes: working notes for Claude
 
 A companion map app for the TotK PC recomp (game 1.4.3; the recomp 0.5.4 since 2026-12-23, whose program totk.exe is the first built anew
-since 2026-11-01: checked on the game on 2026-12-24, all but riding and a falling stamina (docs/RESEARCH.md "The recomp 0.5.4", at the end of
+since 2026-11-01: checked on the game on 2026-12-24, all but a longer ride and a falling stamina (docs/RESEARCH.md "The recomp 0.5.4", at the end of
 "Game versions"); every earlier check ran on the one program of 2026-11-01, under the kits 0.4.0 to 0.5.3 ("The recomp's `VERSION` and
 the program that runs", there too); `assume_focus` 1 by default since 0.5.2; this PC's folders are in `CLAUDE.local.md`, kept out of
 the repository), in the spirit of Nintendo's Zelda Notes. It also works with UltraTears (its own folder, `UltraTears.exe`,
@@ -77,8 +77,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   held the game and now holds it in one inside it (RecompLauncher's `game/`) is followed by `totkfmt.game_at`; the saves of the
   recomp's four players by `profile_dir` in its totk.ini (`totkfmt.ini_value`, `_of_profile`). Never put `'profile'` or the
   game's folder together by hand: `save_root`, `cache_root`, `appstate.game_root`.
-- `app/builds.py`: the layout of each measured game version (1.0.0: Weeping of the Empire; 1.2.1: the recomp 0.4.0),
-  found by build id; 1.4.3 is `livegame.Live`'s class constants. A new version = a new row, measured as in PLANNED.md.
+- `app/builds.py`: the layout of each measured game version (1.0.0: Weeping of the Empire; 1.1.0 and 1.2.1: the main
+  recomp built from them), found by build id; 1.4.3 is `livegame.Live`'s class constants. A new version = a new row, measured as in PLANNED.md.
 - `app/firstrun.py`: builds `cache/` from the game's files; a build that stops goes back to the earlier game (`fall_back`, `spike/test_fallback.py`: a wrong game folder once left the app unable to start).
 - `app/gamecode.py attach` + `memprobe.GuestProc`: a port that keeps the game's memory in one window (SkyboundTOTK:
   4 GiB at host 0x100000000000, 32-bit game addresses) is read by the game's own addresses; open a game with
@@ -109,11 +109,11 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   travel gives the game pointers to five of its functions, which must be in the program's own table (`fasttravel.CODE_POINTERS`,
   `_lacks`: looked for before Travel is offered). After an update: `spike/gamerun.py`, and the list in docs/RESEARCH.md
   "The recomp 0.5.4". A travel may begin in the world or inside a shrine (`livedata.TRAVEL_FROM`). Travel is offered on any recomp of
-  game 1.4.3, 1.2.1 or 1.0.0 whose program has them (UltraTears too, at its own main address), and on no other version. 1.2.1 and 1.0.0 go
-  another way, `fasttravel._paired`, since they write the two words that 1.4.3's borrows themselves; their places are in their rows of
-  `app/builds.py` ('travel'), measured one by one (docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0"; `spike/test_travelpair.py`,
+  game 1.4.3, 1.2.1, 1.1.0 or 1.0.0 whose program has them (UltraTears too, at its own main address), and on no other version. The three older
+  ones go another way, `fasttravel._paired`, since they write the two words that 1.4.3's borrows themselves; their places are in their rows
+  of `app/builds.py` ('travel'), measured one by one (docs/RESEARCH.md "Travel on game 1.2.1, 1.1.0 and 1.0.0"; `spike/test_travelpair.py`,
   `spike/travel_pair.py`). What the game may still be reading there is taken back once it has begun new frames (`Game.begins`), never after
-  a time: it can stand still for any. No release has theirs until the player says so (`fasttravel.OLDER_VERSIONS`).
+  a time: it can stand still for any.
 - Fast travel follows the loading screen's own frame counters, read from the game (`app/loadingfade.py`, the live reading's
   `load`, docs/RESEARCH.md "When a fast travel shows"): the UI manager's table (found through the code that asks for the screen's
   id, 0x012EA343), the screen's entry, its animation controllers matched to the running game's own `pai1` data, each
@@ -247,7 +247,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
 - The browser pane is often hidden: requestAnimationFrame does not run there. Set a viewport (resize_window
   1400x900) and drive frames with `requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 7)`.
 - In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24; a fourth word, another game's folder, runs that one:
-  UltraTears, the recomp with game 1.2.1, Weeping of the Empire) has the game play by itself in a small window
+  UltraTears, the recomp with game 1.2.1 or 1.1.0, Weeping of the Empire) has the game play by itself in a small window
   behind the others, silent, on a copy of the saves, its buttons from a file, and ends it: about 20 s until Link is in the world, then
   SECONDS. The player's saves, settings and log stay as they are. Its docstring has the script's format and how a test server is
   pointed at the copy. Say in the chat when such a run begins and when the last one is over: the player cannot start the game
@@ -337,7 +337,7 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
   sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab) and 1.4.2 (2026-12-24, on top of 1.4.1:
   the recomp 0.5.4, Travel from inside a shrine). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the player's test with their own recording; Travel on game 1.2.1 and 1.0.0, built and checked too, waits for their word; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the player's test with their own recording; Travel on game 1.2.1, 1.1.0 and 1.0.0 goes out with the next release, done and checked, on their word; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

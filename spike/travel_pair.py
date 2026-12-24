@@ -1,4 +1,4 @@
-"""The way fast travel goes on game 1.2.1 and 1.0.0 (docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0"): where its pieces are in any version of
+"""The way fast travel goes on game 1.2.1, 1.1.0 and 1.0.0 (docs/RESEARCH.md, the section of that name): where its pieces are in any version of
 the game, and what shows on the running game that it works before a travel goes through it.
 
   travel_pair.py find MAIN.BIN   offline: the two functions, the thunk of a medallion's travel and the travel by a position in an unpacked main

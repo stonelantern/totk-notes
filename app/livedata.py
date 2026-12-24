@@ -303,7 +303,6 @@ PLAIN = {
     'a menu is open: a menu': "Close the game's menu first, then press Travel.",
     'this game version has not been measured for fast travel':
         'This game version has not been measured for fast travel, so the app will not try it.',
-    'travel on this game version is not in a release yet': 'The app cannot travel on this game version yet.',
     "this recomp runs the game's travel another way":
         'This recomp runs the game in a way the app cannot travel in safely, so it will not try it.',
     "the app could not read the game's program": "The app could not read the game's program to check it; try again in a moment.",
@@ -348,7 +347,7 @@ UNSAID = 'It did not go through. Link has not moved.'
 # -- so the frame 0x6735fef9 comes up for both and the others say which tab it is on. 0x2D814BFA is also the layer
 # the map's own dialogs are drawn on ("Travel here?": a recording of the game's own Travel, 2026-12-07). An id is the
 # murmur3 hash of the screen's layout, in this order PauseMenuBG_00, AppMenuBG_00, AppMenuOverlay_00, Pouch_00,
-# PauseMenuOverlay_00 and BoxCursor_00: layouts of 1.4.3, 1.2.1 and 1.0.0 alike, on all of which the map, the
+# PauseMenuOverlay_00 and BoxCursor_00: layouts of 1.4.3, 1.2.1, 1.1.0 and 1.0.0 alike, on all of which the map, the
 # inventory and nothing open were told apart in the running game (2026-12-24).
 MENU_FRAME = 0x6735FEF9
 MENU_SCREENS = {MENU_FRAME: 'a menu', 0xB35060D5: 'the map', 0x257932C8: 'the map',

@@ -31,9 +31,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Travel in UltraTears:** the Travel button now works there as in the main recomp: on shrines, lightroots, towers and Travel Medallions, from
   inside a shrine and with the game's map open. It should work in any other recomp of game version 1.4.3 too, and where it cannot, the
   Status tab says why.
-- **Travel with game versions 1.2.1 and 1.0.0** (so far only in the app run from its scripts, not in the packaged program): the Travel button
-  works there too, in the main recomp built from game version 1.2.1 and in Weeping of the Empire (1.0.0). Other older versions of the game
-  still have no Travel button.
+- **Travel with game versions 1.2.1, 1.1.0 and 1.0.0:** the Travel button now works there too, in the main recomp built from game version
+  1.2.1 or 1.1.0 and in Weeping of the Empire (1.0.0). Other older versions of the game, and SkyboundTOTK, still have no Travel button.
+- **Game version 1.1.0 is known to the app:** Link is on the map as soon as your save is loaded. Before, the app had to work out where to
+  find him the first time you played that version.
 - **Updates are announced more clearly:** the window that opens when a new version is out now says so in its title and has an "Update"
   button. Before, it looked like the notes of the version you already have. After an update it opens once more by itself, to show what
   changed.

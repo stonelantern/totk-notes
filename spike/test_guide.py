@@ -82,7 +82,7 @@ def main():
         live.found = 'auto'
         check('a game the app worked out itself is experimental', not health.is_official())
         live.found = 'profile'
-        check('a measured row (1.0.0, 1.2.1) is experimental too', not health.is_official())
+        check('a measured row (1.0.0, 1.1.0, 1.2.1) is experimental too', not health.is_official())
 
         # a worked-out layout: every step, nothing confirmed yet
         live.found, live.auto = 'auto', {'build': 'abcdef0123456789'}
@@ -126,6 +126,22 @@ def main():
         live.found, live.auto, live.build = 'profile', None, 'TotK 1.0.0'
         g = health.guide_of(rows(pos='ok', build='ok', camera='read', map='read', riding='read', warp='read'))
         check('a measured build has no walking step', 'walk' not in states(g), states(g))
+        # a version the app worked out until it got a measured row (1.1.0, on 2026-12-24): its steps, kept by the build id
+        # till then, stay done, and those done since are kept with them
+        live.found, live.auto, live.build = 'auto', {'build': 'd5ad6ac71ef53e3e52417c1b81dbc9b4142aa3b3'}, None
+        health.guide_of(rows(pos='ok', build='ok', camera='ok', map='read', riding='read', warp='read'))
+        live.found, live.auto, live.build = 'profile', None, 'TotK 1.1.0'
+        still = rows(pos='wait', build='ok', camera='read', map='read', riding='read', warp='read')
+        st = states(health.guide_of(still))
+        check('the steps done before a version had a row stay done with it',
+              st == {'pos': 'earlier', 'camera': 'earlier', 'shrine': 'todo', 'ride': 'todo', 'travel': 'todo'}, st)
+        health.guide_of(rows(pos='wait', build='ok', camera='read', map='ok', riding='read', warp='read'))
+        st = states(health.guide_of(still))
+        check('... with those done since', st == {'pos': 'earlier', 'camera': 'earlier', 'shrine': 'earlier', 'ride': 'todo',
+                                                  'travel': 'todo'}, st)
+        live.build = 'TotK 1.2.1'
+        st = states(health.guide_of(still))
+        check('... and count for no other version', all(x == 'todo' for x in st.values()), st)
         # a step confirmed before whose row is not working now is not done
         live.found, live.auto, live.build = 'auto', {'build': 'abcdef0123456789'}, None
         g = health.guide_of(rows(pos='ok', build='ok', camera='bad', map='read', riding='read', warp='read'))

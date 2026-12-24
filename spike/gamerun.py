@@ -10,8 +10,9 @@ known.)
       SECONDS     how long it plays, from the moment the world runs (the recomp's --seconds); 20 s of start come on top
       FOLDER      outside the project: the copy of the saves goes there (FOLDER/profile; one that is there is used again),
                   and all the game says (FOLDER/out.txt); its lines that matter are printed as they come
-      GAME        another game's folder, to run that one instead: the recomp of an older version (0.4.0 with game 1.2.1, 2026-12-24:
-                  all as here), UltraTears' or Weeping of the Empire's (the last two paragraphs)
+      GAME        another game's folder, to run that one instead: the recomp of an older version (0.4.0 with game 1.2.1, 0.5.4 with
+                  1.1.0, 2026-12-24: all as here; one just set up has no saves, so the main game's profile folder goes into FOLDER
+                  first, whose save it takes), UltraTears' or Weeping of the Empire's (the last two paragraphs)
 
 The script, a line for each event (the program's own texts, 0.5.4, 2026-12-24; its TOTK_INPUT_RECORD=<file> writes the same):
   480 A 6                       at a frame, 60 a second from the first picture; held for 6 of them

@@ -313,9 +313,9 @@ player adds fixes and features.
    sound and the exact words; on 2026-12-24 what is wrong with a recording, shown and put right by hand. Not released: it waits for the
    player's own test. What was decided, where it departs from the official app and what to test: "Voice memories" below.
    On main with it, done and checked, for 1.5.0 or for a release before it should one be wanted:
-   a. Travel on every recomp of game 1.4.3, tried on UltraTears (the last points of "Fast travel from the app's map" below). With it, but
-      in no release before the player says so: Travel on game 1.2.1 and 1.0.0 (the last of those points says how it is held
-      back). A release made before that leaves them out of its text too: they have an entry of their own in CHANGELOG.md.
+   a. Travel on every recomp of game 1.4.3, tried on UltraTears, and on game 1.2.1, 1.1.0 and 1.0.0, tried on each (the last points of
+      "Fast travel from the app's map" below). The player's word for these three (2026-12-24): into the next release once 1.1.0 is tested,
+      which it is. With them game 1.1.0 is known at once, by a measured row, where the app worked it out before.
    b. The update's popup (the player, 2026-12-24: that it really works). It did in a real 1.4.1 against the real GitHub: it came by
       itself 6 s after the start, and Update led to 1.4.2, open again 9.4 s after the press. Three things made better: its title was that
       of the version the player has ("What's new in ...") and it had no button to update; it cut a text off at 4,000 characters; and
@@ -699,17 +699,20 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
 - **On every recomp of game 1.4.3** (2026-12-24, the player: no feature held back for a recomp being experimental): the running program
   is asked for the five functions of the game that Travel needs (`fasttravel._lacks`), not its name. Done on UltraTears 0.4.0, three
   travels (docs/RESEARCH.md "Travel on other recomps, and on other versions"). No Travel, with the reason in the Status tab: a program that
-  keeps the game's memory in a window (SkyboundTOTK), and every version of the game but the three below.
-- **On game 1.2.1 and 1.0.0: BUILT 2026-12-24**, another way than 1.4.3's, as these versions write the two words that one borrows
-  themselves: two functions of the game's own in a row, the first of which ends the call itself (docs/RESEARCH.md "Travel on game 1.2.1 and
-  1.0.0"). Tried by Claude on both running games: harmless calls first, 160 on each, 40 of them with the whole game stopped at a random
+  keeps the game's memory in a window (SkyboundTOTK), and every version of the game but 1.4.3 and the three below.
+- **On game 1.2.1, 1.1.0 and 1.0.0: DONE 2026-12-24**, another way than 1.4.3's, as these versions write the two words that one borrows
+  themselves: two functions of the game's own in a row, the first of which ends the call itself (docs/RESEARCH.md "Travel on game 1.2.1,
+  1.1.0 and 1.0.0"). Tried by Claude first on 1.2.1 and 1.0.0, running: harmless calls first, 160 on each, 40 of them with the whole game stopped at a random
   moment; then a shrine, out of a shrine to a tower, a Travel Medallion, with the game's map open, from the page's own cards, and with the
   game stopped just as the app writes. Reviewed the same day: eight findings, all fixed, the main one that a new frame of the game is now
   counted and no longer taken from the time that has passed. At the player's word Claude then went through it as a player does, the app's own
   window beside each game's: eight travels on each, all of checklist `tvl16` and the games pausing behind other windows too; nothing went
-  wrong. **It is in no release until the player says so** (a new way of writing into the game): `fasttravel.OLDER_VERSIONS` has it on in the
-  app run from the source and off in a packaged one; on their word it becomes True and the comment above it goes. Not built: 1.1.0 (not on this PC to look into) and the versions between,
-  each of which needs its places measured and a row of its own.
+  wrong. Then the player set up a recomp with game 1.1.0 and gave their word for the next release, once it was tested there: the same two
+  functions, its places measured, a row of its own, 80 harmless calls, twelve travels by itself and 15 as a player does, in the packaged
+  program, from the saddle of a horse and from a ledge among them; nothing went wrong. What held it back from releases is gone from the
+  code. Not built: the versions between (1.1.1, 1.1.2, 1.2.0) and 1.4.0 to 1.4.2, each of which needs its places measured and a row of its own.
+- Open, a small one (seen on 1.1.0 on 2026-12-24; the code is every version's): a travel asked for while Link talks to someone is refused, as it
+  should be, but with "Link is already travelling." for its reason, since the game's word for a travel is set in a talk too.
 
 ## The order of the work (the player, 2026-11-24; the Release roadmap of 2026-11-30 replaced it)
 
@@ -1497,15 +1500,17 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
     until now a build without a row passed, 1.2.1 among them.
   - 1.4.3 is known by its build id, so the main recomp and UltraTears do not depend on the signatures.
   - Not verified, for the user to test (see the checklist: live28 to live30): the search on a version that really
-    has no row (1.1.0 is the next one the recomp can build; then `python app/autolayout.py` on 1.4.3 and 1.0.0, which
-    prints the search beside the known layout); the riding and fast-travel cues on a worked-out layout (the second
+    has no row (DONE on 1.1.0 on 2026-11-13, below; that has a row too since 2026-12-24, so the search is tried with
+    `TOTKNOTES_NO_ROWS=1` now, and `python app/autolayout.py` prints it beside a known layout); the riding and fast-travel cues on a worked-out layout (the second
     play test of 2026-11-12 was not sampled: nothing was asking the test server for samples while the user played;
     the words are at the row's own addresses, which the first recording confirmed); the other-distance switch
     (`auto_other`) on a real game (only on the made-up one); a kept layout across a restart of the game itself (only
     across a restart of the server); that 1.4.3's build id sits at main + 0x3568440 in the running main recomp and
     UltraTears (taken from the decompressed main; if it does not, they are recognised by signature as before).
-  - Still open: the horse's own position every frame on 1.0.0 and 1.2.1 (`HORSE_CALC` None: the horse follows its
-    record, a second behind); pins, stamps and Autobuild on versions other than 1.4.3 (their memory places must be
+  - Still open: the horse's own position every frame on 1.0.0, 1.1.0 and 1.2.1 (`HORSE_CALC` None: the horse follows its
+    record, a second behind); the camera's own direction there (its vector stands 0x5c before the camera's position on all three, 0x60 on
+    1.4.3, `CAMERA_FORWARD_BEFORE`; measured on each on 2026-12-24, 454 to 731 readings with Link standing and the camera turning; till then the line from the
+    camera to Link is used, which has no direction while the camera is right on him: docs/RESEARCH.md "The camera's direction"); pins, stamps and Autobuild on versions other than 1.4.3 (their memory places must be
     measured per version); Zonaite (guest memory in a 39-bit window at an offset, per its source: not run; SkyboundTOTK's
     4 GiB window is read since 2026-11-12, see below); the recomp's moved folders
     (its `totk.ini` or command line can put romfs, exefs and the profile elsewhere, per its source: not read by the
@@ -1521,7 +1526,7 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
     (keeps the name `UltraTears.exe`), and forks of the recomp with their own releases that keep `totk.exe` and its
     layout (deadlynch k10, STS78721 SteelTempleBuild with `TotKLauncher.exe`, Rydeon95 TOTKEnhanced; zaidhawk's
     branch adds game 1.1.1). Linux-only ports are out of reach (the app reads memory through Windows). Game
-    versions: 1.0.0, 1.1.0, 1.1.1, 1.1.2, 1.2.0, 1.2.1, 1.4.0 to 1.4.3; rows exist for 1.0.0 and 1.2.1, the class
+    versions: 1.0.0, 1.1.0, 1.1.1, 1.1.2, 1.2.0, 1.2.1, 1.4.0 to 1.4.3; rows exist for 1.0.0, 1.1.0 and 1.2.1, the class
     for 1.4.3, the search for the rest.
 - DONE 2026-11-12: **SkyboundTOTK reads live** (gamecode.attach, memprobe.GuestProc; docs/RESEARCH.md "Game versions"). Its
   game is 1.0.0 with the build id the 1.0.0 row has, so the row applies: on the running game every status row read
@@ -1632,7 +1637,7 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
   layouts.json unreadable). Run on the real game from the old layout: the camera read on every sample after the
   save loaded, and each fast travel moved Link 3.5 to 6 s before the game's own transform. Not seen: the Link that
   vanishes (the log shows only 0.02 s with no position when the transform jumps before the copies follow); a row
-  build has no such wait. Open: the user's next 1.1.0 start (checklist live34, live35).
+  build has no such wait. Since 2026-12-24 1.1.0 is a row build too: the camera and the loading screen's counters read there from the first start on.
 - RESEARCH 2026-11-13 (done the same evening, next entry): **an exact signal for the loading screen** (user: the game's own code and state are the
   truth, approximation a last resort). Tried on the main recomp with the user pressing F8 as the loading screen's map
   appears and F9 as the icon's teleport animation begins, a recorder logging beside them:
@@ -1679,7 +1684,8 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
   against pictures of the game window (the darkest picture within 0.03 s of MapChange frame 70). It replaces
   `TRAVEL.out/change` as the timing wherever it can be read; they stay as the fallback (change now 23.4 frames, the game's).
   Status row "Fast travel timing"; the report carries the route and each travel's timeline. Checklist `live38`. Open:
-  - run on the other builds (1.1.0, 1.2.1, Weeping of the Empire, SkyboundTOTK, UltraTears): the class layouts are 1.4.3's
+  - DONE (2026-11-13 and 2026-12-24, on all five; docs/RESEARCH.md "When a fast travel shows"): run on the other builds (1.1.0, 1.2.1,
+    Weeping of the Empire, SkyboundTOTK, UltraTears). Written before it: the class layouts are 1.4.3's
     (constants at the top of `loadingfade.py`) and the archive's name is looked up through `RomFS`'s revision mapping;
     SkyboundTOTK's 32-bit pointers will fail the layout check. A report from each says which. If a layout differs, find its
     offsets from that build's own code (the instructions after the id's movz/movk give the manager's offsets) rather than a

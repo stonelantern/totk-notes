@@ -1,6 +1,6 @@
-"""Checks fast travel on the older versions, 1.2.1 and 1.0.0 (app/fasttravel.py _paired and _unpair), on a made-up game that runs the
-instructions the app's pair is made of, one load or store at a time: the words docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0" records,
-written out again here with every place, so that a number that drifts in builds.py or in the module fails.
+"""Checks fast travel on the older versions, 1.2.1, 1.1.0 and 1.0.0 (app/fasttravel.py _paired and _unpair), on a made-up game that runs the
+instructions the app's pair is made of, one load or store at a time: the words docs/RESEARCH.md "Travel on game 1.2.1, 1.1.0 and 1.0.0"
+records, written out again here with every place, so that a number that drifts in builds.py or in the module fails.
 
 The app's own reads and writes come between any two of the game's, in an order drawn anew for every run, which is what a second process
 does to it: a frame may have loaded the screen's vtable pointer and not yet the slot, or the trigger and not yet the rest. The made-up
@@ -12,7 +12,6 @@ with the game pausing at any step and going on at any other, and with its screen
   test_travelpair.py     runs every check; exit code 1 if one fails
 """
 import collections
-import importlib.util
 import os
 import random
 import struct
@@ -37,10 +36,13 @@ VERSIONS = {
     '1.2.1': dict(id='9b4e43650501a4d4489b4bbfdb740f26af3cf850', at=0x41A9F88, uimgr=0x462E180, lists=0x46398A8, listed=0x67, starts=0x4631658,
                   seq=0x462E3E8, vtable=0x4391788, empty=0x2807760, by_name=0x198CE64, by_pose=0x198CA5C, first=0x2A8EE64, second=0x21CE614,
                   thunk=0x2A3F120),
+    '1.1.0': dict(id='d5ad6ac71ef53e3e52417c1b81dbc9b4142aa3b3', at=0x41ACA60, uimgr=0x4630A68, lists=0x463C168, listed=0x66, starts=0x4633F50,
+                  seq=0x4630CD8, vtable=0x43944C8, empty=0x280DDE8, by_name=0x199C644, by_pose=0x199C23C, first=0x2A951B8, second=0x21D8974,
+                  thunk=0x2A44E00),
     '1.0.0': dict(id='082ce09b06e33a123cb1e2770f5f9147709033db', at=0x40DF790, uimgr=0x4557A20, lists=0x4563018, listed=0x66, starts=0x455ADF0,
                   seq=0x4557B30, vtable=0x42C5EF8, empty=0x27A3E74, by_name=0x19437FC, by_pose=0x1943438, first=0x2A1C68C, second=0x21598D4,
                   thunk=0x29CCACC)}
-# and the code, the same words in both: the two functions, the thunk, and how the travel by a position begins (it goes on at + 0xC).
+# and the code, the same words in all three: the two functions, the thunk, and how the travel by a position begins (it goes on at + 0xC).
 CODE = {
     'first': (0xA9BE7BFD, 0xF9000BF3, 0x910003FD, 0xAA0003F3, 0xF9404800, 0xB5000080, 0xF9400BF3, 0xA8C27BFD, 0xD65F03C0, 0xF9400008,
               0xAA1303E1, 0xF9401108, 0xD63F0100, 0xF9004A7F, 0x17FFFFF8),
@@ -610,6 +612,9 @@ def cut_short():
 
 
 def gate():
+    # A version measured later is to be checked here before it is offered.
+    got = sorted(b['id'].hex() for b in builds.BUILDS if b.get('travel'))
+    check('the rows with places for a travel are the versions checked here', got == sorted(v['id'] for v in VERSIONS.values()), got)
     for version in VERSIONS:
         for broken, word in ((dict(vtable=True), 'as the app left it'), (dict(slot7=True), 'empty slot'), (dict(more_slots=True), 'more methods'),
                              (dict(holder=True), 'somewhere else'), (dict(first=True), 'not the measured one'), (dict(second=True), 'not the measured one'),
@@ -640,10 +645,6 @@ def gate():
         m.start = 0x100000000000
         with App(m) as app:
             check('%s: nor one that keeps the game in a window of its own' % version, ft.why_not() == ft.ANOTHER_WAY and by_name()['why'] == ft.ANOTHER_WAY and not app.writes)
-        # Held back from the releases until the player has watched a run of it.
-        with App(Game(version)) as app, patched(ft, OLDER_VERSIONS=False):
-            check('%s: held back, and nothing written' % version, ft.why_not() == ft.NOT_RELEASED and by_name()['why'] == ft.NOT_RELEASED
-                  and by_pose()['why'] == ft.NOT_RELEASED and not app.writes and not app.pages, ft.why_not())
         # A version nobody has measured, by its build id; and one that has a row but no places for this.
         m = Game(version)
         m.put(BASE + m.v['at'], b'\1')
@@ -665,22 +666,6 @@ def not_the_other_way():
             except ft.Refused as e:
                 got = str(e)
         check('%s: 1.4.3\'s way refuses it, and nothing is written' % version, got == ft.ANOTHER_WAY and not app.writes and untouched(app.m), got)
-
-
-def held_back():
-    """No release has this way before the player has watched it: the module as the packaged program loads it (PyInstaller sets
-    sys.frozen) and as the scripts do. 1.4.3's own way does not go by it (test_fasttravel.py)."""
-    def loaded(**packaged):
-        spec = importlib.util.spec_from_file_location('fasttravel_again', ft.__file__)
-        mod = importlib.util.module_from_spec(spec)
-        try:
-            vars(sys).update(packaged)
-            spec.loader.exec_module(mod)
-        finally:
-            for k in packaged:
-                delattr(sys, k)
-        return mod.OLDER_VERSIONS
-    check('the older versions: on offer from the scripts, not in the packaged program', loaded() is True and loaded(frozen=True) is False)
 
 
 def the_canary():
@@ -711,6 +696,5 @@ if __name__ == '__main__':
     cut_short()
     gate()
     not_the_other_way()
-    held_back()
     the_canary()
     raise SystemExit(done())

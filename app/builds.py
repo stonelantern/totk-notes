@@ -69,12 +69,58 @@ BUILDS = [
         },
         'missing': {
         },
-        # Each found by matching the code of 1.4.3's own (2026-12-24, docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0",
-        # which says what each one is), then read, called and travelled through on the running game.
+        # Each found by matching the code of 1.4.3's own (2026-12-24, docs/RESEARCH.md "Travel on game 1.2.1, 1.1.0 and
+        # 1.0.0", which says what each one is), then read, called and travelled through on the running game.
         'travel': {
             'uimgr': 0x4557A20, 'lists': 0x4563018, 'listed': 0x66, 'starts': 0x455ADF0, 'seq': 0x4557B30,
             'vtable': 0x42C5EF8, 'empty': 0x27A3E74, 'by_name': 0x19437FC, 'by_pose': 0x1943438,
             'first': 0x2A1C68C, 'second': 0x21598D4, 'thunk': 0x29CCACC,
+        },
+    },
+    {
+        # Measured 2026-12-24 on the recomp 0.5.4 built from the game's 1.1.0 update. Until then this version's layout was
+        # worked out from the running game (autolayout.py, 2026-11-13, with the player walking, travelling and going into
+        # shrines); what the search kept is what stands here. Each global was found again in the program's code, by what
+        # uses it in 1.0.0, 1.2.1 and 1.4.3, and Link's object by its place 0x50 before the copy of his position, as in all
+        # three. Inside the objects 1.1.0 is as 1.2.1, but for the dragons' table, which is where 1.0.0 has it.
+        'name': 'TotK 1.1.0',
+        'id': bytes.fromhex('d5ad6ac71ef53e3e52417c1b81dbc9b4142aa3b3'),
+        'at': 0x41ACA60,
+        'where': {
+            0x3AD66B0: 0x47242B8,       # the game data manager
+            0x3AD92B8: 0x4726D50,       # Link's object
+            0x3ADA4E0: 0x4727F70,       # the same object 0x38 earlier
+            0x3AD9308: 0x4726DA0,       # a copy of Link's position (+ 0x58)
+            0x3A75A40: 0x46C2E70,       # the map's name (+ 0x364) and a copy of Link's position (+ 0x42C)
+            0x3A757F0: 0x46C2C30,       # the camera's object: a copy of Link's position at + 0x27C, the camera 12 bytes on
+            # The shrine's name, at 1.4.3's offsets (three of the six places the search kept).
+            0x3A4FC48: 0x469D0C0,
+            0x3A80678: 0x46CD428,
+            0x3ADA120: 0x4727BB0,
+        },
+        'profile': {
+            'CHAINS': [(0x3AD9308, [0x58]), (0x3A75A40, [0x42C]), (0x3A757F0, [0x27C])],
+            'AHEAD': (0x3A75A40, 0x42C),            # (livegame.Live.AHEAD)
+            'POS_MATRIX': [(0x3AD92B8, 0xB38)],
+            'MATRIX': [(0x3AD92B8, 0xB38), (0x3ADA4E0, 0xB70)],
+            'WARP': (0x3AD92B8, 0x2EDC),
+            'RIDING': (0x3AD92B8, (0xF08, 0x28C4)),
+            'CAMERA': (0x3A757F0, 0x27C + 0xC),
+            'TRACKED': None,
+            'HORSE': None,
+            'HORSE_OUT': None,
+            'HORSE_CALC': None,
+            'DRAGONS': [(0x3A757F0, [0x10, 0x5C4])],
+            'marks': False,
+            'autobuild': False,
+        },
+        'missing': {
+        },
+        # (as for 1.0.0, above)
+        'travel': {
+            'uimgr': 0x4630A68, 'lists': 0x463C168, 'listed': 0x66, 'starts': 0x4633F50, 'seq': 0x4630CD8,
+            'vtable': 0x43944C8, 'empty': 0x280DDE8, 'by_name': 0x199C644, 'by_pose': 0x199C23C,
+            'first': 0x2A951B8, 'second': 0x21D8974, 'thunk': 0x2A44E00,
         },
     },
     {

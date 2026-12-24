@@ -1768,7 +1768,12 @@ How `livegame.Live` gets a running game's layout, in order of trust:
    transform 8 bytes earlier, the riding words and the fast-travel word where 1.4.3 has them counted from the
    transform (+ 0x3D0 and + 0x1D8C, + 0x23A4; 1.0.0: + 0x3B8 and + 0x1D74, + 0x2384), the camera's copy where 1.0.0
    has it. The fast-travel word is also on whenever the game takes Link out of the player's hands (17 s by his horse
-   before mounting), on 1.0.0 as on 1.2.1.
+   before mounting), on 1.0.0 as on 1.2.1. **1.1.0** has a row since 2026-12-24 (the recomp 0.5.4 built from it; until then 3 and 4 below were
+   its way): Link's own object has its fields where 1.2.1 has them, by the code that uses them, the dragons are listed as in 1.0.0, and on the
+   running game the row names exactly the places the search finds. Every row of the status list was confirmed there but the stamina's red
+   stretch, riding by a ride of 59 m (the words off beside the horse, on from the saddle on), and three shrines gone into one after the other
+   were each named right, from the first moment inside. The steps of the experimental version's guide that a player did while the app worked
+   this version out are kept by the build id, and count with the row too (`health._guide_steps`).
 3. **A layout kept from an earlier run** of that build (`layouts.json` in the data folder, by build id), used at
    once and checked against the first fresh search that finds Link (his transform must be where the search finds it).
    When it holds, the search's camera replaces the kept one (a kept camera place that reads Link's own position is
@@ -1962,7 +1967,9 @@ frame / 30), so a game that hitches stretches the page's animation as it does th
   frame is above 0 and either came from about nothing (below 1) or has moved since it was first seen: the state word
   is not used, nor is a frame left at its end by the screen before (140 on the map change at the making of some
   screens). `spike/test_loadingfade.py` has both cases.
-- Not verified: the other builds (1.1.0, SkyboundTOTK; UltraTears' were confirmed over three travels on 2026-12-24). The report
+- Confirmed on the other builds since: 1.1.0 read on five travels on 2026-11-13, SkyboundTOTK the same day ("The loading screen's icon
+  warps in again"), and on 2026-12-24 UltraTears over three travels and 1.2.1, 1.1.0 and 1.0.0 over those of "Travel on game 1.2.1, 1.1.0
+  and 1.0.0". The report
   (`gamereport.game_report`) carries the route (the
   globals the code gave, the entry found), the controllers matched and each travel's timeline, so a player's report
   says what failed. `spike/test_loadingfade.py` checks the finding and the reading on a made-up game, and that 1.4.3's
@@ -2049,7 +2056,7 @@ search is not in a thread: it ran only while the loading screen is up, where Lin
 
 #### The camera's direction
 
-(2026-11-14, `server.py` `Live.camera`, `CAMERA_FORWARD_BEFORE`, `spike/test_camera.py`). The app took the camera to look along the line from its position (12 bytes after Link's position in the object at the global 0x3A757F0, 1.4.3) to Link's, which is only right if the camera aims at him. The game's own camera forward vector is in the same object: a unit vector 0x60 before the camera's position (+0x274 against the position at +0x2D4), found by scanning the object and what it points to for unit vectors that line up with camera -> Link (29 in 0x1000 bytes; it matched to 0.0001 horizontally; the previous frame's, negated, is at +0x264, and the right and up vectors follow at +0x284 and +0x294). Over 1,384 readings in play (the camera turned all round, looking up and down, running, gliding, 75 s) it was exactly unit length every time and differed from the line by a median 0.8 degrees (90% under 2.1, 99% under 4.5, at most 7.9, when the camera was 0.8 m from Link looking straight down). The app now reads it, but trusts it only after it has agreed with the line (cosine 0.98 or more horizontally) in 30 readings (0.7 s in the test), so a build whose object differs keeps the line; a vector that is not of unit length, or looks straight up or down, is not used. Not checked: other builds (the offset is 1.4.3's), aiming and lock-on cases (the player turned the camera and moved but the log cannot tell whether he aimed).
+(2026-11-14, `server.py` `Live.camera`, `CAMERA_FORWARD_BEFORE`, `spike/test_camera.py`). The app took the camera to look along the line from its position (12 bytes after Link's position in the object at the global 0x3A757F0, 1.4.3) to Link's, which is only right if the camera aims at him. The game's own camera forward vector is in the same object: a unit vector 0x60 before the camera's position (+0x274 against the position at +0x2D4), found by scanning the object and what it points to for unit vectors that line up with camera -> Link (29 in 0x1000 bytes; it matched to 0.0001 horizontally; the previous frame's, negated, is at +0x264, and the right and up vectors follow at +0x284 and +0x294). Over 1,384 readings in play (the camera turned all round, looking up and down, running, gliding, 75 s) it was exactly unit length every time and differed from the line by a median 0.8 degrees (90% under 2.1, 99% under 4.5, at most 7.9, when the camera was 0.8 m from Link looking straight down). The app now reads it, but trusts it only after it has agreed with the line (cosine 0.98 or more horizontally) in 30 readings (0.7 s in the test), so a build whose object differs keeps the line; a vector that is not of unit length, or looks straight up or down, is not used. On 1.2.1, 1.1.0 and 1.0.0 the same vector stands 0x5c before the camera's position (+0x22c against +0x288 in the object), measured on each on 2026-12-24, Link standing and the camera turning: of unit length in every one of 494, 454 and 731 readings, and horizontally in line with the camera and Link (the cosine 1.000000 in the median and 1.0000 at worst). The app does not read it there yet (PLANNED.md "Still open: the horse's own position") and keeps the line, which in play was the median 0.8 degrees off above and has no direction while the camera is within 0.3 m of Link: the cone is gone then. Not checked: aiming and lock-on cases (the player turned the camera and moved but the log cannot tell whether he aimed).
 
 #### The on-foot route's numbers
 
@@ -2474,7 +2481,8 @@ anew; read off the folder it made, its files and the words in its program).
   camera, the loading screen's counters, the place, the map area, hearts, rupees, stamina, what is found, chests and
   signs, the dragons, the save played, the map's name into a shrine; a pin and a stamp put in and taken out; the app's own fast
   travel to a lightroot (there after 8.2 s), to a medallion (7.7 s) and out of a shrine ("Travel from inside a shrine"); the
-  voice memories' sensor. Not seen on it: riding, and a falling stamina.
+  voice memories' sensor. Riding was seen later that day as far as the saddle: the word off beside a horse, on with Link in the saddle, off
+  after a travel from it. Not seen on it: a ride of any length, and a falling stamina.
 - *Two old faults its quicker start showed* (the world is there 19 s after the program starts). With the app open before the game, the
   places of the save's fields were looked for at the title screen, where all hold their defaults: most were not found, the
   stamina's was taken for the word beside it (its default, 1,000), and the next look came 30 s later, so hearts, rupees and what is
@@ -3249,7 +3257,7 @@ and in one go: the screen's +0x48 capacity is 0x100, its +0x168 and +0x208 hold 
 build's image says, both globals are zero, and the start-position root `*(main+0x3961b10)` is not null -- `1fd1700`
 dereferences it, so arming at the title screen or during a boot would be a null dereference. [2026-12-24: that word is the
 loader's table entry, which is never null; the root is one step further, and null only for the first seconds of the
-game: "Travel on game 1.2.1 and 1.0.0".] And the whole premise
+game: "Travel on game 1.2.1, 1.1.0 and 1.0.0".] And the whole premise
 that a guest pointer is a host pointer was read from **one** recomp's runtime; CLAUDE.md records that SkyboundTOTK
 keeps the game in a 4 GiB window at host 0x100000000000 with 32-bit game addresses, which is a different world. So
 this is the main recomp's alone until another is measured, and the arm/watch/disarm loop never runs under
@@ -3506,7 +3514,7 @@ opening, 2 open, 3 closing). Driven with `spike/gamectl.py` and diffed:
 map of its own: it opens the pause menu on its Map tab, which the screenshot's own tab bar shows. So the map and the
 inventory are one menu, which is what makes the player's rule -- close the map, refuse the inventory -- a question
 of which tab.) These ids were read live on this build. [2026-12-24: each is the murmur3 hash of the screen's layout,
-`PauseMenuBG_00`, `AppMenuBG_00` and so on, the same in 1.2.1 and 1.0.0: "Travel on game 1.2.1 and 1.0.0".]
+`PauseMenuBG_00`, `AppMenuBG_00` and so on, the same in 1.2.1, 1.1.0 and 1.0.0: "Travel on game 1.2.1, 1.1.0 and 1.0.0".]
 
 **Setting `MapData.IsWarpRequested` does not close the map.** [2026-12-07: alone, and as far as measured; see "Closing the map the way the game does".] It is a real GameData Bool (hash 1140507180,
 `SaveFileIndex` -1, so it is never written to a save) and the app can write it as it writes any field. Written with
@@ -4037,43 +4045,43 @@ page: to a shrine (Link stood at its gate 20 s after the press, loading included
 the hundredth of a unit), and with the game's map open, which closed as after the game's own Travel. The app's three requests went through in 9,
 16 and 16 ms. Every other row of its status list was confirmed or read there too.
 
-**Are the two borrowed words free in this version of the game?** They are in 1.4.3 alone, of the three versions looked into. They are the
+**Are the two borrowed words free in this version of the game?** They are in 1.4.3 alone, of the four versions looked into. They are the
 memory hooks of the game's menu library (NintendoWare Ui2d: a function that frees, and what is handed to it). 1.4.3 reads them and never writes
-them ("The sequence, hardened before any write"). 1.2.1 and 1.0.0 do write them: the library's start (1.2.1 main+0xe4ed30, 1.0.0
-main+0xe1afd0) sets all three (allocate, free, context), and the game calls it with its own before it takes a menu's layout down or
-builds one, and with zeros after (1.2.1 main+0x107f714, which 57 places call). A travel's loading screen is itself such a layout. A word of the
+them ("The sequence, hardened before any write"). 1.2.1, 1.1.0 and 1.0.0 do write them: the library's start (1.2.1 main+0xe4ed30, 1.1.0
+main+0xe49d70, 1.0.0 main+0xe1afd0) sets all three (allocate, free, context), and the game calls it with its own before it takes a menu's layout
+down or builds one, and with zeros after (1.2.1 main+0x107f714, 1.1.0 main+0x108fd0c, which 57 places call in each). A travel's loading screen is itself such a layout. A word of the
 app's there would be overwritten in the middle, or the app's own clean-up would leave the game calling address 0. That the words read 0
 between two menus, which the app's check would see, says nothing. So this way is 1.4.3's alone, and those versions have one of their
 own, built the same day (the next section).
 
-All else a travel needs was found in both, by matching 1.4.3's code (eight instructions at a time, addresses masked). The screen is 0x20 in all
-three, its manager's and its own fields are at the same offsets (+0x1e8, +0x50, +0x58; +0x18, +0x40, the medallion's index +0x150).
+All else a travel needs was found in all three, by matching 1.4.3's code (eight instructions at a time, addresses masked). The screen is 0x20 in
+all four, its manager's and its own fields are at the same offsets (+0x1e8, +0x50, +0x58; +0x18, +0x40, the medallion's index +0x150).
 
-| | 1.4.3 | 1.2.1 | 1.0.0 |
-|:--|:--|:--|:--|
-| the travel by name (helper, &name) | 0x1fd1700 | 0x198ce64 | 0x19437fc |
-| the travel to a pose (helper, &pos, &rot) | 0x1fd1470 | 0x198ca5c | 0x1943438 |
-| the map's own Travel handler | 0x215b0c8 | 0x1afaec0 | 0x1aac818 |
-| the screen's vtable, its slot 7 (a bare `ret`) | 0x36d8f38, 0x1fd146c | 0x4391788, 0x2807760 | 0x42c5ef8, 0x27a3e74 |
-| the UI manager's global (through the loader's table) | 0x395dc70 | 0x462e180 | 0x4557a20 |
-| the per-frame lists' global (through the table), the long one's count | 0x396a928, +0x67 | 0x46398a8, +0x67 | 0x4563018, +0x66 |
-| the sequence manager's global (through the table) | 0x395dff8 | 0x462e3e8 | 0x4557b30 |
-| the start positions' global (through the table) | 0x3961b10 | 0x4631658 | 0x455adf0 |
-| the thunk to a pose: the word it tests, its slot | 0x283340c, +0xf8, 27 | 0x2a3f120, +0x100, 26 | 0x29ccacc, +0x100, 26 |
-| the stub over the two words | 0x609848 | 0xfa4f94 | 0xfac850 |
+| | 1.4.3 | 1.2.1 | 1.1.0 | 1.0.0 |
+|:--|:--|:--|:--|:--|
+| the travel by name (helper, &name) | 0x1fd1700 | 0x198ce64 | 0x199c644 | 0x19437fc |
+| the travel to a pose (helper, &pos, &rot) | 0x1fd1470 | 0x198ca5c | 0x199c23c | 0x1943438 |
+| the map's own Travel handler | 0x215b0c8 | 0x1afaec0 | 0x1b09f40 | 0x1aac818 |
+| the screen's vtable, its slot 7 (a bare `ret`) | 0x36d8f38, 0x1fd146c | 0x4391788, 0x2807760 | 0x43944c8, 0x280dde8 | 0x42c5ef8, 0x27a3e74 |
+| the UI manager's global (through the loader's table) | 0x395dc70 | 0x462e180 | 0x4630a68 | 0x4557a20 |
+| the per-frame lists' global (through the table), the long one's count | 0x396a928, +0x67 | 0x46398a8, +0x67 | 0x463c168, +0x66 | 0x4563018, +0x66 |
+| the sequence manager's global (through the table) | 0x395dff8 | 0x462e3e8 | 0x4630cd8 | 0x4557b30 |
+| the start positions' global (through the table) | 0x3961b10 | 0x4631658 | 0x4633f50 | 0x455adf0 |
+| the thunk to a pose: the word it tests, its slot | 0x283340c, +0xf8, 27 | 0x2a3f120, +0x100, 26 | 0x2a44e00, +0x100, 26 | 0x29ccacc, +0x100, 26 |
+| the stub over the two words | 0x609848 | 0xfa4f94 | 0xfd3948 | 0xfac850 |
 
-No other function start of theirs will do as the stub does: `spike/travel_forwarder.py`'s search over all of them (247,000 and 243,000; a word
-the loader fills counted as the address it holds) finds, besides it, five in each that hand over a target and an argument of the app's.
+No other function start of 1.2.1 and 1.0.0 will do as the stub does: `spike/travel_forwarder.py`'s search over all of them (247,000 and 243,000; a
+word the loader fills counted as the address it holds) finds, besides it, five in each that hand over a target and an argument of the app's.
 Three go through an object of the game's own. The other two take theirs from the screen's own words, and then take down what lies beside
 those, where the screen has its name: the nearest (1.2.1 main+0xf6a8fc, 1.0.0 main+0x86d450) calls through +0xb0 with +0xa8 and even clears that
 after its one call, but goes on to free what is at +0x40, +0x60 and +0x80. Two functions in a row do: the next section.
 
-### Travel on game 1.2.1 and 1.0.0 (2026-12-24, the player asked)
-These two versions write the two words the way above goes through, so theirs is another one: two functions of the game's own in a row, fed from a
+### Travel on game 1.2.1, 1.1.0 and 1.0.0 (2026-12-24, the player asked)
+These versions write the two words the way above goes through, so theirs is another one: two functions of the game's own in a row, fed from a
 page of data the app allocates in the game's process. As before no code of the game's is changed and none of the app's runs in it. The app
 writes data, and every function pointer in that data is the start of one of the game's own functions, which its recomp has lifted.
 
-**The search.** No single function will do (the section above). For two in a row every function start of both versions was followed along all its
+**The search**, in 1.2.1 and 1.0.0 (1.1.0 came after it: below). No single function will do (the section above). For two in a row every function start of both versions was followed along all its
 paths, stepping into direct calls: once entered as the screen's empty slot 7 is (x0 = the screen), once as a method of an object of the
 app's own. The app's to fill were the free tail of the screen's name buffer and whatever a word of the app's points at; written down was
 each call made through a register, with its target, its arguments, and what the path writes. Entered with the screen, 228 functions of 1.2.1
@@ -4082,9 +4090,10 @@ very word they took the object from, once the call has come back, and write noth
 a travel wants. One of the 11 hands the screen on as well, and its word, +0x90, is past any name. It gives the screen as the second argument
 though, where the travel call wants it first, so a second function has to put them in order: 170 functions of 1.2.1 hand on two words of an
 object of the app's, and the one used calls through a slot past the 19 real ones of the screen's vtable, so that the object it hands on can be
-the screen itself. Both are the same bytes in the two versions, each there once (`fasttravel.FIRST_WORDS`, `SECOND_WORDS`):
+the screen itself. Both are the same bytes in the three versions, each there once (`fasttravel.FIRST_WORDS`, `SECOND_WORDS`):
 
-    first   1.2.1 main+0x2a8ee64, 1.0.0 main+0x2a1c68c      second   1.2.1 main+0x21ce614, 1.0.0 main+0x21598d4
+    first   1.2.1 main+0x2a8ee64, 1.1.0 main+0x2a951b8,     second   1.2.1 main+0x21ce614, 1.1.0 main+0x21d8974,
+            1.0.0 main+0x2a1c68c                                     1.0.0 main+0x21598d4
             x0 = [screen + 0x90]; if it is 0, return                 x0 = [object + 8]; x1 = [object + 0x10]
             call [[x0] + 0x20]                                       branch to [[x0] + 0xe0]
             [screen + 0x90] = 0; return
@@ -4105,7 +4114,7 @@ thread held up for a second changes nothing, and an app that dies leaves the gam
 
 **Why those words are free.** The screen's name buffer is +0x4c to +0x14b. Whatever else has to do with the screen touches it as text alone,
 and only a name of 68 letters would reach +0x90: the longest of the game's 538 start positions has 45
-(`StartPos_GerudoCanyon_ColdEnduranceComparison`). The travel call also puts a 0 at +0x14b, past what the app uses. In both games the
+(`StartPos_GerudoCanyon_ColdEnduranceComparison`). The travel call also puts a 0 at +0x14b, past what the app uses. In 1.2.1 and 1.0.0 the
 whole buffer read 0 in the world before a first travel, and nothing but the name after one.
 
 **A medallion** goes by its position, as on 1.4.3, through these versions' own thunk (the table above): slot 28 is the thunk, slot 26 the travel
@@ -4117,7 +4126,7 @@ not (no call within half a second), the app clears the trigger and then waits fo
 whose second reads the screen's vtable pointer once more, and with the real one back by then would branch through slot 28 of a vtable of 19.
 With its trigger at 0 the pair does nothing for as long as it stays. So where the game stops drawing just then (paused, or hanging) it is left
 in, and the next look takes it out: the next travel, or the next start of the app (`_leftovers`). Only a medallion's index comes out at once:
-no call reads it (neither travel call nor what both go on to touches +0x150, in any of the three versions), and a travel by the game's own map
+no call reads it (neither travel call nor what both go on to touches +0x150, in any of the four versions), and a travel by the game's own map
 before that next look would have moved the medallion to where it ended. The vtable pointer goes back last, so that by it alone a pair is known
 for the app's, and the page has what the screen held before. Where it is not the page's any more, the game has made its screens anew, and
 nothing is written to what stands there now. A call held up by such a pause and made as the game goes on is not made twice: the page is marked
@@ -4125,24 +4134,24 @@ when the app has to say that Link did not travel, and a travel asked for again f
 
 **A new frame is counted, not timed** (`fasttravel.Game.begins`). The counter at +0x68, by which the job's workers take the entries of the
 lists, goes back to 0 in one place, as the pass at the start of a frame begins to make the lists anew (1.4.3 main+0x1fd3340, 1.2.1
-main+0x280a020, 1.0.0 main+0x27a66b0); the workers only raise it; and no other function touches the lists but those that make and free them.
+main+0x280a020, 1.1.0 main+0x2810620, 1.0.0 main+0x27a66b0); the workers only raise it; and no other function touches the lists but those that make and free them.
 So a counter that has moved and is no higher than before has been at 0 in between, which is a new frame, however long the game stood still
 meanwhile. And the frame before is over by then: a worker asks for its next entry only when its last call has returned, so that a counter that
 stands at its full height has no call under way. It stood there each time it went back to 0, at the number of entries and 5 more (two of the
-job's own, and one for each of three workers): 13,224 frames on 1.2.1 and 9,331 on 1.0.0, with Link standing, through nine travels, inside a
+job's own, and one for each of three workers): 13,224 frames on 1.2.1, 13,192 on 1.1.0 and 9,331 on 1.0.0, with Link standing, through nine travels, inside a
 shrine and with the map open (`spike/travel_pair.py counter`). Until the review of 2026-12-24 the app waited 0.1 s and then looked whether the
 game drew; a pause ending inside that look would have passed for three frames.
 
-**The name stays where the game's own travel leaves it.** 1.2.1 blanks its first letter as the loading screen reaches its last state; 1.0.0
-leaves it until the next travel.
+**The name stays where the game's own travel leaves it.** 1.2.1 and 1.1.0 blank its first letter as the loading screen reaches its last state;
+1.0.0 leaves it until the next travel.
 
 **Weeping of the Empire's program** keeps its table of lifted functions in another form: 16 bytes for each, the function's offset into the
 main program and beside it where the program's own code for it is, ascending by the offset (`fasttravel._lacking` reads both forms). A pointer
 that is not in it ends the game there as well.
 
-**Checked.** Offline: the lifted code of both functions, the thunk and the travel calls in both programs is the plain translation of the
+**Checked, on 1.2.1 and 1.0.0.** Offline: the lifted code of both functions, the thunk and the travel calls in both programs is the plain translation of the
 game's, with no patch of the recomp's on them, and all five are in each program's table. The app's steps run against a made-up game that is
-held up or pauses at any step of its own (`spike/test_travelpair.py`), and each of 98 faults planted in the app's code makes a check fail. On
+held up or pauses at any step of its own (`spike/test_travelpair.py`), and each of 98 faults planted in the app's code makes a check fail (105 with 1.1.0's row; five of the 98 were in what held it back from releases, below, which is gone). On
 the running games, by themselves, silent, on copies of the saves (`spike/gamerun.py`; the recomp 0.4.0 with 1.2.1, and Weeping of the Empire
 with 1.0.0):
 - The pair in and nothing armed for 2 s: the game goes on, the trigger stays 0.
@@ -4178,11 +4187,33 @@ with 1.0.0):
 - The app's data built from each version's own files has the same 295 icons a travel may go to, at the same places and with the same names, as
   1.4.3's.
 
-No release has it yet: it is a new way of writing into the game, and the player has the last word on it. Till then it is on offer in the
-app run from its scripts alone, and the packaged program says that it cannot travel on this version yet (`fasttravel.OLDER_VERSIONS`).
+**1.1.0** (the same day, once the player had set up a recomp 0.5.4 with it; build `d5ad6ac7...`). Its places were found from both of the others:
+the two functions, the thunk and the travel to a pose by their own instructions (`spike/travel_pair.py find`), the rest by pairing its
+code with 1.2.1's and 1.0.0's, addresses aside. The first four are the same instructions in all three versions; the travel by name and all it
+calls are 1.2.1's; every function that fetches the travel screen has its counterpart; the screen has 1.2.1's size, and the job that calls slot 7
+is 1.0.0's (its count at +0x66). It has a measured row in `app/builds.py` since, where the app worked its layout out before: "Game versions".
+Checked on the running game as the others were, silent, on copies of the main game's save (which 1.1.0 loads):
+- By itself: 40 harmless calls, each made once, after 1 to 20 ms; 40 more with the whole game stopped at a random moment (14 made at once, 6
+  given up on, 20 left in the game and taken out at the next look; every byte of the screen as before each time); nine travels, one loading
+  screen each: to shrines, from inside one to a tower, to a medallion, with the game's map open, which closed (16 to 18 ms), and three with the
+  game stopped as the app wrote (308 ms, and two by the wait once it went on). A second one asked for while Link travels, and one with the
+  inventory open, were refused. Three more in the last run, two of them out of shrines (16 to 17 ms).
+- As a player does it, with the packaged program in its own window: 15 travels with real clicks, 16 to 18 ms, one loading screen each. All of the
+  above but the stopped game, and out of a second shrine, after the game's own Travel from its map, after a save made then had been loaded,
+  **from the saddle of a horse** (it stays where it stood, on the map too), **hanging from a ledge**, and four with the game pausing behind other
+  windows (`TOTK_ASSUME_FOCUS=0`), where the app had it in front 0.05 s after the click. Refused, with the reason on the card: while Link was
+  still stepping into a shrine, with the inventory open, and while a save was loading.
+- In a talk (by accident: Link had spoken to someone at the stable's fire): refused every time in three spells of 4 s, nothing written, with "Link is already
+  travelling" for its reason, since the game's word for a travel is set in a talk too ("The riding and fast-travel "words" are pointers").
+- The app's data built from 1.1.0's own files: the same 295 places to travel to, at the same places and with the same names, and the game knows
+  each by its name.
 
-The loading screen's counters are read in both as on 1.4.3, all six objects, and so are the menus: a screen's id is the murmur3 hash of its
-layout's name (`PauseMenuBG_00`, `AppMenuBG_00`, `AppMenuOverlay_00`, `Pouch_00`, `PauseMenuOverlay_00`, `BoxCursor_00`), layouts all three
+The packaged program, which held Travel back on these versions until the player's word (2026-12-24: into the next release, once 1.1.0 is
+tested), offers it on all three: tried with it on 1.2.1 (from the saddle, and to a medallion) and on 1.0.0 (to a medallion and to a shrine) too, and
+from the saddle on 1.4.3, whose own way had not been tried there (3.5 ms).
+
+The loading screen's counters are read in the three as on 1.4.3, all six objects, and so are the menus: a screen's id is the murmur3 hash of its
+layout's name (`PauseMenuBG_00`, `AppMenuBG_00`, `AppMenuOverlay_00`, `Pouch_00`, `PauseMenuOverlay_00`, `BoxCursor_00`), layouts all four
 versions have.
 
 **The start positions.** The travel call looks its name up through a pointer it does not test. `check()` was to refuse while that is null, but
@@ -4192,16 +4223,16 @@ world.
 
 **For another version**: `spike/travel_pair.py find` gives the two functions, the thunk and the travel by a position in an unpacked main
 program; the other places are found by comparing with the table above. They go into its row in `app/builds.py` ('travel'), and before a
-travel goes through them the harmless calls (`canary`) run on that game. 1.1.0 is not on this PC to look into. What helps to find them (the
-screen's constructor also gives its size):
+travel goes through them the harmless calls (`canary`) run on that game. What helps to find them (the screen's constructor also gives its
+size):
 
-| | 1.4.3 | 1.2.1 | 1.0.0 |
-|:--|:--|:--|:--|
-| what both travels go on to (helper, &pos, &rot) | 0x1fd147c | 0x198ca68 | 0x1943444 |
-| the screen's constructor | 0xd15e54 | 0x11b5b40, size 0x258 | 0x1176490, size 0x208 |
-| its slot 2, the harmless call's target | 0x1fd1450 | 0x28076e8 | 0x27a3dfc |
-| what makes the per-frame lists, and the job that calls slot 7 | 0x1fd32ec, 0xea5ed0 | 0x2809fd4, 0xcd194c | 0x27a6664, 0xc83f5c |
-| the scene change's queue | 0xcac4cc | 0x11f0700 | 0x11e5300 |
+| | 1.4.3 | 1.2.1 | 1.1.0 | 1.0.0 |
+|:--|:--|:--|:--|:--|
+| what both travels go on to (helper, &pos, &rot) | 0x1fd147c | 0x198ca68 | 0x199c248 | 0x1943444 |
+| the screen's constructor | 0xd15e54 | 0x11b5b40, size 0x258 | 0x11bcc20, size 0x258 | 0x1176490, size 0x208 |
+| its slot 2, the harmless call's target | 0x1fd1450 | 0x28076e8 | 0x280dd70 | 0x27a3dfc |
+| what makes the per-frame lists, and the job that calls slot 7 | 0x1fd32ec, 0xea5ed0 | 0x2809fd4, 0xcd194c | 0x28105d4, 0xcec868 | 0x27a6664, 0xc83f5c |
+| the scene change's queue | 0xcac4cc | 0x11f0700 | 0x11f6fcc | 0x11e5300 |
 
 ## Voice memories (`app/voicememories.py`, `app/voicefiles.py`, `web/voice.js`, 1.5.0, 2026-12-22)
 

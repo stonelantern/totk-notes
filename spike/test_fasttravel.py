@@ -228,8 +228,6 @@ def gate():
     m = build_game()
     with nested(*driving(m, Writer(m))):
         check('the gate passes on a sound game', ft.why_not() is None, ft.why_not())
-        with patched(ft, OLDER_VERSIONS=False):
-            check('... and in a release that holds the older versions back', ft.why_not() is None, ft.why_not())
 
     # A real game arms through armwatch.dll (spike/test_armwatch.py checks the DLL itself on a real process), and is
     # refused when the DLL is missing: travelling without it is what asked the game twice. Here the made-up game is
@@ -927,7 +925,7 @@ def map_close():
             with patched(health, _HEALTH=fresh, _FAILED={}), patched(ft, why_not=lambda *a: why):
                 return next(r for r in health.live_health()['rows'] if r['key'] == 'travel')
         check('the status row: Travel on offer', travel_row(None)['state'] == 'ok', travel_row(None))
-        for code in ('this game version has not been measured for fast travel', ft.NOT_RELEASED, ft.ANOTHER_WAY, "the app could not read the game's program", 'no save is loaded'):
+        for code in ('this game version has not been measured for fast travel', ft.ANOTHER_WAY, "the app could not read the game's program", 'no save is loaded'):
             row = travel_row(code)
             check('... not on offer, and why in words for the player: ' + code, row['state'] == 'off' and row['note'] == livedata.PLAIN[code], row)
         row = travel_row('a reason with no words of its own')
