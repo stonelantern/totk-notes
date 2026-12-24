@@ -484,8 +484,8 @@ $('togstatus').onclick = () => { setSetup(false); setPane('s'); };
 // that did not finish. With "Auto Update" (off by default) the server goes on to update as soon as that check
 // finds a new version: the setup is then opened, so that the player sees why the app closes.
 const UPDATE_CHECK = 'totknotes.updatecheck', UPDATE_AUTO = 'totknotes.autoupdate';
-const SHOWN_RELEASE = 'totknotes.shownrelease';
-let updateTimer = 0, lastLatest = null;
+const SHOWN_RELEASE = 'totknotes.shownrelease', SHOWN_UPDATE = 'totknotes.shownupdate';
+let updateTimer = 0, lastUpdate = null;
 
 // Markdown renderer for release notes: HTML is escaped first, then a strict whitelist of inline patterns
 // (## headers, **bold**, - bullets, ---, https:// links only) is applied; nothing else is interpreted.
@@ -518,34 +518,43 @@ function renderNotes(md) {
   return out.join('\n');
 }
 
-// Release notes popup: shown automatically when a new version is detected (once per release), and
-// opened by "What's new?" in the gear's TotK Notes card.
+// Release notes popup: shown by itself once for each release when it is found (it can be got from here), and once at the new version's
+// first start after the app got it, whether by itself ("Auto Update") or from here: that it worked, and what is new. The two are kept
+// apart (SHOWN_*), else the first would keep the second from ever coming. Also opened by "What's new?" in the gear's TotK Notes card.
+// u: /api/update's answer.
 function closeReleasePop() { const el = $('rnpop'); if (el) el.remove(); }
-function showReleasePop(l) {
+function showReleasePop(u) {
   if ($('rnpop')) return;
+  const l = u.latest, rel = escapeHtml(l.release), out = ['available', 'failed'].includes(u.state);
+  const head = out ? `TotK Notes ${rel} is out` : u.result && u.result.ok ? `TotK Notes was updated to ${rel}` : "What's new in TotK Notes " + rel;
   const el = document.createElement('div');
   el.id = 'rnpop';
   el.innerHTML = '<div class="rndim"></div><div id="rncard">' +
-    `<div class="rn-head"><h2>What\'s new in TotK Notes ${escapeHtml(l.release)}</h2></div>` +
+    `<div class="rn-head"><h2>${head}</h2>` +
+    `${out ? `<small>You have ${escapeHtml(u.release)}. Your notes, settings and map stay as they are.</small>` : ''}</div>` +
     (l.notes.trim() ? `<div class="rn-body">${renderNotes(l.notes)}</div>` : '') +
-    '<div class="rn-foot"><button class="btn gold" id="rndismiss">Got it</button><span></span>' +
+    `<div class="rn-foot">${out ? `<button class="btn on" id="rnupdate" title="Downloads it, closes TotK Notes and opens the new version">Update to ${rel}</button>` : ''}` +
+    `<button class="btn" id="rndismiss">${out ? 'Later' : 'Got it'}</button><span></span>` +
     '<a href="#" class="extlink" data-url="https://github.com/stonelantern/totk-notes/releases">All releases ↗</a></div>' +
     '</div>';
   document.body.appendChild(el);
   el.querySelector('.rndim').onclick = closeReleasePop;
   el.querySelector('#rndismiss').onclick = closeReleasePop;
+  // (the gear's card says how far it is, and if it did not work, why)
+  if (out) el.querySelector('#rnupdate').onclick = () => { closeReleasePop(); setSetup(true); startUpdate(); $('appcard').scrollIntoView({ block: 'nearest' }); };
   el.querySelectorAll('.extlink').forEach(a => { a.onclick = (e) => { e.preventDefault(); window.open(a.dataset.url, '_blank'); }; });
   el.addEventListener('pointerdown', (e) => { if (!e.target.closest('#rncard')) e.preventDefault(); });
-  try { localStorage.setItem(SHOWN_RELEASE, l.release); } catch (e) { /* (not kept) */ }
+  try { localStorage.setItem(out ? SHOWN_RELEASE : SHOWN_UPDATE, l.release); } catch (e) { /* (not kept) */ }
 }
+const startUpdate = () => postJSON('/api/update/install').then(loadUpdate, loadUpdate);
 function maybeShowReleasePop(u) {
-  if (u.state !== 'available' || u.byItself || COMPACT || tour.el) return;
-  const l = u.latest;
+  const l = u.latest, got = u.state === 'current' && !!u.result && u.result.ok && !!l && u.result.release === l.release;
+  if (!(got || (u.state === 'available' && !u.byItself)) || COMPACT || tour.el) return;
   if (!l || !l.notes || !l.notes.trim()) return;
   let shown;
-  try { shown = localStorage.getItem(SHOWN_RELEASE); } catch (e) { /* */ }
+  try { shown = localStorage.getItem(got ? SHOWN_UPDATE : SHOWN_RELEASE); } catch (e) { /* */ }
   if (shown === l.release) return;
-  showReleasePop(l);
+  showReleasePop(u);
 }
 function loadUpdate() {
   getJSON('/api/update').then((u) => {
@@ -558,7 +567,7 @@ function loadUpdate() {
   }, () => {});
 }
 function renderUpdate(u) {
-  lastLatest = u.latest;
+  lastUpdate = u;
   const l = u.latest, r = u.result, mb = (n) => (n / 1e6).toFixed(1);
   const btn = (id, text, title) => `<button class="btn" id="${id}" title="${title}">${text}</button>`;
   const check = btn('updatenow', 'Check now', 'Ask GitHub for the newest version now');
@@ -600,9 +609,9 @@ function renderUpdate(u) {
 $('appcard').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.id === 'releasenotes') { if (lastLatest) showReleasePop(lastLatest); return; }
+  if (b.id === 'releasenotes') { if (lastUpdate && lastUpdate.latest) showReleasePop(lastUpdate); return; }
   b.disabled = true;
-  postJSON(b.id === 'updateinstall' ? '/api/update/install' : '/api/update/check').then(loadUpdate, loadUpdate);
+  if (b.id === 'updateinstall') startUpdate(); else postJSON('/api/update/check').then(loadUpdate, loadUpdate);
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReleasePop(); });
 $('appcard').addEventListener('change', (e) => {

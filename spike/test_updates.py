@@ -82,6 +82,9 @@ def checks_release(base, tmp):
     check('the release number is three numbers', updates.parse(updates.RELEASE) is not None, updates.RELEASE)
     check('v1.0.10 is newer than v1.0.9 (numbers, not text)', updates.parse('v1.0.10') > updates.parse('v1.0.9'))
     check('a tag that is not three numbers is no release', updates.parse('v1.0') is None and updates.parse('nightly') is None)
+    # (1.0.0's text had 3,969 characters: a longer one must not lose its end)
+    text = '\n'.join(f'- **Thing {k}:** what changed about it.' for k in range(300))
+    check('a long release text comes whole', len(text) > 10000 and release(base, make_zip(GOOD), body=text)['notes'] == text)
 
     SITE.clear()
     check('no release (or a private repository: GitHub says 404) is quietly none', updates.latest() is None)
@@ -301,7 +304,15 @@ def checks_install(base, tmp):
         while s['state'] == 'checking':
             time.sleep(0.05)
             s = updates.status(True)
-        check('the same release on GitHub: up to date', s['state'] == 'current', s)
+        check('the same release on GitHub: up to date, and its text can be read ("What\'s new?")', s['state'] == 'current'
+              and s['latest'] == {'release': updates.RELEASE, 'notes': SITE['/latest']['body'], 'size': SITE['/latest']['assets'][0]['size']}, s)
+        check('... which cannot be installed over itself', not updates.install(lambda: closed.append(2)) and updates.status(True)['state'] == 'current')
+        SITE['/latest']['tag_name'] = 'v0.9.9'
+        updates.check_now()
+        while updates.status(True)['state'] == 'checking':
+            time.sleep(0.05)
+        s = updates.status(True)
+        check('an older one on GitHub than this: up to date, and nothing said of it', s['state'] == 'current' and s['latest'] is None, s)
         SITE.clear()
         updates.check_now()
         while updates.status(True)['state'] == 'checking':

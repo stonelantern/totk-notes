@@ -119,8 +119,9 @@ player adds fixes and features.
   tag in a `git worktree`, with `build/mc` and `build/third_party` copied in) as the old folder. updates.py and
   totknotes.py's update half are frozen since 1.0.0 (CLAUDE.md): a change there needs this test both ways.
 - `updates.RELEASE` raised, CHANGELOG.md's "Unreleased" turned into the version's section, the tag `v` + RELEASE pushed;
-  GitHub Actions builds it and makes a draft; the draft's text written (the app shows it as the update's popup: what
-  changed, in the player's words, and anything the player must do) and published, not as a prerelease.
+  GitHub Actions builds it and makes a draft; the draft's text written and published, not as a prerelease. The app shows it as the
+  update's popup, so it is written for players who have read nothing of ours: README.md "Making a release", step 3, has the
+  rule and an example (the player's own rewrite of 1.4.2's text, 2026-12-24). A text the player has edited is left as it is.
 - A fix that goes out while main holds work that must wait (1.4.2, with the voice memories on main): make the fix a commit of its own
   on main, cherry-pick it onto the last tag in a `git worktree`, release from there (push the tag alone), then raise `RELEASE` and the
   notes on main as well and build `dist/` again: a build of main that still said 1.4.1 would be offered 1.4.2, without main's work.
@@ -309,8 +310,17 @@ player adds fixes and features.
    2026-12-24; docs/RESEARCH.md "Travel from inside a shrine").
 8. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
    issue 1). BUILT 2026-12-23, reviewed and checked on the running game; the same day the import of one recording that brings the
-   sound and the exact words. Not released: it waits for the player's own test. What was decided, where it departs from the official
-   app and what to test: "Voice memories" below.
+   sound and the exact words; on 2026-12-24 what is wrong with a recording, shown and put right by hand. Not released: it waits for the
+   player's own test. What was decided, where it departs from the official app and what to test: "Voice memories" below.
+   On main with it, done and checked, for 1.5.0 or for a release before it should one be wanted:
+   a. Travel on every recomp of game 1.4.3, tried on UltraTears (the last points of "Fast travel from the app's map" below).
+   b. The update's popup (the player, 2026-12-24: that it really works). It did in a real 1.4.1 against the real GitHub: it came by
+      itself 6 s after the start, and Update led to 1.4.2, open again 9.4 s after the press. Three things made better: its title was that
+      of the version the player has ("What's new in ...") and it had no button to update; it cut a text off at 4,000 characters; and
+      nothing came up after an update to say that it worked. Now: "... is out" with Update and Later, 20,000 characters, and once after an
+      update "... was updated to ..." with what is new. Checked from popup to popup in two packaged builds, hidden, on a copy of the
+      data (their guard against a made-up release's address lifted for the trial): found 4 s after the page, updated and open again in
+      10 s, told once and not again at the next start; a new version made to hang: the old one back after 90 s.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
@@ -403,8 +413,8 @@ move, the Daily Bonus.
   zip, downloaded once: its SHA-256 (b386a7b7...fd9f) equal to its .sha256 and to GitHub's digest, every entry's CRC good (413 entries),
   its version.txt 1.4.2, its `armwatch.dll` and `astc.dll` equal to the committed ones, its page files equal to the tag's, and
   update_e2e.py with that very zip, before it was published: every check. After publishing: `releases/latest` answering 1.4.2, and the
-  real GitHub API answering an installed 1.4.1 with 1.4.2 as newer (`updates.latest` and `newer` run with RELEASE 1.4.1; no installed
-  copy's popup was looked at). The first start after the update builds nothing again unless the game's folder has moved (firstrun's
+  real GitHub API answering an installed 1.4.1 with 1.4.2 as newer; the same day a real 1.4.1 (built from its tag, hidden, on a copy of the
+  data) showed its popup by itself and updated itself from the real GitHub (roadmap, item 8 b). The first start after the update builds nothing again unless the game's folder has moved (firstrun's
   VERSION, STEP_VERSIONS and TILES_VERSION are 1.4.1's). VirusTotal by SHA-256 only (2026-12-24): the zip, the program
   (db160ed8...264a), `astc.dll` (e3719738...968e, unchanged since 1.4.0) and `mc_decode.exe` (6a15479f...a99d) never seen; `armwatch.dll`
   (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as before. The packaging is unchanged since 1.3.0 (build.py,
@@ -487,6 +497,14 @@ be). The ways were compared, and Claude was left the choice. Built is the easies
 - Not built: playing them from a video site or taking a link to one (nothing of it works offline), texts from a wiki (mistakes of their
   own), subtitles by speech recognition (1 to 2 words wrong in 100).
 
+**What is wrong, shown and put right by hand** (2026-12-24; the player: easy to see what is wrong with a recording, sound or words, and to fix it
+by hand). Built: each fault of a sound is told in a sentence, with where it is; a memory of which only a part is there is known all the same; a
+text that is not right gets hints (words the game never writes, a sentence that breaks off). The book's list has "N to put right" and a "Fix" at
+each, the import's list "Put it right": a page to hear each fault, drag the start and the end (a kept memory's file holds up to 4 s more on both
+sides), write and check the words, set by ear when each line is said, use another file, or call it fine as it is. How well it knows them:
+docs/RESEARCH.md "What is wrong with a sound, and where". Of the English recordings only, as the prints and codes are. The reviewer's 15 findings
+of the same day are fixed, each with a check that a planted fault makes fail.
+
 **Left:**
 - By the player, before the release: with their own recording, bringing it in, putting one right on its page, and how the sound, the chimes
   and the subtitles are in the app's two windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
@@ -497,14 +515,6 @@ be). The ways were compared, and Claude was left the choice. Built is the easies
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).
-**What is wrong, shown and put right by hand** (2026-12-24; the player: easy to see what is wrong with a recording, sound or words, and to fix it
-by hand). Built: each fault of a sound is told in a sentence, with where it is; a memory of which only a part is there is known all the same; a
-text that is not right gets hints (words the game never writes, a sentence that breaks off). The book's list has "N to put right" and a "Fix" at
-each, the import's list "Put it right": a page to hear each fault, drag the start and the end (a kept memory's file holds up to 4 s more on both
-sides), write and check the words, set by ear when each line is said, use another file, or call it fine as it is. How well it knows them:
-docs/RESEARCH.md "What is wrong with a sound, and where". Of the English recordings only, as the prints and codes are. The reviewer's 15 findings
-of the same day are fixed, each with a check that a planted fault makes fail.
-
 
 ## The stack, reviewed again (2026-12-17)
 

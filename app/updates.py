@@ -48,6 +48,7 @@ DOWNLOADS = f'https://github.com/{RELEASES}/releases/download/'
 ASSET, TOP, EXE = 'TotK-Notes.zip', 'TotK Notes', 'TotK Notes.exe'
 MAX_ZIP = 400 << 20             # bytes the download may have (the 1.0.0 zip: 26 MB)
 MAX_UNZIPPED = 2 << 30          # bytes its files may have together (61 MB unzipped)
+MOST_NOTES = 20000              # characters of a release's text (1.0.0's had 3,969: at the 4,000 of before, a longer one lost its end)
 TIMEOUT = 20                    # s for GitHub to answer a request, or to send the next part of the download
 WAIT_OLD = 60                   # s the new program waits for the old one to close
 WAIT_NEW = 90                   # s it waits for the new one to have its server up (a data rebuild comes after that)
@@ -127,7 +128,7 @@ def latest():
         return None
     digest = str(zipped.get('digest') or '').lower()
     side = assets.get(ASSET + '.sha256') or {}
-    return {'release': '.'.join(map(str, rel)), 'notes': str(data.get('body') or '')[:4000],
+    return {'release': '.'.join(map(str, rel)), 'notes': str(data.get('body') or '')[:MOST_NOTES],
             'url': zipped.get('browser_download_url'), 'size': zipped.get('size'),
             'sha256': digest[7:] if re.fullmatch(r'sha256:[0-9a-f]{64}', digest) else None,
             'sha_url': side.get('browser_download_url')}
@@ -319,7 +320,8 @@ def _check(update_with=None):
         # (urllib's errors are OSErrors: no connection, a timeout, GitHub's other answers)
         return _set(state='offline', error=_reason(e))
     if not newer(rel):
-        return _set(state='current' if rel else 'none', latest=None)
+        # (this version's own text goes along: the gear's "What's new?", and the popup after an update made by itself)
+        return _set(state='current' if rel else 'none', latest=rel if rel and parse(rel['release']) == parse(RELEASE) else None)
     _set(state='available', latest=rel)
     # Updating by itself, except to a release whose update already failed here (the result says so, however old):
     # that one waits for the player's button, or it would be tried again at every start.

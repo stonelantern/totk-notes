@@ -768,6 +768,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
           border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .6); }
 #rncard .rn-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 #rncard .rn-head h2 { margin: 0; font-size: 15px; color: var(--gold); }
+#rncard .rn-head small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
 #rncard .rn-body { overflow-y: auto; padding: 10px 16px; flex: 1; font-size: 13px; line-height: 1.6; scrollbar-width: thin; }
 #rncard .rn-body h2 { font-size: 14px; margin: 12px 0 4px; }
 #rncard .rn-body h3 { font-size: 13px; margin: 10px 0 2px; }
@@ -874,7 +875,6 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .vmrow.todo .vmname { color: var(--muted); }
 .vmadd { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; padding: 6px 2px; }
 .vmadd:hover { color: var(--glow); }
-.vmfoot { position: sticky; bottom: -20px; margin: 12px -16px -20px; padding: 10px 16px 12px; background: rgba(14, 17, 15, .97); border-top: 1px solid var(--line); z-index: 2; }
 .vmacts { display: flex; align-items: center; gap: 8px; }
 .vmfix { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; padding: 6px 4px; opacity: 0; }
 .vmrow:hover .vmfix, .vmfix:focus-visible { opacity: 1; }
@@ -886,6 +886,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .vwarn, .vmname small.vwarn { color: #e0a467; letter-spacing: normal; }
 .vedit { color: var(--muted); cursor: pointer; }
 .vedit:hover { color: var(--glow); }
+.vmfoot { position: sticky; bottom: -20px; margin: 12px -16px -20px; padding: 10px 16px 12px; background: rgba(14, 17, 15, .97); border-top: 1px solid var(--line); z-index: 2; }
 .vsensor { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .vswords { flex: 1; min-width: 230px; }
 .vswords b { display: block; }
@@ -950,8 +951,8 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 #card .vcard { position: relative; height: 84px; margin: 7px 0 0; border-radius: 6px; overflow: hidden; border: 1px solid var(--line);
                background: linear-gradient(90deg, rgba(49, 108, 107, .75), rgba(55, 67, 58, .5)); }
 #card .vcard img { position: absolute; left: 0; top: 0; height: 100%; }
-#card .vcard span { position: absolute; right: 10px; bottom: 6px; font-size: 12px; font-weight: 700; color: rgb(229, 222, 172); text-shadow: 0 1px 3px #000; }
 #card .vcard .vedit { position: absolute; right: 10px; top: 6px; font-size: 11px; text-shadow: 0 1px 3px #000; }
+#card .vcard span { position: absolute; right: 10px; bottom: 6px; font-size: 12px; font-weight: 700; color: rgb(229, 222, 172); text-shadow: 0 1px 3px #000; }
 
 /* What plays, over the map's foot; with the picture of the place while it was only just found. */
 #voicebar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; width: min(420px, calc(100% - 32px)); padding: 10px 14px 11px;
@@ -1088,7 +1089,6 @@ body.compact:has(#voicebar:not([hidden])) #compactbar { opacity: 0; pointer-even
 .viwords small { color: var(--muted); }
 .viwords .btn { flex: none; }
 .vilook.ok small { color: #a9d79c; }
-.vm details { margin-top: 12px; color: var(--muted); }
 /* One memory put right by hand (voicefix.js): what is wrong, its sound with its two ends, its words, and when each line is said. */
 .vfsay p { position: relative; margin: 0 0 5px; padding-left: 22px; max-width: 860px; }
 .vfsay p::before { position: absolute; left: 2px; color: var(--muted); content: "·"; }
@@ -1132,6 +1132,7 @@ body.compact:has(#voicebar:not([hidden])) #compactbar { opacity: 0; pointer-even
 .vftap p { margin: 0; font-size: 17px; color: rgb(255, 252, 198); }
 .vftap p.next { font-size: 14px; color: var(--muted); min-height: 1.4em; }
 .vftap small { color: var(--muted); }
+.vm details { margin-top: 12px; color: var(--muted); }
 .vm summary { cursor: pointer; }
 .vifoot { position: sticky; bottom: -20px; display: flex; gap: 8px; margin: auto -16px -20px; padding: 10px 16px 14px; background: rgba(14, 17, 15, .97); border-top: 1px solid var(--line); }
 .vm > .note:last-of-type, .vm > details { margin-bottom: 14px; }
