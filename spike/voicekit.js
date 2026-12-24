@@ -1,6 +1,6 @@
 // A made-up browser for the voice memories' page code (spike/test_voicepage.js, test_voiceplay.js, test_voiceimport.js): one
-// or two windows running the shipped voice.js, voiceplay.js and voiceimport.js whole, on a clock of its own, so that minutes
-// of playing take no time and come out the same every run.
+// or two windows running the shipped voice.js, voiceplay.js, voicemedia.js and voiceimport.js whole, on a clock of its own, so
+// that minutes of playing take no time and come out the same every run.
 //
 //   const pc = desk({ memories, sounds })             the clock, the server's answers and what the windows share
 //   const w = pc.open(); pc.open({ compact: true })   a window: w('an expression') is what is in it now
@@ -96,7 +96,10 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
       const list = this.on[kind] || [];
       this.on[kind] = list.filter((h) => !h.once);
       for (const h of list) h.fn({ type: kind });
+      if (this[`on${kind}`]) this[`on${kind}`]({ type: kind });
     }
+    removeAttribute() { this.stop(); this.url = ''; this.loads++; }
+    load() {}
     get currentTime() { return this.sounding ? Math.min(this.duration, this.base + (t - this.sounding.from) / 1000) : this.base; }
     set currentTime(s) { const was = this.sounding; this.stop(); this.base = s; this.ended = false; if (was) this.go(); }
     get src() { return this.url; }
@@ -184,7 +187,7 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
   };
 
   // What a click or a change on an element with these data- attributes hands the page ({vi: 'keep'}), within others (up).
-  pc.on_ = (data, more = {}, up = {}) => { const el = { dataset: data, ...more, closest: (q) => { const k = /^\[data-([a-z]+)\]$/.exec(q)[1]; return k in data ? el : up[k] ? { dataset: { [k]: up[k] } } : null; } }; return { target: el }; };
+  pc.on_ = (data, more = {}, up = {}) => { const el = { dataset: data, ...more, closest: (q) => { const k = /^\[data-([a-z]+)\]$/.exec(q)[1]; return k in data ? el : up[k] ? { dataset: { [k]: up[k] } } : null; } }; return { target: el, preventDefault() {} }; };
 
   // lag: how much later than the other window it hears a live reading. shy: a window the browser lets no sound start in yet.
   // hidden: one opened minimised. refuses: how many times a live stream does not play there.
@@ -197,9 +200,9 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
     const listen = (kind, fn) => { (handlers[kind] = handlers[kind] || []).push(fn); };
     const mine = (fn, ms, every) => later(() => { if (w.up) fn(); }, ms, every);             // (of this window, while it is there)
     w.$('book').hidden = w.$('voicebar').hidden = true;            // (as index.html has them)
-    page = loadPage(['voice.js', 'voiceplay.js', 'voiceimport.js'], {
+    page = loadPage(['voice.js', 'voiceplay.js', 'voicemedia.js', 'voiceimport.js'], {
       COMPACT: compact, $: w.$, document: { querySelector: () => null, querySelectorAll: () => [], addEventListener: listen, createElement: element, get visibilityState() { return w.hidden ? 'hidden' : 'visible'; } },
-      addEventListener: listen, localStorage: storage(w), Audio: sound(w, mine), Intl, navigator: {}, Image: class { set src(url) { w.pictures.push(url); } }, File: class {},
+      addEventListener: listen, localStorage: storage(w), Audio: sound(w, mine), Intl, URLSearchParams, btoa, navigator: {}, Image: class { set src(url) { w.pictures.push(url); } }, File: class {},
       canvas: { addEventListener: (kind, fn) => listen(`map ${kind}`, fn) }, drag: null,
       Date: class extends Date { static now() { return DAY + t; } }, performance: { now: () => t },
       setTimeout: mine, clearTimeout: drop, setInterval: (fn, ms) => mine(fn, ms, ms), clearInterval: drop, requestAnimationFrame: (fn) => mine(() => fn(t), 16),
@@ -208,7 +211,7 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
         const id = (/^\/api\/voice\/about\?id=(.*)$/.exec(url) || [])[1], s = id && pc.sounds[id];
         mine(() => {
           if (url === '/api/voice') ok(pc.public());
-          else if (s) ok({ key: `${id}-1`, from: 0, to: null, long: null, shape: '', talk: [], name: '', words: null, ...s.about });
+          else if (s) ok({ key: `${id}-1`, long: null, shape: '', talk: [], name: '', words: null, exact: null, ...s.about });
           else no(new Error('404'));
         }, 10);
       }),

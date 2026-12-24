@@ -1,11 +1,12 @@
-// Bringing in the player's own sound files for the voice memories: the page in the book where they are dropped or chosen,
-// each opened to see that it plays (and how long it is, how loud along the way, and where someone speaks, which times a plain
-// text: voiceplay.js), a list of which memory each was taken for, put right by hand where it is not, and a long recording cut
-// into its memories at the pauses between them. The server reads the files' names and keeps the copies (app/voicefiles.py).
+// Bringing in the player's own recordings and sound files for the voice memories: the page in the book where they are dropped or
+// chosen. One video of the official app is enough, one long recording, or a file for each memory. Every sound is measured here
+// (voicemedia.js); the server says which memories it holds, by their sound, reads their words off a film's pictures, and knows
+// whether words are a memory's own (app/voicefiles.py). The player sees what was found, with the picture beside the words where
+// something in them is not right, and what they agree to is cut out, copied into the app and kept.
 'use strict';
 
-const vimp = { open: false, step: 'choose', one: null, n: null, look: null, rows: [], cuts: new Map(), at: 0, note: '', sure: false, turn: 0,
-               titles: false, said: { text: '', till: 0 } };
+const vimp = { open: false, step: 'choose', one: null, n: null, look: null, rows: [], cuts: new Map(), words: new Map(), files: [], media: null, at: 0, what: '', of: 0,
+               note: '', sure: false, turn: 0, titles: false, all: false, said: { text: '', till: 0 } };
 const voiceImporting = () => vimp.open;
 // What the last import came to, on the page it went back to, for a while.
 const VOICE_SAID = 15;
@@ -15,237 +16,80 @@ const voiceImportSaid = () => (vimp.said.text && performance.now() < vimp.said.t
 const voiceImportUp = () => vimp.open && book.view === 'voice' && !$('book').hidden;
 function voiceImportDraw() { if (voiceImportUp()) renderBook(); }
 
-// v: the one memory a file is wanted for (its row's or its card's "No sound"), or null for any.
-function voiceImportOpen(v) {
+function voiceImportEmpty() {
   vimp.turn++;                           // (one still under way is given up: its answers come to nothing)
   vimpAudio.pause();
-  Object.assign(vimp, { open: true, step: 'choose', one: v ? v.id : null, note: '', sure: false });
+  voiceImportShut();
+  Object.assign(vimp, { look: null, rows: [], files: [], note: '', all: false });
+  vimp.cuts.clear();
+  vimp.words.clear();
+}
+// v: the one memory a file is wanted for (its row's or its card's "No sound"), or null for any.
+function voiceImportOpen(v) {
+  voiceImportEmpty();
+  Object.assign(vimp, { open: true, step: 'choose', one: v ? v.id : null, sure: false });
   if (book.view !== 'voice' || $('book').hidden) openBook('voice'); else renderBook();
   $('bookbody').scrollTop = 0;
 }
 function voiceImportClose(note = '') {
-  vimp.turn++;
-  vimpAudio.pause();
-  Object.assign(vimp, { open: false, look: null, rows: [], note: '', said: { text: note, till: performance.now() + VOICE_SAID * 1000 } });
-  vimp.cuts.clear();
+  voiceImportEmpty();
+  Object.assign(vimp, { open: false, said: { text: note, till: performance.now() + VOICE_SAID * 1000 } });
   postJSON('/api/voice/import/cancel').catch(() => null);
   voicePage();
 }
 
-// ---- what a sound is like: from its samples to how loud each moment is, and from that where someone speaks
-
-const VOICE_STEP = 0.02;               // seconds to a level
-// The levels (root mean square) of pcm at `rate`, written into `into` from its place `at` (in seconds) on.
-function voiceLevels(pcm, rate, into = [], at = 0) {
-  const n = Math.round(rate * VOICE_STEP), first = Math.round(at / VOICE_STEP);
-  while (into.length < first) into.push(0);
-  for (let i = 0, k = first; i < pcm.length; i += n, k++) {
-    let sum = 0;
-    const end = Math.min(pcm.length, i + n);
-    for (let j = i; j < end; j++) sum += pcm[j] * pcm[j];
-    into[k] = Math.sqrt(sum / (end - i));
-  }
-  return into;
-}
-// Where someone speaks: [from, to] in seconds of each stretch louder than what lies under the voice. The line between the two
-// is set from the sound itself, by its loud and its quiet moments (how far below the loud ones speech still goes, and how far
-// above the quiet ones it has to be, in decibels), so that a hiss or an ambience under the voice does not count as speech.
-const VOICE_TALK = { below: 28, above: 6, gap: 0.15, least: 0.08, edge: 0.04 };
-function voiceTalk(levels) {
-  const n = levels.length, db = Float32Array.from(levels, (x) => 20 * Math.log10(Math.max(x, 1e-5))), sorted = db.slice().sort();
-  const quiet = sorted[Math.floor(n * 0.1)], loud = sorted[Math.min(n - 1, Math.floor(n * 0.95))];
-  const line = Math.max(loud - VOICE_TALK.below, Math.min(quiet + VOICE_TALK.above, loud - VOICE_TALK.above)), out = [];
-  for (let k = 0; k < n; k++) {
-    if (db[k] < line) continue;
-    let e = k + 1;
-    while (e < n && db[e] >= line) e++;
-    const last = out[out.length - 1], a = k * VOICE_STEP, b = e * VOICE_STEP;
-    if (last && a - last[1] < VOICE_TALK.gap) last[1] = b; else out.push([a, b]);
-    k = e;
-  }
-  return out.filter(([a, b]) => b - a >= VOICE_TALK.least)
-    .map(([a, b]) => [Math.max(0, a - VOICE_TALK.edge), Math.min(n * VOICE_STEP, b + VOICE_TALK.edge)]);
-}
-// The picture of it for the time line: VOICE_BARS digits, 0 silent to 9 its loudest.
-const VOICE_BARS = 72;
-function voiceShapeOf(levels) {
-  const out = [];
-  for (let b = 0; b < VOICE_BARS; b++) {
-    const from = Math.floor(b * levels.length / VOICE_BARS), to = Math.max(from + 1, Math.floor((b + 1) * levels.length / VOICE_BARS));
-    let sum = 0;
-    for (let k = from; k < to; k++) sum += (levels[k] || 0) ** 2;
-    out.push(Math.sqrt(sum / (to - from)));
-  }
-  const most = Math.max(...out, 1e-9);
-  return out.map((x) => Math.round(9 * Math.sqrt(x / most))).join('');
-}
-
-// Where each pause is wholly silent, [from, to] of its longest such stretch: the one before the first of these stretches of speech,
-// those between two, and the one after the last. A recording put together from many has nothing at all between two of them, while
-// a pause inside one keeps a trace of its own sound: that tells the two apart where they are as long. (Measured on one of all 240
-// memories, 84 minutes as an MP3, 2026-12-23: a pause between two is 0.56 to 3.2 s long, half of them under 1.14, and one inside
-// a memory up to 1.56; wholly silent 0.54 to 3.2 s between two, and inside one 0.02 s at most.)
-const VOICE_NOTHING = 1e-6;
-function voiceSilent(levels, talk) {
-  const at = (secs) => Math.round(secs / VOICE_STEP), n = levels.length;
-  return Array.from({ length: talk.length + 1 }, (_, k) => {
-    const from = k ? at(talk[k - 1][1]) : 0, to = k < talk.length ? at(talk[k][0]) : n;
-    let run = 0, most = 0, end = k ? to : 0;                // (none at all: from the recording's first moment, or up to its last)
-    for (let i = from; i < to; i++) {
-      run = levels[i] <= VOICE_NOTHING ? run + 1 : 0;
-      if (run > most) [most, end] = [run, i + 1];
-    }
-    return [(end - most) * VOICE_STEP, end * VOICE_STEP];
-  });
-}
-
-// A long recording cut into n memories at its n - 1 longest pauses, or null where these do not stand out from the pauses
-// inside the memories: the shortest of them must be VOICE_CLEAR times the longest one left (with none left, as many stretches
-// as memories, times VOICE_BREATH, a long breath). With `silent` (voiceSilent) the pauses go by how long they are wholly silent,
-// and one that is so for less than VOICE_HUSH counts as if it were not. Each part keeps a little of the silence on its two sides.
-// What is too soft to be a word (a breath, a sound that dies away) belongs to its memory: with `silent` a part is all there is
-// between two silences, VOICE_SOFT at most beyond its words (the farthest in the recording above: 1.08 s after the last one of
-// Kohga 37, 0.34 s in all others, and 0.14 s before a first one). `end` is the recording's length.
-const VOICE_CLEAR = 1.25, VOICE_BREATH = 0.8, VOICE_HUSH = 0.3, VOICE_SIDE = [0.25, 0.5], VOICE_SOFT = 2, VOICE_PART_LEAST = 2;
-function voiceCuts(talk, n, end, silent = null) {
-  if (talk.length < n) return null;
-  const gaps = silent || [[-Infinity, talk[0][0]], ...talk.slice(1).map(([a], k) => [talk[k][1], a]), [talk[talk.length - 1][1], Infinity]];
-  const long = ([a, b]) => b - a, pauses = gaps.slice(1, -1).map((gap, k) => ({ k, long: long(gap) })).sort((p, q) => q.long - p.long);
-  const cuts = pauses.slice(0, n - 1), left = pauses[n - 1] ? pauses[n - 1].long : silent ? 0 : VOICE_BREATH;
-  if (n > 1 && cuts[n - 2].long < VOICE_CLEAR * (silent ? Math.max(left, VOICE_HUSH) : left)) return null;
-  const ends = cuts.map((p) => p.k).sort((a, b) => a - b).concat(talk.length - 1), out = [];
-  let from = 0;
-  for (const e of ends) {
-    const before = gaps[from], after = gaps[e + 1];
-    const a = Math.max(before[1], talk[from][0] - VOICE_SOFT), b = Math.min(after[0], talk[e][1] + VOICE_SOFT);
-    out.push([Math.max(0, a - Math.min(VOICE_SIDE[0], long(before) / 2)), Math.min(end, b + Math.min(VOICE_SIDE[1], long(after) / 2))]);
-    from = e + 1;
-  }
-  return out.every(([a, b]) => b - a >= VOICE_PART_LEAST) ? out : null;
-}
-
-// Whether two parts are the same sound: as long as each other, and their loudness goes the same way, wherever in half a second
-// the one begins before the other. (In the recording above one memory is in twice, one after the other: 0.998, and 0.97 were the
-// two read half a step apart; its other neighbours 0.32 at most, and 1,500 other pairs 0.35.)
-const VOICE_ALIKE = 0.9, VOICE_SHIFT = 0.5;
-function voiceSame(levels, p, q) {
-  if (Math.abs((p[1] - p[0]) - (q[1] - q[0])) > VOICE_SHIFT) return false;
-  const [a, b] = [p, q].map(([from, to]) => levels.slice(Math.round(from / VOICE_STEP), Math.round(to / VOICE_STEP)));
-  for (let s = -Math.round(VOICE_SHIFT / VOICE_STEP); s <= VOICE_SHIFT / VOICE_STEP; s++) {
-    const u = a.slice(Math.max(0, s)), v = b.slice(Math.max(0, -s)), n = Math.min(u.length, v.length);
-    let mu = 0, mv = 0, uv = 0, uu = 0, vv = 0;
-    for (let i = 0; i < n; i++) { mu += u[i] / n; mv += v[i] / n; }
-    for (let i = 0; i < n; i++) { const x = u[i] - mu, y = v[i] - mv; uv += x * y; uu += x * x; vv += y * y; }
-    if (uv >= VOICE_ALIKE * Math.sqrt(uu * vv) && uv > 0) return true;
-  }
-  return false;
-}
-// The recording in n memories, {parts, twice}, or null. One that is there twice in a row is taken once, up to VOICE_TWICE such
-// (twice: how many were left out).
-const VOICE_TWICE = 3;
-function voiceParts(levels, talk, n, silent) {
-  for (let twice = 0; twice <= VOICE_TWICE; twice++) {
-    const all = voiceCuts(talk, n + twice, levels.length * VOICE_STEP, silent), parts = all && all.filter((p, k) => !k || !voiceSame(levels, all[k - 1], p));
-    if (parts && parts.length === n) return { parts, twice };
-  }
-  return null;
-}
-
-// ---- reading a file. The window decodes a whole file at once, at its full rate: 20 MB of memory for each minute. An MP3 is
-// therefore read in pieces, cut between its frames, each of which says how long it is and stands by itself (nearly: its
-// first two may need what came before them). That also gives where in the file each moment is, to cut a memory out of it. Any
-// other kind longer than VOICE_WHOLE is only played, not looked into.
-
-const VOICE_PIECE = 4 << 20, VOICE_WHOLE = 40 * 60;
-const MP3_KBPS = { 1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], 2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] };
-const MP3_RATE = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };     // by the version's bits
-// The MP3 frame that starts at b[i]: {size: its bytes, secs}, or null.
-function voiceMp3Frame(b, i) {
-  if (b[i] !== 0xff || (b[i + 1] & 0xe6) !== 0xe2) return null;            // (the sync bits, and layer III)
-  const version = (b[i + 1] >> 3) & 3, rate = MP3_RATE[version] && MP3_RATE[version][(b[i + 2] >> 2) & 3];
-  const kbps = MP3_KBPS[version === 3 ? 1 : 2][b[i + 2] >> 4];
-  if (!rate || !kbps) return null;
-  const samples = version === 3 ? 1152 : 576;
-  return { size: Math.floor(samples / 8 * kbps * 1000 / rate) + ((b[i + 2] >> 1) & 1), secs: samples / rate };
-}
-// Where the frames start in b from i on (past an ID3 tag, or something that is no frame), or -1: two in a row are taken for it.
-function voiceMp3Start(b, i = 0) {
-  if (b[i] === 0x49 && b[i + 1] === 0x44 && b[i + 2] === 0x33) {
-    i += 10 + ((b[i + 6] & 127) << 21 | (b[i + 7] & 127) << 14 | (b[i + 8] & 127) << 7 | b[i + 9] & 127);
-  }
-  for (; i + 4 < b.length; i++) {
-    const f = voiceMp3Frame(b, i);
-    if (f && (i + f.size + 4 > b.length || voiceMp3Frame(b, i + f.size))) return i;
-  }
-  return -1;
-}
-
-const voiceDecoder = () => new OfflineAudioContext(1, 1, 8000);        // (speech is all there below 4 kHz)
-async function voiceDecode(bytes) {
-  const got = await voiceDecoder().decodeAudioData(bytes);
-  return { pcm: got.getChannelData(0), rate: got.sampleRate, long: got.duration };
-}
-// How long the window's player says a file is; an error where it cannot play it.
-function voiceLasts(url) {
-  return new Promise((ok, no) => {
-    const a = new Audio();
-    a.preload = 'metadata';
-    a.onloadedmetadata = () => { ok(a.duration); a.removeAttribute('src'); a.load(); };
-    a.onerror = () => no(new Error('play'));
-    a.src = url;
-  });
-}
-
-// {long, levels, times: for an MP3, [byte, second] of every frame's start} or an error where it does not play.
-async function voiceRead(url, size, name, onPart = () => {}) {
-  const long = await voiceLasts(url), mp3 = /\.mp3$/i.test(name) ? await voiceReadMp3(url, size, onPart) : null;
-  if (mp3) return mp3;
-  if (Number.isFinite(long) && long > VOICE_WHOLE) return { long, levels: null };
-  const got = await voiceDecode(await (await fetch(url)).arrayBuffer());
-  return { long: got.long, levels: voiceLevels(got.pcm, got.rate) };
-}
-// (null for a file that is no MP3 for all its name, or whose frames do not add up to what is heard in it)
-async function voiceReadMp3(url, size, onPart) {
-  const levels = [], times = [];
-  let held = new Uint8Array(0), at = 0, base = 0;          // held: bytes read and not yet decoded, the first of them the file's `base`
-  for (let from = 0; from < size; from += VOICE_PIECE) {
-    const r = await fetch(url, { headers: { Range: `bytes=${from}-${Math.min(size, from + VOICE_PIECE) - 1}` } });
-    const more = new Uint8Array(await r.arrayBuffer()), b = new Uint8Array(held.length + more.length);
-    b.set(held);
-    b.set(more, held.length);
-    let i = voiceMp3Start(b), start = i, t0 = at;
-    while (i >= 0 && i + 4 <= b.length) {
-      const f = voiceMp3Frame(b, i);
-      if (!f) { const next = voiceMp3Start(b, i + 1); if (next < 0) break; i = next; continue; }
-      if (i + f.size > b.length && from + VOICE_PIECE < size) break;         // (its rest comes with the next piece)
-      times.push([base + i, at]);
-      at += f.secs;
-      i += f.size;
-    }
-    if (start >= 0 && i > start) {
-      const got = await voiceDecode(b.slice(start, i).buffer).catch(() => null);
-      if (got) voiceLevels(got.pcm, got.rate, levels, t0);
-    }
-    const kept = Math.min(b.length, i >= 0 ? i : b.length);
-    held = b.slice(kept);
-    base += kept;
-    onPart(Math.min(1, (from + VOICE_PIECE) / size));
-  }
-  if (!at || Math.abs(levels.length * VOICE_STEP - at) > 0.2 + at * 0.02) return null;
-  times.push([size, at]);
-  return { long: at, levels, times };
-}
-// The bytes of an MP3 between two moments, whole frames.
-function voiceBytes(times, a, b) {
-  const find = (s) => { let lo = 0, hi = times.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (times[m][1] <= s) lo = m; else hi = m - 1; } return lo; };
-  return [times[find(a)][0], times[Math.min(times.length - 1, find(b) + 1)][0]];
-}
-
 // ---- the import, step by step
+
+function voiceImportStep(what, of = 0) {
+  Object.assign(vimp, { step: 'reading', what, of: of > 1 ? of : 0, at: 0 });
+  voiceImportDraw();
+}
+// How far the step is.
+function voiceImportAt(share) {
+  vimp.at = share;
+  const bar = document.querySelector('.vibar i'), count = document.querySelector('.vicount');
+  if (bar) bar.style.width = `${Math.round(share * 100)}%`;
+  if (count) count.textContent = voiceImportCount();
+}
+const voiceImportCount = () => (vimp.of ? `${Math.floor(vimp.at * vimp.of + 1e-6)} of ${vimp.of}` : '');
+// fn for each of a list, `most` at a time; its second argument is called with how far it is with one. An error where the import
+// was given up meanwhile.
+async function voiceEach(turn, list, fn, most = 3) {
+  const part = new Map();
+  let next = 0, done = 0, wrong = false;
+  const show = () => { if (turn === vimp.turn) voiceImportAt((done + [...part.values()].reduce((a, b) => a + b, 0)) / list.length); };
+  const worker = async () => {
+    while (next < list.length && turn === vimp.turn && !wrong) {         // (where one fails nothing more is begun: what it was read from is closed then)
+      const x = list[next++];
+      try { await fn(x, (share) => { part.set(x, share); show(); }); } catch (e) { wrong = true; throw e; }
+      part.delete(x);
+      done++;
+      show();
+    }
+  };
+  await Promise.all(Array.from({ length: most }, worker));
+  if (turn !== vimp.turn) throw new Error('given up');
+}
+// The same for what is to be done with parts of recordings, [{r, ...}]: each recording is opened for the first of its jobs, and closed
+// after the last.
+async function voiceEachOpen(turn, jobs, fn, most) {
+  const open = new Map();
+  for (const j of jobs) open.set(j.r.i, { left: (open.get(j.r.i) || { left: 0 }).left + 1, media: null });
+  const shut = (o) => { if (o.media) o.media.then((m) => m.close(), () => null); o.media = null; };
+  try {
+    await voiceEach(turn, jobs, async (j) => {
+      const o = open.get(j.r.i);
+      o.media = o.media || voiceMediaOpen(voiceFrom(j.r));
+      await fn(await o.media, j);
+      if (!--o.left) shut(o);
+    }, most);
+  } finally { open.forEach(shut); }
+}
 
 async function voiceImportGo(send) {
   const turn = ++vimp.turn;
   vimp.note = '';
+  voiceImportShut();
   try {
     const got = await send(turn);
     if (turn !== vimp.turn || got === null) return;
@@ -263,10 +107,11 @@ const voiceImportPick = (from) => voiceImportGo(async () => {
   voiceImportDraw();
   return postJSON('/api/voice/import/pick', { from });
 });
-// Dropped on the page: files, folders with all that is in them, a zip. Sent one after another, under their folders' names.
+// Dropped on the page: files, folders with all that is in them, a zip. Sent one after another, under their folders' names; but a
+// film, or a sound larger than VOICE_HELD, stays where it is and is read there (vimp.files), and only the memories cut out of it are sent.
+const VOICE_FILM = /\.(mp4|m4v|mov|mkv|webm|3gp)$/i, VOICE_HELD = 64 << 20;
 const voiceImportDrop = (entries) => voiceImportGo(async (turn) => {
-  Object.assign(vimp, { step: 'reading', at: 0, what: 'Taking in the files' });
-  voiceImportDraw();
+  voiceImportStep('Taking in the files');
   const files = [];
   const walk = async (e, dir) => {
     if (e instanceof File) files.push([e.name, e]);
@@ -281,135 +126,480 @@ const voiceImportDrop = (entries) => voiceImportGo(async (turn) => {
     }
   };
   for (const e of entries) await walk(e, '');
-  const { n } = await postJSON('/api/voice/import/start');
+  const { n } = await voicePost('start');
+  vimp.files = [];
   for (let k = 0; k < files.length; k++) {
     if (turn !== vimp.turn) return null;
     voiceImportAt(k / files.length);
-    const r = await fetch(`/api/voice/import/file?n=${n}&name=${encodeURIComponent(files[k][0])}`,
-                          { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: files[k][1] });
-    const said = await r.json();
+    const [name, file] = files[k];
+    let said;
+    if (VOICE_FILM.test(name) || (file.size > VOICE_HELD && !/\.zip$/i.test(name))) {
+      said = await voicePost('held', { n, name, size: file.size, held: vimp.files.push(file) - 1 });
+    } else said = await voiceSend('file', n, { name }, file);
     if (!said.ok) throw new Error(said.error);
   }
-  return postJSON('/api/voice/import/look', { n });
+  return voicePost('look', { n });
 });
+// A request to the server's import, asked again where the connection itself came to nothing: with very many just before it Windows turns
+// a new one down now and then, and the server never hears of it (4 of 1,600 within half a minute, measured 2026-12-23).
+async function voiceAsk(send) {
+  for (let k = 0; ; k++) {
+    try { return await send(); } catch (e) { if (k === 3 || !(e instanceof TypeError)) throw e; await new Promise((ok) => { setTimeout(ok, 100 * 3 ** k); }); }
+  }
+}
+const voicePost = (what, body = {}) => voiceAsk(() => postJSON(`/api/voice/import/${what}`, body));
+// Bytes: a file, a part or a picture.
+const voiceSend = (what, n, more, body) => voiceAsk(async () => (await fetch(`/api/voice/import/${what}?${new URLSearchParams({ n, ...more })}`,
+  { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body })).json());
+const voiceImportUrl = (r) => `/api/voice/import/sound?n=${vimp.n}&i=${r.i}`;
+const voiceFrom = (r) => (r.held == null ? voiceImportUrl(r) : vimp.files[r.held]);
+const voiceBase = (r) => r.name.slice(r.name.lastIndexOf('/') + 1);
 
-// Every file opened, three at a time: whether it plays, and what it is like.
 async function voiceImportRead(look, turn) {
-  Object.assign(vimp, { look, n: look.n, rows: look.items.map((it) => ({ ...it, take: !!(it.id && it.sure), read: null, bad: false })) });
+  Object.assign(vimp, { look, n: look.n, all: false,
+                        rows: look.items.map((it) => ({ ...it, take: !!(it.id && it.sure), read: null, bad: '', found: [], part: null })) });
   vimp.cuts.clear();
-  if (vimp.one && vimp.rows.length) vimp.rows = vimp.rows.slice(0, 1).map((r) => ({ ...r, id: vimp.one, sure: true, take: true, span: null }));
-  Object.assign(vimp, { step: 'reading', at: 0, what: 'Opening each file' });
-  voiceImportDraw();
-  const rows = vimp.rows.slice(), part = new Map();
-  let next = 0, done = 0;
-  const worker = async () => {
-    while (next < rows.length && turn === vimp.turn) {
-      const r = rows[next++];
-      try {
-        r.read = await voiceRead(voiceImportUrl(r), r.size, r.name, (share) => { part.set(r.i, share); voiceImportAt((done + [...part.values()].reduce((a, b) => a + b, 0)) / rows.length); });
-      } catch (e) { r.bad = true; r.take = false; }          // (and it cannot be ticked)
-      part.delete(r.i);
-      done++;
-      voiceImportAt(done / rows.length);
-    }
-  };
-  await Promise.all([worker(), worker(), worker()]);
-  if (turn !== vimp.turn) return;
-  for (const r of rows) voiceImportCut(r);
+  vimp.words.clear();
+  if (vimp.one) vimp.rows = vimp.rows.slice(0, 1);
+  voiceImportStep(vimp.rows.length > 1 ? 'Opening each file' : 'Listening to it', vimp.rows.length);
+  await voiceEach(turn, vimp.rows, async (r, onPart) => {
+    try { r.read = await voiceRead(r, onPart); } catch (e) { r.bad = e.say ? e.message : 'This file cannot be played here.'; r.take = false; }
+  });
+  voiceImportStep('Telling the memories by their sound');
+  await voiceImportMatch(turn);
+  voiceImportSort();
+  await voiceImportTitles(turn);
+  voiceImportOnce();
+  await voiceImportWords(turn, vimp.rows);
+  voiceImportLacks();
   voiceImportHeard();
   if (vimp.one) {
-    const r = vimp.rows[0];
-    if (r && !r.bad) { await voiceImportKeep(); return; }
-    Object.assign(vimp, { step: 'choose', note: r ? `${voiceBase(r)} cannot be played here.` : look.words.length ? 'That is a text: add it under Sound files, beside the sounds.' : 'That is no sound file the app can play.' });
-    voiceImportDraw();
-    return;
+    const r = vimp.rows[0], note = !r ? (look.words.length ? 'That is a text: add it under Sound files, beside the sounds.' : 'That is no sound or video the app can play.')
+      : r.bad ? `${voiceBase(r)}: ${r.bad}` : r.other ? `That sounds like ${voiceNo(voice.byId.get(r.other))}, not this one. Add it under Sound files, which tells them apart.` : '';
+    if (!note && !r.lacks && !voiceImportLooks().length) { await voiceImportKeep(); return; }
+    if (note) { Object.assign(vimp, { step: 'choose', note }); voiceImportDraw(); return; }
   }
   vimp.step = 'review';
   voiceImportDraw();
 }
-// What came of it, for the app's log: a report of a player's tells by it why a recording was not cut. Numbers, no file's name.
-function voiceImportHeard() {
-  const long = [...vimp.cuts.values()].map((c) => ({ secs: Math.round(c.r.read.long) || 0, talk: c.talk, silent: c.silent, parts: c.parts ? c.parts.length : 0, twice: c.twice }));
-  postJSON('/api/voice/import/heard', { files: vimp.rows.length, sure: vimp.rows.filter((r) => r.id && r.sure).length, broken: vimp.rows.filter((r) => r.bad).length, long }).catch(() => null);
-}
-const voiceImportUrl = (r, bytes) => `/api/voice/import/sound?n=${vimp.n}&i=${r.i}${bytes ? `&from=${bytes[0]}&to=${bytes[1]}` : ''}`;
-const voiceBase = (r) => r.name.slice(r.name.lastIndexOf('/') + 1);
-
-// A recording of many: one whose name says so ("Zelda 1-10"), or a long one that is no single memory. Tried against what it may
-// be: the memories its name says, else all of a narrator, or all there are.
+// Opens a file, to see whether it plays and what it is like: {long, levels, and for one that is taken apart (voiceMediaOpen) media: true, film, shows}. A
+// short sound is read whole, by the window itself.
 const VOICE_LONG = 6 * 60;
-function voiceImportCut(r) {
-  if (r.bad || !r.read || (!r.span && (r.read.long < VOICE_LONG || r.sure))) return;
-  const sets = r.span ? [voice.list.filter((v) => v.who === r.who && v.no >= r.span[0] && v.no <= r.span[1])]
-    : r.who ? [voice.list.filter((v) => v.who === r.who)] : [...Object.keys(VOICE_WHO).map((who) => voice.list.filter((v) => v.who === who)), voiceInOrder()];
-  const cut = { r, sets, parts: null, twice: 0, talk: 0, silent: 0, ids: [], on: false };
+async function voiceRead(r, onPart) {
+  // (the window's player gives up where a connection comes to nothing (voiceAsk), as if it could not play the file: it is asked twice)
+  const lasts = () => voiceLasts(voiceImportUrl(r));
+  if (!r.film && r.held == null && await lasts().catch(lasts) <= VOICE_LONG) {
+    const got = await voiceDecode(await voiceAsk(async () => (await fetch(voiceImportUrl(r))).arrayBuffer()));
+    return { long: got.long, levels: voiceLevels(got.pcm, got.rate) };
+  }
+  const m = await voiceMediaOpen(voiceFrom(r));
+  try { return { long: m.long, levels: await m.levels(onPart), media: true, film: m.film, shows: m.shows }; } finally { m.close(); }
+}
+// What came of it, for the app's log: a report of a player's tells by it why a memory was not found. Numbers and kinds, no file's name.
+function voiceImportHeard() {
+  const long = [...vimp.cuts.values()].map((c) => ({ secs: Math.round(c.r.read.long) || 0, film: c.r.read.film ? 1 : 0, shows: c.r.read.shows || '', lang: c.r.lang || '', by: c.by,
+                                                     talk: c.talk, silent: c.silent, parts: c.parts ? c.parts.length : 0, twice: c.twice }));
+  const words = [...vimp.words.values()], lacks = [...vimp.rows, ...[...vimp.cuts.values()].flatMap((c) => c.parts || [])].filter((x) => x.lacks).length;
+  postJSON('/api/voice/import/heard', { files: vimp.rows.length, sure: vimp.rows.filter((r) => r.id && r.sure).length, sound: vimp.rows.filter((r) => r.how === 'sound').length,
+                                        broken: vimp.rows.filter((r) => r.bad).length, reads: vimp.look.reads ? 1 : 0, words: words.length, exact: words.filter((w) => w.exact).length, lacks, long }).catch(() => null);
+}
+
+// ---- which memories they are: by their sound, else by a film's pictures, else by a file's name, or a recording's pauses
+
+// Which memories the sounds hold, asked in rounds of so many levels (two hours of sound, three seconds of work).
+const VOICE_ROUND = 360000;
+async function voiceImportMatch(turn) {
+  const rounds = [];
+  let size = Infinity;
+  for (const r of vimp.rows.filter((x) => x.read)) {
+    if (size + r.read.levels.length > VOICE_ROUND) { rounds.push([]); size = 0; }
+    rounds.at(-1).push(r);
+    size += r.read.levels.length;
+  }
+  await voiceEach(turn, rounds, async (some) => {
+    const got = await voicePost('match', { n: vimp.n, levels: Object.fromEntries(some.map((r) => [r.i, voiceLevelText(r.read.levels)])) });
+    if (!got.ok) throw new Error(got.error);
+    for (const r of some) r.found = got.found[r.i] || [];
+  }, 1);
+}
+// The parts of a sound its places (voicematch.find) are: a little of the silence before and after goes with each, up to half of what is
+// between two. A memory that is in it more than once is taken where it is most like.
+function voicePlaces(found, long) {
+  const all = found.map((f, k) => {
+    const last = k + 1 === found.length, before = Math.max(0, f.from - (k ? found[k - 1].to : 0)), after = Math.max(0, (last ? long : found[k + 1].from) - f.to);
+    return { id: f.id, like: f.like, sure: f.sure, take: f.sure, from: f.from - Math.min(VOICE_SIDE[0], k ? before / 2 : before), to: f.to + Math.min(VOICE_SIDE[1], last ? after : after / 2) };
+  });
+  return all.filter((p) => !all.some((o) => o.id === p.id && (o.like > p.like || (o.like === p.like && o.from < p.from))));
+}
+// Each file is one memory, or holds many (a cut): one whose name says so ("Zelda 1-10"), in which more than one was found, or a long
+// one that is no single memory by its name. What a sound surely is goes before what its name says, and that before what it only perhaps is.
+const VOICE_MORE = 10;                 // seconds
+function voiceImportSort() {
+  for (const r of vimp.rows) {
+    if (r.bad) continue;
+    const places = voicePlaces(r.found, r.read.long), sure = places.filter((x) => x.sure), whole = voiceWhole(r), p = places.find((x) => x.id === r.id) || places[0];
+    // (a sound file stays as it is, but where much more than the memory is in it, or another one)
+    const part = (x) => (whole || sure.some((o) => o !== x) || r.read.long > x.to - x.from + VOICE_MORE ? x : null);
+    if (vimp.one) {
+      const own = places.find((x) => x.id === vimp.one);
+      Object.assign(r, { id: vimp.one, sure: true, take: true, note: '', other: !own && sure.length ? sure[0].id : null, part: own ? part(own) : whole });
+    } else if (r.span || (places.length > 1 && (sure.length || !r.sure)) || (r.read.long >= VOICE_LONG && !r.sure)) voiceImportCut(r, places);
+    else {
+      r.part = whole;
+      if (!r.id && r.twice) Object.assign(r, { id: r.twice, note: '' });          // (by its name; which of the two has it: voiceImportOnce)
+      if (!p || (!p.sure && r.id && r.id !== p.id)) continue;
+      const named = r.id && r.sure && r.id !== p.id ? `Its name says ${voiceNo(voice.byId.get(r.id))}, but this is what it sounds like.` : '';
+      Object.assign(r, { sure: p.sure || r.id === p.id, id: p.id, how: 'sound', like: p.like, note: named, part: part(p) });
+      r.take = r.sure;
+    }
+  }
+}
+// All of a file, as a part of it: for one that is taken apart whatever is in it. (Another is copied as it is.)
+const voiceWhole = (r) => (r.read.media ? { from: 0, to: r.read.long } : null);
+const voiceSure = (c) => ((c && c.parts) || []).filter((p) => p.sure);
+// One file for each memory: the one that surely sounds like it, else the one whose name is sure, else one with its words.
+function voiceImportOnce() {
+  const has = new Map(), rank = (r) => [r.how === 'sound' && r.sure ? 0 : r.sure ? 1 : 2, r.text ? 0 : 1, -(r.like || 0), r.i];
+  const by = (p, q) => { const a = rank(p), b = rank(q), k = a.findIndex((x, j) => x !== b[j]); return k < 0 ? 0 : a[k] - b[k]; };
+  for (const r of vimp.rows.filter((x) => x.id && !x.bad).sort(by)) {
+    if (!has.has(r.id)) has.set(r.id, r);
+    else Object.assign(r, { id: null, sure: false, take: false, how: '', note: `The same memory as ${voiceBase(has.get(r.id))}` });
+  }
+}
+function voiceImportCut(r, places, twice = r.found.length - places.length) {
+  const cut = { r, by: '', parts: null, sets: [], twice: 0, talk: 0, silent: 0, on: false };
   vimp.cuts.set(r.i, cut);
   r.id = null;
   r.take = false;
-  if (!r.read.levels) return;
-  const levels = r.read.levels, talk = voiceTalk(levels), silent = voiceSilent(levels, talk);
-  Object.assign(cut, { talk: talk.length, silent: silent.slice(1, -1).filter(([a, b]) => b - a >= VOICE_HUSH).length });
+  if (places.length) Object.assign(cut, { by: 'sound', parts: places, twice, on: true });
+}
+// A recording in which no memory was surely known by its sound (one in another language, for which the app has no prints) is tried against what
+// it may be: the memories its name says, else all of a narrator, or all there are.
+function voiceCutByPauses(cut) {
+  const r = cut.r, levels = r.read.levels, talk = voiceTalk(levels), silent = voiceSilent(levels, talk);
+  const sets = r.span ? [voice.list.filter((v) => v.who === r.who && v.no >= r.span[0] && v.no <= r.span[1])]
+    : r.who ? [voice.list.filter((v) => v.who === r.who)] : [...Object.keys(VOICE_WHO).map((who) => voice.list.filter((v) => v.who === who)), voiceInOrder()];
+  Object.assign(cut, { sets, talk: talk.length, silent: silent.slice(1, -1).filter(([a, b]) => b - a >= VOICE_HUSH).length });
   // (by what is wholly silent first: where a recording has that between its memories, it says more than how long the pauses are)
   for (const by of [silent, null]) {
     const fit = sets.map((set) => ({ set, ...voiceParts(levels, talk, set.length, by) })).filter((f) => f.parts);
-    if (fit.length === 1) Object.assign(cut, { parts: fit[0].parts, twice: fit[0].twice, ids: fit[0].set.map((v) => v.id) });
+    if (fit.length === 1) Object.assign(cut, { by: 'pauses', parts: fit[0].parts.map(([from, to], k) => ({ id: fit[0].set[k].id, from, to, sure: true, take: true })), twice: fit[0].twice, on: false });
     if (fit.length) return;              // (more than one way it could fall: which one is not for the app to say)
   }
 }
 const voiceInOrder = () => Object.keys(VOICE_WHO).flatMap((who) => voice.list.filter((v) => v.who === who));
 
-// What is to be kept: the rows ticked, and the recordings to be cut. One sound for each memory: a file of its own goes before
-// its part of a recording, and that of the first recording before another's.
-function voiceImportTake() {
-  const out = [], has = new Set();
-  const like = (levels, long) => ({ long, ...(levels && levels.length ? { shape: voiceShapeOf(levels), talk: voiceTalk(levels).slice(0, 2000) } : {}) });
-  for (const r of vimp.rows) if (r.take && r.id) { has.add(r.id); out.push({ i: r.i, id: r.id, ...like(r.read.levels, r.read.long) }); }
-  for (const c of vimp.cuts.values()) {
-    if (!c.on) continue;
-    c.parts.forEach(([a, b], k) => {
-      if (has.has(c.ids[k])) return;
-      has.add(c.ids[k]);
-      const levels = c.r.read.levels.slice(Math.round(a / VOICE_STEP), Math.round(b / VOICE_STEP));
-      out.push({ i: c.r.i, id: c.ids[k], from: a, to: b, ...(c.r.read.times ? { bytes: voiceBytes(c.r.read.times, a, b) } : {}), ...like(levels, b - a) });
+// A film shows a memory's title while it is told: that says which one it is where its sound does not (in another language), and in
+// which language the words are. Where a film holds many, its pictures are looked at wherever someone speaks and no memory was found
+// (voiceTitled).
+const VOICE_READERS = 4, VOICE_TASTE = 40, VOICE_BREATH_MOST = 1.6, VOICE_REST = 2;
+async function voiceImportTitles(turn) {
+  const films = vimp.rows.filter((r) => r.read && r.read.film && vimp.look.reads);
+  const jobs = films.map((r) => ({ r, c: vimp.cuts.get(r.i) })).map((j) => ({ ...j, rests: j.c ? voiceRests(j.r, voiceSure(j.c)) : [] }));
+  if (jobs.length) voiceImportStep('Looking for the memories’ titles in the pictures', jobs.length);
+  await voiceEachOpen(turn, jobs, async (m, { r, c, rests }) => {
+    const said = new Map();
+    const title = async (t) => {
+      const pic = await m.picture(t);
+      if (!pic || turn !== vimp.turn) return;
+      const g = voiceGrey(pic), got = await voiceSend('title', vimp.n, { w: g.width, h: g.height }, g.bytes);
+      if (got.ok && got.id) said.set(t, got);
+    };
+    // (a moment whose picture is damaged says nothing: the others do)
+    const all = async (times) => { const left = times.slice(); await Promise.all(Array.from({ length: VOICE_READERS }, async () => { while (left.length && turn === vimp.turn) await title(left.shift()).catch(() => null); })); };
+    if (c) await voiceTitlesIn(m, r, c, rests, said, all); else await voiceTitleOf(turn, m, r, said, all);
+  }, 1);
+  for (const c of vimp.cuts.values()) if (!voiceSure(c).length && !c.sets.length) voiceCutByPauses(c);
+}
+// A film of one memory: the title in it, and what is said while that is up (what comes before and after is the app's own page); with
+// more than one title in it, it holds as many memories. Where its sound says which it is, a title tells the language of its words, and
+// what else is told in the film.
+async function voiceTitleOf(turn, m, r, said, all) {
+  if (vimp.one ? r.part.id : r.how === 'sound' && r.sure) {
+    for (const t of voiceMiddleFirst(await m.moments(r.part.from, r.part.to, 4))) if (!said.size) await all([t]);
+    r.lang = voiceMost([...said.values()].map((x) => x.lang));
+    const own = r.part, rests = vimp.one ? [] : voiceRests(r, [own]), more = rests.length ? (await voiceTitled(m, r, rests, said, all, [own])).filter((x) => x.id !== own.id) : [];
+    if (more.length && turn === vimp.turn) voiceImportCut(r, [own, ...more].sort((x, y) => x.from - y.from), 0);
+    return;
+  }
+  const parts = await voiceTitled(m, r, voiceRests(r, []), said, all), p = parts.find((x) => x.id === vimp.one) || parts[0];
+  if (!p || turn !== vimp.turn) return;
+  if (parts.length > 1 && !vimp.one) { voiceImportCut(r, voicePlaces(r.found, r.read.long)); voiceFilmHolds(vimp.cuts.get(r.i), [], parts); return; }
+  r.part = p;
+  if (vimp.one) r.other = p.id === vimp.one ? null : r.other || p.id;
+  else Object.assign(r, { note: r.id && r.sure && r.id !== p.id ? `Its name says ${voiceNo(voice.byId.get(r.id))}, but this is the title in it.` : '', id: p.id, how: 'picture', sure: true, take: true });
+}
+// A film of many.
+async function voiceTitlesIn(m, r, c, rests, said, all) {
+  // (in the parts found by their sound: what language their words are in, by a few of them)
+  const known = voiceSure(c);
+  await all(known.filter((p, k, list) => k % Math.ceil(list.length / 5) === 0).map((p) => (p.from + p.to) / 2));
+  r.lang = voiceMost([...said.values()].map((x) => x.lang));
+  const found = await voiceTitled(m, r, rests, said, all, known);
+  if (found.length) voiceFilmHolds(c, known, found);
+}
+// All that a film tells: the memories known by their sound, those whose title was read, and what only perhaps sounds like one, where no
+// title says otherwise (there, or of the same memory somewhere else).
+function voiceFilmHolds(c, known, found) {
+  const perhaps = (c.parts || []).filter((p) => !p.sure && !found.some((q) => q.id === p.id || Math.min(p.to, q.to) - Math.max(p.from, q.from) > 1));
+  Object.assign(c, { by: known.length ? 'sound' : 'picture', on: true, parts: [...known, ...found.filter((p) => !known.some((q) => q.id === p.id)), ...perhaps].sort((p, q) => p.from - q.from) });
+}
+// The parts its titles tell of (voiceRuns, voiceByPlace) in what is left of a film between those known already, and the language of
+// these where nothing has said it yet. Of each block one picture is looked at first, or two, where two memories have room in it (all of
+// one longer than VOICE_BLOCK), then all the others where one of these shows no title. VOICE_TASTE of them, spread over it all, come
+// before: without a title in any, the film shows none. (The recording of all 240, 84 minutes, told by its titles alone, 2026-12-23: 234
+// by their titles, 6 by their place; 239 cut where they are by their sound, and one, which dies away slowly, 0.6 s short; 466 pictures,
+// the whole film in 24 to 29 s. With a hiss over it all, in which nothing is silent: 234 found, 227 cut right; 1,367 pictures, 76 s.)
+const VOICE_BLOCK = 50, VOICE_TWO = 18;                // seconds: the longest memory is 36 long in English, and the two shortest are 9 and 11
+// The title of the memory before is up still as the next one begins: a tenth of a second later in 8 of 79 looked at, 0.6 s later in none.
+const VOICE_LINGERS = 0.6;
+async function voiceTitled(m, r, rests, said, all, known = []) {
+  said.clear();
+  const levels = r.read.levels, talk = voiceTalk(levels), silent = voiceSilent(levels, talk), blocks = voiceBlocks(talk, silent, rests);
+  const at = await Promise.all(blocks.map(([a, b]) => m.moments(a + VOICE_LINGERS, b, Infinity))), times = at.flat();
+  // What of each block is looked at first: a picture near its middle; where two memories have room in it, one near each end, as two between
+  // which nothing is ever wholly silent are one block. (Its last moment is not one of the film's key frames, and takes longer to get.)
+  const near = at.map((t, k) => {
+    const [a, b] = blocks[k];
+    return b - a > VOICE_BLOCK ? t : b - a <= VOICE_TWO || t.length < 3 ? [t[(t.length - 1) >> 1]] : [t[0], t.at(b - t.at(-2) < VOICE_TWO / 2 ? -2 : -1)];
+  });
+  const first = near.flat(), others = times.filter((t) => !first.includes(t));
+  const looked = new Set(), look = (list) => { const left = list.filter((t) => !looked.has(t)); left.forEach((t) => looked.add(t)); return all(left); };
+  const some = (list, most) => list.filter((t, k) => k % Math.ceil(list.length / most) === 0);       // (at most so many of it, spread over it)
+  const told = () => [...said.keys()].sort((a, b) => a - b).map((t) => ({ t, id: said.get(t).id }));
+  await look(some(first, VOICE_TASTE));
+  if (!said.size && first.length < VOICE_TASTE) await look(some(others, VOICE_TASTE - first.length));
+  if (said.size) {
+    await look(first);
+    await look(at.filter((list, k) => near[k].some((t) => !said.has(t))).flat());
+    // Where one title follows another in a block, one of the pauses between the two is where the one memory ends: the picture after a
+    // pause says whether the next has begun, so the middle one of those left is looked at, until there is one left.
+    for (let more = [0]; more.length;) {
+      const seen = told();
+      more = seen.slice(1).flatMap((q, k) => {
+        const p = seen[k];
+        if (q.id === p.id || !blocks.some(([a, b]) => p.t >= a && q.t <= b)) return [];
+        const left = voiceBetween(talk, p.t, q.t).slice(0, -1).map(([, y]) => y + VOICE_LINGERS + 0.1).filter((t) => !looked.has(t));
+        return left.length ? [left[left.length >> 1]] : [];
+      });
+      await look(more);
+    }
+  }
+  r.lang = r.lang || voiceMost([...said.values()].map((x) => x.lang));
+  const parts = voiceRuns(told(), talk, blocks);
+  return [...parts, ...voiceByPlace(blocks.filter((b, k) => !at[k].some((t) => said.has(t))), [...known, ...parts])]
+    .map((p) => ({ ...p, to: Math.min(r.read.long, p.to) })).sort((p, q) => p.from - q.from);
+}
+// What is said in these stretches, in blocks, [from, to]: all that has no silence in it. Between two memories there is nothing at all,
+// while a pause inside one keeps a trace of its sound (voiceSilent), so that a block is one memory. (A recording that is never silent, as
+// one made with a microphone, is one block.)
+const voiceBlocks = (talk, silent, rests) => rests.flatMap(([a, b]) => {
+  const out = [];
+  talk.forEach(([x, y], k) => {
+    if (y <= a - 0.1 || x >= b + 0.1) return;
+    if (out.length && silent[k][1] - silent[k][0] < VOICE_HUSH) out.at(-1)[1] = y; else out.push([x, y]);
+  });
+  return out.filter(([x, y]) => y - x >= VOICE_PART_LEAST);
+});
+// Blocks in which no title could be read, between two memories that would follow each other but for just as many: these are the ones
+// between them, by their place alone, which is for the player to hear. (Windows reads no circled digits: six titles of Kohga's differ by
+// one.)
+function voiceByPlace(blocks, parts) {
+  const order = voiceInOrder().map((v) => v.id), all = parts.slice().sort((p, q) => p.from - q.from);
+  return all.slice(1).flatMap((q, k) => {
+    const p = all[k], from = order.indexOf(p.id) + 1, left = blocks.filter(([a, b]) => a >= p.to - VOICE_SIDE[1] && b <= q.from + VOICE_SIDE[0]);
+    if (!left.length || order.indexOf(q.id) - from !== left.length) return [];
+    return left.map(([a, b], j) => ({ id: order[from + j], by: 'place', sure: false, take: true, from: Math.max(0, a - VOICE_SIDE[0]), to: b + VOICE_SIDE[1] })).filter((x) => !parts.some((o) => o.id === x.id));
+  });
+}
+const voiceMost = (list) => list.slice().sort((a, b) => list.filter((x) => x === b).length - list.filter((x) => x === a).length)[0] || '';
+// The middle one first, then the last and the first: a text that fits the screen is up in the middle of its memory, and the start and
+// the end of a longer one at the two others.
+function voiceMiddleFirst(times) {
+  const n = times.length;
+  return [...new Set([n >> 1, n - 1, 0, ...times.keys()])].filter((k) => k >= 0 && k < n).map((k) => times[k]);
+}
+// The stretches of a recording between the parts found in it, [from, to], where someone speaks for VOICE_REST seconds or more.
+function voiceRests(r, parts) {
+  const talk = voiceTalk(r.read.levels), out = [];
+  let from = 0;
+  for (const p of [...parts, { from: r.read.long, to: r.read.long }]) {
+    const said = talk.filter(([a, b]) => a >= from - 0.1 && b <= p.from + 0.1);
+    if (said.reduce((sum, [a, b]) => sum + b - a, 0) >= VOICE_REST) out.push([said[0][0], said.at(-1)[1]]);
+    from = p.to;
+  }
+  return out;
+}
+// The pauses at which one memory may end and the next begin, where the title of the one was up last at p and that of the other first at q.
+// (It changes within the pause, or a little after it: VOICE_LINGERS.)
+const voiceBetween = (talk, p, q) => talk.slice(1).map(([x], k) => [talk[k][1], x]).filter(([x, y]) => y > p - VOICE_LINGERS && x < q);
+// The parts of a film its titles tell of, in each of these blocks. seen: [{t, id}], the moments a title was seen at, in their order. Between
+// two memories in one block it is cut at the longest pause; before the first and after the last title of each it goes on as far as someone
+// speaks without a longer pause than there is inside a memory (VOICE_BREATH_MOST; the longest measured is 1.56 s: voicemedia.js
+// voiceSilent). A memory that is told more than once is taken where it is told longest: it may have been stopped and begun anew.
+function voiceRuns(seen, talk, blocks) {
+  const out = [];
+  for (const [a, b] of blocks) {
+    const runs = [];
+    for (const s of seen.filter(({ t }) => t >= a && t <= b)) { if (runs.length && runs.at(-1).id === s.id) runs.at(-1).to = s.t; else runs.push({ id: s.id, from: s.t, to: s.t }); }
+    const said = talk.filter(([x, y]) => y > a - 0.1 && x < b + 0.1);
+    const between = (p, q) => {
+      const cut = voiceBetween(said, p.to, q.from).sort((u, v) => v[1] - v[0] - (u[1] - u[0]))[0];
+      return cut ? (cut[0] + cut[1]) / 2 : (p.to + q.from) / 2;
+    };
+    runs.forEach((run, k) => {
+      const from = k ? between(runs[k - 1], run) : -Infinity, to = k + 1 < runs.length ? between(run, runs[k + 1]) : Infinity;
+      const mine = said.filter(([x, y]) => (x + y) / 2 > from && (x + y) / 2 < to);
+      let i = mine.findIndex(([, y]) => y >= run.from), j = mine.findLastIndex(([x]) => x <= run.to);
+      if (i < 0) i = mine.length - 1;
+      if (j < i) j = i;
+      if (i < 0) return;
+      while (i > 0 && mine[i][0] - mine[i - 1][1] <= VOICE_BREATH_MOST) i--;
+      while (j + 1 < mine.length && mine[j + 1][0] - mine[j][1] <= VOICE_BREATH_MOST) j++;
+      const p = { id: run.id, by: 'picture', sure: true, take: true, from: Math.max(0, mine[i][0] - VOICE_SIDE[0]), to: mine[j][1] + VOICE_SIDE[1] }, same = out.findIndex((o) => o.id === p.id);
+      if (p.to - p.from < VOICE_PART_LEAST) return;
+      if (same < 0) out.push(p); else if (out[same].to - out[same].from < p.to - p.from) out[same] = p;
     });
   }
   return out;
 }
-async function voiceImportKeep() {
-  const take = voiceImportTake(), turn = ++vimp.turn, one = vimp.one;
-  Object.assign(vimp, { step: 'reading', at: 1, what: 'Copying them into the app' });
-  voiceImportDraw();
-  let res;
-  try { res = await postJSON('/api/voice/import/keep', { n: vimp.n, take }); } catch (e) { res = { ok: false, error: 'the app could not reach its server' }; }
+
+// ---- their words: off a film's pictures, or from the texts that came with the sounds
+
+// vimp.words: memory -> {text, exact: whether these are its own words (null: that cannot be told), and off a film r, at: the moment of
+// the last picture that showed them, times: those there are, box: where in it they stood; typed: what the player is writing}.
+async function voiceImportWords(turn, rows) {
+  const jobs = [], lots = [[]];
+  for (const r of rows.filter((x) => x.read && !x.bad)) {
+    // (what says that a memory is the right one: the file, or its part of a recording)
+    const c = vimp.cuts.get(r.i), parts = c ? (c.parts || []).map((p) => ({ id: p.id, p, own: p })) : r.id ? [{ id: r.id, p: r.part, own: r }] : [];
+    if (r.read.film && vimp.look.reads && !(c && c.by === 'pauses')) for (const x of parts) jobs.push({ r, ...x });
+    // (those with a text, and those whose words are in the app already: the server knows whether these still hold)
+    const told = parts.filter(({ id }) => r.text || voice.byId.get(id).words);
+    if (!told.length) continue;
+    // (the lines of a recording's text are shared out among all its parts: they are looked at together)
+    if (lots.at(-1).length >= (c ? 1 : VOICE_LOT)) lots.push([]);
+    lots.at(-1).push(...told.map(({ id, p }) => ({ i: r.i, id, ...(p ? { from: p.from, to: p.to } : {}) })));
+  }
+  if (jobs.length) {
+    voiceImportStepIf(turn, 'Reading the words off the pictures', jobs.length);
+    await voiceEachOpen(turn, jobs, (m, j) => voiceImportWordsOf(turn, m, j), VOICE_READERS);
+  }
+  // (in small lots, to show how far it is; the words that came by themselves are looked at with each)
+  if (lots.flat().length || vimp.look.words.length) {
+    voiceImportStepIf(turn, 'Checking the words');
+    const all = new Set(lots.flat().map((x) => x.id));
+    await voiceEach(turn, lots, async (lot) => {
+      const got = await voicePost('check', { n: vimp.n, rows: lot });
+      if (!got.ok) throw new Error(got.error);
+      // (what came by itself for a memory of another lot is looked at together with what that one has)
+      for (const [id, w] of Object.entries(got.words)) if (!all.has(id) || lot.some((x) => x.id === id)) vimp.words.set(id, { ...vimp.words.get(id), ...w });
+    }, 1);
+  }
+}
+const VOICE_LOT = 40;                  // texts in a lot: a second's work
+// (while the list is up, words are read anew for one file: the list stays)
+const voiceImportStepIf = (turn, what, of) => { if (vimp.step !== 'review') voiceImportStep(what, of); };
+async function voiceImportWordsOf(turn, m, { r, id, p, own }) {
+  const lang = r.lang || 'en', times = await m.moments(p.from, p.to), order = voiceMiddleFirst(times);
+  const w = { text: '', exact: lang === 'en' ? false : null, r, times, at: order[0], box: null };
   if (turn !== vimp.turn) return;
-  if (!res.ok) { Object.assign(vimp, { step: one ? 'choose' : 'review', note: `Not added: ${res.error}` }); voiceImportDraw(); return; }
+  vimp.words.set(id, w);
+  let still = 0;
+  for (let k = 0; k < order.length && turn === vimp.turn; k++) {
+    try {
+      const pic = await m.picture(order[k]);
+      if (!pic) continue;
+      const g = voiceGrey(pic), got = await voiceSend('picture', vimp.n, { id, w: g.width, h: g.height, lang, ...(k + 1 === order.length ? { last: 1 } : {}) }, g.bytes);
+      if (!got.ok) throw new Error(got.error);
+      Object.assign(w, { text: got.text, exact: got.coded ? got.exact : null, ...(got.box ? { box: got.box, at: order[k] } : {}) });
+      // (nothing says when a text in another language is whole: it is when the last pictures showed nothing more of it)
+      still = got.more ? 0 : still + 1;
+      if (got.exact || (!got.coded && k >= 2 && still >= 2)) break;
+    } catch (e) { w.wrong = String(e.message || e); }
+  }
+  if (w.exact && !own.sure) Object.assign(own, { sure: true, take: true, note: '' });           // (its sound was not quite like it, but these are its words)
+}
+
+// Sounds of which a piece is missing: the recording began too late or ended too early, or the memory was stopped while it was told. How
+// long each is in English the app knows (vimp.look.longs), so that one known by its sound can be measured, and one known by its title in a
+// recording whose others are known by their sound (the title's language says nothing: the game has one for its texts and one for its
+// voices). Its place in the sound must not reach over an end of the file by more than VOICE_GONE[0] seconds, and what is said there be no
+// more than VOICE_GONE[1] shorter. (Of 600 whole ones, 360 made bad on purpose among them, the shortest was 1.0 short, 2026-12-23. With one
+// second missing, 93 of the 240 still sound surely like themselves.) One that would take the place of a sound that is there is not ticked.
+const VOICE_GONE = [0.5, 1.2];
+function voiceImportLacks() {
+  for (const r of vimp.rows.filter((x) => x.read && !x.bad)) {
+    const c = vimp.cuts.get(r.i), talk = voiceTalk(r.read.levels), english = voiceSure(c).some((p) => !p.by);
+    for (const own of (c ? c.by !== 'pauses' && c.parts || [] : [r]).filter((x) => x.id && x.sure)) {
+      const p = c ? own : r.part || { from: 0, to: r.read.long }, long = vimp.look.longs[own.id], at = r.found.find((f) => f.id === own.id && f.to > p.from && f.from < p.to);
+      if (!long || !(at || english)) continue;
+      const said = talk.filter(([a, b]) => b > p.from && a < p.to), heard = said.length ? Math.min(said.at(-1)[1], p.to) - Math.max(said[0][0], p.from) : 0;
+      if (long - heard <= VOICE_GONE[1] && !(at && long - (at.to - at.from) > VOICE_GONE[0])) continue;
+      Object.assign(own, { lacks: true, take: own.take && !voice.byId.get(own.id).sound });
+      if (!c) r.note = [r.note, 'A piece of it seems to be missing.'].filter(Boolean).join(' ');
+    }
+  }
+}
+
+// ---- what is kept
+
+// What is to be kept, {memory: {r: the file, p: the part of it, null for all of it}}: the files ticked, and the parts of the recordings
+// that are to be cut. One sound for each memory: the file the player said it is; a whole one before one of which a piece is missing, and one
+// that is very like it (VOICE_LIKE) before another; else a file of its own before its part of a recording, and that of the first recording
+// before another's.
+const VOICE_LIKE = 0.9;
+function voiceImportTaken() {
+  const out = new Map();
+  const has = (id, r, p, { hand, lacks, like }) => { const rank = hand ? -1 : (lacks ? 2 : 0) + (like >= VOICE_LIKE ? 0 : 1); if (!out.has(id) || rank < out.get(id).rank) out.set(id, { r, p, rank }); };
+  for (const r of vimp.rows) if (r.take && r.id && !r.bad) has(r.id, r, r.part, r);
+  for (const c of vimp.cuts.values()) if (c.on && c.parts) for (const p of c.parts) if (p.take) has(p.id, c.r, p, p);
+  return out;
+}
+const voiceImportTake = () => [...voiceImportTaken()].map(([id, { r, p }]) => {
+  const levels = p ? r.read.levels.slice(Math.round(p.from / VOICE_STEP), Math.round(p.to / VOICE_STEP)) : r.read.levels;
+  return { i: r.i, id, long: p ? p.to - p.from : r.read.long, shape: voiceShapeOf(levels), talk: voiceTalk(levels).slice(0, 2000), ...(p ? { from: p.from, to: p.to } : {}) };
+});
+async function voiceImportKeep() {
+  const turn = ++vimp.turn, back = vimp.step === 'review' ? 'review' : 'choose', cut = [...voiceImportTaken()].filter(([, { p }]) => p).map(([id, { r, p }]) => ({ id, r, p }));
+  vimpAudio.pause();
+  voiceImportStep(cut.length ? 'Cutting them out and copying them into the app' : 'Copying them into the app', cut.length > 1 ? cut.length : 0);
+  let res;
+  try {
+    // (words the player has put right, and not had checked)
+    for (const id of voiceImportTaken().keys()) { const w = vimp.words.get(id); if (w && w.typed != null && w.typed !== w.text) await voiceLookTell(id, turn); }
+    await voiceEachOpen(turn, cut, async (m, { id, p }) => {
+      const got = await m.cut(p.from, p.to), said = await voiceSend('part', vimp.n, { id, end: m.ending }, got.bytes);
+      Object.assign(p, { from: got.from, to: got.to });          // (where the file really begins and ends: its loudness, which its words go by, is that stretch's)
+      if (!said.ok) throw new Error(said.error);
+    }, 3);
+    res = await voicePost('keep', { n: vimp.n, take: voiceImportTake() });
+  } catch (e) { res = { ok: false, error: e instanceof TypeError ? 'the app could not reach its server' : String(e.message || e) }; }
+  if (turn !== vimp.turn) return;
+  if (!res.ok) { Object.assign(vimp, { step: back, note: `Not added: ${res.error}` }); voiceImportDraw(); return; }
   await loadVoice();
   if (turn !== vimp.turn) return;
-  const said = [res.kept ? `${res.kept} sound${res.kept > 1 ? 's' : ''} added` : '', res.words ? `words for ${res.words}` : ''].filter(Boolean).join(', ');
+  const words = !res.words ? '' : res.exact === res.words ? `words for ${res.words}, right to the letter` : res.exact ? `words for ${res.words} (${res.exact} of them right to the letter)` : `words for ${res.words}`;
+  const said = [res.kept ? `${res.kept} sound${res.kept > 1 ? 's' : ''} added` : '', words].filter(Boolean).join(', ');
   voiceImportClose(said ? `${said[0].toUpperCase()}${said.slice(1)}.` : 'Nothing was added.');
 }
 
 // ---- the page
-
-function voiceImportAt(share) {
-  vimp.at = share;
-  const bar = document.querySelector('.vibar i');
-  if (bar) bar.style.width = `${Math.round(share * 100)}%`;
-}
 
 const voiceLabel = (v) => `${voiceNo(v)} · ${v.title}`;
 // How a memory is written on this page: its title only where the player may know it (voiceOpen), or asked to see them all.
 const voiceTold = (v) => (vimp.titles || voiceOpen(v) ? voiceLabel(v) : voiceNo(v));
 function voiceImportRender(body) {
   const one = vimp.one && voice.byId.get(vimp.one);
-  const head = `<div class="vihead"><button class="btn" data-vi="back">‹ Voice memories</button><b>${one ? `A sound for ${escapeHtml(voiceNo(one))}, “${escapeHtml(one.title)}”` : 'Your sound files'}</b></div>`;
+  const head = `<div class="vihead"><button class="btn" data-vi="back">‹ Voice memories</button><b>${one ? `A sound for ${escapeHtml(voiceNo(one))}, “${escapeHtml(one.title)}”` : 'Your recording or sound files'}</b></div>`;
   const note = vimp.note ? `<p class="vinote">${escapeHtml(vimp.note)}</p>` : '';
   if (vimp.step === 'reading' || vimp.step === 'dialog') {
-    body.innerHTML = `<div class="vm">${head}${vimp.step === 'dialog' ? '<p class="note">Choose them in the window Windows has opened (it may be behind this one).</p>'
-      : `<p class="note">${vimp.what}…</p><div class="vibar"><i style="width:${Math.round(vimp.at * 100)}%"></i></div>`}</div>`;
+    body.innerHTML = `<div class="vm">${head}${vimp.step === 'dialog' ? '<p class="note">Choose it in the window Windows has opened (it may be behind this one).</p>'
+      : `<p class="note">${escapeHtml(vimp.what)}… <span class="vicount">${voiceImportCount()}</span></p><div class="vibar"><i style="width:${Math.round(vimp.at * 100)}%"></i></div>`}</div>`;
     return;
   }
   body.innerHTML = `<div class="vm">${head}${note}${vimp.step === 'review' ? voiceReviewHtml() : voiceChooseHtml(one)}</div>`;
+  if (vimp.step === 'review') voiceLooksDraw();
 }
 
 function voiceChooseHtml(one) {
@@ -418,45 +608,125 @@ function voiceChooseHtml(one) {
     return `<div><img src="${voicePic(who, 'Icon')}" alt=""><b>${w.name}</b><span>${all.filter((v) => v.sound).length} of ${all.length}</span></div>`;
   }).join('');
   const any = voice.list.some((v) => v.sound);
-  return `<div class="vidrop"><b>${one ? 'Drop its file here' : 'Drop them here'}</b><span>${one ? '' : 'files, a folder or a zip'}</span>
+  return `<div class="vidrop"><b>${one ? 'Drop its file here' : 'Drop it here'}</b><span>${one ? 'a sound, or a video of it' : 'one video, sound files, a folder or a zip'}</span>
       <div><button class="btn gold" data-vi="files">Choose ${one ? 'the file' : 'files'}…</button>${one ? '' : '<button class="btn" data-vi="folder">Choose a folder…</button>'}</div></div>
-    ${one ? '' : `<p class="note">Each file is matched by what it is called: the narrator and number (“Zelda 67.mp3”, or “067” in a folder “Zelda”), or its title in any of the
-      game's languages. You see the list before anything is added, and can put a match right.</p>
-    <p class="note">A text beside a sound, with the same name, gives its words: .srt, .vtt or .lrc with their times, .txt without. One .txt with many of them works too, each under its title.</p>`}
-    <p class="note">MP3, M4A, AAC, OGG, Opus, WAV, FLAC and WebM play. ${one ? '' : 'One long recording of many memories works too, best as an MP3: it is cut at the pauses between them. '}They are copied into the app's own folder, so an update keeps them.</p>
+    ${one ? '' : `<p class="note"><b>One video is enough:</b> your own recording of the official app's screen while it tells your memories, one of them or all. Each is
+      known by its sound and cut out by itself, and its words are read off the picture and checked, letter by letter.</p>
+    <p class="note">Sounds work too: one long recording, or a file for each memory, whatever they are called. Those in another language than English go by their
+      names: the narrator and number (“Zelda 67.mp3”) or the title. A text beside a sound, with the same name, gives its words (.srt, .vtt, .lrc or .txt), and so does one .txt with many of them, each under its title.</p>`}
+    <p class="note">MP4, MOV, MKV, WebM, MP3, M4A, AAC, OGG, Opus, WAV and FLAC. Nothing leaves this computer; the sounds are copied into the app's own folder, so an update keeps them.</p>
     ${one ? '' : `<div class="vihave">${have}</div>`}
     ${any && !one ? `<div class="vmreset">${vimp.sure ? 'Take every sound and text out of the app? Your own files stay where they are. <a data-vi="removeyes">Yes, take them out</a> · <a data-vi="removeno">No</a>'
       : '<a data-vi="remove">Take all sounds out of the app</a>'}</div>` : ''}`;
 }
 
 function voiceReviewHtml() {
-  const L = vimp.look, rows = vimp.rows.filter((r) => !vimp.cuts.has(r.i));
-  const taken = voiceImportTaken(), n = taken.size, check = rows.filter((r) => !(r.id && r.sure) || r.bad), good = rows.filter((r) => !check.includes(r));
-  const missing = voice.list.filter((v) => !v.sound && !taken.has(v.id));
+  const L = vimp.look, rows = vimp.rows.filter((r) => !vimp.cuts.has(r.i)), taken = voiceImportTaken(), n = taken.size;
+  const check = rows.filter((r) => !(r.id && r.sure) || r.bad), good = rows.filter((r) => !check.includes(r)), missing = voice.list.filter((v) => !v.sound && !taken.has(v.id));
   const secret = vimp.rows.length && !state.showUndiscovered ? `<label class="sw vititles"><input type="checkbox" data-vititles ${vimp.titles ? 'checked' : ''}><u></u><span>Show the titles of those not found yet</span></label>` : '';
-  const words = L.words.length ? `<p class="note">Words for ${L.words.length} memor${L.words.length > 1 ? 'ies' : 'y'} were found in your texts.</p>` : '';
   if (!vimp.rows.length && !L.words.length) {
-    return `<p>No sound files were found there.</p><button class="btn" data-vi="again">Choose others</button>`;
+    return `<p>No sounds and no video were found there.</p><button class="btn" data-vi="again">Choose others</button>`;
   }
-  return `${voiceOrderHtml()}${[...vimp.cuts.values()].map(voiceCutHtml).join('')}
+  const apart = L.words.filter((id) => !taken.has(id)).length;
+  return `${voiceSumHtml(taken)}${voiceLooksHtml()}${voiceOrderHtml()}${[...vimp.cuts.values()].map(voiceCutHtml).join('')}
     <datalist id="vmall">${voiceInOrder().map((v) => `<option value="${escapeHtml(voiceTold(v))}">`).join('')}</datalist>${secret}
     ${check.length ? `<h3>To check <small>${check.length}</small></h3><div class="virows">${check.map(voiceFileRow).join('')}</div>` : ''}
     ${good.length ? `<h3>Matched <small>${good.length}</small></h3><div class="virows">${good.map(voiceFileRow).join('')}</div>` : ''}
-    ${words}${L.other ? `<p class="note">${L.other} other file${L.other > 1 ? 's' : ''} left out (no sounds).</p>` : ''}
+    ${apart ? `<p class="note">Words for ${apart} other memor${apart > 1 ? 'ies' : 'y'} were found in your texts.</p>` : ''}${L.other ? `<p class="note">${L.other} other file${L.other > 1 ? 's' : ''} left out (no sounds).</p>` : ''}
     ${missing.length ? `<details><summary>${missing.length} memor${missing.length > 1 ? 'ies' : 'y'} still without a sound</summary><p class="note">${missing.map((v) => escapeHtml(voiceTold(v))).join('<br>')}</p></details>` : ''}
     <div class="vifoot"><button class="btn gold" data-vi="keep" ${n || L.words.length ? '' : 'disabled'}>${n ? `Add ${n} sound${n > 1 ? 's' : ''}` : L.words.length ? 'Add the words' : 'Add'}</button>
       <button class="btn" data-vi="again">Choose others</button></div>`;
 }
-// The memories that get a sound from what is ticked now.
-const voiceImportTaken = () => new Set([...vimp.rows.filter((r) => r.take && r.id).map((r) => r.id), ...[...vimp.cuts.values()].filter((c) => c.on).flatMap((c) => c.ids)]);
+// What was found, in a line or two.
+function voiceSumHtml(taken) {
+  const n = taken.size, all = voice.list.length, looks = voiceImportLooks(), of = [...taken.keys()].map((id) => vimp.words.get(id));
+  const again = [...taken.keys()].filter((id) => voice.byId.get(id).sound).length, exact = of.filter((w) => w && w.exact).length, told = of.filter((w) => w && w.text && w.exact == null).length, none = of.filter((w) => !w || (!w.text && w.exact == null)).length;
+  const said = [exact ? `The words of ${exact === n ? (n > 1 ? 'all of them' : 'it') : exact} are right to the letter.` : '',
+                told ? `The words of ${told === n ? (n > 1 ? 'all of them' : 'it') : told} are as they were read: in that language there is nothing to check them by.` : '',
+                looks.length ? `${looks.length === n && n > 1 ? 'All' : looks.length} ${looks.length > 1 ? 'are' : 'is'} to be looked at, just below.` : '',
+                none ? `${none === n ? 'No words came with ' + (n > 1 ? 'them' : 'it') : `${none} came without words`}.` : '',
+                again ? `${again === n ? (n > 1 ? 'They take' : 'It takes') : `${again} take${again > 1 ? '' : 's'}`} the place of the sound${again > 1 ? 's' : ''} you have.` : ''];
+  // (a film whose pictures could not be read)
+  const blind = vimp.rows.filter((r) => r.read && r.read.shows && !(r.read.film && vimp.look.reads)), kinds = [...new Set(blind.map((r) => r.read.shows))].join(', ');
+  const why = !blind.length ? '' : vimp.look.reads ? `The pictures of ${blind.length > 1 ? `${blind.length} videos` : `“${escapeHtml(voiceBase(blind[0]))}”`} are of a kind that cannot be read here (${escapeHtml(kinds)}), so no words could be read off them.`
+    : 'Windows has no text recognition here, so no words could be read off the pictures. It comes with a language added in Windows’ settings (Time and language, Language).';
+  return `${n ? `<div class="visum"><b>${n === all ? `All ${all} memories found` : `${n} memor${n > 1 ? 'ies' : 'y'} found`}</b><p>${said.filter(Boolean).join(' ')}</p></div>` : ''}${why ? `<p class="note">${why}</p>` : ''}`;
+}
+
+// ---- memories whose words are not right yet: each with the picture they were read off, cut to where they stand
+
+const VOICE_LOOKS = 6;                 // so many are shown at first
+// Those whose words are not right; with `fixed` also those put right since, which stay where they stood.
+function voiceImportLooks(fixed = false) {
+  const taken = voiceImportTaken(), of = (v) => vimp.words.get(v.id);
+  return voiceInOrder().filter((v) => taken.has(v.id) && of(v) && (of(v).exact === false || (fixed && of(v).fixed))).map((v) => v.id);
+}
+function voiceLooksHtml() {
+  const ids = voiceImportLooks(true), left = voiceImportLooks().length, shown = vimp.all ? ids : ids.slice(0, VOICE_LOOKS);
+  if (!ids.length) return '';
+  return `<h3>Words to look at <small>${left || 'none left'}</small></h3>${shown.map(voiceLookHtml).join('')}
+    ${ids.length > shown.length ? `<p class="note"><a data-vi="all">Show the other ${ids.length - shown.length}</a></p>` : ''}`;
+}
+function voiceLookHtml(id) {
+  const v = voice.byId.get(id), w = vimp.words.get(id), pic = !!(w.r && w.times);
+  const say = w.fixed ? 'Right to the letter now.' : w.no ? 'Not yet: something in it is still not as the memory has it.'
+    : !w.text ? 'Its words could not be read. Write them here, or leave it without.'
+      : `Something in these words is not as the memory has it${pic ? ': a letter, a sign, or a part the picture does not show' : ''}. Put it right${pic ? ' by the picture, or by ear,' : ' by ear'} and check it again, or leave it as it is.`;
+  return `<div class="vilook${w.fixed ? ' ok' : ''}" data-vilook="${id}"><div class="vilookhead"><button class="vpb" data-vi="hear" title="Hear it"><i></i></button><b>${escapeHtml(voiceTold(v))}</b>
+      ${pic && w.times.length > 1 ? '<span class="vistep"><button data-vi="step" data-by="-1" title="The picture before">‹</button><button data-vi="step" data-by="1" title="The next picture">›</button></span>' : ''}</div>
+    <div class="vilookin">${pic ? '<div class="vipic"></div>' : ''}<div class="viwords"><textarea data-viwords spellcheck="false" ${w.fixed ? 'readonly' : ''}>${escapeHtml(w.typed == null ? w.text : w.typed)}</textarea>
+      <div><small>${say}</small>${w.fixed ? '' : '<button class="btn" data-vi="check">Check the words</button>'}</div></div></div></div>`;
+}
+// The pictures of those shown, one after another; each is kept until another moment is asked for.
+async function voiceLooksDraw() {
+  for (const el of document.querySelectorAll('[data-vilook]')) {
+    const w = vimp.words.get(el.dataset.vilook), at = el.querySelector('.vipic');
+    if (!w || !at) continue;
+    if (w.shown !== w.at) {
+      try { const m = await voiceImportMedia(w.r), pic = await m.picture(w.at); if (pic) { w.pic = voiceCrop(pic, w.box); w.shown = w.at; } } catch (e) { /* (its words stand there all the same) */ }
+    }
+    if (w.pic && at.isConnected && w.pic.parentNode !== at) at.replaceChildren(w.pic);
+  }
+}
+// A canvas of a part of another, [left, top, right, bottom] of it, or all.
+function voiceCrop(pic, box) {
+  const [x0, y0, x1, y1] = box ? [Math.max(0, box[0]), Math.max(0, box[1]), Math.min(pic.width, box[2]), Math.min(pic.height, box[3])] : [0, 0, pic.width, pic.height], c = document.createElement('canvas');
+  Object.assign(c, { width: x1 - x0, height: y1 - y0 });
+  c.getContext('2d').drawImage(pic, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0);
+  return c;
+}
+// The recording a picture or a memory's sound is wanted of, open: the last one asked for stays so.
+function voiceImportMedia(r) {
+  if (!vimp.media || vimp.media.i !== r.i) { voiceImportShut(); vimp.media = { i: r.i, open: voiceMediaOpen(voiceFrom(r)) }; }
+  return vimp.media.open;
+}
+function voiceImportShut() {
+  if (vimp.media) vimp.media.open.then((m) => m.close(), () => null);
+  vimp.media = null;
+}
+// What the player has written of a memory's words, told to the server: whether they are right now.
+async function voiceLookTell(id, turn) {
+  const w = vimp.words.get(id), got = await voicePost('correct', { n: vimp.n, id, text: w.typed == null ? w.text : w.typed });
+  if (!got.ok) throw new Error(got.error);
+  if (turn === vimp.turn) Object.assign(w, { text: got.text, typed: null, exact: got.exact, fixed: got.exact, no: !got.exact });
+}
+async function voiceLookCheck(id) {
+  const turn = vimp.turn;
+  await voiceLookTell(id, turn).catch(() => null);
+  if (turn === vimp.turn) voiceImportAgain();
+}
+
+// ---- the files, and the recordings taken apart
 
 function voiceFileRow(r) {
-  const v = r.id && voice.byId.get(r.id), dir = r.name.slice(0, r.name.lastIndexOf('/') + 1);
+  const v = r.id && voice.byId.get(r.id), dir = r.name.slice(0, r.name.lastIndexOf('/') + 1), w = v && vimp.words.get(v.id);
   // (a file that has the title in its name gives nothing away)
   const label = !v ? '' : r.how === 'title' || r.how === 'both' ? voiceLabel(v) : voiceTold(v);
-  const why = r.bad ? 'This file cannot be played here.' : r.note || (v && !r.sure ? 'Is this the one?' : !v ? 'Which one is it?' : '');
-  const old = v && v.sound && !r.bad ? `takes the place of the one you have${v.words && !r.text && !vimp.look.words.includes(v.id) ? ', and its words go with that one' : ''}` : '';
-  const more = [r.read && r.read.long ? voiceClockText(r.read.long) : '', r.text ? 'with its words' : '', old].filter(Boolean).join(' · ');
+  const why = r.bad || r.note || (v && !r.sure ? (r.how === 'sound' ? 'It sounds a little like this one. Is it?' : 'Is this the one?') : !v ? 'Which one is it?' : '');
+  const old = v && v.sound && !r.bad ? `takes the place of the one you have${v.words && !(w && w.text) ? ', and its words go with that one' : ''}` : '';
+  const by = !v || !r.sure ? '' : r.how === 'sound' ? 'known by its sound' : r.how === 'picture' ? 'known by the title in it' : '';
+  const words = !w || !w.text ? '' : w.exact ? 'its words right to the letter' : w.exact === false ? 'its words to look at' : 'with its words';
+  const more = [r.read && r.read.long ? voiceClockText(r.read.long) : '', by, words, old].filter(Boolean).join(' · ');
   return `<div class="virow${r.bad ? ' bad' : ''}" data-vifile="${r.i}">
     <label title="Add it"><input type="checkbox" data-vitake ${r.take ? 'checked' : ''} ${r.bad || !r.id ? 'disabled' : ''}></label>
     <button class="vpb" data-vi="try" title="Hear it" ${r.bad ? 'disabled' : ''}><i></i></button>
@@ -464,55 +734,77 @@ function voiceFileRow(r) {
     <span class="viwho"><input type="text" list="vmall" data-viid placeholder="Number or title" value="${escapeHtml(label)}" ${r.bad ? 'disabled' : ''}>${why ? `<small>${escapeHtml(why)}</small>` : ''}</span></div>`;
 }
 
-// A full set whose names say nothing (voicefiles.Import.order): taken in its order only if the player says so.
+// A full set whose names say nothing (voicefiles.Import.order), and whose sounds neither: taken in its order only if the player says so.
 function voiceOrderHtml() {
-  const o = vimp.look.order;
-  if (!o) return '';
-  const at = Object.keys(o.ids).map(Number).sort((a, b) => a - b), of = (i) => vimp.rows.find((r) => r.i === i);
+  const o = vimp.look.order, of = (i) => vimp.rows.find((r) => r.i === i), at = o ? Object.keys(o.ids).map(Number).sort((a, b) => a - b) : [];
+  if (!o || at.some((i) => (of(i).id && of(i).sure) || vimp.cuts.has(i))) return '';
   const say = (i) => `“${escapeHtml(voiceBase(of(i)))}” would be ${escapeHtml(voiceNo(voice.byId.get(o.ids[i])))}`;
-  return `<div class="viask"><p>The names of these ${at.length} files do not say which memory each is, but there are as many as ${o.who.length > 1 ? 'there are memories' : `${VOICE_WHO[o.who[0]].name} has`}.
+  return `<div class="viask"><p>Neither the names nor the sounds of these ${at.length} files say which memory each is, but there are as many as ${o.who.length > 1 ? 'there are memories' : `${VOICE_WHO[o.who[0]].name} has`}.
     Taken in their order, ${say(at[0])} and ${say(at.at(-1))}.</p><button class="btn gold" data-vi="order">Take them in this order</button></div>`;
 }
 
 function voiceCutHtml(c) {
-  const name = `“${escapeHtml(voiceBase(c.r))}” (${voiceClockText(c.r.read.long)})`;
-  const whose = (set) => (set.length === voice.list.length ? 'there are memories'
-    : set.length === voice.list.filter((v) => v.who === set[0].who).length ? `${VOICE_WHO[set[0].who].name} has memories`
-      : `${VOICE_WHO[set[0].who].name} ${set[0].no} to ${set.at(-1).no}`);
+  const film = c.r.read.film, name = `“${escapeHtml(voiceBase(c.r))}” (${voiceClockText(c.r.read.long)})`;
   if (!c.parts) {
-    const can = !c.r.read.levels ? 'is too long to look into. As an MP3 it could be cut into its memories.'
-      : `does not fall clearly into ${c.sets.length > 1 ? 'as many parts as a narrator has memories' : `${c.sets[0].length} parts`} at its pauses${
-        c.silent ? ` (it has ${c.silent + 1} with silence between them)` : ''}, so it cannot be cut by itself.`;
-    return `<div class="viask"><p>${name} ${can}</p></div>`;
+    const can = !c.sets.length || c.r.found.length ? '' : ` It does not fall clearly into ${c.sets.length > 1 ? 'as many parts as a narrator has memories' : `${c.sets[0].length} parts`} at its pauses either${
+      c.silent ? ` (it has ${c.silent + 1} with silence between them)` : ''}, so it cannot be cut by itself.`;
+    return `<div class="viask"><p>${name}: no memory was found in it by its sound${film && vimp.look.reads ? ', nor by a title in its pictures' : ''}.${can}</p></div>`;
   }
-  const set = c.ids.map((id) => voice.byId.get(id)), own = c.on ? vimp.rows.filter((r) => r.take && c.ids.includes(r.id)).length : 0;
-  const part = (v, k) => `<button data-vi="part" data-k="${k}" title="${escapeHtml(voiceNo(v))} · ${voiceClockText(c.parts[k][1] - c.parts[k][0])}">${v.no}</button>`;
-  const told = Object.keys(VOICE_WHO).map((who) => [who, set.map((v, k) => (v.who === who ? part(v, k) : '')).join('')]).filter(([, parts]) => parts);
-  const twice = !c.twice ? '' : c.twice > 1 ? ` ${c.twice} more are the one before them again, and left out.` : ' One of them is in it twice in a row, and taken once.';
-  return `<div class="viask" data-vicut="${c.r.i}"><p>${name} falls into ${c.parts.length} parts at its pauses, as many as ${whose(set)}.${twice} Try a few to see that each number is right:</p>
-    ${told.map(([who, parts]) => `${told.length > 1 ? `<h4>${VOICE_WHO[who].name}</h4>` : ''}<div class="vicuts">${parts}</div>`).join('')}
-    <label class="sw"><input type="checkbox" data-vicutit ${c.on ? 'checked' : ''}><u></u><span>Cut it and add the parts</span></label>${own ? `<p class="note">${own} of them ha${own > 1 ? 've' : 's'} a file of ${own > 1 ? 'their' : 'its'} own in this list: that one is taken.</p>` : ''}</div>`;
+  const taken = voiceImportTaken(), own = c.on ? c.parts.filter((p) => p.take && !vimp.cuts.has(taken.get(p.id).r.i)).length : 0;
+  const sure = c.parts.filter((p) => p.sure && !p.lacks), lacking = c.parts.filter((p) => p.sure && p.lacks), perhaps = c.parts.filter((p) => !p.sure);
+  const part = (p) => { const v = voice.byId.get(p.id), w = vimp.words.get(p.id); return `<button data-vi="part" data-k="${c.parts.indexOf(p)}" class="${w && w.exact === false ? 'look' : ''}" title="${escapeHtml(voiceNo(v))} · ${voiceClockText(p.to - p.from)}">${v.no}</button>`; };
+  const told = Object.keys(VOICE_WHO).map((who) => [who, sure.filter((p) => voice.byId.get(p.id).who === who).sort((p, q) => voice.byId.get(p.id).no - voice.byId.get(q.id).no).map(part).join('')]).filter(([, parts]) => parts);
+  const whose = (ids) => { const set = ids.map((id) => voice.byId.get(id)); return set.length === voice.list.length ? 'there are memories'
+    : set.length === voice.list.filter((v) => v.who === set[0].who).length ? `${VOICE_WHO[set[0].who].name} has memories` : `${VOICE_WHO[set[0].who].name} ${set[0].no} to ${set.at(-1).no}`; };
+  const twice = !c.twice ? '' : c.by === 'pauses' ? (c.twice > 1 ? ` ${c.twice} more are the one before them again, and left out.` : ' One of them is in it twice in a row, and taken once.')
+    : c.twice > 1 ? ` ${c.twice} are in it more than once, and taken once.` : ' One of them is in it twice, and taken once.';
+  const says = c.by === 'pauses' ? `${name} falls into ${c.parts.length} parts at its pauses, as many as ${whose(c.parts.map((p) => p.id))}.${twice} Try a few to see that each number is right:`
+    : !sure.length ? `${name}: no ${lacking.length ? 'whole memory' : 'memory'} is surely in it.${twice}`
+      : `${name}: ${sure.length} memor${sure.length === 1 ? 'y' : 'ies'}, known by ${[sure.some((p) => !p.by) && 'their sound', sure.some((p) => p.by) && 'the titles in its pictures'].filter(Boolean).join(' or ')}.${twice} Press a number to hear it.`;
+  const ask = (list, why) => (!list.length ? '' : `<p>${why}</p>
+    <div class="vimaybe">${list.map((p) => `<label><input type="checkbox" data-vipart="${c.parts.indexOf(p)}" ${p.take ? 'checked' : ''}><button class="vpb" data-vi="part" data-k="${c.parts.indexOf(p)}" title="Hear it"><i></i></button>${escapeHtml(voiceTold(voice.byId.get(p.id)))} <small>at ${voiceClockText(p.from)}</small></label>`).join('')}</div>`);
+  const like = perhaps.filter((p) => p.by !== 'place'), placed = perhaps.filter((p) => p.by === 'place');
+  const many = lacking.length > 1, have = lacking.filter((p) => voice.byId.get(p.id).sound).length;
+  const maybe = ask(lacking, `Of ${many ? 'these' : 'this one'} a piece seems to be missing, as if ${many ? 'they were' : 'it was'} begun too late or stopped. Hear ${many ? 'them, and untick those you do not want' : 'it, and untick it if you do not want it'} so${
+    have ? ` (${have === lacking.length ? 'not ticked' : `${have} ${have > 1 ? 'are' : 'is'} not ticked`}, as you have a sound of ${have > 1 ? 'them' : 'it'} already)` : ''}:`)
+    + ask(like, like.length > 1 ? 'These sound a little like a memory. Hear them, and tick those that are right:' : 'This one sounds a little like a memory. Hear it, and tick it if it is right:')
+    + ask(placed, placed.length > 1 ? 'For these no title could be read: each stands where one is missing between two others. Hear them, and untick any that is wrong:'
+      : 'For this one no title could be read: it stands where one is missing between two others. Hear it, and untick it if it is wrong:');
+  return `<div class="viask" data-vicut="${c.r.i}"><p>${says}</p>
+    ${told.map(([who, parts]) => `${told.length > 1 ? `<h4>${VOICE_WHO[who].name}</h4>` : ''}<div class="vicuts">${parts}</div>`).join('')}${maybe}
+    <label class="sw"><input type="checkbox" data-vicutit ${c.on ? 'checked' : ''}><u></u><span>Cut them out and add them</span></label>${own ? `<p class="note">${own} of them ha${own > 1 ? 've' : 's'} a file of ${own > 1 ? 'their' : 'its'} own in this list: that one is taken.</p>` : ''}</div>`;
 }
 
 // ---- its buttons
 
 const vimpAudio = new Audio();
-let vimpPlaying = '';
-function voiceImportPlay(key, url, from = 0, to = null) {
-  const same = vimpPlaying === key && !vimpAudio.paused;
+let vimpPlaying = '', vimpBlob = '';
+// Hears a file, or a part of a recording (p, cut out for it); what is heard already stops.
+async function voiceImportPlay(key, r, p) {
+  const same = vimpPlaying === key && !(vimpAudio.paused && vimpAudio.currentTime > 0);
   vimpAudio.pause();
   vimpPlaying = same ? '' : key;
-  if (!same) {
-    if (voiceTelling()) voicePause();
+  voiceImportMarks();
+  if (same) return;
+  if (voiceTelling()) voicePause();
+  try {
+    let url = voiceImportUrl(r);
+    if (p) {
+      const m = await voiceImportMedia(r), { bytes } = await m.cut(p.from, p.to);
+      if (vimpPlaying !== key) return;   // (another was asked for while this one was cut out)
+      if (vimpBlob) URL.revokeObjectURL(vimpBlob);
+      url = vimpBlob = URL.createObjectURL(new Blob([bytes], { type: VOICE_MIME[m.ending] }));
+    }
     vimpAudio.volume = voicePrefs.vol;
-    vimpAudio.src = `${url}#t=${from}${to == null ? '' : `,${to}`}`;
-    vimpAudio.play().catch(() => { vimpPlaying = ''; voiceImportMarks(); });
-  }
+    vimpAudio.src = url;
+    await vimpAudio.play();
+  } catch (e) { if (vimpPlaying === key) vimpPlaying = ''; }
   voiceImportMarks();
 }
 function voiceImportMarks() {
   const on = vimpAudio.paused && vimpAudio.currentTime > 0 ? '' : vimpPlaying;
   for (const el of document.querySelectorAll('[data-vifile]')) el.classList.toggle('on', on === `f${el.dataset.vifile}`);
+  for (const el of document.querySelectorAll('[data-vilook]')) el.classList.toggle('on', on === `w${el.dataset.vilook}`);
   for (const el of document.querySelectorAll('[data-vicut] [data-k]')) el.classList.toggle('on', on === `c${el.closest('[data-vicut]').dataset.vicut}-${el.dataset.k}`);
 }
 for (const kind of ['pause', 'ended', 'playing']) vimpAudio.addEventListener(kind, voiceImportMarks);
@@ -520,20 +812,23 @@ for (const kind of ['pause', 'ended', 'playing']) vimpAudio.addEventListener(kin
 $('bookbody').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-vi]');
   if (!b || !vimp.open) return;
-  const act = b.dataset.vi, file = b.closest('[data-vifile]'), cut = b.closest('[data-vicut]');
+  const act = b.dataset.vi, file = b.closest('[data-vifile]'), cut = b.closest('[data-vicut]'), look = b.closest('[data-vilook]'), w = look && vimp.words.get(look.dataset.vilook);
   if (act === 'back') voiceImportClose();
   else if (act === 'files' || act === 'folder') voiceImportPick(act);
   else if (act === 'again') voiceImportOpen(null);
-  else if (act === 'try') { const r = vimp.rows.find((x) => x.i === +file.dataset.vifile); voiceImportPlay(`f${r.i}`, voiceImportUrl(r)); }
-  else if (act === 'part') {
-    const c = vimp.cuts.get(+cut.dataset.vicut), k = +b.dataset.k, [from, to] = c.parts[k];
-    if (c.r.read.times) voiceImportPlay(`c${c.r.i}-${k}`, voiceImportUrl(c.r, voiceBytes(c.r.read.times, from, to)));
-    else voiceImportPlay(`c${c.r.i}-${k}`, voiceImportUrl(c.r), from, to);
-  } else if (act === 'order') {
-    for (const r of vimp.rows) if (vimp.look.order.ids[r.i]) Object.assign(r, { id: vimp.look.order.ids[r.i], sure: true, take: !r.bad, note: '' });
+  else if (act === 'try') { const r = vimp.rows.find((x) => x.i === +file.dataset.vifile); voiceImportPlay(`f${r.i}`, r, r.part); }
+  else if (act === 'part') { e.preventDefault(); const c = vimp.cuts.get(+cut.dataset.vicut); voiceImportPlay(`c${c.r.i}-${b.dataset.k}`, c.r, c.parts[+b.dataset.k]); }
+  else if (act === 'hear') { const got = voiceImportTaken().get(look.dataset.vilook); if (got) voiceImportPlay(`w${look.dataset.vilook}`, got.r, got.p); }
+  else if (act === 'step') { w.at = w.times[Math.max(0, Math.min(w.times.length - 1, w.times.indexOf(w.at) + +b.dataset.by))]; voiceLooksDraw(); }
+  else if (act === 'check') { b.disabled = true; voiceLookCheck(look.dataset.vilook); }
+  else if (act === 'all') { vimp.all = true; voiceImportAgain(); }
+  else if (act === 'order') {
+    const rows = vimp.rows.filter((r) => vimp.look.order.ids[r.i]);
+    for (const r of rows) Object.assign(r, { id: vimp.look.order.ids[r.i], how: '', hand: true, sure: true, take: !r.bad, note: '', part: voiceWhole(r) });
     vimp.look.order = null;
     renderBook();
-  } else if (act === 'keep') { vimpAudio.pause(); voiceImportKeep(); }
+    voiceImportWords(vimp.turn, rows).then(voiceImportAgain, () => null);          // (what lies beside them, or is in their pictures, is for these memories)
+  } else if (act === 'keep') voiceImportKeep();
   else if (act === 'remove' || act === 'removeno') { vimp.sure = act === 'remove'; renderBook(); }
   else if (act === 'removeyes') {
     vimp.sure = false;
@@ -544,11 +839,20 @@ $('bookbody').addEventListener('click', async (e) => {
     voiceImportDraw();
   }
 });
+$('bookbody').addEventListener('input', (e) => {
+  const look = vimp.open && 'viwords' in e.target.dataset && e.target.closest('[data-vilook]');
+  if (look) vimp.words.get(look.dataset.vilook).typed = e.target.value;
+});
 $('bookbody').addEventListener('change', (e) => {
-  if (!vimp.open) return;
+  if (!vimp.open || 'viwords' in e.target.dataset) return;
   const el = e.target, file = el.closest('[data-vifile]'), cut = el.closest('[data-vicut]');
   if ('vititles' in el.dataset) { vimp.titles = el.checked; voiceImportAgain(); return; }
-  if (cut) { vimp.cuts.get(+cut.dataset.vicut).on = el.checked; voiceImportAgain(); return; }
+  if (cut) {
+    const c = vimp.cuts.get(+cut.dataset.vicut);
+    if (el.dataset.vipart) c.parts[+el.dataset.vipart].take = el.checked; else c.on = el.checked;
+    voiceImportAgain();
+    return;
+  }
   const r = file && vimp.rows.find((x) => x.i === +file.dataset.vifile);
   if (!r) return;
   if ('vitake' in el.dataset) r.take = el.checked;
@@ -556,22 +860,28 @@ $('bookbody').addEventListener('change', (e) => {
     const v = voiceNamed(el.value);
     // (one file for each memory: the one put right by hand takes it from another that had it)
     for (const o of vimp.rows) if (v && o !== r && o.id === v.id) Object.assign(o, { id: null, sure: false, take: false, note: '' });
-    Object.assign(r, { id: v ? v.id : null, how: '', sure: !!v, take: !!v, note: v || !el.value.trim() ? '' : 'There is no memory of that name.' });
+    // (where it was thought to sound like another, that one's place in it is none of this one's)
+    Object.assign(r, { part: r.how === 'sound' && !(v && v.id === r.id) ? voiceWhole(r) : r.part, id: v ? v.id : null, how: '', hand: !!v, sure: !!v, take: !!v, note: v || !el.value.trim() ? '' : 'There is no memory of that name.' });
+    // (its words are read, or compared, as this memory's now)
+    if (v && (r.text || (r.read.film && vimp.look.reads))) voiceImportWords(vimp.turn, [r]).then(voiceImportAgain, () => null);
   }
   voiceImportAgain();
 });
-// The page drawn again after a change, at the place it was.
+// The page drawn again after a change, at the place it was, and with the cursor where it was in the words being written.
 function voiceImportAgain() {
-  const at = $('bookbody').scrollTop;
+  if (!voiceImportUp()) return;
+  const at = $('bookbody').scrollTop, el = document.activeElement, look = el && el.dataset && 'viwords' in el.dataset ? el.closest('[data-vilook]').dataset.vilook : null, caret = look && [el.selectionStart, el.selectionEnd];
   renderBook();
   $('bookbody').scrollTop = at;
+  const to = look && document.querySelector(`[data-vilook="${look}"] textarea`);
+  if (to) { to.focus({ preventScroll: true }); to.setSelectionRange(...caret); }
   voiceImportMarks();
 }
 // What was written in a file's field: one of the list, a narrator with a number, or a title.
 function voiceNamed(text) {
   const s = text.trim().toLowerCase(), plain = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   if (!s) return null;
-  const by = /^(\p{L}[\p{L} ]*?)\s*0*(\d+)\b/u.exec(s);
+  const by = /^(\p{L}[\p{L} ]*?)\s*(\d+)\b/u.exec(s);
   const who = by && Object.keys(VOICE_WHO).find((w) => [w.toLowerCase(), VOICE_WHO[w].name.toLowerCase()].includes(by[1].trim()));
   return voice.list.find((v) => voiceLabel(v).toLowerCase() === s) || (who && voice.list.find((v) => v.who === who && v.no === +by[2])) ||
     voice.list.find((v) => plain(v.title) === plain(s)) || null;
@@ -583,7 +893,8 @@ for (const kind of ['dragover', 'drop']) {
   addEventListener(kind, (e) => {
     if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
     e.preventDefault();
-    const here = voiceImportUp() && vimp.step !== 'reading' && vimp.step !== 'dialog';
+    // (not on a list that is up: what the player has put right in it would be gone)
+    const here = voiceImportUp() && (vimp.step === 'choose' || (vimp.step === 'review' && !voiceImportTaken().size));
     e.dataTransfer.dropEffect = here ? 'copy' : 'none';
     const box = document.querySelector('.vidrop');
     if (box) box.classList.toggle('over', here && kind === 'dragover');

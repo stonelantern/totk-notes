@@ -1050,6 +1050,32 @@ body.compact:has(#voicebar:not([hidden])) #compactbar { opacity: 0; pointer-even
 .vicuts { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 8px; }
 .vicuts button { width: 34px; padding: 3px 0; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }
 .vicuts button:hover, .vicuts button.on { color: var(--glow); border-color: rgba(255, 228, 138, .5); }
+.vicuts button.look { border-color: #c98a4b; color: #e0a467; }
+.vimaybe { display: grid; gap: 4px; margin-bottom: 8px; }
+.vimaybe label { display: flex; align-items: center; gap: 8px; }
+.vimaybe .vpb { width: 24px; height: 24px; }
+.vimaybe small { color: var(--muted); }
+.vicount { color: var(--muted); margin-left: 6px; }
+/* What was found, and the words that are to be looked at beside their picture. */
+.visum { margin: 0 0 12px; }
+.visum b { font-size: 17px; color: var(--glow); font-weight: 600; }
+.visum p { margin: 3px 0 0; color: var(--muted); }
+.vilook { margin: 0 0 10px; padding: 8px 12px 10px; border: 1px solid rgba(224, 164, 103, .45); border-radius: 8px; background: rgba(224, 164, 103, .05); }
+.vilook.ok { border-color: rgba(142, 201, 128, .5); background: rgba(142, 201, 128, .06); }
+.vilookhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.vilookhead .vpb { width: 28px; height: 28px; }
+.vistep { margin-left: auto; display: flex; gap: 4px; }
+.vistep button { width: 26px; height: 24px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.vilookin { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.vipic { min-height: 60px; border-radius: 6px; overflow: hidden; background: rgba(0, 0, 0, .35); }
+.vipic canvas { display: block; width: 100%; max-height: 420px; object-fit: contain; }
+.viwords { display: grid; gap: 6px; }
+.viwords textarea { width: 100%; min-height: 150px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: inherit; font: inherit; line-height: 1.45; resize: vertical; user-select: text; }
+.viwords textarea:focus { outline: none; border-color: rgba(255, 228, 138, .5); }
+.viwords > div { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.viwords small { color: var(--muted); }
+.viwords .btn { flex: none; }
+.vilook.ok small { color: #a9d79c; }
 .vm details { margin-top: 12px; color: var(--muted); }
 .vm summary { cursor: pointer; }
 .vifoot { position: sticky; bottom: -20px; display: flex; gap: 8px; margin: auto -16px -20px; padding: 10px 16px 14px; background: rgba(14, 17, 15, .97); border-top: 1px solid var(--line); }

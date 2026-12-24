@@ -68,7 +68,7 @@ function voiceAt() {
   if (!vnow) return 0;
   const about = voiceSounds.get(vnow.id);
   const at = voiceOwn() && vnow.on && about && voiceAudio.dataset.key === about.key && !voiceAudio.paused
-    ? voiceAudio.currentTime - about.from : vnow.at + (vnow.on ? (Date.now() - vnow.t) / 1000 : 0);
+    ? voiceAudio.currentTime : vnow.at + (vnow.on ? (Date.now() - vnow.t) / 1000 : 0);
   return Math.max(0, Math.min(at, vnow.long || Infinity));
 }
 // Whether one is being told now, in either window. (A window that is gone without a word leaves its record behind: over once
@@ -82,7 +82,6 @@ function voiceAbout(id) {
   if (voiceSounds.has(id)) return Promise.resolve(voiceSounds.get(id));
   if (!voiceAsked.has(id)) {
     voiceAsked.set(id, getJSON(`/api/voice/about?id=${id}`).then((a) => {
-      if (a.to != null) a.long = a.to - a.from;
       a.lines = voiceLines(a);
       voiceSounds.set(id, a);
       return a;
@@ -117,7 +116,7 @@ async function voicePlay(id, at = 0, { trip = null, wait = 0 } = {}) {
     }
     if (about.long == null && Number.isFinite(voiceAudio.duration)) { about.long = voiceAudio.duration; about.lines = voiceLines(about); }
     voiceAudio.volume = voicePrefs.vol;
-    voiceAudio.currentTime = about.from + at;
+    voiceAudio.currentTime = at;
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: v.title, artist: voiceNo(v), album: 'Voice memories' });
     if (!vnow.on) voiceNow({ ...vnow, on: true, at, asked: true, done: false });       // (slow to come, and taken for lost meanwhile)
     await voiceAudio.play();
@@ -167,7 +166,7 @@ voiceAudio.addEventListener('ended', () => { if (voiceOwn() && vnow.on) voiceEnd
 voiceAudio.addEventListener('pause', () => {
   if (voiceHushed) { voiceHushed--; return; }
   const about = voiceOwn() && vnow.on && !voiceAudio.ended && voiceSounds.get(vnow.id);
-  if (about) { voiceTurn++; voiceNow({ ...vnow, on: false, at: Math.max(0, voiceAudio.currentTime - about.from) }); }
+  if (about) { voiceTurn++; voiceNow({ ...vnow, on: false, at: voiceAudio.currentTime }); }
 });
 // Started from outside the page (the same keys, Windows' own player): as its play button is pressed, for a memory this window
 // has paused or told; anything else is not to sound here.
@@ -179,15 +178,13 @@ voiceAudio.addEventListener('play', () => {
 function voiceVolume() { voiceAudio.volume = voicePrefs.vol; }
 addEventListener('pagehide', () => { if (voiceOwn() && vnow.on) voiceNow({ ...vnow, on: false, at: voiceAt(), trip: null }); });
 
-// Ten times a second while one is told: where it is, the line said now, and the end of one that is a part of a recording.
+// Ten times a second while one is told: where it is, and the line said now.
 function voiceTick() {
   if (!voiceTelling()) {
     clearInterval(voiceClock);
     voiceClock = 0;
     if (vnow && vnow.on) { vnow = { ...vnow, on: false, asked: false, at: 0, done: true }; voiceShow(); return; }
   } else {
-    const about = voiceOwn() && voiceSounds.get(vnow.id);
-    if (about && about.to != null && !voiceAudio.paused && voiceAudio.currentTime >= about.to - 0.02) { voiceEnded(); return; }
     voiceAway();
     voiceBar();
   }
@@ -329,7 +326,7 @@ function voiceFill() {
       const all = el.querySelector('.vptext');
       if (all) {
         all.innerHTML = about.lines.map(([, , s], k) => `<span data-vp="line" data-k="${k}">${escapeHtml(s)}</span>`).join(' ');
-        all.title = about.words && !about.words.timed ? 'Your text has no times: when each line is said is worked out from the pauses in the sound' : '';
+        all.title = [about.exact === false ? 'Something in these words is not as the memory has it' : '', about.words && !about.words.timed ? 'When each line is said is worked out from the pauses in the sound' : ''].filter(Boolean).join('. ');
       }
     }
     const text = (mine && vnow.err) || (long ? `${mine ? `${voiceClockText(t)} / ` : ''}${voiceClockText(long)}` : '');

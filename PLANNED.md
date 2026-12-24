@@ -305,8 +305,9 @@ player adds fixes and features.
    installed into a folder of its own experimental and offers no Travel there, so this is a commit of its own, which can go out as
    1.4.2 before 1.5.0: the player's choice.
 7. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
-   issue 1). BUILT 2026-12-23, reviewed and checked on the running game, not released: it waits for the player's
-   choice of how the sound and the exact words come in, then for their own test with real sound files. What was decided, where it departs from the official app and what to test: "Voice memories" below.
+   issue 1). BUILT 2026-12-23, reviewed and checked on the running game; the same day the import of one recording that brings the
+   sound and the exact words. Not released: it waits for the player's own test. What was decided, where it departs from the official
+   app and what to test: "Voice memories" below.
 8. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 9. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
@@ -392,11 +393,12 @@ reaches their places. None of it is in the game's files (1.4.3 looked through 20
 script of them: the player supplies the sound files. How the official app behaves, and where every number comes from:
 docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch 2 here).
 
-**Where it stands** (2026-12-23): BUILT, not released: it waits for the player's choice and test ("Left" below). The places, the sensor and
-the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, the page in `web/voice.js`, `voiceplay.js`
-and `voiceimport.js`. Seven tests, 494 planted bugs, all caught. Reviewed (24 findings, all fixed). Checked twice with the
-packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with the window in view, behind the
-game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the running game"); Windows' own file window.
+**Where it stands** (2026-12-23): BUILT, not released: it waits for the player's test ("Left" below). The places, the sensor and
+the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, what is known of a memory's sound and words in
+`app/voicematch.py`, the reading of its words in `app/voiceread.py`, the page in `web/voice.js`, `voiceplay.js`, `voicemedia.js` and
+`voiceimport.js`. Checked twice with the packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with
+the window in view, behind the game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the running game");
+Windows' own file window.
 
 **Decided by the player** (2026-12-22):
 - The rule for the whole feature: as close to the official experience as possible, better where the official app is limited, and
@@ -415,7 +417,8 @@ game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the
 
 **Where it departs from the official app**, on purpose:
 1. Link's whole way is looked at, so running past a place finds it. The official app looks once every 2.5 s and can miss one.
-2. The sounds and the words are the player's own files. A memory without one is found all the same, and says it has no sound.
+2. The sounds and the words come from the player's own recording or files. A memory without one is found all the same, and says it
+   has no sound.
 3. The game's own map of the place stands where the official app has a photo of it; the portraits are the game's Character
    Profiles'. One inside a temple or Hyrule Castle is on that one's own map, on its floor, as every marker here.
 4. The sensor's sounds are the game's Shrine Sensor's (Low far, High near, Mid when one is found); the official one is in no
@@ -436,7 +439,8 @@ game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the
 - A journey takes 2.2 s to glide to each place, and ends when the map is moved elsewhere while it plays. Paused, the map is the
   player's; playing on goes back to the place.
 - The import page keeps the titles of those not found to itself unless a file names them or its box is ticked. A file of its own goes
-  before its part of a long recording. A sound that is replaced takes its words with it, unless the new one brings its own.
+  before its part of a long recording. A sound that is replaced takes its words with it; but where the new one is known to be the
+  English recording and brings no better ones, English words stay.
 - "Show on the map" pins the memory where only pinned icons are shown.
 
 **The first real recording** (2026-12-23: all 240 in one MP3, 84 minutes) was refused by the import, whose rule was the length of
@@ -444,30 +448,31 @@ the pauses alone. Now it is cut where it is wholly silent, a memory that is in i
 240 parts was checked against its number, by what is said in it (docs/RESEARCH.md "The player's sound files"). What an import
 came to is in the app's log, in numbers.
 
+**One recording brings it all** (2026-12-23; the player: the words must be exactly what is said, and bringing them in as easy as it can
+be). The ways were compared, and Claude was left the choice. Built is the easiest one, whose parts also serve the others:
+- The player drops one video of the official app's screen, of all memories or of those they have. The app knows each by its sound,
+  cuts it out as it is, reads its words off the picture and checks them letter by letter; what does not match is shown beside the
+  picture to be put right, and the check says when it is. On the 84 minute film: all 240 found, the words of 239 exact at once, the
+  last one after typing a word that film never shows; 15 to 34 s (docs/RESEARCH.md "The player's own recording").
+- Any other sound works the same: one long recording, files with any names in any order, clips of one memory, a file from a memory's own
+  card. Texts beside them (.srt, .vtt, .lrc, .txt) are checked too.
+- The repository carries a loudness curve and one code for each memory, neither its sound nor its words. The code is for the whole text
+  only, and slow to try: nobody can work the words out of it.
+- The checks and curves are of the English recordings. In another language the titles in the picture tell the memories, and the
+  words stay as they were read, which the page says.
+- Not built: playing them from a video site or taking a link to one (nothing of it works offline), texts from a wiki (mistakes of their
+  own), subtitles by speech recognition (1 to 2 words wrong in 100).
+
 **Left:**
-- By the player, before the release: with their own sound files, how the sound, the chimes and the subtitles are in the app's two
-  windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
-- For the player to decide (asked 2026-12-23: the words must be exactly what is said, and bringing it all in as easy as it can be):
-  **how the sound and the words come in**. The ways were compared and their parts tried; nothing of it is built:
-  - **Proposed: one drop, and the app does the rest.** A player's own video of the official app's screen holds the sound and the
-    exact words, as that app shows a memory's whole text while it plays (17 looked at; the longest scroll to their last line).
-    Windows' own text recognition (`Windows.Media.Ocr`, offline, through the `winrt` packages) misread 1 of 680 words on 12 pictures
-    of 720 lines ("OK" with a zero), and 38 of 13,298 on 241 made-up pages in the game's font. Five readings at different sizes held
-    the exact text of all 241; one check number per memory (never one per word) would pick it out and confirm it. At 480 lines 26 of
-    749 words differ, at 360 lines 158, so it needs 720 lines or more. The browser pane's engine gave the right sound and the right
-    pictures out of an MP4 and a WebM (45 ms a picture; a video of 6 seconds made for it): still to try in WebView2, and a long
-    video's sound must be read in pieces.
-  - **A memory known by its sound**, whatever the file's name, order or cut: 240 loudness curves (ten values a second, 24 KB in all)
-    found every memory in copies of the recording that were shuffled, without pauses, muffled, hissing and at 22 kbit/s: 0.74 alike
-    or more at the right place, 0.66 or less anywhere else, in 3 s. Not tried with anybody else's recording or another language.
-  - Not good enough: subtitles by speech recognition. The best models miss 1 to 2 words in 100 (published figures), so half of the
-    memories or more would have a mistake. Here whisper.cpp's small English model needed 5.4 s a memory, and it and the base one
-    differed in 24 of 1,068 words, mostly names.
+- By the player, before the release: with their own recording, bringing it in, and how the sound, the chimes and the subtitles are in
+  the app's two windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
+- Not tried, as there is none here: a recording in another language, one by somebody else, a phone's own screen recording (films of a
+  phone's tall shape were made from the one here, and read), a PC without text recognition for English.
 - An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they
   stand within about 6 units of ours).
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
-  Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; a recording of over 40
-  minutes is cut only as an MP3, as the window would take 20 MB of memory for each minute of any other kind.
+  Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
+  "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).
 
 ## The stack, reviewed again (2026-12-17)
 

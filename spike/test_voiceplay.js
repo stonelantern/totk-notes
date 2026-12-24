@@ -1,7 +1,6 @@
 // Checks the playing of a voice memory (app/web/voiceplay.js), and the sensor's beat, in one window and in the app's two at once, on a made-up browser
 // (voicekit.js): a memory found shows its sheet and then plays by itself, in one window only; several found at once take
-// their turn; every button works in either window and never leaves both sounding; a memory that is a part of a long recording
-// starts and ends where it should; one that cannot be played says so; the listening journey goes from one to the next and
+// their turn; every button works in either window and never leaves both sounding; one that cannot be played says so; the listening journey goes from one to the next and
 // ends when the player moves the map. And its words: a text cut into lines, when each is said, and the line shown.
 //
 //   node spike/test_voiceplay.js        (spike/run_tests.py runs it with the others)
@@ -10,10 +9,8 @@ const { check, done } = require('./jskit');
 const { desk, settle } = require('./voicekit');
 
 const M = (who, no, more = {}) => ({ id: `${who.toLowerCase()}-${no}`, who, no, pos: [no * 100, 200, 0], layer: { Zelda: 'surface', Rauru: 'sky', Kohga: 'depths' }[who], title: `Title ${no}`, found: 0, sound: 1, ...more });
-// Zelda 1, 2, 4 and 7: files of 10, 6, 7 and 7 s; the third is seconds 100 to 108 of a recording of 600, and Rauru 1 seconds
-// 200 to 205 of the same one. Zelda 5 has none, Zelda 6 a broken one.
-const SOUNDS = { 'zelda-1': { length: 10, about: { long: 10 } }, 'zelda-2': { length: 6 }, 'zelda-3': { length: 600, about: { from: 100, to: 108 } }, 'zelda-4': { length: 7, about: { long: 7 } }, 'zelda-6': { length: 5, broken: true }, 'zelda-7': { length: 7 }, 'rauru-1': { length: 600, about: { from: 200, to: 205 } } };
-SOUNDS['zelda-3'].about.key = SOUNDS['rauru-1'].about.key = 'recording';
+// Zelda 1, 2, 3, 4 and 7: files of 10, 6, 8, 7 and 7 s, and Rauru 1 one of 5. Zelda 5 has none, Zelda 6 a broken one.
+const SOUNDS = { 'zelda-1': { length: 10, about: { long: 10 } }, 'zelda-2': { length: 6 }, 'zelda-3': { length: 8, about: { long: 8 } }, 'zelda-4': { length: 7, about: { long: 7 } }, 'zelda-6': { length: 5, broken: true }, 'zelda-7': { length: 7 }, 'rauru-1': { length: 5 } };
 const made = (more = {}) => desk({ memories: [M('Zelda', 1), M('Zelda', 2), M('Zelda', 3), M('Zelda', 4), M('Zelda', 5, { sound: undefined }), M('Zelda', 6), M('Zelda', 7), M('Rauru', 1)], sounds: SOUNDS, ...more });
 const find = (pc, ...ids) => pc.news(() => { for (const m of pc.memories) if (ids.includes(m.id)) m.found = 5; });
 const near = (a, b, by) => Math.abs(a - b) <= by;
@@ -179,12 +176,13 @@ async function buttons() {
   pc.heard.length = 0;
   w('voicePress')('zelda-3');
   await pc.run(20000);
-  check('a part of a recording: from its start to its end there', pc.heard.length === 1 && pc.heard[0].at === 100 && near(pc.heard[0].till, 108, 0.12), pc.heard);
-  check('... as a memory of 8 s', near(w('voiceSounds').get('zelda-3').long, 8, 0.001));
+  check('one that nothing stops: from its first moment to its last', pc.heard.length === 1 && pc.heard[0].at === 0 && near(pc.heard[0].till, 8, 0.001) && !w('voiceTelling()'), pc.heard);
   const loads = w.audio.loads;
+  w('voicePress')('zelda-3');
+  await pc.run(3000);
   w('voicePress')('rauru-1');
   await pc.run(8000);
-  check('another part of the same recording: from its own start, without reading the file again', pc.heard.length === 2 && pc.heard[1].at === 200 && near(pc.heard[1].till, 205, 0.12) && w.audio.loads === loads, [pc.heard[1], w.audio.loads - loads]);
+  check('... heard again: its file is not read again; another one: from its own start', ids(pc.heard) === 'zelda-3 zelda-3 rauru-1' && pc.heard[2].at === 0 && near(pc.heard[2].till, 5, 0.001) && w.audio.loads === loads + 1, [pc.heard, w.audio.loads - loads]);
   w('voicePress')('zelda-5');
   await pc.run(500);
   check('one without a sound: nothing', !pc.playing().length && w('vnow').id === 'rauru-1');
@@ -212,7 +210,7 @@ async function buttons() {
     await pd.run(ms);
     d('voicePress')('zelda-3');
     await pd.run(2000);
-    if (!d.audio.sounding || d.audio.sounding.id !== 'zelda-3' || d.audio.sounding.at !== 100) wrong.push([ms, d.audio.sounding]);
+    if (!d.audio.sounding || d.audio.sounding.id !== 'zelda-3' || d.audio.sounding.at !== 0) wrong.push([ms, d.audio.sounding]);
   }
   check('pressed twice in a row, however fast: paused, and silent; another pressed: that one, from its beginning', !wrong.length, wrong);
 
@@ -821,6 +819,19 @@ function words() {
   got = l({ words: { timed: true, lines: [[1, 2, 'a'], [3, null, 'b'], [6, null, 'c']] }, long: 9 });
   check('a line without an end is said until the next, the last to the end of the sound', same(got, [[1, 2, 'a'], [3, 6, 'b'], [6, 9, 'c']]), got);
   check('no text: no lines', same(l({ words: null }), []));
+
+  // What stands over a memory's whole text on the book's page: whether something in it is not right, and where its times come from.
+  const over = (exact, timed) => {
+    const part = () => ({ dataset: {}, textContent: '', innerHTML: '', title: '', style: { setProperty() {} }, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [] }), parts = {};
+    const el = { ...part(), dataset: { vpid: 'zelda-1' }, querySelector: (q) => (q === '.vpline' ? null : (parts[q] = parts[q] || part())) };
+    const v = desk({ memories: [M('Zelda', 1)], feed: 0 }).open({ document: { querySelector: () => null, querySelectorAll: (q) => (q === '.vp' ? [el] : []), addEventListener() {}, createElement: () => part(), visibilityState: 'visible' } });
+    v('voiceSounds').set('zelda-1', { key: 'k', shape: '', long: 5, exact, words: { timed }, lines: [[0, 1, 'a']] });
+    v('voiceFill')();
+    return parts['.vptext'].title;
+  };
+  const wrong = 'Something in these words is not as the memory has it', guess = 'When each line is said is worked out from the pauses in the sound';
+  check('its whole text: said where something in it is not right, and where its times are worked out', same([[true, true], [null, true], [false, true], [true, false], [false, false]].map((x) => over(...x)), ['', '', wrong, guess, `${wrong}. ${guess}`]),
+    [[true, true], [null, true], [false, true], [true, false], [false, false]].map((x) => over(...x)));
 }
 
 (async () => {

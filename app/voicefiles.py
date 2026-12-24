@@ -3,11 +3,17 @@ choose or drop on the page, telling which memory each one is, and keeping them i
 so that an update, or moving the files they came from, loses nothing. The app ships no sound and no words of Nintendo's.
 
 An import goes in steps, each a request of the page's (web/voiceimport.js):
-  start()            a new import; add_paths / add_upload fill it
-  look()             which memory each sound is (Matcher), as a list the page shows: matched, to check, missing
+  start()            a new import; add_paths / add_upload / add_held fill it
+  look()             which memory each sound is by its name (Matcher), as a list the page shows: matched, to check, missing
+  match(levels)      which memories they hold by their sound (voicematch.py), and where in them
+  title, picture     a film's pictures: which memory one shows, and its words read off it (voiceread.py)
+  check, correct     whether the words of the texts, or those the player put right, are the memories' own
+  add_part           a memory's sound, cut out of a film or a long recording by the page
   keep(take)         what the player agreed to: copied, and written in voice.json ("sounds")
 Whether a file plays, how long it is, its shape and its pauses are the page's to say: only the window's own player reads
 every kind of sound it can play."""
+import concurrent.futures
+import difflib
 import lzma
 import os
 import re
@@ -18,12 +24,17 @@ import zipfile
 import zlib
 
 import appstate
+import voicematch
 import voicememories
+import voiceread
 
 # The kinds the window can play, by the file's ending, and what the server calls each (server.send_sound).
 SOUNDS = {'.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg',
           '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.flac': 'audio/flac', '.webm': 'audio/webm',
           '.weba': 'audio/webm'}
+# What a screen recorder writes: the sound is cut out of it, and the words are read off its pictures.
+FILMS = {'.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/mp4', '.mkv': 'video/x-matroska', '.3gp': 'video/3gpp'}
+KINDS = {**FILMS, **SOUNDS}
 TEXTS = ('.srt', '.vtt', '.lrc', '.txt')         # the first there is of these is a sound's words (timed ones first)
 MOST_FILES = 5000                 # an import of more (sounds, or texts) is a folder chosen by mistake (a whole drive)
 MOST_BYTES = 8 << 30              # in all, unpacked: 240 memories are some 100 MB as MP3, 1.5 GB as WAV
@@ -246,8 +257,18 @@ class Import:
 
     def __init__(self, n):
         self.n, self.items, self.texts, self.said, self.other = n, [], {}, {}, 0
+        self.parts = {}              # memory -> its sound cut out of one of the items (add_part)
+        self.reads = {}              # memory -> what was read of its words off a film's pictures (voiceread.Words)
+        self.hand = {}               # memory -> its words as the player put them right
+        self.right = {}              # (memory, what is said in a text) -> whether these are its own words (judge; None: it cannot be told)
+        self.english = set()         # the memories known by their sound, whose prints are of the English recordings, or read in English
+        self.lang = None             # the language of the title seen in a picture last
+        self.matcher = None          # what the names and titles mean (look)
+        self.kept = None             # what keep came to: the same answer where the page asks again, its first one lost on the way
         self.tmp = os.path.join(appstate.VOICE_DIR, 'incoming')
         self.bytes = self.files = 0
+        self.lock = threading.Lock()         # (the page sends several at once, each in a thread of its own here)
+        self.known = set()                   # (name, size) of the items: one sent again, as its answer was lost, is there once
         clear_incoming()
 
     def here(self):
@@ -257,13 +278,16 @@ class Import:
 
     def _new_temp(self, ending):
         os.makedirs(self.tmp, exist_ok=True)
-        self.files += 1
-        return os.path.join(self.tmp, f'{self.n}-{self.files}{ending}')
+        with self.lock:
+            self.files += 1
+            return os.path.join(self.tmp, f'{self.n}-{self.files}{ending}')
 
     def _room(self, more):
         self.here()
-        self.bytes += more
-        if self.bytes > MOST_BYTES:
+        with self.lock:
+            self.bytes += more
+            full = self.bytes > MOST_BYTES
+        if full:
             raise ValueError(f'more than {MOST_BYTES >> 30} GB of files: choose only those with the voice memories')
 
     def add(self, name, path):
@@ -275,10 +299,8 @@ class Import:
             return
         if ending == '.zip':
             return self.add_zip(name, path)
-        if ending in SOUNDS:
-            if len(self.items) >= MOST_FILES:
-                raise ValueError(f'more than {MOST_FILES:,} sound files: choose only those with the voice memories')
-            self.items.append({'name': name, 'path': path, 'size': os.path.getsize(path)})
+        if ending in KINDS:
+            self._item(name, path, os.path.getsize(path))
         elif ending in TEXTS:
             if len(self.texts) >= MOST_FILES:
                 raise ValueError(f'more than {MOST_FILES:,} texts: choose only those with the voice memories')
@@ -286,13 +308,32 @@ class Import:
         else:
             self.other += 1
 
+    def _item(self, name, path, size, **more):
+        with self.lock:
+            if (name, size) in self.known:
+                return
+            if len(self.items) >= MOST_FILES:
+                raise ValueError(f'more than {MOST_FILES:,} sound files: choose only those with the voice memories')
+            self.known.add((name, size))
+            self.items.append({'name': name, 'path': path, 'size': size, **more})
+
+    def add_held(self, name, size, held):
+        """A film or a large sound dropped on the page, which reads it where it lies: only its name comes here, and later the
+        memories cut out of it (add_part), so that a film of an hour is not copied for the few megabytes of sound in it. held: the
+        page's own number for it."""
+        self.here()
+        if os.path.splitext(name)[1].lower() not in KINDS:
+            self.other += 1
+            return
+        self._item(name_of(name), None, size, held=held)
+
     def add_zip(self, name, path):
         """A zip's sounds and texts, unpacked under names of our own (the names inside are only read)."""
         try:
             with zipfile.ZipFile(path) as z:
                 for info in z.infolist():
                     ending = os.path.splitext(info.filename)[1].lower()
-                    if info.is_dir() or ending not in SOUNDS and ending not in TEXTS:
+                    if info.is_dir() or ending not in KINDS and ending not in TEXTS:
                         self.other += not info.is_dir()
                         continue
                     # (the size a zip gives is only what it says of itself: counted again as it is unpacked)
@@ -324,9 +365,14 @@ class Import:
 
     def add_upload(self, name, read, size):
         """A file dropped on the page: its bytes come through read(n)."""
-        name = '/'.join(p for p in name.replace('\\', '/').split('/') if p not in ('', '.', '..'))[-1000:]
+        name = name_of(name)
+        ending = os.path.splitext(name)[1].lower()
+        self.add(name, self._taken(name, ending if ending in (*KINDS, *TEXTS, '.zip') else '.other', read, size))
+
+    def _taken(self, name, ending, read, size):
+        """The bytes that come through read(n), put into a file of our own; its path."""
         self._room(size)
-        out = self._new_temp(os.path.splitext(name)[1].lower() if os.path.splitext(name)[1].lower() in (*SOUNDS, *TEXTS, '.zip') else '.other')
+        out = self._new_temp(ending)
         with open(out, 'wb') as f:
             while size > 0:
                 chunk = read(min(size, 1 << 20))
@@ -334,7 +380,13 @@ class Import:
                     raise ValueError(f'{name} did not arrive whole')
                 f.write(chunk)
                 size -= len(chunk)
-        self.add(name, out)
+        return out
+
+    def add_part(self, id_, ending, read, size):
+        """A memory's sound, cut out of a film or a long recording by the page (web/voicemedia.js)."""
+        if id_ not in voicememories.MEMORIES.load().by_id or ending not in SOUNDS:
+            raise ValueError(f'not a memory\'s sound: {id_!r}, {ending!r}')
+        self.parts[id_] = self._taken(id_, ending, read, size)
 
     def text_for(self, item):
         """The words' file for a sound: of the same name beside it (Zelda 1.srt, Zelda 1.mp3.srt, Zelda 1.en.srt)."""
@@ -351,7 +403,7 @@ class Import:
     def look(self):
         """What the page shows: every sound with the memory it was taken for."""
         mem = voicememories.MEMORIES.load()
-        match = Matcher(mem)
+        match = self.matcher = Matcher(mem)
         self.items.sort(key=lambda it: natural(it['name']))
         taken = {}
         for k, it in enumerate(self.items):
@@ -364,27 +416,37 @@ class Import:
                 taken[it['id']] = it
         texts_left = self.other_words(match)
         have = mem.data['sounds']
-        return {'n': self.n, 'other': self.other, 'texts_left': texts_left, 'order': self.order(mem), 'words': sorted(self.said),
+        return {'n': self.n, 'other': self.other, 'texts_left': texts_left, 'order': self.order(mem), 'words': sorted(self.said), 'longs': voicematch.longs(),
+                'reads': bool(voiceread.languages()),
                 'items': [{'i': it['i'], 'name': it['name'], 'size': it['size'], 'id': it['id'], 'sure': it['sure'], 'how': it['how'],
                            'who': it['who'], 'span': it['span'], 'note': it['note'], 'text': bool(it['text']),
+                           'film': os.path.splitext(it['name'])[1].lower() in FILMS, 'held': it.get('held'), 'twice': it.get('twice'),
                            'again': bool(it['id'] and it['id'] in have)} for it in self.items]}
 
     def other_words(self, match):
-        """Words that are not beside a sound of this import (self.said: {memory: (ending, text)}): a text named as a memory
-        is, whose sound may have come before, or one with the words of many (chapters). Gives how many texts said nothing."""
-        beside, nothing = {it['text'] for it in self.items if it['text']}, 0
+        """Words that are not those of one sound of this import (self.said: {memory: (ending, text)}): a text with the words of many
+        (chapters), whatever it is called: as the recording of them all, too; or one named as a memory is, whose sound may have come
+        before. Gives how many texts said nothing."""
+        beside, nothing = {}, 0
+        for it in self.items:
+            if it['text']:
+                beside.setdefault(it['text'], []).append(it)
         self.said = {}
         for name, path in sorted(self.texts.items()):
-            if path in beside:
+            stem, ending = os.path.splitext(name)
+            if path in beside and ending != '.txt':
                 continue
             self.here()
             with open(path, 'rb') as f:
                 text = decoded(f.read(MOST_TEXT))
-            stem, ending = os.path.splitext(name)
             many = chapters(text, stem, match) if ending == '.txt' else {}
             got = match.one(name)
             if len(many) > 1 or many and not got['id']:
                 self.said.update({i: ('.txt', s) for i, s in many.items()})
+                for it in beside.get(path, ()):
+                    it['text'] = None
+            elif path in beside:
+                continue
             elif got['id'] and got['sure']:
                 self.said[got['id']] = (ending, text)
             else:
@@ -408,29 +470,189 @@ class Import:
     def path(self, i):
         return self.items[i]['path'] if isinstance(i, int) and 0 <= i < len(self.items) else None
 
+    def has(self, i):
+        return isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(self.items)
+
+    # ---- which memories they are, by their sound
+
+    def match(self, levels):
+        """Which memories these items hold and where (voicematch.find). levels: {item: how loud it is all along}."""
+        self.here()
+        at = [i for i in levels if self.has(i)]
+        found = voicematch.find([levels[i] for i in at])
+        self.english.update(p['id'] for places in found for p in places if p['sure'])
+        return dict(zip(at, found))
+
+    # ---- the words, off a film's pictures or out of a text
+
+    def tag(self, lang):
+        """What Windows reads a text of this language with: its own text recognition where it is there, for one in Latin letters else
+        another's of that kind (it misses more, which the memory's code then shows); None where there is none."""
+        tags = voiceread.languages()
+        own = [x for x in tags if x.lower().startswith(lang)]
+        return next(iter(own + [x for x in tags if lang not in OTHER_LETTERS and not x.lower().startswith(OTHER_LETTERS)]), None)
+
+    def title(self, gray):
+        """Which memory a picture shows, by the title in it: {'id', 'lang'}, both None where none is seen. Tried with what read the
+        last one first, then with all Windows has, English before the others."""
+        mem = voicememories.MEMORIES.load()
+        titles = Titles.of(mem)
+        tags = voiceread.languages()
+        for tag in sorted(tags, key=lambda x: (not x.lower().startswith(self.lang or 'en'), not x.lower().startswith('en'))):
+            got = titles.seen(voiceread.lines(gray, tag), tag[:2].lower())
+            if got:
+                self.lang = got[1]
+                return {'id': got[0], 'lang': got[1]}
+        return {'id': None, 'lang': None}
+
+    def picture(self, id_, gray, lang='en', last=False):
+        """One more picture of a memory's text: what is read of it by now, and whether that is right to the letter (voicematch.exact,
+        which knows the English texts). last: there is no other."""
+        self.here()
+        if id_ not in voicememories.MEMORIES.load().by_id:
+            raise ValueError(f'no memory: {id_!r}')
+        w = self.reads.get(id_)
+        if lang == 'en':
+            self.english.add(id_)
+            if w is None and (had := self.had(id_)):        # (nothing to read: they are known)
+                return {'text': spoken(lines_of(had[1], had[0])), 'exact': True, 'coded': True, 'more': False, 'box': None}
+        tag = self.tag(lang)
+        if tag is None:
+            raise ValueError(f'Windows cannot read that language here ({lang})')
+        if w is None:
+            w = self.reads[id_] = voiceread.Words(id_, tag, lang)
+        before = len(w.rows)
+        w.add(gray)
+        if last:
+            w.finish()
+        return {'text': w.text, 'exact': w.exact, 'coded': w.coded, 'more': len(w.rows) > before, 'box': w.box}
+
+    def correct(self, id_, text):
+        """The words of a memory as the player put them right: whether they are its own now."""
+        self.here()
+        if id_ not in voicememories.MEMORIES.load().by_id:
+            raise ValueError(f'no memory: {id_!r}')
+        text = self.hand[id_] = voicematch.plain(text)
+        ok = self.right[id_, text] = bool(text) and voicematch.exact(id_, text)
+        return {'text': text, 'exact': ok}
+
+    def texts_of(self, rows):
+        """What the texts of this import say of each memory: {memory: [(ending, text), ...]}, first the one beside its sound (of a
+        recording's the lines of its part; without times it is that of the one memory taken out of it, and of several it does not say
+        whose words are whose), then one that came by itself.
+        rows: [(item, memory, its (from, to) in the item where it is a part of it, else None)]."""
+        out, spans = {}, {}
+        for i, id_, span in rows:
+            path = self.items[i]['text']
+            if path and span:
+                spans.setdefault(i, {})[id_] = span
+            elif path:
+                out[id_] = [read_text(path)]
+        for i, of in spans.items():
+            ending, text = read_text(self.items[i]['text'])
+            words_ = lines_of(text, ending)
+            if len(of) == 1 and not words_['timed']:
+                out[next(iter(of))] = [(ending, text)]
+            for id_, vtt in zip(of, part_lines(words_, list(of.values()))):
+                if vtt:
+                    out[id_] = [('.vtt', vtt)]
+        for id_, own in self.said.items():
+            out.setdefault(id_, []).append(own)
+        return {id_: [(ending, self.untitled(id_, text) if ending == '.txt' else text) for ending, text in all_] for id_, all_ in out.items()}
+
+    def untitled(self, id_, text):
+        """A memory's text without its first line, where that is only its title, or its narrator and number: copied along with it."""
+        first, _, rest = text.strip().partition('\n')
+        got = self.matcher.named('', first.strip()) if rest and len(first) <= 120 else None
+        return rest if got and got['whole'] and got['id'] == id_ else text
+
+    def check(self, rows):
+        """Whether the texts that came with the sounds are the memories' own words: {memory: {'text', 'exact'}} for the best there is
+        of each (best), also of one without a text, where its words are in the app already. rows: as texts_of's."""
+        self.here()
+        if not all(self.has(i) for i, *_ in rows):
+            raise ValueError('not a file of this import')
+        texts = self.texts_of(rows)
+        self.judge(texts)
+        out = {}
+        for id_ in dict.fromkeys([*texts, *(id_ for _, id_, _ in rows)]):
+            if got := self.best(id_, texts.get(id_, ())):
+                ending, text, ok = got
+                out[id_] = {'text': said_in(ending, text), 'exact': ok}
+        return out
+
+    def judge(self, texts):
+        """Finds out of these texts (texts_of) whether they are the memories' own words (self.right). By what is said in them, not by the
+        text: a part's lines have times of their own, which are others again once its sound is cut out."""
+        todo = {(id_, said_in(*x)) for id_, all_ in texts.items() for x in all_} - set(self.right)
+        # (there are codes of the English words only: of others it cannot be told. All of an import are in one language. A few are
+        # tried whatever they look like: of one short text its commonest words may say too little.)
+        ours = english(said_ for _, said_ in todo)
+        told = [key for key in todo if voicematch.coded(key[0]) and key[1]] if ours or len(todo) <= FEW else []
+        self.right.update(dict.fromkeys(todo))
+        with concurrent.futures.ThreadPoolExecutor(4) as pool:
+            for key, ok in zip(told, pool.map(lambda key: voicematch.exact(*key), told)):
+                self.right[key] = True if ok else False if ours else None
+
+    def had(self, id_, right=True):
+        """The words a memory has in the app already, (ending, text, whether they are right to the letter), or None. right: only where
+        they are; else any that are in English."""
+        s = voicememories.MEMORIES.load().data['sounds'].get(id_, {})
+        if right and not s.get('exact') or not OURS.fullmatch(s.get('text', '')):
+            return None
+        try:
+            ending, text = read_text(os.path.join(appstate.VOICE_DIR, s['text']))
+        except OSError:
+            return None
+        return (ending, text, s.get('exact')) if 'exact' in s or english([spoken(lines_of(text, ending))]) else None
+
+    def best(self, id_, texts=()):
+        """The best there is of a memory's words, (ending, text, whether they are right: None where that cannot be told), or None: any
+        that are right to the letter, those with times before others, and those there are from before (had) where the new sound is an
+        English one too; then what the player wrote; then a text of which it cannot be told, what was read off the pictures, and last a
+        text known to differ. With an English sound that brings no words at all, those from before stay, right or not. None too where the
+        player has taken all of them out. texts: its (ending, text) of texts_of."""
+        all_ = []
+        if id_ in self.hand:
+            if not self.hand[id_]:
+                return None
+            all_.append((1, 1, '.txt', self.hand[id_], self.right.get((id_, self.hand[id_]), False)))
+        w = self.reads.get(id_)
+        if w and w.text:
+            all_.append((3, 1, '.txt', w.text, w.exact if w.coded else None))
+        for ending, text in texts:
+            ok = self.right.get((id_, said_in(ending, text)))
+            all_.append((2 if ok is None else 4, 0 if lines_of(text, ending)['timed'] else 1, ending, text, ok))
+        got = min(all_, key=lambda x: (0 if x[4] else x[0], x[1]))[2:] if all_ else None
+        return (id_ in self.english if got is None else got[2] is False) and self.had(id_, right=got is not None) or got
+
     def keep(self, take):
         """Copies what the player agreed to into the data folder and writes it down. take: [{'i': the item, 'id': the
         memory, and the page's reading of it: 'long' its length in seconds, 'shape' how loud it is along it, 'talk' where in
-        it someone speaks; for one that is a part of a longer recording also 'from', 'to', the seconds it is at there, and
-        'bytes', the part of the file that holds them, where that can stand alone (an MP3, whose frames can): it is copied as
-        a file of its own, as a player only finds a moment in a long MP3 roughly}]. The words found apart from the sounds
-        (other_words) go with every memory that has a sound then. All of it or nothing: where it fails on its way (a full
-        disk, given up), what was there before is there still."""
+        it someone speaks; for one that is a part of a film or a longer recording also 'from', 'to', the seconds it is at there: its
+        sound was cut out (add_part)}]. The words found apart from the sounds (other_words) go with every memory that has a
+        sound then. All of it or nothing: where it fails on its way (a full disk, given up), what was there before is there
+        still."""
         mem = voicememories.MEMORIES.load(change=True)
         todo, ids = [], set()
         for row in take:
             i, id_ = row.get('i'), row.get('id')
-            if self.path(i) is None or id_ not in mem.by_id or id_ in ids:
+            if not isinstance(i, int) or not 0 <= i < len(self.items) or id_ not in mem.by_id or id_ in ids:
                 raise ValueError(f'not a file and a memory of this import: {i!r}, {id_!r}')
             ids.add(id_)
             span = [float(row[k]) for k in ('from', 'to')] if row.get('to') is not None else None
-            part = [int(b) for b in row['bytes']] if span and row.get('bytes') else None
-            if span and not 0 <= span[0] < span[1] or part and not 0 <= part[0] < part[1] <= self.items[i]['size']:
+            if span and not 0 <= span[0] < span[1]:
                 raise ValueError(f'{id_}: from {span[0]} to {span[1]}')
-            todo.append((i, id_, span, part, reading(row)))
+            path = self.parts.get(id_) if span else self.path(i)
+            if path is None:
+                raise ValueError(f'{id_}: its sound did not come along')
+            todo.append((i, id_, span, path, reading(row)))
         with _KEEPING:
+            if self.kept:
+                return self.kept
             try:
-                return self._keep(mem, todo)
+                self.kept = self._keep(mem, todo)
+                return self.kept
             except Exception:
                 clear_unused()          # (the copies it had made, which nothing names)
                 raise
@@ -439,34 +661,23 @@ class Import:
         os.makedirs(appstate.VOICE_DIR, exist_ok=True)
         # Each copy goes under a name not in use, then voice.json names it, then what nothing names any more is removed: at
         # no moment does voice.json name a file that is not whole.
-        new, recording, words_ = {}, {}, {}
-        for i, id_, span, part, read in todo:
+        new, texts = {}, self.texts_of([(i, id_, span) for i, id_, span, *_ in todo])
+        self.judge(texts)                    # (what the page has not asked about)
+
+        def words_of(id_):
+            got = self.best(id_, texts.get(id_, ()))
+            return {} if got is None else {'text': _write(id_, *got[:2]), **({} if got[2] is None else {'exact': got[2]})}
+        for i, id_, span, path, read in todo:
             self.here()
-            it = self.items[i]
-            entry = new[id_] = {'name': it['name'].rpartition('/')[2], **read}
-            if span and not part:
-                recording[i] = recording.get(i) or _copy(it['path'], 'recording')
-                entry.update(file=recording[i], **{'from': round(span[0], 3), 'to': round(span[1], 3)})
-            else:
-                entry['file'] = _copy(it['path'], id_, part)
-            if it['text'] and not span:
-                entry['text'] = _copy(it['text'], id_)
-            elif it['text']:
-                # (a recording's text gives each part its own lines; without times it does not say whose words are whose)
-                if i not in words_:
-                    with open(it['text'], 'rb') as f:
-                        whole = lines_of(decoded(f.read(MOST_TEXT)), os.path.splitext(it['text'])[1].lower())
-                    spans = {id2: span2 for i2, id2, span2, *_ in todo if i2 == i and span2}
-                    words_[i] = dict(zip(spans, part_lines(whole, list(spans.values()))))
-                if words_[i][id_]:
-                    entry['text'] = _write(id_, '.vtt', words_[i][id_])
+            new[id_] = {'name': self.items[i]['name'].rpartition('/')[2], **read, 'file': _copy(path, id_), **words_of(id_)}
         with mem.lock:
             before = mem.data['sounds']
             sounds = mem.data['sounds'] = {**before, **new}
-            told = [i for i in self.said if i in sounds and not (i in new and new[i].get('text'))]
+            # (words that came without their sound: for those that have one from before)
+            told = [i for i in self.said if i in before and i not in new]
             try:
                 for i in told:
-                    sounds[i] = {**sounds[i], 'text': _write(i, *self.said[i])}
+                    sounds[i] = {**{k: v for k, v in before[i].items() if k not in ('text', 'exact')}, **words_of(i)}
                 mem.keep()
             except Exception:
                 mem.data['sounds'] = before
@@ -474,24 +685,121 @@ class Import:
                 raise
         clear_unused()
         clear_incoming()
-        return {'ok': True, 'kept': len(new), 'words': sum(1 for i in {*new, *told} if sounds[i].get('text'))}
+        have = [sounds[i] for i in {*new, *told}]
+        return {'ok': True, 'kept': len(new), 'words': sum(1 for s in have if s.get('text')), 'exact': sum(1 for s in have if s.get('exact'))}
+
+
+# The languages of the titles in voice_memories.json, as Windows names them; those whose letters are not Latin need Windows' text
+# recognition for their own.
+OTHER_LETTERS = ('ja', 'ko', 'zh', 'ru', 'uk', 'bg', 'el', 'sr', 'ar', 'he', 'hi', 'th')
+
+
+NEARLY = 0.88                       # how alike a line must be to a title: one letter in eight wrong is that
+TWINS = 0.94                        # so alike two titles are taken for the same
+
+
+class Titles:
+    """The memories' titles as a picture shows them (Titles.of(memories), made once)."""
+    MADE = None
+
+    def __init__(self, mem):
+        self.mem, self.ids, self.by = mem, {}, {}
+        for id_, ts in mem.titles.items():
+            for lang, s in zip(mem.languages, ts):
+                self.ids.setdefault(tight(s), {}).setdefault(lang[:2], set()).add(id_)
+        for s, langs in self.ids.items():
+            for lang in langs:
+                self.by.setdefault(lang, []).append(s)
+
+    @classmethod
+    def of(cls, mem):
+        if cls.MADE is None or cls.MADE.mem is not mem:
+            cls.MADE = cls(mem)
+        return cls.MADE
+
+    def seen(self, read, lang):
+        """(the memory, its title's language) for the title among a picture's lines, or None. It stands over the memory's text (under that the
+        app can list others), in one line or broken into two or three: from the topmost line on, the longest title that begins there
+        ("Cathedral Reminiscence" ends with another's), in the language read with before any other. Else the one title of that language
+        it is nearly, a letter or two read wrong, or a picture beside it read as one. None too where another title is all but the same: the
+        six "Master Kohga's Education" have only a number of their own, in a circle, which Windows reads as anything."""
+        text, _ = voiceread.column(read)
+        over, runs = sorted((x for x in read if not text or x.y0 < text[0].y0), key=lambda x: x.y0), []
+        for k, a in enumerate(over):
+            run, tall = [a], a.y1 - a.y0
+            for x in over[k + 1:]:              # (what else is at that height, the narrator's name at the right, is not under it)
+                if len(run) < 3 and abs(x.x0 - a.x0) < 1.7 * tall and 0.5 * tall < x.y0 - run[-1].y0 < 2 * tall:
+                    run.append(x)
+            runs += [tight(' '.join(x.text for x in run[:n])) for n in range(len(run), 0, -1)]
+        found = next(((s, of) for s in runs for of in sorted(self.ids.get(s, ()), key=lambda x: x != lang)), None)
+        for s in runs if found is None else ():
+            near = difflib.get_close_matches(s, self.by.get(lang, ()), 1, NEARLY) if len(s) >= 8 else []
+            if near:
+                found = near[0], lang
+                break
+        if found is None or len(self.ids[found[0]][found[1]]) > 1 or len(difflib.get_close_matches(found[0], self.by[found[1]], 2, TWINS)) > 1:
+            return None
+        return next(iter(self.ids[found[0]][found[1]])), found[1]
+
+
+def name_of(name):
+    """The name a page gives a file, its folders with '/' between them and nothing that leads out of them."""
+    return '/'.join(p for p in name.replace('\\', '/').split('/') if p not in ('', '.', '..'))[-1000:]
+
+
+def spoken(words_):
+    """All the words of a text (lines_of) one after another."""
+    return ' '.join(x[2] for x in words_['lines']) if words_['timed'] else words_['text']
+
+
+def said_in(ending, text):
+    """What is said in a text, as it is compared (voicematch.plain): all its words, without times."""
+    return voicematch.plain(spoken(lines_of(text, ending)))
+
+
+def read_text(path):
+    """(its ending, its text) of a text file."""
+    with open(path, 'rb') as f:
+        return os.path.splitext(path)[1].lower(), decoded(f.read(MOST_TEXT))
+
+
+# The commonest words of English. Measured 2026-12-23 on what is said in the game, in each of its languages: of forty texts taken
+# together they are 0.34 of the words or more in English, and 0.07 at most in any other (Dutch); of one the length of a memory 0.37
+# and 0.16 (999 of 1,000), but an English one can have as few as 0.09.
+FEW = 8
+ENGLISH = frozenset('the and to of a i you it is that in was for my this be have me but not with we he on so what they his are if as all at by'.split())
+
+
+def english(texts):
+    """Whether these texts, taken together, are in English."""
+    ws = re.findall(r"[^\W\d_]+", ' '.join(texts).lower())
+    return sum(w in ENGLISH for w in ws) > 0.2 * len(ws)
 
 
 def heard(req):
-    """The log's line for what the page made of an import (a player's report has the log's end): how many files there were, and what a
-    long recording was cut by, or not. Only numbers are taken from what it says."""
+    """The log's line for what the page made of an import (a player's report has the log's end): how many files there were, what was
+    known by its sound, how many words are right, and what each long recording was taken apart by. Only numbers, and the names of a
+    few kinds, are taken from what it says."""
     def n(of, key):
         v = of.get(key)
         return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 40 else 0
-    said = f"voice memories: an import, {n(req, 'files')} sound files, {n(req, 'sure')} matched, {n(req, 'broken')} that do not play"
+
+    def kind(of, key):
+        v = of.get(key)
+        return v if isinstance(v, str) and re.fullmatch(r'[a-z0-9.-]{1,12}', v) else ''
+    blind = '' if n(req, 'reads') else f" (no text recognition here{': ' if voiceread.MISSING else ''}{voiceread.MISSING or ''})"
+    said = (f"voice memories: an import, {n(req, 'files')} files, {n(req, 'sure')} matched ({n(req, 'sound')} by sound), {n(req, 'broken')} that do not play; "
+            f"words for {n(req, 'words')}, {n(req, 'exact')} exact{blind}")
+    if n(req, 'lacks'):
+        said += f"; {n(req, 'lacks')} that seem to lack a piece"
     long = req.get('long')
     for c in [c for c in long if isinstance(c, dict)][:10] if isinstance(long, list) else []:
-        said += f"; a recording of {n(c, 'secs')} s: "
-        if not n(c, 'talk'):              # (over 40 minutes and no MP3: the page does not look into it, and says so)
-            said += 'no speech read in it, not cut'
-            continue
-        said += (f"{n(c, 'talk')} stretches of speech, {n(c, 'silent')} silences, "
-                 + (f"cut into {n(c, 'parts')}, {n(c, 'twice')} left out as there twice" if n(c, 'parts') else 'not cut'))
+        said += f"; a {'film' if n(c, 'film') else 'recording'} of {n(c, 'secs')} s{' (' + kind(c, 'shows') + ')' if kind(c, 'shows') else ''}: "
+        said += f"{n(c, 'parts')} memories by {kind(c, 'by') or 'nothing'}, {n(c, 'twice')} in it twice"
+        if n(c, 'talk'):                  # (tried at its pauses)
+            said += f", {n(c, 'talk')} stretches of speech, {n(c, 'silent')} silences"
+        if kind(c, 'lang'):
+            said += f", its words in {kind(c, 'lang')}"
     return said
 
 
@@ -543,20 +851,12 @@ def _write(stem, ending, text):
     return name
 
 
-def _copy(src, stem, part=None):
-    """Copies src, or only its bytes part[0] to part[1], into VOICE_DIR as stem and its ending (_free); its name there."""
+def _copy(src, stem):
+    """Copies src into VOICE_DIR as stem and its ending (_free); its name there."""
     name = _free(stem, os.path.splitext(src)[1].lower())
     dst = os.path.join(appstate.VOICE_DIR, name)
     try:
-        if part:
-            with open(src, 'rb') as f, open(dst + '.part', 'wb') as g:
-                f.seek(part[0])
-                left = part[1] - part[0]
-                while left > 0 and (piece := f.read(min(left, 1 << 20))):
-                    g.write(piece)
-                    left -= len(piece)
-        else:
-            shutil.copyfile(src, dst + '.part')
+        shutil.copyfile(src, dst + '.part')
         os.replace(dst + '.part', dst)
     finally:
         if os.path.exists(dst + '.part'):
@@ -564,7 +864,7 @@ def _copy(src, stem, part=None):
     return name
 
 
-OURS = re.compile(r'(?:(?:zelda|rauru|kohga)-\d+|recording)(?:\.\d+)?(\.[a-z0-9]+)(?:\.part)?')
+OURS = re.compile(r'(?:zelda|rauru|kohga)-\d+(?:\.\d+)?(\.[a-z0-9]+)(?:\.part)?')
 
 
 def clear_unused():
@@ -661,8 +961,8 @@ def said(id_):
 
 
 def about(id_):
-    """What the page needs to play a memory: where in its file it is, the page's own reading of it at the import (reading),
-    and its words. None where it has no sound."""
+    """What the page needs to play a memory: its own reading of it at the import (reading), its words, and whether these are the
+    memory's to the letter (None: that cannot be told). None where it has no sound."""
     path, s = sound(id_)
     if s is None:
         return None
@@ -671,5 +971,5 @@ def about(id_):
     except OSError:
         made = 0
     # (key: another sound for the same memory has another one, for what the page keeps loaded)
-    return {'key': f"{s['file']}-{made}", 'from': s.get('from', 0), 'to': s.get('to'), 'long': s.get('long'),
-            'shape': s.get('shape', ''), 'talk': s.get('talk', []), 'name': s.get('name', ''), 'words': said(id_)}
+    return {'key': f"{s['file']}-{made}", 'long': s.get('long'), 'shape': s.get('shape', ''), 'talk': s.get('talk', []),
+            'name': s.get('name', ''), 'words': said(id_), 'exact': s.get('exact')}

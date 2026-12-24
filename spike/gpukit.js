@@ -1,10 +1,13 @@
 // Runs a check's drawing on a real graphics card (test_tilesgpu.js, test_placenamesgpu.js, test_iconpicturesgpu.js,
-// test_mapsize.js): the page's code alone, in a hidden Chrome or Edge with an empty profile of its own (removed after).
-//   onCard(code, inPage, limit, scale)   evaluates the text `code` in an empty page, then the function inPage there, and gives what
+// test_mapsize.js), or its work on sounds and films (test_voicemedia.js): the page's code alone, in a hidden Chrome or Edge with an empty profile of its own (removed after).
+//   onCard(code, inPage, limit, scale, files)   evaluates the text `code` in an empty page, then the function inPage there, and gives what
 //                                   it returns: { threw: ... } if either stops, or the browser does. inPage returns { none: why }
 //                                   where there is nothing to draw with. On a computer with no such browser, or no WebGL2 in it, this says
 //                                   "not checked" and ends the check there, passed. `limit`: seconds it may take. `scale`: the
-//                                   scaling the browser takes the screen to have (1.25: 125%).
+//                                   scaling the browser takes the screen to have (1.25: 125%). `files`, {name: [its type, its
+//                                   bytes]}: the page is at http://localhost/ and these beside it (answered by this kit through the
+//                                   browser itself: no server, no port), an address a browser trusts as it does the app's:
+//                                   anywhere else it keeps some of what it can do to itself (WebCodecs).
 //                                   inPage can have the browser itself do something, as the screen's picture is only its to give:
 //                                   await kit('Page.captureScreenshot', { ... }), a DevTools command and its result.
 'use strict';
@@ -24,7 +27,7 @@ const KIT = `var kit = (() => { let n = 0; const waits = new Map();
   ask.got = (i, v) => { waits.get(i)(v); waits.delete(i); };
   return ask; })();`;
 
-async function onCard(code, inPage, limit = 40, scale = 1) {
+async function onCard(code, inPage, limit = 40, scale = 1, files = null) {
   if (!exe) {
     console.log('not checked: no Chrome or Edge on this computer');
     process.exit(0);
@@ -39,10 +42,15 @@ async function onCard(code, inPage, limit = 40, scale = 1) {
                               `--force-device-scale-factor=${scale}`, 'about:blank'],
                         { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), to = browser.stdio[3], from = browser.stdio[4], waits = new Map();
-  let n = 0, page, part = [], late;                             // (page: the session a command is for; none yet: the browser itself)
+  let n = 0, page, part = [], late, loaded;                     // (page: the session a command is for; none yet: the browser itself)
   const send = (method, params = {}) => new Promise((ok) => { waits.set(++n, ok); to.write(`${JSON.stringify({ id: n, sessionId: page, method, params })}\0`); });
   const got = (d) => {
     if (waits.has(d.id)) { waits.get(d.id)(d.result); waits.delete(d.id); }
+    if (d.method === 'Page.loadEventFired') loaded();
+    if (d.method === 'Fetch.requestPaused') {
+      const name = new URL(d.params.request.url).pathname.slice(1), [type, body] = name ? files[name] || [] : ['text/html', '<!DOCTYPE html>'];
+      send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: type ? 200 : 404, responseHeaders: type ? [{ name: 'Content-Type', value: type }] : [], body: Buffer.from(body || '').toString('base64') });
+    }
     if (d.method !== 'Runtime.bindingCalled') return;
     const [i, method, params] = JSON.parse(d.params.payload);
     send(method, params).then((v) => send('Runtime.evaluate', { expression: `kit.got(${i}, ${JSON.stringify(v || null)})` }));
@@ -63,6 +71,13 @@ async function onCard(code, inPage, limit = 40, scale = 1) {
     page = (await send('Target.attachToTarget', { targetId: tab.targetId, flatten: true })).sessionId;
     await send('Runtime.enable');
     await send('Runtime.addBinding', { name: 'toKit' });
+    if (files) {
+      const there = new Promise((ok) => { loaded = ok; });
+      await send('Page.enable');
+      await send('Fetch.enable', { patterns: [{ urlPattern: 'http://localhost/*' }] });
+      await send('Page.navigate', { url: 'http://localhost/' });
+      await there;
+    }
     await send('Runtime.evaluate', { expression: KIT });         // (by itself: put in front of `code`, it would end its 'use strict')
     const src = await send('Runtime.evaluate', { expression: code });
     if (src.exceptionDetails) throw new Error(`the page's code: ${src.exceptionDetails.exception.description}`);

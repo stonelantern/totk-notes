@@ -379,11 +379,11 @@ function voiceRender(body) {
   const sounds = voice.list.filter((v) => v.sound).length;
   const files = sounds
     ? `<button class="btn" data-vm="files" title="Add or replace sound files, or take them away">Sound files <small>${sounds} of ${voice.list.length}</small></button>`
-    : '<button class="btn gold" data-vm="files">Add your sound files</button>';
+    : '<button class="btn gold" data-vm="files">Add your recording</button>';
   body.innerHTML = `<div class="vm">
     <div class="vmwhos">${tabs}</div>
     ${sounds || voice.held ? '' : `<p class="vmintro">TotK Notes knows the 240 places and their titles. The recordings are Nintendo's and are not in the app:
-      if you have them as sound files, add them here and each plays where it belongs. Finding them works without.</p>`}
+      add your own, one video or sound files, and each plays where it belongs. Finding them works without.</p>`}
     ${voiceImportSaid()}${voiceTrouble()}
     <div class="vmbar">
       <button class="btn" data-vm="journey" ${can ? '' : 'disabled'} title="Plays ${state.showUndiscovered ? 'every one that has a sound' : 'what you have found'} of ${VOICE_WHO[voice.who].name} in order, while the map goes to each place">Listen in order</button>

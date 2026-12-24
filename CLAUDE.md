@@ -141,13 +141,19 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
 - Voice memories (1.5.0; docs/RESEARCH.md "Voice memories", and PLANNED.md "Voice memories" names each departure from the
   official app): `app/voicememories.py` (the 240 places of `voice_memories.json`, what is found, the sensor;
-  `MEMORIES.note` runs at every live reading), `app/voicefiles.py` (the player's sound files: matched by name, copied into
-  `voices/` and named in `voice.json`, both the player's own: no build of the data may touch them), `app/bwav.py` (the
-  game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the book's page),
-  `voiceplay.js` (the player, one record both windows share through localStorage; the found sheet, the journey, the
-  subtitles), `voiceimport.js` (reading and cutting the files, the review list). The repository carries narrators,
-  numbers, titles and places only, never Nintendo's sound, pictures or words. A minimised WebView2 window holds back its
-  first sound file (`voiceWake` lifts it); test pages play aloud: mute `voiceAudio` and `vimpAudio`, and empty `voiceChime`, at each load.
+  `MEMORIES.note` runs at every live reading), `app/voicefiles.py` (the import of the player's recording or sound files, copied
+  into `voices/` and named in `voice.json`, both the player's own: no build of the data may touch them), `app/voicematch.py` (which
+  memory a sound is, by its loudness, and whether a text is right to the letter: `voice_prints.json`, made by
+  `spike/voice_prints.py`), `app/voiceread.py` (the words read off a film's picture with Windows' text recognition, through
+  `winrt`), `app/bwav.py` (the game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the
+  book's page), `voiceplay.js` (the player, one record both windows share through localStorage; the found sheet, the journey, the
+  subtitles), `voicemedia.js` (sound and pictures out of a film or a long recording, in pieces, with `mediabunny.min.mjs`, MPL-2.0,
+  as published), `voiceimport.js` (the import's steps and its list). The repository carries narrators, numbers, titles, places, and
+  of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound, pictures or words (nor codes of
+  lines or words, which could be tried one by one); tests use made-up texts, and neither notes nor the app's wording say where
+  recordings can be had. A minimised WebView2 window holds back its first sound file (`voiceWake` lifts it); test pages play aloud:
+  mute `voiceAudio` and `vimpAudio`, and empty `voiceChime`, at each load. A hidden Chrome plays no sound without a click
+  (`--autoplay-policy=no-user-gesture-required --mute-audio`).
 - `app/frametime.py`: the game's frame-time object, whose scaled frame length the HUD's stamina wheel times its red
   sprint stretch with (`web/stamina.js gaugeSpeed`, docs/RESEARCH.md "The rest of the HUD's wheel"), and whose unscaled
   seconds (they run on while the map stops the game's clock) time the marks' settling (`mapmarks.settle_seconds`: the
@@ -181,7 +187,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
   `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), `card.js`
-  (an icon's card on a left click; `spike/test_card.js`), `voice.js`, `voiceplay.js` and `voiceimport.js` (voice memories), and
+  (an icon's card on a left click; `spike/test_card.js`), `voice.js`, `voiceplay.js`, `voicemedia.js` and `voiceimport.js` (voice memories), and
   `tour.js` last (the first-start tour; a renamed or moved element it points at fails `spike/test_tour.py`). The side
   panel is tabbed (Find / Notes / Legend / Status under the Link card).
 - `app/` also holds everything the app ships that reads the game (moved from `spike/` 2026-11-23, audit step 9): the
@@ -223,13 +229,20 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   bodies). The JS checks run the page's own scripts under node (`build/tools/node/node.exe`, portable v26.13.1, not
   installed in Windows; without node they show as SKIP): `spike/jskit.js` loads a whole script or cuts named
   declarations out of the page's scripts (`loadParts(files, names)`), so a rename or a move fails the check, or runs whole
-  files in one window (`loadPage`); `spike/voicekit.js` is a made-up browser on a clock of its own for one or two windows
+  files in one window (`loadPage`); `spike/gpukit.js` runs a check in a hidden Chrome or Edge, and can give its page files at
+  http://localhost without a server (`onCard(..., files)`: WebCodecs works only at such an address; `spike/test_voicemedia.js`);
+  `spike/voicekit.js` is a made-up browser on a clock of its own for one or two windows
   (localStorage, `<audio>`, the live readings), so minutes of playing take no time. Python checks share `spike/testkit.py`: `check`,
   `scratch()` (a `totknotes-test-*` folder, always removed), `patched(obj, name=value)` (put back after the block: use it
   for every change to a shipped module), `save_bytes` (a progress.sav from scratch, byte-checked against a real slot)
   and `Memory` (a made-up process). A check must never touch the app's data folder, the game's saves or config.json.
 - The browser pane is often hidden: requestAnimationFrame does not run there. Set a viewport (resize_window
   1400x900) and drive frames with `requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 7)`.
+- In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24) has the game play by itself in a small window
+  behind the others, silent, on a copy of the saves, its buttons from a file, and ends it: about 20 s until Link is in the world, then
+  SECONDS. The player's saves, settings and log stay as they are. Its docstring has the script's format and how a test server is
+  pointed at the copy. Say in the chat when such a run begins and when the last one is over: the player cannot start the game
+  meanwhile.
 - After changes: rebuild with `build/venv/Scripts/python.exe build.py > build/last_build.log` (about 30 s) and tell
   the user to restart the app.
 - Saves: `profile/save/<uid>/slot_0N/progress.sav` (+ `footprint.sav`, `caption.jpg`) in the game's folder (since the recomp's
@@ -239,11 +252,6 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
 ## Editing conventions
 - Most files are CRLF. Python edit scripts must use `open(p, encoding='utf8', newline='')` and replace `\n` with the
   file's newline; plain text-mode writes on Windows also produce CRLF. Heredocs: watch `\\n` escaping and never write
-- In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24) has the game play by itself in a small window
-  behind the others, silent, on a copy of the saves, its buttons from a file, and ends it: about 20 s until Link is in the world, then
-  SECONDS. The player's saves, settings and log stay as they are. Its docstring has the script's format and how a test server is
-  pointed at the copy. Say in the chat when such a run begins and when the last one is over: the player cannot start the game
-  meanwhile.
   NUL bytes (an earlier `'\\0'` did).
 - Comments explain how a thing was found or why, in full sentences (house style); keep it.
 - Scratch files go in the session scratchpad, never in the project; delete them when done.

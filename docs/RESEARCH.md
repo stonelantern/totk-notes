@@ -4103,11 +4103,11 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
   wrong or unsure, 1.0 s. A full set whose names say nothing is taken in its order only after the player agrees.
 - **What is in it** is the page's to say, as only the window's own player knows what it can play. The sound is read once at the
   import: its level every 0.02 s; where someone speaks (28 dB under the loud moments, and 6 dB over the quiet ones); and
-  its shape for the time line. A whole file decodes to 20 MB of memory a minute, so an MP3 is read in 4 MB pieces cut
-  between its frames, and other kinds over 40 minutes are only played.
-- **One long recording** is cut at its n - 1 longest pauses, n the narrator's count or the span in its name, and only where the
-  shortest of them is 1.25 times the longest pause left inside a memory (or 1 s, with none left). A part of an MP3 is
-  stored as a file of its own: a player finds a moment in a long MP3 only roughly.
+  its shape for the time line. A whole file decodes to 20 MB of memory a minute, so only a short one is read whole: a longer one, and
+  every film, in pieces ("The player's own recording" below).
+- **One long recording whose sound is not known** (in another language) and that shows no titles is cut at its n - 1 longest
+  pauses, n the narrator's count or the span in its name, and only where the shortest of them is 1.25 times the longest pause left
+  inside a memory (or 1 s, with none left). Every part is stored as a file of its own.
 - **The first real recording failed on that** (2026-12-23: all 240 in one MP3 of 83:50, put together from many): between two
   memories it pauses 0.56 to 3.2 s (half of them under 1.14), and Rauru and Kohga pause as long inside theirs (up to 1.56 s; 30
   of these are 0.9 s or more). What tells the two apart is what lies in the pause. Between two memories there is nothing, every
@@ -4130,6 +4130,80 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
   put on the pause that fits best (`voiceplay.js voiceTimes`). That is an estimate, and the page says so. Tried with the
   recogniser's texts of that whole recording (2026-12-23), as one .srt of 417 lines beside it and as one .txt with each memory
   under its narrator and number: all 240 got their own words both times, every line inside its sound.
+
+### The player's own recording
+
+One video of the official app's screen holds everything: the sound, and the whole text of a memory, which that app shows while it is
+told. So the player gives one file of any kind (2026-12-23), and the app does the rest: `voicematch.py` (which memory a sound is,
+whether a text is right), `voiceread.py` (the words off a picture), `web/voicemedia.js` (sound and pictures out of the file),
+`voiceimport.js` and `voicefiles.py` (the steps). All was measured on one recording of all 240 in English (84 minutes; a film of
+1280 x 720, H.264 and AAC, and an MP3 of the same) and on films and sounds made up for the tests.
+
+**What the app carries of a memory** is neither its sound nor its words. `voice_prints.json` (57 KB, made by `spike/voice_prints.py`)
+has for each a **print**, how loud its English recording is ten times a second in 16 steps of 3 dB, and a **code** of its whole text
+(scrypt, a tenth of a second and 32 MB a try, 64 bits kept): one for the whole, never one for a line or a word, as those could
+be tried one by one. The texts the codes were made of were read off the recording's pictures, and each compared with them by eye;
+one memory, where the picture does not settle which of two ways of writing is meant, has two codes.
+
+**A memory by its sound.** The levels of a file (in the band under 4 kHz, whatever its kind) are laid along every print, and the
+likeness is the correlation of the two. Of the 240: their own print 0.98 at least, another's at the same place 0.70 at most; made bad on
+purpose (360 trials) 0.97 in a room with echo and hiss, 0.87 in a far one, 0.98 at 8 kbit/s, 0.73 with music as loud as the voice.
+In the MP3 the least is 0.93, in the film 0.95. In 340 minutes of speech that is no memory, five places come to 0.73 to 0.76. So 0.8 is
+that memory, and 0.73 to 0.8 is a perhaps, which its title or its words settle, or the player. All 84 minutes against all 240
+prints: 1.3 s.
+
+**A piece missing.** A recording begun too late or ended too early, or a memory stopped while it was told, still sounds like itself: with
+its first second gone 93 of the 240 are at 0.8 or more, with its last second gone 132, with its first two 19. So how long it is counts
+too, which the prints know: its place in the sound must not reach over an end of the file by more than 0.5 s, nor may what is said
+there be more than 1.2 s shorter (`voiceimport.js` VOICE_GONE; of 600 whole ones, 360 made bad on purpose among them, the shortest
+came out 1.0 s short). One that fails is said to lack a piece, and is not ticked where a sound of it is there already.
+
+**The words off a picture.** Windows' own text recognition (`Windows.Media.Ocr`, through the `winrt` packages; offline) reads the
+picture; the memory's text is the lines that begin at one left edge and stand evenly under each other. That part is read again at
+three sizes (37, 52 and 74 pixels from line to line), the slips Windows is known for are put right (`tidy`), pictures of a scrolled
+text are laid over each other by their lines, and what the readings disagree on is tried against the code, the likeliest first (6
+tries a picture, 40 at the end). Memories of 240 read to the letter, by how many lines the whole picture has:
+
+| 720 | 540 | 480 | 432 | 360 | 720, read with Spanish text recognition |
+|----:|----:|----:|----:|----:|----:|
+| 239 | 237 | 239 | 228 | 59 | 226 |
+
+The one that is missing at 720 is Zelda 58, whose last word stands under that film's lower edge: it has to be typed, and the code
+then says that it is right. (The phone's screen filled the picture's height there. An earlier note said 720 lines were needed: that was
+before the readings at several sizes and the code.) Two films as a phone held upright makes them, put together from the same pictures
+(1080 x 2370 in H.264, 170 s; 720 x 1580 in VP9, 160 s): each whole memory found and its words to the letter, 10 of 10 and 9 of 9, in 3.5
+and 1.5 s; only those cut off at the films' ends were said to lack a piece.
+
+**By the title in the picture**, where the sound says nothing: another language, or a poor recording. The titles are known in the game's
+15 languages (`voicefiles.Titles`). What is said is first parted at the wholly silent pauses, as no memory reaches over one. Then one
+picture of each part is looked at, two of one of 18 to 50 s, where two memories have room (the two shortest are 9 and 11 s long, the
+longest is 36), every one of a longer part, and all the others where one of these shows no title. Where a part shows two titles, the
+pictures after the pauses between them tell at which of these the one memory ends; a title can be up still as the next memory begins (0.1 s
+later in 8 of 79 looked at, 0.6 s later in none), so a picture counts from 0.6 s on. A part without a title that stands exactly where
+one number is missing between two others gets that number, ticked but to be checked. With the sound's answer taken away, the film
+above gave all 240: 234 by their titles, 6 by their place (Kohga's "Education", six titles alike but for a number, which cannot be
+read surely), 239 of them cut as by their sound and one 0.6 s short. With a constant hiss laid over it besides, as a microphone's,
+nothing is wholly silent and all is one part: 234 found, 227 of them cut right, the six of "Education" missing. There are no prints or
+codes for other languages: their words stay as they were read, and the page says so. Not tried on a recording in another language: there
+is none here.
+
+**Taking a file apart.** mediabunny (MPL-2.0, the published file, unchanged) opens the containers, and the window's own WebCodecs
+decode; a file of any size is read in pieces, from the disk or through the app's server, never whole. The sound is measured a minute at
+a time, each piece begun 0.4 s early, as a decoder needs what came before (an MP3's up to ten frames, an Opus's 0.08 s). A memory's
+sound is **copied, not made anew**: its packets, from the one that sounds at its beginning on. (The library's own way to cut takes along
+what the decoder needs before that, 0.2 s of an MP3 and 0.4 s of an Opus, which then stood in the file: the words came that much too
+early.) Every one of the 240 kept files was decoded and laid against its words' times: they begin within 0.04 s, and end within 0.04 s but
+for two soft endings (0.14 and 0.26 s).
+
+**How long it takes** on this PC, in the packaged program: the film (509 MB) 15 to 34 s until its list is up, the same with the window
+minimised; the MP3 5 s; keeping them 4 s (77 MB). A film of one memory: 2 s for four of them. 240 separate files in a random order,
+their names saying nothing: 6 to 8 s, each on its own memory and kept byte for byte. The film told by its titles alone, in a Chrome
+beside a test server: 24 to 29 s (466 pictures), and 76 s with the hiss (1,367).
+
+**A lost connection.** With very many requests one after another Windows turned a new connection to the app's own server down now and
+then (2 of 3,392, and once 4 of 1,600; each after a second, the server never hears of it; the cause was not found, and a plain client
+making 16,800 never saw it). So the import's requests are asked again, up to three times, and asking twice changes nothing. A file's own
+length and bytes are asked for again as well: before that, one of many files could be called one that cannot be played.
 
 ### The subtitles, as the game writes the voice in the temples
 

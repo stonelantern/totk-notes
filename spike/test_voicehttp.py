@@ -52,6 +52,11 @@ def routes(tmp, req):
         except ValueError:
             return st, b
 
+    def why(what, req_=None, raw=None):
+        """What an import/ request is refused with: the status and the reason the page is told."""
+        st, got = post(f'/api/voice/import/{what}', req_, raw=raw)
+        return st, got.get('error') if isinstance(got, dict) else None
+
     def logged(*a):
         """What the app's log has of a POST (print is what goes there: applog.py), and its answer."""
         with contextlib.redirect_stdout(io.StringIO()) as said:
@@ -112,28 +117,85 @@ def routes(tmp, req):
     check('the look: each file\'s memory', st == 200 and set(items) == {'zelda-1', 'rauru-2', 'zelda-5'}, look)
     st, h, b = get(f'/api/voice/import/sound?n={n}&i={items["zelda-1"]}')
     check('one of its files played before it is kept', st == 200 and b == SOUND and h['content-type'] == ['audio/mpeg'], (st, len(b)))
-    st, h, b = get(f'/api/voice/import/sound?n={n}&i={items["zelda-1"]}&from=1000&to=3000')
-    check('... only a part of it', st == 200 and b == SOUND[1000:3000], (st, len(b)))
-    st, h, b = get(f'/api/voice/import/sound?n={n}&i={items["zelda-1"]}&from=1000&to=3000', Range='bytes=10-19')
-    check('... and a part of that part', st == 206 and b == SOUND[1010:1020] and h['content-range'] == ['bytes 10-19/2000'], (st, h.get('content-range'), len(b)))
-    for q in (f'n={n}&i=99', f'n={n}&i=-1', f'n={n + 1}&i=0', f'n={n}', 'n=x&i=0', f'n={n}&i=0&from=a&to=b'):
+    st, h, b = get(f'/api/voice/import/sound?n={n}&i={items["zelda-1"]}', Range='bytes=1010-1019')
+    check('... and a piece of it', st == 206 and b == SOUND[1010:1020] and h['content-range'] == [f'bytes 1010-1019/{len(SOUND)}'], (st, h.get('content-range'), len(b)))
+    for q in (f'n={n}&i=99', f'n={n}&i=-1', f'n={n + 1}&i=0', f'n={n}', 'n=x&i=0'):
         check(f'a file there is none of ({q}): 404', get('/api/voice/import/sound?' + q)[0] == 404)
-    said, (st, got) = logged('/api/voice/import/heard', {'files': 3, 'sure': 2, 'broken': 1, 'long': [
-        {'secs': 5030, 'talk': 1921, 'silent': 240, 'parts': 240, 'twice': 1}, {'secs': 600, 'talk': 50, 'silent': 0, 'parts': 0, 'twice': 0}, {'secs': 5400, 'talk': 0, 'silent': 0, 'parts': 0, 'twice': 0}]})
+    said, (st, got) = logged('/api/voice/import/heard', {'files': 3, 'sure': 2, 'sound': 1, 'broken': 1, 'reads': 1, 'words': 239, 'exact': 238, 'long': [
+        {'secs': 5030, 'film': 1, 'shows': 'avc', 'by': 'sound', 'lang': 'en', 'parts': 240, 'twice': 1}, {'secs': 600, 'film': 0, 'shows': 'hevc', 'by': '', 'talk': 50, 'silent': 0, 'parts': 0, 'twice': 0}]})
     check('what the page made of an import: in the log', st == 200 and got == {'ok': True} and said == (
-        'voice memories: an import, 3 sound files, 2 matched, 1 that do not play; a recording of 5030 s: 1921 stretches of speech, 240 silences, '
-        'cut into 240, 1 left out as there twice; a recording of 600 s: 50 stretches of speech, 0 silences, not cut; '
-        'a recording of 5400 s: no speech read in it, not cut'), (st, said))
-    odd = [logged('/api/voice/import/heard', w) for w in ({'files': 'Zelda 1.mp3', 'sure': -1, 'broken': True, 'long': [{'secs': ['a'], 'parts': '\n2026'}, 'x', None]}, {'long': 'all'}, {})]
-    check('... numbers alone are taken from it', [(o[1][0], o[0].count('\n')) for o in odd] == [(200, 0)] * 3 and all(o[0].startswith('voice memories: an import, 0 sound files, 0 matched, 0 that do not play') for o in odd)
+        'voice memories: an import, 3 files, 2 matched (1 by sound), 1 that do not play; words for 239, 238 exact; '
+        'a film of 5030 s (avc): 240 memories by sound, 1 in it twice, its words in en; '
+        'a recording of 600 s (hevc): 0 memories by nothing, 0 in it twice, 50 stretches of speech, 0 silences'), (st, said))
+    odd = [logged('/api/voice/import/heard', w) for w in ({'files': 'Zelda 1.mp3', 'sure': -1, 'broken': True, 'long': [{'secs': ['a'], 'parts': '\n2026', 'by': 'Zelda 2', 'shows': 'a\nb', 'lang': ['Zelda']}, 'x', None]}, {'long': 'all'}, {})]
+    check('... numbers and the names of kinds alone are taken from it', [(o[1][0], o[0].count('\n')) for o in odd] == [(200, 0)] * 3
+          and all(o[0].startswith('voice memories: an import, 0 files, 0 matched (0 by sound), 0 that do not play; words for 0, 0 exact (no text recognition here)') for o in odd)
           and not any(w in o[0] for o in odd for w in ('Zelda', '2026', 'a]', 'True')), odd)
+
+    with patched(voicefiles.voiceread, MISSING='why it is'):
+        said, _ = logged('/api/voice/import/heard', {'files': 1, 'sure': 1, 'sound': 1, 'lacks': 2})
+    check('... why nothing can be read, and how many seem to lack a piece', said == 'voice memories: an import, 1 files, 1 matched (1 by sound), 0 that do not play; words for 0, 0 exact (no text recognition here: why it is); 2 that seem to lack a piece', said)
+
+    # -- what is known of them by their sound, off their pictures, and of their words
+    post('/api/voice/import/held', {'n': n, 'name': 'C:\\Videos\\My film.mp4', 'size': 900 << 20, 'held': 0})
+    imp = voicefiles.current(n)
+    check('a film that stays where it is: only its name', imp.items[-1] == {'name': 'C:/Videos/My film.mp4', 'path': None, 'size': 900 << 20, 'held': 0}, imp.items[-1])
+    bad = [why('held', {'n': n, **w}) for w in ({}, {'name': 'x.mp4', 'size': -1, 'held': 0}, {'name': 'x.mp4', 'size': '1', 'held': 0}, {'name': 5, 'size': 1, 'held': 0}, {'name': 'x.mp4', 'size': 1})]
+    check('... not said which: refused, and why', bad == [(400, 'which file is not said')] * 5 and len(imp.items) == 4, bad)
+    film = os.path.join(tmp, 'My film.mkv')
+    with open(film, 'wb') as f:
+        f.write(SOUND)
+    imp.items.append({'name': 'My film.mkv', 'path': film, 'size': len(SOUND)})
+    st, h, b = get(f'/api/voice/import/sound?n={n}&i={len(imp.items) - 1}', Range='bytes=0-3')
+    check('a film on the disk: read piece by piece', st == 206 and h['content-type'] == ['video/x-matroska'] and b == SOUND[:4], (st, h.get('content-type'), b))
+    imp.items.pop()
+    asked = []
+    with patched(voicefiles.voicematch, find=lambda files: asked.append(files) or [[{'id': 'zelda-9', 'from': 1.0, 'to': 9.5, 'like': 0.9, 'sure': True, 'again': False}]] * len(files)):
+        st, got = post('/api/voice/import/match', {'n': n, 'levels': {'0': 'AAEC', '1': '//8='}})
+    check('their loudness sent: which memories they hold', st == 200 and asked == [[b'\0\1\2', b'\xff\xff']] and set(got['found']) == {'0', '1'} and got['found']['1'][0]['id'] == 'zelda-9', (st, asked, got))
+    with patched(voicefiles.voicematch, find=lambda files: [[] for _ in files]):
+        st, got = post('/api/voice/import/match', {'n': n, 'levels': {'0': 'A' * (3 << 20)}})
+        check('... of hours of sound', st == 200 and got == {'ok': True, 'found': {'0': []}}, (st, got))
+        bad = [why('match', {'n': n, 'levels': w}) for w in ('x', {'0': 5}, None, {'x': 'AAEC'}, {'0': 'A'})]
+        check('... as no sound can be: refused', [b[0] for b in bad] == [400] * 5 and [b[1] for b in bad[:3]] == ['no sound was sent'] * 3, bad)
+    js = {**key, 'Content-Type': 'application/json'}
+    check('... more than there can be: refused before it is read', [req('POST', '/api/voice/import/match', {**js, 'Content-Length': str(k)})[0] for k in (9 << 20, 1 << 40)] == [413] * 2)
+    check('... and any other route takes less', req('POST', '/api/voice/import/look', {**js, 'Content-Length': str(2 << 20)})[0] == 413)
+
+    seen = []
+    with patched(voicefiles.Import, title=lambda self, gray: seen.append(gray) or {'id': 'zelda-9', 'lang': 'en'}, picture=lambda self, *a: seen.append(a) or {'text': 'What – she says', 'exact': False}):
+        got = post(f'/api/voice/import/title?n={n}&w=3&h=2', raw=b'\0\1\2\3\4\5'), post(f'/api/voice/import/picture?n={n}&w=2&h=1&id=zelda-9&lang=es', raw=b'\7\x08'), post(f'/api/voice/import/picture?n={n}&w=1&h=1&id=zelda-9&last=1', raw=b'\7')
+        check('a picture: its rows one under the other, a byte a pixel', got[0] == (200, {'ok': True, 'id': 'zelda-9', 'lang': 'en'}) and seen[0].tolist() == [[0, 1, 2], [3, 4, 5]], (got, seen))
+        check('... one with the words of a memory: which, its language, whether it is the last', got[1] == got[2] == (200, {'ok': True, 'text': 'What – she says', 'exact': False})
+              and [(a[0], a[1].tolist(), *a[2:]) for a in seen[1:]] == [('zelda-9', [[7, 8]], 'es', False), ('zelda-9', [[7]], 'en', True)], (got, seen))
+        bad = [why(q, raw=b'123456') for q in (f'title?n={n}&w=3&h=3', f'title?n={n}&w=-3&h=-2', f'title?n={n}&w=0&h=6', f'title?n={n}&w=a&h=6', f'title?n={n}&h=6', 'picture?w=3&h=2&id=zelda-9')]
+        check('... that is none: refused', bad == [(400, 'that is no picture')] * 3 + [(400, 'bad request')] * 3 and len(seen) == 3, bad)
+        with patched(server.Handler, MOST_PIXELS=5):
+            check('... larger than any: refused before it is read', post(f'/api/voice/import/title?n={n}&w=3&h=2', raw=b'123456')[0] == 413)
+    st, got = post(f'/api/voice/import/part?n={n}&id=zelda-9&end=.m4a', raw=SOUND)
+    with open(imp.parts['zelda-9'], 'rb') as f:
+        check('a memory\'s sound, cut out by the page', st == 200 and got == {'ok': True} and f.read() == SOUND)
+    bad = [post(f'/api/voice/import/part?n={k}{q}', raw=b'x')[0] for k, q in ((n, '&id=zelda-999&end=.m4a'), (n, '&id=zelda-9&end=.exe'), (n, '&id=zelda-9'), (n, ''), (n + 1, '&id=zelda-9&end=.m4a'))]
+    check('... of no memory, of no kind of sound, for another import: refused', bad == [400] * 5 and set(imp.parts) == {'zelda-9'}, bad)
+
+    with patched(voicefiles.voicematch, coded=lambda id_: True, exact=lambda id_, text: text == 'What she says – yes.'):
+        st, got = post('/api/voice/import/check', {'n': n, 'rows': [{'i': items['zelda-1'], 'id': 'zelda-1'}]})
+        check('whether the words that came are right', st == 200 and got == {'ok': True, 'words': {'zelda-1': {'text': 'What she says – yes.', 'exact': True}}}, (st, got))
+        bad = [why('check', {'n': n, 'rows': w}) for w in ('x', [5], [{'i': 0}], [{'id': 'zelda-1'}], [{'i': '0', 'id': 'zelda-1'}], [{'i': 99, 'id': 'zelda-1'}], [{'i': 0, 'id': 'zelda-1', 'to': 5}], [{'i': 0, 'id': 'zelda-1', 'from': 'a', 'to': 5}])]
+        check('... of which files is not said: refused', [b[0] for b in bad] == [400] * 8 and [b[1] for b in bad[:6]] == ['which files is not said'] * 5 + ['not a file of this import'], bad)
+        st, got = post('/api/voice/import/correct', {'n': n, 'id': 'zelda-9', 'text': 'What she  says – no.'})
+        check('words put right by hand: not yet', st == 200 and got == {'ok': True, 'text': 'What she says – no.', 'exact': False}, (st, got))
+        bad = [why('correct', {'n': n, **w}) for w in ({'id': 'zelda-9'}, {'id': 'zelda-9', 'text': ['x']}, {'id': 'x', 'text': 'x'}, {'text': 'x'})]
+        check('... none, or of no memory: refused', [b[0] for b in bad] == [400] * 4 and [b[1] for b in bad[:2]] == ['no words were sent'] * 2 and 'no words were sent' not in (bad[2][1], bad[3][1]), bad)
+    imp.hand.clear()
+    imp.right.clear()
     check('keeping nothing that was chosen: said', post('/api/voice/import/keep', {'n': n, 'take': 'all'})[0] == 400)
     said, (st, got) = logged('/api/voice/import/keep', {'n': n, 'take': [{'i': items['zelda-1'], 'id': '../../x'}]})
     check('keeping under a name that is no memory: refused, with why', st == 400 and got['ok'] is False and got['error'], (st, got))
     check('... in the log that it came to nothing, not what it says, which can name a file', said == 'voice memories: import/keep came to nothing (ValueError)', said)
     said, (st, got) = logged('/api/voice/import/keep', {'n': n, 'take': [{'i': items['zelda-1'], 'id': 'zelda-1', 'long': 3.5}, {'i': items['rauru-2'], 'id': 'rauru-2'}]})
-    check('kept', st == 200 and got == {'ok': True, 'kept': 2, 'words': 1}, (st, got))
-    check('... and in the log, how many', said == 'voice memories: 2 sounds added, 1 with words', said)
+    check('kept', st == 200 and got == {'ok': True, 'kept': 2, 'words': 1, 'exact': 0}, (st, got))
+    check('... and in the log, how many', said == 'voice memories: 2 sounds added, 1 with words, 0 of them exact', said)
     ms = {m['id']: m for m in json.loads(get('/api/voice')[2])['memories']}
     check('the list says which have a sound, and words', ms['zelda-1'].get('sound') == 1 and ms['zelda-1'].get('words') == 1 and ms['rauru-2'].get('sound') == 1
           and 'words' not in ms['rauru-2'] and 'sound' not in ms['zelda-5'])
@@ -163,6 +225,13 @@ def routes(tmp, req):
     check('one taken away', 'sound' not in next(m for m in json.loads(get('/api/voice')[2])['memories'] if m['id'] == 'zelda-1'))
     check('a route there is none of: 404', post('/api/voice/nonsense')[0] == 404 and get('/api/voice/nonsense')[0] == 404)
 
+    # -- what the page needs to read a film: the library as a module, and a sound just cut out of one played
+    st, h, b = get('/mediabunny.min.mjs')
+    check('the library that opens films: a script', st == 200 and h['content-type'] == ['text/javascript; charset=utf-8'] and len(b) > 500000, (st, h.get('content-type'), len(b)))
+    st, h, b = get('/')
+    rules = dict((x.split(' ')[0], x.split(' ')[1:]) for x in h['content-security-policy'][0].split('; '))
+    check('the page may play a sound made in it, and still load nothing from elsewhere', rules['media-src'] == ["'self'", 'blob:'] and rules['connect-src'] == ["'self'"] and 'blob:' not in rules['script-src'], rules)
+
     # -- Windows' dialogs (their answers made up)
     import gamesetup
     mine = os.path.join(tmp, 'mine')
@@ -177,7 +246,7 @@ def routes(tmp, req):
         st, got = post('/api/voice/import/pick', {'from': 'files'})
         check('files chosen: looked through', st == 200 and [it['id'] for it in got['items']] == ['zelda-7'], got)
         kinds = asked[-1][0][1].split(';')
-        check('... from a dialog that shows sounds, texts and zips', {'*.mp3', '*.m4a', '*.wav', '*.srt', '*.txt', '*.zip'} <= set(kinds) and ' ' not in asked[-1][0][1], kinds)
+        check('... from a dialog that shows films, sounds, texts and zips', {'*.mp4', '*.mov', '*.mkv', '*.mp3', '*.m4a', '*.wav', '*.srt', '*.txt', '*.zip'} <= set(kinds) and ' ' not in asked[-1][0][1], kinds)
     with patched(gamesetup, pick_folder=lambda title: None, pick_files=lambda title, kinds: []):
         check('the dialog closed: nothing', post('/api/voice/import/pick', {'from': 'folder'})[1] == {'ok': True, 'none': True} and post('/api/voice/import/pick')[1] == {'ok': True, 'none': True})
     # One still open (behind the window, perhaps): no second one.

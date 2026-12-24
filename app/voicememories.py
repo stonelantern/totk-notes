@@ -65,7 +65,7 @@ class Memories:
 
     def __init__(self):
         self.lock = threading.RLock()
-        self.all, self.titles, self.by_id = [], {}, {}
+        self.all, self.titles, self.by_id, self.languages = [], {}, {}, []
         self.data = {'v': 1, 'on': False, 'found': {}, 'sounds': {}}
         self.loaded = self.error = None
         self.unread = False      # voice.json is there and could not be read yet: nothing is changed until it is
@@ -91,6 +91,7 @@ class Memories:
             if not self.all:
                 with open(PLACES, encoding='utf-8') as f:
                     listed = json.load(f)
+                self.languages = listed['languages']
                 for who, no, pos, titles in listed['memories']:
                     m = {'id': ident(who, no), 'who': who, 'no': no, 'pos': pos, 'layer': LAYERS[who], 'title': titles[0]}
                     self.all.append(m)
@@ -253,7 +254,8 @@ class Memories:
             found, sounds = self.data['found'], self.data['sounds']
             return {'ver': self.ver, 'on': self.data['on'], 'held': self.unread, 'aside': self.asides(), 'memories': [
                 {**m, 'found': found.get(m['id'], 0), **({'sound': 1} if m['id'] in sounds else {}),
-                 **({'words': 1} if sounds.get(m['id'], {}).get('text') else {})} for m in self.all]}
+                 **({'words': 1} if sounds.get(m['id'], {}).get('text') else {}),
+                 **({'exact': 1} if sounds.get(m['id'], {}).get('exact') else {})} for m in self.all]}
 
     def report(self):
         """The report's line (gamereport.game_report): numbers only, no names of the player's files."""

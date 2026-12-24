@@ -13,15 +13,19 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **The recomp's other players:** with another Save profile chosen in the recomp's menu, the app shows that player's saves.
 - **Hearts, rupees and what is found at once after loading a save:** with the app open before the game they came up to 18 seconds after
   Link. The stamina wheel no longer shows one wheel, then flashes, while a save loads.
-- **Voice memories, with your own sound files:** the 240 places of Nintendo's Zelda Notes where Zelda (the surface), Rauru
+- **Voice memories, with your own recording:** the 240 places of Nintendo's Zelda Notes where Zelda (the surface), Rauru
   (the sky) or Master Kohga (the Depths) has something to tell, in the book's new Voice Memories page. Turn the sensor on
   there: with the game running it chimes once every 2.5 seconds when a memory is in reach and twice when it is near, and
   a memory is found within 15 meters of its place, as in the official app; running past one counts too. A found memory is
-  told at once, stays on the map and plays again whenever you like, for all your saves. The recordings are Nintendo's and
-  are not in the app: add yours (files, a folder or a zip; dropped or chosen), and each is matched to its memory by its
-  name in any of the game's languages, shown for you to check, and copied into the app's data folder. A single long
-  recording is cut at the silence between its memories, and a text file beside a sound gives its words. Finding them works
-  without any.
+  told at once, stays on the map and plays again whenever you like, for all your saves. Finding them works without any sound.
+  - The sounds and the words are Nintendo's and are not in the app: add your own recording. One video of the official app's
+    screen is enough, with all of the memories or with those you have. The app knows each memory by its sound, cuts it out as
+    it is, reads its words off the picture and checks them letter by letter; where something is not right, it shows the
+    picture beside the words for you to put right. Nothing leaves your computer.
+  - Sound files work too, in any order and under any name: one long recording, or one for each memory; a folder or a zip. A text
+    file beside a sound (.srt, .vtt, .lrc, .txt) gives its words, and they are checked as well.
+  - Recordings in the game's other languages are told by the titles in their pictures, or by the files' names. There the
+    words stay as they were read, as the app can check the English ones only.
   - With "Show undiscovered" on, every memory is on the map and plays from its icon's card. One inside a temple or Hyrule
     Castle is on that one's own map, on its floor.
   - The words show as subtitles over the Compact window's map while a memory plays, in the look of the voice the game

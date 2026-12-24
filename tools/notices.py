@@ -28,6 +28,13 @@ PURPOSE = {
     'bottle': 'used by pywebview',
     'proxy_tools': 'used by pywebview',
     'typing_extensions': 'used by pywebview',
+    'winrt-runtime': 'the bridge to Windows\' own text recognition (the words in a player\'s recording of voice memories)',
+    'winrt-Windows.Media.Ocr': 'Windows\' text recognition, through winrt-runtime',
+    'winrt-Windows.Globalization': 'the languages it reads',
+    'winrt-Windows.Graphics.Imaging': 'the pictures it reads',
+    'winrt-Windows.Storage.Streams': 'used for those pictures',
+    'winrt-Windows.Foundation': 'used by the other winrt packages',
+    'winrt-Windows.Foundation.Collections': 'used by the other winrt packages',
 }
 
 # A licence text for a package whose wheel carries none (its metadata names the licence; the text is that licence's
@@ -50,6 +57,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER I
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 '''
 NO_FILE = {'proxy_tools': MIT.format(who='Jonathan Tushman')}
+MEDIABUNNY = '1.66.8'       # the version of app/web/mediabunny.min.mjs (spike/test_voicemedia.js knows it by its sha256)
 
 # Microsoft's WebView2 SDK, whose DLLs pywebview ships (Microsoft.Web.WebView2.Core/WinForms, WebView2Loader,
 # WebBrowserInterop): the licence of the Microsoft.Web.WebView2 NuGet package, word for word (nuget.org, the licence
@@ -130,7 +138,7 @@ def notices(toc_path, mc_source=None):
         sections += [(f'{name} {d.version}: {fname}', text) for fname, text in texts]
     # What is not a Python package: Python itself (its licence covers the libraries of its Windows build that ship
     # with it: OpenSSL, libffi, bzip2, xz, zlib, expat, mpdecimal, and Microsoft's C runtime), PyInstaller's
-    # bootloader, Microsoft's WebView2 SDK, the page's two scripts, and mc_decode.
+    # bootloader, Microsoft's WebView2 SDK, the page's three scripts of others, and mc_decode.
     py = f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}'
     rows.insert(0, (f'Python {py}', 'runs the program (with its OpenSSL, libffi, bzip2, xz, zlib, expat, mpdecimal '
                                      'and the Microsoft C runtime)', 'PSF-2.0 and the licences in its text'))
@@ -143,11 +151,16 @@ def notices(toc_path, mc_source=None):
         rows.append((f'Microsoft WebView2 SDK {WEBVIEW2_VERSION}', 'pywebview\'s link to Windows\' WebView2',
                      'Microsoft\'s BSD-style licence (below)'))
         sections.append(('Microsoft WebView2 SDK: LICENSE', WEBVIEW2))
-    # (the two scripts carry no version number of their own: none is claimed)
+    # (the first two scripts carry no version number of their own: none is claimed)
     rows.append(('QR Code Generator for JavaScript (Kazuhiko Arase)', 'draws a build\'s QR picture',
                  'MIT (its notice is in web/qrcode.js)'))
     rows.append(('jsQR (Cosmo Wolfe)', 'reads a build from a QR picture', 'Apache-2.0'))
     sections.append(('jsQR: LICENSE', _read(os.path.join(ROOT, 'app', 'web', 'jsQR-LICENSE.txt'))))
+    # (MPL-2.0 asks that whoever gets it is told where its source is; the file is the package's own, unchanged)
+    rows.append((f'Mediabunny {MEDIABUNNY} (Vanilagy and contributors)', 'takes the sound and the pictures out of a player\'s own video (web/mediabunny.min.mjs, unchanged)',
+                 'MPL-2.0; its source: https://github.com/Vanilagy/mediabunny, and in the package '
+                 f'https://registry.npmjs.org/mediabunny/-/mediabunny-{MEDIABUNNY}.tgz'))
+    sections.append((f'Mediabunny {MEDIABUNNY}: LICENSE', _read(os.path.join(ROOT, 'app', 'web', 'mediabunny-LICENSE.txt'))))
     if mc_source:
         rows.append(('mc_decode: MeshCodec (dt-12345) with zstd', 'unpacks the dragons\' models',
                      'GPL-2.0 (a separate program; its complete source is in mc_decode-source); zstd BSD-3-Clause'))
