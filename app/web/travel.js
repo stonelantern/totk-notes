@@ -208,10 +208,10 @@ const TRAVEL_MAX = 120;     // seconds after which a travel ends whatever the ga
 let travel = null;          // {t0, from: {x, z, layer, angle, cam}, out, changed, far: whether the map has to go far, faded,
                             //  arrived: his new place (a dungeon's map) taken, dungeon.js dungeonArrive}
 
-// Where the map change begins on the page's clock: where the game's counter for it is read, by it; where it is not (a
-// build whose MapChange counter does not move, Weeping of the Empire: it read 0 on every travel), TRAVEL.change frames
-// after the Warp, as it began in every build that was read (23.3 to 23.4 on 1.4.3, 23 to 24.5 on 1.1.0); and never
-// after the screen's Out, which the whole change is then fitted into (see stepMapChange).
+// Where the map change begins on the page's clock: where the game's counter for it is read, by it; where it is not (its
+// MapChange counter does not move: Weeping of the Empire's read 0 on every travel on 2026-11-13, and moved on
+// 2026-12-24), TRAVEL.change frames after the Warp, as it began in every build that was read (23.3 to 23.4 on 1.4.3, 23
+// to 24.5 on 1.1.0); and never after the screen's Out, which the whole change is then fitted into (see stepMapChange).
 function changeStart() {
   const c = loadClock;
   let t = c.change0 != null ? c.change0 : c.warp0 != null ? c.warp0 + TRAVEL.change / UI_FPS : null;

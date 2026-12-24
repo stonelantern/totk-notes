@@ -109,15 +109,18 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   travel gives the game pointers to five of its functions, which must be in the program's own table (`fasttravel.CODE_POINTERS`,
   `_lacks`: looked for before Travel is offered). After an update: `spike/gamerun.py`, and the list in docs/RESEARCH.md
   "The recomp 0.5.4". A travel may begin in the world or inside a shrine (`livedata.TRAVEL_FROM`). Travel is offered on any recomp of
-  game 1.4.3 whose program has them (UltraTears too, at its own main address), and on no other version of the game: 1.2.1 and 1.0.0
-  write the two words it borrows themselves (docs/RESEARCH.md "Travel on other recomps, and on other versions").
+  game 1.4.3, 1.2.1 or 1.0.0 whose program has them (UltraTears too, at its own main address), and on no other version. 1.2.1 and 1.0.0 go
+  another way, `fasttravel._paired`, since they write the two words that 1.4.3's borrows themselves; their places are in their rows of
+  `app/builds.py` ('travel'), measured one by one (docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0"; `spike/test_travelpair.py`,
+  `spike/travel_pair.py`). What the game may still be reading there is taken back once it has begun new frames (`Game.begins`), never after
+  a time: it can stand still for any. No release has theirs until the player has watched a run (`fasttravel.OLDER_VERSIONS`).
 - Fast travel follows the loading screen's own frame counters, read from the game (`app/loadingfade.py`, the live reading's
   `load`, docs/RESEARCH.md "When a fast travel shows"): the UI manager's table (found through the code that asks for the screen's
   id, 0x012EA343), the screen's entry, its animation controllers matched to the running game's own `pai1` data, each
   frame a float at +0x20 that rises 30 a second. The page starts each animation from the frame the game is at
   (`noteLoad`, `travelStep`); the map change is fitted into the screen's Out when the load ends early (`mapChange.squeeze`),
-  and starts 23.4 frames after the Warp where its own counter does not move (Weeping). Read on 1.4.3 and 1.1.0 (1.2.1 and
-  Weeping found by the same route); a build whose class layouts differ is not read and says why in
+  and starts 23.4 frames after the Warp where its own counter does not move. Read on 1.4.3, 1.2.1, 1.1.0 and Weeping of the
+  Empire; a build whose class layouts differ is not read and says why in
   the report and the status row "Fast travel timing" (experimental), and is then timed from the moment the position
   jumps (web/travel.js TRAVEL: approximate, the Warp began 1.0 to 2.2 s after the screen opened while the jump comes
   0.5 to 0.9 s after it, so no delay is right for all). The jump is the copy of Link's position beside the map's
@@ -243,7 +246,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   and `Memory` (a made-up process). A check must never touch the app's data folder, the game's saves or config.json.
 - The browser pane is often hidden: requestAnimationFrame does not run there. Set a viewport (resize_window
   1400x900) and drive frames with `requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 7)`.
-- In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24; a fourth word, UltraTears' folder, runs that one) has the game play by itself in a small window
+- In-game tests: `spike/gamerun.py SCRIPT.txt SECONDS FOLDER` (since 2026-12-24; a fourth word, another game's folder, runs that one:
+  UltraTears, the recomp with game 1.2.1, Weeping of the Empire) has the game play by itself in a small window
   behind the others, silent, on a copy of the saves, its buttons from a file, and ends it: about 20 s until Link is in the world, then
   SECONDS. The player's saves, settings and log stay as they are. Its docstring has the script's format and how a test server is
   pointed at the copy. Say in the chat when such a run begins and when the last one is over: the player cannot start the game
@@ -333,7 +337,7 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
   sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab) and 1.4.2 (2026-12-24, on top of 1.4.1:
   the recomp 0.5.4, Travel from inside a shrine). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the player's test with their own recording; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the player's test with their own recording; Travel on game 1.2.1 and 1.0.0, built and checked too, waits for one run they watch; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

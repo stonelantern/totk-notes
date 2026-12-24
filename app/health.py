@@ -108,7 +108,7 @@ def note_travel(key, name, out):
     and an earlier version wiped them as the game went away (audit, 2026-12-02)."""
     entry = {'at': time.time(), 'pid': livegame.LIVE.pid, 'key': key, 'name': name, 'ok': bool(out.get('ok')),
              'code': out.get('code') or '', 'why': out.get('why') or '', 'detail': out.get('detail') or '',
-             'ms': out.get('ms'), 'state': out.get('state'), 'map': out.get('map')}
+             'ms': out.get('ms'), 'state': out.get('state'), 'map': out.get('map'), 'page': out.get('page')}
     _HEALTH['travel'] = (_HEALTH.get('travel') or [])[-19:] + [entry]
     if entry['ok']:
         how = 'went through in %.1f ms' % entry['ms'] if entry['ms'] is not None else 'went through'
@@ -116,6 +116,8 @@ def note_travel(key, name, out):
         how = 'refused: ' + (entry['code'] or 'no reason given')
     if entry['map']:
         how += '; the open map: ' + entry['map']        # fasttravel._close_map: 'closed', or why it stayed
+    if entry['page'] == 'kept':                         # (fasttravel._free_page; 'freed' is as it should be)
+        how += "; the app's page stays in the game"
     if entry['detail']:
         how += ' (%s)' % entry['detail']
     # Printed, as every line of the log is (applog sends the program's output there). It was applog.note, which
@@ -706,10 +708,11 @@ def live_health():
             row('load', 'Fast travel timing', 'read', 'Found; confirmed at the next fast travel')
         else:
             row('load', 'Fast travel timing', 'wait', "Looking for the loading screen in the game's code")
-    # Fast travel from the app's own map: only the game version the whole of it was measured on offers it, because
-    # what makes it safe is read per build, not found by signature (docs/RESEARCH.md "Fast travel from the app
-    # (route A)"), on any recomp whose program has what it needs. The row says why it is not on offer where it is not,
-    # in the words the page's cards use; the report has the reason's own code beside it (gamereport.game_report).
+    # Fast travel from the app's own map: only the game versions the whole of it was measured on offer it (1.4.3; and 1.2.1
+    # and 1.0.0, which no release has yet: fasttravel.OLDER_VERSIONS), because what makes it safe is read per build, not found
+    # by signature (docs/RESEARCH.md "Fast travel from the app (route A)", "Travel on game 1.2.1 and 1.0.0"), on any recomp
+    # whose program has what it needs. The row says why it is not on offer where it is not, in the words the page's cards
+    # use; the report has the reason's own code beside it (gamereport.game_report).
     import fasttravel
     # Lent livegame's own process (this runs with its lock held, once a second): finding the game afresh cost
     # 8.8 ms a time against 0.07 ms this way, measured 2026-12-02. The default is a refusal, not None: this decides

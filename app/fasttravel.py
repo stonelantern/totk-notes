@@ -19,15 +19,21 @@ disarms with one more. How tight that has to be was measured inside a real serve
 only place the measurement counts (one made in a process of its own flattered it badly): see `_armed`, which the
 shipped travel and the research canary (`spike/travel_load.py`) both go through, so the numbers are this code's.
 
-Only game 1.4.3 offers it (`builds.is_base`). Every address below is that build's, and unlike the rest of the app's
-live reading they cannot be found by signature alone: what makes this safe is not where the stub is but that its
-globals are null and its call sites dead, which has to be re-read per build. Which recomp runs that build does not
-matter, but each has a lift of its own, so the running program is asked, never known by its name: every function the
-app hands the game must be in the program's own table of lifted functions (`_lacking`), and the game's addresses must
-be the program's own, as the app's pages and writes take them to be (`_must_be_measured`). Until 2026-12-24 the main
-recomp's totk.exe alone was let through, as nobody had looked into another. UltraTears has all five functions too, its
-table at its own base, and reads the game's memory as plain host loads as well (its src/runtime/dispatch.c, cpu.h).
-Anywhere else `why_not` says why and nothing is offered.
+That is game 1.4.3's way, and no other version's: 1.2.1 and 1.0.0 write those two words themselves round every menu
+they build. There the app chains two functions of the game's own through a small page of data in the game's process
+(`_paired`, docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0"), and the first of the two ends the call itself: it puts
+its trigger back to 0 the moment the call returns, so nothing of the app's has to be on time.
+
+Only the measured versions offer it (`_layout`: 1.4.3 from the constants below, 1.2.1 and 1.0.0 from their rows in
+builds.py; these two in no release yet: `OLDER_VERSIONS`). Unlike the rest of the app's live reading, what it goes through cannot be found by signature alone: what
+makes the first way safe is not where the stub is but that its globals are null and its call sites dead, and what makes
+the second safe is that nothing else uses the words it takes, which has to be re-read per build. Which recomp runs that
+build does not matter, but each has a lift of its own, so the running program is asked, never known by its name: every
+function the app hands the game must be in the program's own table of lifted functions (`_lacking`), and the game's
+addresses must be the program's own, as the app's pages and writes take them to be (`_must_be_measured`). Until
+2026-12-24 the main recomp's totk.exe alone was let through, as nobody had looked into another. UltraTears has all five
+functions too, its table at its own base, and reads the game's memory as plain host loads as well (its
+src/runtime/dispatch.c, cpu.h). Anywhere else `why_not` says why and nothing is offered.
 """
 import contextlib
 import ctypes
@@ -38,6 +44,7 @@ import struct
 import sys
 import threading
 import time
+import types
 from ctypes import wintypes as wt
 
 import numpy as np
@@ -60,7 +67,8 @@ STUB_WORDS = bytes.fromhex('e8a001d008810391020140f9e8a001d008a10391010140f94000
 G_TARGET = 0x3A270E0       # the stub's call target: null in this build, and nothing in the game writes it
 G_ARG = 0x3A270E8          # its second argument: the same
 TRAVEL_FN = 0x1FD1700      # 1fd1700(helper, &name): looks the name up and queues the game's scene change
-STARTPOS_ROOT = 0x3961B10  # 1fd1700 dereferences this; null at the title screen and during a boot
+STARTPOS_ROOT = 0x3961B10  # the start positions 1fd1700 looks the name up in: *(*(STARTPOS_ROOT)), which it follows
+                           # without a look at whether it is null
 LISTS = 0x396A928          # the per-frame screen id lists: *(*(LISTS)), the long one at + 0x2E, its count at + 0x67
 SEQ_MGR = 0x395DFF8        # the sequence manager the queue works on; + 0xA8 its state word
 
@@ -70,7 +78,8 @@ VPTR = COPY + 0x10         # the vtable pointer the app writes points past the t
 HELPER_POS = 0x18          # the bytes 1fd147c fills: a sentinel here is how the app knows its call went through
 SENTINEL = 0x5EE17E1A5EE17E1A
 NAME_AT = 0x4C             # the name buffer itself (the screen's + 0x40 holder points here)
-NAME_LIMIT = 0x44          # a name this long would reach the copy; the game's longest is 31 bytes
+NAME_LIMIT = 0x44          # a name this long would reach the copy; the longest its map sends has 31 bytes, the longest
+                           # of all its start positions 45
 # Seconds to wait for the call. It lands on the game's next frame: 0.1 to 38.0 ms after arming over 200 arms inside a
 # real server, and in one run where the game was barely drawing, 163 ms for the slowest that fired at all
 # (spike/travel_load.py, docs/RESEARCH.md "The quiet measurement was the wrong one"). This is about three times that
@@ -119,6 +128,73 @@ PAGE_VT = 0x20             # the vtable pointer, after the magic and the two wor
 PAGE_POS = 0x100           # the position; the rotation ROT_GAP after it
 POSE_LIMIT = (1e4, 7.0)    # a position past 10,000 units, a rotation past 7 radians: not a medallion's (the saves'
                            # turns are yaw alone, -1.08 and 0.79 here), so not sent
+
+# --- the older versions' way: two functions in a row (docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0", 2026-12-24) --
+# Both are whole functions of the game's own, the same bytes in 1.2.1 and 1.0.0 (where each is: builds.py 'travel').
+# The first, put in the screen's empty slot 7, gets the screen in x0 as every slot does:
+#     x0 = [screen + TRIGGER]; if x0 is 0, return; call slot 4 of the object x0; [screen + TRIGGER] = 0; return
+# The second is what that slot 4 is, for an object of the app's own whose next two words are the screen and an argument:
+#     x0 = [object + 8]; x1 = [object + 0x10]; branch to slot 28 of x0
+# So with a copy of the screen's vtable whose slot 28 is the travel call, one word written to the screen's TRIGGER has
+# the game make that call once, on its next frame, and put the word back to 0 itself. The two words of the screen the
+# app takes lie in the tail of its name buffer, which only a name of 68 bytes would reach (NAME_LIMIT).
+FIRST_WORDS = bytes.fromhex('fd7bbea9f30b00f9fd030091f30300aa004840f9800000b5f30b40f9fd7bc2a8c0035fd6'
+                            '080040f9e10313aa081140f900013fd67f4a00f9f8ffff17')
+SECOND_WORDS = bytes.fromhex('088440a9e00308aa090140f9227140f940001fd6')
+TRIGGER = 0x90
+FIRST_CALLS = 4            # the slot of the app's object that the first calls
+CALL_SLOT = 28             # [[x0] + 0xE0]: the slot of the screen's vtable that the second branches through
+# A medallion's travel goes through these versions' own THUNK, in slot 28, which tests another word and branches through
+# another slot than 1.4.3's: `if [x0 + 0x100]: x2 = x1 + 0x60; br [[x0] + 0xD0]`. Their call by a position begins with
+# the same three instructions as 1.4.3's (POSE_WORDS).
+PAIR_THUNK_WORDS = bytes.fromhex('088040f9c80000b4080040f9e303022a22800191046940f980001fd6c0035fd6')
+PAIR_GUARD = 0x100
+PAIR_POSE_SLOT = 26
+# The page: its magic (with a number that must change whenever anything below moves: a page left behind by one version of
+# the app may be found by the next), the copy of the vtable at PAGE_VT as in a medallion's page, the app's object with
+# its own vtable after it, a medallion's position and rotation, and what the screen held before (_unpair).
+PAIR_MAGIC = b'TotKNotes pair 1'
+PAIR_OBJECT = 0x120
+PAIR_OBJECT_VT = 0x140
+PAIR_POS = 0x200
+PAIR_KEPT = 0x300          # the helper's 8 bytes at HELPER_POS, its medallion index, 4 bytes of nothing, its name
+PAIR_UNSURE = 0x380        # 1 once the app has had to leave the pair in the game and answer that Link did not travel (_unpair)
+PAIR_STEP = 0.001          # seconds between two looks at whether the game has made the call: nothing waits on them
+PAIR_FRAMES = 3            # new frames the game has to begin before anything it may be reading is taken back (Game.begins). The first
+                           # ends every call of the frame before; the others are for a thread nobody knows of, as SETTLE's
+
+# The game's functions the app gives the game as code pointers. A recomp runs such a pointer through one table of the
+# functions it has lifted (_lacking says how each keeps it) and stops the game at one that is not in it. Every recomp
+# lifts the game its own way, and every release of one anew: 0.5.4's was the first other program of the main recomp since
+# this was measured (2026-12-23), and it has them all, as UltraTears 0.4.0's has. So a program is asked for them before
+# travel is offered on it.
+CODE_POINTERS = (STUB, RET_SLOT7, TRAVEL_FN, THUNK, POSE_FN)
+
+# Where a build of the game has what a travel goes through: 1.4.3's, from the constants above. The names are those of a
+# row's 'travel' in builds.py: the UI manager; the per-frame lists of its screens, whose long one's count is `listed`
+# into them; the start positions; the sequence manager; the travel screen's vtable and its empty slot 7; the travel by
+# a name and by a position; the thunk. `pair` says that the travel goes the older versions' way.
+MAIN = types.SimpleNamespace(
+    pair=False, uimgr=UIMGR, lists=LISTS, listed=0x67, starts=STARTPOS_ROOT, seq=SEQ_MGR, vtable=REAL_VT, empty=RET_SLOT7,
+    by_name=TRAVEL_FN, by_pose=POSE_FN, thunk=THUNK, thunk_words=THUNK_WORDS, magic=PAGE_MAGIC, pointers=CODE_POINTERS)
+
+# Whether the older versions' way is on offer. It is a new way of writing into the game, so no release has it before the player
+# has watched one run of it (PLANNED.md "Fast travel from the app's map"): on in the app run from its scripts, off in the
+# packaged program, which says so instead (NOT_RELEASED). Once a run has been watched this becomes True.
+OLDER_VERSIONS = not getattr(sys, 'frozen', False)
+
+
+def _layout(proc, base):
+    """The layout of the running game: MAIN for 1.4.3, the row's for another measured version, None for one whose travel nobody
+    has measured. Known by the build id, as the rows are."""
+    if builds.is_base(proc, base):
+        return MAIN
+    places = (builds.identify(proc, base) or {}).get('travel')
+    if not places:
+        return None
+    return types.SimpleNamespace(pair=True, thunk_words=PAIR_THUNK_WORDS, magic=PAIR_MAGIC,
+                                 pointers=tuple(places[k] for k in ('first', 'second', 'by_name', 'thunk', 'by_pose')), **places)
+
 
 # The game's own start-position tables: every name its Travel can be given, with the place each one lands Link.
 TABLES = {f: f'Banc/{f}/StartPos/{f}.startpos.byml.zs' for f in ('MainField', 'MinusField', 'LargeDungeon')}
@@ -271,10 +347,11 @@ class Refused(Exception):
 class Game:
     """One look at the running game, for one attempt. Nothing is cached between attempts: a reload makes a new
     screen object, and writing at the old address would be writing into freed memory. `owned` says whether this
-    look opened the process itself and so closes it; the status list lends it livegame's, which it must not close."""
+    look opened the process itself and so closes it; the status list lends it livegame's, which it must not close.
+    `lay` is where this build has things (_layout)."""
 
-    def __init__(self, proc, base, pid=None, owned=True):
-        self.p, self.base, self.pid, self.owned = proc, base, pid, owned
+    def __init__(self, proc, base, pid=None, owned=True, lay=MAIN):
+        self.p, self.base, self.pid, self.owned, self.l = proc, base, pid, owned, lay
         self.h = None
         # Whether the arm goes through armwatch.dll (a real game) or the Python loop (a made-up one in the checks).
         self.native = type(proc) is _REAL_PROC
@@ -289,7 +366,7 @@ class Game:
         return struct.unpack('<I', self.p.read(a, 4))[0]
 
     def screen(self):
-        mgr = self.u64(self.u64(self.g(UIMGR)))
+        mgr = self.u64(self.u64(self.g(self.l.uimgr)))
         screens = self.u64(mgr + 0x1E8)
         if not screens or self.u32(screens + 0x50) <= SCREEN:
             raise Refused('the game has no travel screen yet')
@@ -310,8 +387,8 @@ class Game:
         """
         end = time.perf_counter() + within
         while True:
-            d = self.p.read(self.u64(self.u64(self.g(LISTS))), 0x68)
-            if SCREEN in d[0x2E:0x2E + d[0x67]]:
+            d = self.p.read(self.u64(self.u64(self.g(self.l.lists))), 0x68)
+            if SCREEN in d[0x2E:0x2E + d[self.l.listed]]:
                 return True
             if time.perf_counter() >= end:
                 return False
@@ -333,7 +410,7 @@ class Game:
         check() then refuses anyway)."""
         dll = _armwatch() if self.native else None
         if dll is not None:
-            r = dll.watch_change(self.p.h, self.u64(self.u64(self.g(LISTS))) + 0x68, within * 1e3)
+            r = dll.watch_change(self.p.h, self.u64(self.u64(self.g(self.l.lists))) + 0x68, within * 1e3)
             if r < 0:
                 raise OSError('the game could not be read')
             return r == 1
@@ -351,8 +428,29 @@ class Game:
     def frames(self):
         """The per-frame list's hand-out counter (see drawing). It counts within a frame and starts again at the
         next, so only reads in quick succession see it move; two reads far apart are equal whether the game draws or
-        not (2026-12-07). Use drawing(), which spins."""
-        return self.u32(self.u64(self.u64(self.g(LISTS))) + 0x68)
+        not (2026-12-07). Use drawing(), which spins, or begins()."""
+        return self.u32(self.u64(self.u64(self.g(self.l.lists))) + 0x68)
+
+    def begins(self, count, within=LOOK_LIMIT):
+        """Waits for the game to begin `count` new frames and says whether it did in time. What it had under way when this was
+        asked is over then, which no time waited can show: a game may pause, or be held up, at any moment and for any time.
+
+        The counter goes back to 0 in one place, as the game starts to make the lists anew, and the workers that go through
+        them only raise it, each after its last call has returned (1.4.3 main+0x1fd3340 and 0xea5ed0, 1.2.1 main+0x280a020 and
+        0xcd194c, 1.0.0 main+0x27a66b0 and 0xc83f5c; nothing else touches the lists but what makes and frees them). So one that
+        has moved and is no higher than before has been at 0 in between: a new frame has begun. There is one set of lists
+        for every frame, so the game is through with the one before by then (docs/RESEARCH.md "Travel on game 1.2.1 and
+        1.0.0")."""
+        end, was = time.perf_counter() + within, self.frames()
+        while count:
+            left = end - time.perf_counter()
+            if left <= 0 or not self.drawing(left):
+                return False
+            now = self.frames()
+            if now <= was:
+                count -= 1
+            was = now
+        return True
 
     def close(self):
         if self.h is not None:
@@ -368,14 +466,8 @@ class Game:
         self.write(addr, struct.pack('<Q', value))
 
 
-# The game's functions the app gives the game as code pointers. A recomp runs such a pointer through one table of the
-# functions it has lifted (the main recomp's runtime/dispatch.h, UltraTears' src/runtime/dispatch.c: their addresses in
-# the game, 8 bytes each, strictly ascending) and stops the game at one that is not in it. Every recomp lifts the game its
-# own way, and every release of one anew: 0.5.4's was the first other program of the main recomp since this was measured
-# (2026-12-23), and it has them all, as UltraTears 0.4.0's has. So a program is asked for them before travel is offered on it.
-CODE_POINTERS = (STUB, RET_SLOT7, TRAVEL_FN, THUNK, POSE_FN)
 TABLE_LEAST = 1000         # a run of fewer rising addresses is no table of a program's functions (the game has more than 200,000)
-_LACKS = {}                # a program (its file, size and time, and where the game's main program sits) -> which of them it lacks
+_LACKS = {}                # a program (its file, size and time, where the game's main program sits, the functions) -> which it lacks
 
 
 def _run(words, i, block=1 << 16):
@@ -398,11 +490,14 @@ def _run(words, i, block=1 << 16):
     return a, b
 
 
-def _not_in_table(words, base):
-    """Which of CODE_POINTERS the table of lifted functions in words (a program file as 8-byte numbers) has not. The table is one long run
-    of rising addresses, so they must all be in the same one: a function's address stands in other places too, and by chance between
-    others that rise."""
-    places, best, seen = {off: np.flatnonzero(words == base + off) for off in CODE_POINTERS}, list(CODE_POINTERS), 0
+def _not_in_table(words, base, wanted=CODE_POINTERS, beside=None):
+    """Which of the functions wanted the table of lifted functions in words (a program file as 8-byte numbers) has not. The table is
+    one long run of rising addresses, so they must all be in the same one: a function's address stands in other places too, and by
+    chance between others that rise. beside: what the table has at each address, for one that keeps both (_lacking); a function it
+    has nothing for counts as lacking."""
+    places, best, seen = {off: np.flatnonzero(words == base + off) for off in wanted}, list(wanted), 0
+    if beside is not None:
+        places = {off: at[beside[at] != 0] for off, at in places.items()}
     for i in sorted({int(i) for some in places.values() for i in some}):
         if i < seen:
             continue                    # (in the run looked at last)
@@ -428,49 +523,63 @@ def _read_only(words):
     return words[:0]
 
 
-def _lacking(exe, base):
-    """Which of CODE_POINTERS the program file exe has not in its table of lifted functions. base is where the game's main
-    program sits in it, which the table's addresses are counted from: 0x7000000000 in the main recomp, 0x800000000 in
-    UltraTears (looked for at the main recomp's, UltraTears seemed to lack all five, 2026-12-23). The table is in the
-    program's read-only data, 13 of 0.5.4's 208 MB, as it was in the one the kit 0.4.0 made (both looked through whole,
-    2026-12-24); the whole file is looked through where it is not (0.16 s for 271 MB)."""
+def _lacking(exe, base, wanted=CODE_POINTERS):
+    """Which of the functions wanted (offsets into the game's main program) the program file exe has not in its table of lifted
+    functions. A recomp keeps it in one of two ways, both seen in their sources and files:
+      the main recomp (runtime/dispatch.h) and UltraTears (src/runtime/dispatch.c): the functions' addresses in the game, 8 bytes
+      each, strictly ascending. base is where the game's main program sits in it, which they are counted from: 0x7000000000 in
+      the main recomp, 0x800000000 in UltraTears (looked for at the main recomp's, UltraTears seemed to lack all five, 2026-12-23);
+      Weeping of the Empire's engine (its generated dispatch, 2026-12-24): 16 bytes each, the function's offset into the main
+      program, ascending, and beside it where its own code for that function is.
+    The table is in the program's read-only data, 13 of 0.5.4's 208 MB, as it was in the one the kit 0.4.0 made (both looked
+    through whole, 2026-12-24) and in Weeping's; the whole file is looked through where it is not (0.16 s for 271 MB)."""
     words = np.memmap(exe, '<u8', 'r', shape=os.path.getsize(exe) // 8)
+    best = list(wanted)
     for part in (_read_only(words), words):
-        lacks = _not_in_table(part, base)
-        if len(lacks) < len(CODE_POINTERS):
+        best = min(best, _not_in_table(part, base, wanted), key=len)
+        for k in (0, 1) if best else ():
+            n = (len(part) - k) // 2
+            best = min(best, _not_in_table(part[k::2][:n], 0, wanted, part[k + 1::2][:n]), key=len)
+        if len(best) < len(wanted):
             break
-    return lacks
+    return best
 
 
-def _lacks(pid, base):
+def _lacks(pid, base, wanted=CODE_POINTERS):
     """_lacking of the running program, asked once for each program; None where its file cannot be read now."""
     try:
         exe = mp.exe_path(pid) or ''        # (asked each time: Windows gives a process's number again, and may not answer once)
         st = os.stat(exe)
-        key = exe, st.st_size, st.st_mtime_ns, base
+        key = exe, st.st_size, st.st_mtime_ns, base, wanted
         if key not in _LACKS:
-            _LACKS[key] = _lacking(exe, base)
+            _LACKS[key] = _lacking(exe, base, wanted)
         return _LACKS[key]
     except (OSError, ValueError):
         return None
 
 
 ANOTHER_WAY = "this recomp runs the game's travel another way"
+NOT_RELEASED = 'travel on this game version is not in a release yet'
 
 
 def _must_be_measured(pid, proc, base):
-    """Refused for a game version fast travel was not measured on, and for a program it cannot be shown to work in: one that
-    keeps the game's memory in a window (memprobe.GuestProc: the game's addresses are not the program's own there, and a
-    page of the app's would not be seen by the game), or one whose table lacks a function it needs."""
-    if not builds.is_base(proc, base):
+    """The running game's layout (_layout), or Refused: for a game version fast travel was not measured on, for one held back
+    from the releases (OLDER_VERSIONS), and for a program it cannot be shown to work in: one that keeps the game's memory in a
+    window (memprobe.GuestProc: the game's addresses are not the program's own there, and a page of the app's would not be seen
+    by the game), or one whose table lacks a function it needs."""
+    lay = _layout(proc, base)
+    if lay is None:
         raise Refused('this game version has not been measured for fast travel')
+    if lay.pair and not OLDER_VERSIONS:
+        raise Refused(NOT_RELEASED)
     if getattr(proc, 'start', 0):
         raise Refused(ANOTHER_WAY)
-    lacks = _lacks(pid, base)
+    lacks = _lacks(pid, base, lay.pointers)
     if lacks is None:
         raise Refused("the app could not read the game's program")
     if lacks:
         raise Refused(ANOTHER_WAY)
+    return lay
 
 
 def _open(pid=None, proc=None, base=None):
@@ -479,8 +588,7 @@ def _open(pid=None, proc=None, base=None):
     process snapshot, against 0.05 ms for the checks themselves -- measured 2026-12-02). Otherwise it opens the game
     `pid` names, or the first of the game's programs that runs (totkfmt.game_exes), and the caller closes it."""
     if proc is not None and base and pid:
-        _must_be_measured(pid, proc, base)
-        return Game(proc, base, pid, owned=False)
+        return Game(proc, base, pid, owned=False, lay=_must_be_measured(pid, proc, base))
     if pid is None:
         pid = mp.pid_of_any(t.game_exes())[0]
     if not pid:
@@ -490,31 +598,37 @@ def _open(pid=None, proc=None, base=None):
         base = gamecode.main_base(p)
         if not base:
             raise Refused('the game is not running')
-        _must_be_measured(pid, p, base)
+        lay = _must_be_measured(pid, p, base)
     except BaseException:
         p.close()
         raise
-    return Game(p, base, pid)
+    return Game(p, base, pid, lay=lay)
 
 
 def check(g, s):
     """Everything that must hold before a byte is written, read from the running game: eight ways the app could
     otherwise do harm. (The probe's own gate at gates 5 and 6 has five more that only make sense there, such as the
-    canary's own instructions; docs/RESEARCH.md.)"""
+    canary's own instructions; docs/RESEARCH.md.) What the two ways of calling need is checked for the build's own."""
     vt = g.u64(s)
-    if vt != g.g(REAL_VT):
+    if vt != g.g(g.l.vtable):
         raise Refused('the travel screen is not as the app left it')
-    if g.u64(vt + 7 * 8) != g.g(RET_SLOT7):
+    if g.u64(vt + 7 * 8) != g.g(g.l.empty):
         raise Refused('the travel screen does not have the empty slot the app uses')
     if g.u64(vt + 19 * 8) or g.u64(vt + 20 * 8):
         raise Refused('the travel screen has more methods than the app measured')
     if g.u64(s + 0x40) != s + NAME_AT or g.u32(s + 0x48) != 0x100:
         raise Refused('the travel screen keeps its name somewhere else')
-    if g.p.read(g.g(STUB), len(STUB_WORDS)) != STUB_WORDS:
+    code = (((g.l.first, FIRST_WORDS), (g.l.second, SECOND_WORDS)) if g.l.pair else ((STUB, STUB_WORDS),))
+    if any(g.p.read(g.g(at), len(words)) != words for at, words in code):
         raise Refused('the game code the app uses is not the measured one')
-    if g.u64(g.g(G_TARGET)) or g.u64(g.g(G_ARG)):
+    if g.l.pair:
+        if g.u64(s + TRIGGER) or g.u64(s + PAIR_GUARD):
+            raise Refused('the travel screen is not as the app left it')
+    elif g.u64(g.g(G_TARGET)) or g.u64(g.g(G_ARG)):
         raise Refused('the game is using the two words the app borrows')
-    if not g.u64(g.g(STARTPOS_ROOT)):
+    # The travel call follows this without a look at whether it is null. (Until 2026-12-24 only the loader's table entry
+    # was read here, which is never null: the check had never refused anything.)
+    if not g.u64(g.u64(g.g(g.l.starts))):
         raise Refused('no save is loaded')
     if not g.on_list():
         raise Refused('the game is not drawing its screens')
@@ -523,7 +637,7 @@ def check(g, s):
 
 
 def _ours(g, s):
-    """Whether what is in the game is a setup of the app's own, left behind by an attempt that died.
+    """Whether what is in the game (1.4.3) is a setup of the app's own, left behind by an attempt that died.
 
     The vtable pointer is the app's when it aims at the copy in the screen's own name buffer. The two words are the
     app's whenever the target holds one of the two values only this app puts there: nothing in the game writes
@@ -539,15 +653,15 @@ def _ours(g, s):
 
 
 def _page_of(g, at, off=PAGE_VT):
-    """The app's own page (a medallion travel's setup) that an address `off` into it is, or None: the vtable pointer
-    (PAGE_VT) or the argument (PAGE_POS)."""
+    """The app's own page (a medallion travel's setup; on the older versions any travel's) that an address `off` into it
+    is, or None: the vtable pointer (PAGE_VT) or the argument (PAGE_POS)."""
     if not at:
         return None
     page = at - off
     if page & (PAGE - 1):
         return None
     try:
-        return page if g.p.read(page, len(PAGE_MAGIC)) == PAGE_MAGIC else None
+        return page if g.p.read(page, len(g.l.magic)) == g.l.magic else None
     except Exception:                        # noqa: BLE001 (not readable: not the app's)
         return None
 
@@ -592,11 +706,29 @@ def _repair(g, s):
             _free_page(g, s, page)
 
 
+TRAVELLED = 'travelled'
+
+
 def _leftovers(g, s):
     """Repair whatever an attempt that died left in the game: its setup (_repair), or only a medallion's index, when
     it died after its unwind but before putting the index back. Called before every travel and as the app attaches,
     so an index of the app's own never stays for the game's arrival step to move a medallion with at a later warp
-    (review, 2026-12-07). Returns whether there was anything."""
+    (review, 2026-12-07). Returns whether there was anything.
+
+    On the older versions the vtable pointer alone tells: it is the last thing put back (_unpair). There a pair left behind does
+    no harm, and is left alone, and None returned, while the game does not draw. TRAVELLED where Link has travelled since the
+    app answered that he had not: by the app's own call, held up by a pause, or by the game's map."""
+    if g.l.pair:
+        page = _page_of(g, g.u64(s))
+        if page is None:
+            return False
+        g.h = g.h or ls.open_writer(g.pid, g.p)
+        unsure = g.u64(page + PAIR_UNSURE)
+        fired = _unpair(g, s, page)
+        if g.u64(s) == page + PAGE_VT:
+            return None
+        _give_back(g, s, page)
+        return TRAVELLED if fired and unsure else True
     if _ours(g, s):
         g.h = g.h or ls.open_writer(g.pid, g.p)
         _repair(g, s)
@@ -637,6 +769,15 @@ def _free_page(g, s, page):
         return False
 
 
+def _give_back(g, s, page):
+    """_free_page on the older versions, where a worker may have loaded the vtable pointer while it was the page's and not yet
+    the slot: only once the game has begun new frames without it. Never raises either."""
+    try:
+        return g.u64(s) != page + PAGE_VT and g.begins(PAIR_FRAMES) and _free_page(g, s, page)
+    except Exception:                        # noqa: BLE001
+        return False
+
+
 @contextlib.contextmanager
 def _turn():
     """This process's lock and the machine-wide mutex together: what every writer into the game holds. Yields whether
@@ -663,7 +804,7 @@ def recover(g=None, pid=None):
         own = g is None
         g = g or _open(pid)
         try:
-            return _leftovers(g, g.screen())
+            return bool(_leftovers(g, g.screen()))
         finally:
             if own:
                 g.close()
@@ -677,7 +818,10 @@ def why_not(pid=None, proc=None, base=None):
     g = None
     try:
         g = _open(pid, proc, base)
-        check(g, g.screen())
+        s = g.screen()
+        # (a pair of the app's own: a travel on its way, or one left there because the game had paused; the next takes it out)
+        if not (g.l.pair and _page_of(g, g.u64(s))):
+            check(g, s)
         return None
     except Refused as e:
         return str(e)
@@ -748,15 +892,17 @@ def go(name, deadline=DEADLINE, pid=None, close_map=None):
         return {'ok': False, 'why': 'the game has no such place'}
     if len(name) >= NAME_LIMIT:
         return {'ok': False, 'why': 'that name is too long for the game to be given'}
+    # (filled as the attempt goes, as go_medallion's is)
+    out = {}
     try:
         with _turn() as got:
             if not got:
                 return {'ok': False, 'why': 'a travel is already under way'}
-            return _go(name, deadline, pid, close_map)
+            return _go(name, deadline, pid, close_map, out)
     except Refused as e:
-        return {'ok': False, 'why': str(e)}
+        return {**out, 'ok': False, 'why': str(e)}
     except Exception as e:                   # noqa: BLE001 (the player is told; the game is put back either way)
-        return {'ok': False, 'why': 'the game could not be written', 'detail': str(e)}
+        return {**out, 'ok': False, 'why': 'the game could not be written', 'detail': str(e)}
 
 
 def _seen(g, watch):
@@ -828,6 +974,8 @@ def _armed(g, s, target, arg, prepare, watch, deadline, hit=None, hold=0.0, afte
     slot27   what slot 27 of that copy holds: the medallion's call, or the canary's store (spike/travel_probe.py).
     Returns (fired, t_arm, t_hit, t_disarm) from time.perf_counter().
     """
+    if g.l.pair:
+        raise Refused(ANOTHER_WAY)                # (its own menus write the two words, and 1.4.3's places are not its: _paired)
     span = 0x10 + (SLOTS + 2) * 8                 # the two words before the vtable, its 19 slots and the 2 after
     # The copy is the screen's own vtable with slot 7 alone changed, read from the game with the two words before it
     # (offset-to-top and typeinfo, both zero in this build) and the two zero words after its last slot, so that
@@ -877,17 +1025,164 @@ def _armed(g, s, target, arg, prepare, watch, deadline, hit=None, hold=0.0, afte
     return done, t0, t1, t2
 
 
-def _go(name, deadline, pid=None, close_map=None):
+def _paired(g, s, page, target, arg, prepare, deadline, pose=((0.0,) * 3,) * 2, obj=None):
+    """One call made by the game through the two functions in a row (FIRST_WORDS, SECOND_WORDS): what _armed is on 1.4.3, for
+    the versions whose own menus write the stub's two words. The shipped travel and the research canary
+    (spike/travel_pair.py) both go through this, so what is measured is what ships.
+
+    Everything the game will read is written into the app's page first and read back. Then the screen's vtable pointer
+    goes to the copy there: from the next frame on the first function runs, finds its word 0 and returns, which is as
+    harmless as the bare `ret` it stands for. Then the caller's own words, and the trigger last, in one aligned 8-byte
+    write. The game's next frame makes the call and puts the trigger back to 0 itself as the call returns, so that there is one
+    call however long this thread is held up: 1.4.3's stub calls again every frame until the app disarms it, which is why
+    that way needs armwatch.dll. If the app dies here the game has one travel at the most, and goes on.
+
+    target   the function called with x0 = the screen (obj, where the canary gives another) and x1 = arg: the travel by a
+             name, or the thunk that goes on to the travel by a position with x2 = arg + ROT_GAP.
+    prepare  writes the caller's own words into the screen: the name, or the thunk's guard and the medallion's index.
+    pose     a medallion's position and rotation, for the page (PAIR_POS).
+    Returns (whether the game took the trigger, whether the helper shows a travel -- None: _unpair --, milliseconds until the
+    first was seen). The page is still the game's to read then: the caller gives it back (_give_back).
+    """
+    lay, q = g.l, lambda *v: struct.pack('<%dQ' % len(v), *v)
+    # The copy is the screen's own vtable with slot 7 changed, read from the game with the two words before it and the two
+    # zero words after its last slot (as in _armed), and the two slots further on that the second function and the thunk take.
+    copy = bytearray(g.p.read(g.g(lay.vtable) - 0x10, 0x10 + (SLOTS + 2) * 8)) + bytes((CALL_SLOT + 1 - SLOTS - 2) * 8)
+    for slot, fn in ((7, lay.first), (PAIR_POSE_SLOT, lay.by_pose), (CALL_SLOT, target)):
+        copy[0x10 + slot * 8:0x18 + slot * 8] = q(g.g(fn))
+    block = bytearray(PAIR_KEPT + 0x10 + NAME_LIMIT)
+    for at, part in ((0, PAIR_MAGIC), (PAGE_VT - 0x10, copy),
+                     (PAIR_OBJECT, q(page + PAIR_OBJECT_VT, obj or s, arg)),
+                     (PAIR_OBJECT_VT + FIRST_CALLS * 8, q(g.g(lay.second))),
+                     (PAIR_POS, struct.pack('<3f', *pose[0])), (PAIR_POS + ROT_GAP, struct.pack('<3f', *pose[1])),
+                     (PAIR_KEPT, g.p.read(s + HELPER_POS, 8) + g.p.read(s + MEDAL_AT, 4) + bytes(4) + g.p.read(s + NAME_AT, NAME_LIMIT))):
+        block[at:at + len(part)] = part
+    g.write(page, bytes(block))
+    if g.p.read(page, len(block)) != bytes(block):
+        raise OSError('the page the app wrote does not read back')
+    taken, ms = False, None
+    try:
+        g.w64(s, page + PAGE_VT)
+        g.w64(s + HELPER_POS, SENTINEL)            # (before the caller's words: _unpair puts those back while it is there)
+        prepare()
+        t0 = time.perf_counter()
+        g.w64(s + TRIGGER, page + PAIR_OBJECT)     # armed
+        while not taken and time.perf_counter() - t0 < deadline:
+            time.sleep(PAIR_STEP)
+            taken = g.u64(s + TRIGGER) == 0
+        ms = (time.perf_counter() - t0) * 1e3
+    finally:
+        fired = _unpair(g, s, page, taken)
+    return taken, fired, ms
+
+
+def _unpair(g, s, page, taken=False):
+    """Takes a pair out of the screen again, after a travel or where an attempt that died left it, and says whether the helper shows
+    that the game travelled. `taken`: the game has put the trigger back to 0 itself, which it does once the call has returned, so
+    nothing of the pair is under way.
+
+    Else the trigger is put to 0 here, and with it 0 the pair does nothing for as long as it stays: so whenever something is not
+    certain it is left in the game, for the next look to take out (_leftovers). A frame that had read the trigger before may be
+    between the two functions, whose second reads the screen's vtable pointer once more: with the screen's own vtable back by then
+    it would branch through slot 28 of a vtable of 19. So nothing more is taken back until the game has begun new frames
+    (Game.begins). Where it does not, the pair stays, and the answer is True where the helper shows the travel already, else None:
+    a call held up just there may still be made as the game goes on, so the page is marked, and the next travel asked for is not
+    a second one (TRAVELLED). The medallion's index alone comes out all the same: no call reads it, only the step after an
+    arrival does, and a travel by the game's own map before that next look would move that medallion to where it ends
+    (review, 2026-12-24).
+
+    The vtable pointer goes back last, after everything else is as it was: by it alone a pair is known for the app's, and what
+    the screen held before is in its page. Where it is no longer the page's, the game has made its screens anew and what stands
+    here now is none of the app's: nothing is written, and the answer is that Link did not travel.
+
+    With a travel made, the name and the index stay as the game has them, as after a travel of its own: it blanks the name as
+    Link arrives (1.2.1) or leaves it there (1.0.0), and its arrival step takes the index out."""
+    if g.u64(s) != page + PAGE_VT:
+        return False
+    if not taken:
+        if g.u64(s + TRIGGER):
+            g.w64(s + TRIGGER, 0)
+        # (a look at whether it draws at all comes first, so that the player need not wait for the answer that it has paused)
+        gone_on = g.drawing() and g.begins(PAIR_FRAMES)
+        if g.u64(s) != page + PAGE_VT:
+            return False
+        if not gone_on:
+            if g.u64(s + HELPER_POS) != SENTINEL:
+                return True
+            g.write(s + MEDAL_AT, g.p.read(page + PAIR_KEPT + 8, 4))
+            g.w64(page + PAIR_UNSURE, 1)
+            return None
+    fired = g.u64(s + HELPER_POS) != SENTINEL
+    if not fired:
+        kept = g.p.read(page + PAIR_KEPT, 0x10 + NAME_LIMIT)
+        g.write(s + NAME_AT, kept[0x10:])
+        g.write(s + MEDAL_AT, kept[8:12])
+        g.write(s + HELPER_POS, kept[:8])
+    if g.u64(s + PAIR_GUARD):
+        g.w64(s + PAIR_GUARD, 0)
+    g.w64(s, g.g(g.l.vtable))
+    return fired
+
+
+def _go_paired(g, s, deadline, close_map, out, name=None, medal=None):
+    """A travel on the older versions, the checks made: to a place by its name, or to a medallion (index, position, rotation)."""
+    g.h = g.h or ls.open_writer(g.pid, g.p)
+    seq = g.u64(g.u64(g.g(g.l.seq)))
+    page = _alloc_page(g)
+    try:
+        if medal is None:
+            _, fired, ms = _paired(g, s, page, g.l.by_name, s + 0x40, lambda: g.write(s + NAME_AT, name.encode('ascii') + bytes(1)), deadline)
+        else:
+            def prepare():
+                g.w64(s + PAIR_GUARD, 1)
+                g.write(s + MEDAL_AT, struct.pack('<i', medal[0]))      # as the game's handler does, just before its call
+            _, fired, ms = _paired(g, s, page, g.l.thunk, page + PAIR_POS, prepare, deadline, pose=medal[1:])
+        if fired is None:
+            # (it drew when it was asked, and has paused since: the caller waits for it and asks again, as when it had paused before)
+            raise Refused('the game is paused because its window is not in front')
+        return _told(g, out, seq, fired, ms, close_map)
+    finally:
+        out['page'] = 'freed' if _give_back(g, s, page) else 'kept'
+
+
+def _told(g, out, seq, fired, ms, close_map):
+    """What a travel asked for is answered with: whether the game took it, how closing the open map went (_close_map), and the
+    sequence manager's state word. That one is read for the report only: a read that fails now must not turn a travel that
+    went into "could not be written" (review, 2026-12-07)."""
+    if not fired:
+        out.update({'ok': False, 'why': 'the game did not take it', 'state': g.u32(seq + 0xA8)})
+        return out
+    out.update({'ok': True, 'why': '', 'ms': ms})
+    if close_map is not None:
+        out['map'] = _close_map(g, close_map)
+    try:
+        out['state'] = g.u32(seq + 0xA8)
+    except Exception:                        # noqa: BLE001
+        out['state'] = None
+    return out
+
+
+def _ready(g, s):
+    """What both travels begin with, or Refused: what an attempt that died left behind taken out, before the gate reads it, and
+    the gate. Nothing can be called into a game that is not drawing, and this recomp pauses when its window is not in front (its
+    assume_focus setting). The caller hands it the front (bring_forward) and waits for it to draw (livedata._wait_for_game);
+    this only refuses."""
+    left = _leftovers(g, s)
+    if left == TRAVELLED:
+        raise Refused('Link has travelled since')
+    if left is None or not g.drawing():
+        raise Refused('the game is paused because its window is not in front')
+    check(g, s)
+
+
+def _go(name, deadline, pid=None, close_map=None, out=None):
+    out = {} if out is None else out
     g = _open(pid)
     try:
         s = g.screen()
-        _leftovers(g, s)                     # what an attempt that died left behind, before the gate reads it
-        # Nothing can be called into a game that is not drawing, and this recomp pauses when its window is not in
-        # front (its assume_focus setting). The caller hands it the front (bring_forward) and waits for it to draw
-        # (livedata._wait_for_game); this only refuses.
-        if not g.drawing():
-            raise Refused('the game is paused because its window is not in front')
-        check(g, s)
+        _ready(g, s)
+        if g.l.pair:
+            return _go_paired(g, s, deadline, close_map, out, name=name)
         g.h = g.h or ls.open_writer(g.pid, g.p)
         seq = g.u64(g.u64(g.g(SEQ_MGR)))
         head = g.p.read(s + HELPER_POS, 8)
@@ -904,18 +1199,7 @@ def _go(name, deadline, pid=None, close_map=None):
 
         fired, t0, t1, _ = _armed(g, s, g.g(TRAVEL_FN), s + 0x40, prepare,
                                   (s + HELPER_POS, 8, SENTINEL, False), deadline, after=after)
-        if not fired:
-            return {'ok': False, 'why': 'the game did not take it', 'state': g.u32(seq + 0xA8)}
-        out = {'ok': True, 'why': '', 'ms': (t1 - t0) * 1e3}
-        if close_map is not None:
-            out['map'] = _close_map(g, close_map)
-        # Read for the report only: a read that fails now must not turn a travel that went into "could not be
-        # written" (review, 2026-12-07).
-        try:
-            out['state'] = g.u32(seq + 0xA8)
-        except Exception:                    # noqa: BLE001
-            out['state'] = None
-        return out
+        return _told(g, out, seq, fired, (t1 - t0) * 1e3, close_map)
     finally:
         g.close()
 
@@ -954,8 +1238,9 @@ def go_medallion(index, pos, rot, deadline=DEADLINE, pid=None, close_map=None):
 def check_pose(g, s):
     """What a medallion's travel needs on top of check(): the game's own code it goes through as measured, and no
     medallion travel of the game's own under way (its index still in the helper)."""
-    if g.p.read(g.g(THUNK), len(THUNK_WORDS)) != THUNK_WORDS or g.p.read(g.g(POSE_FN), len(POSE_WORDS)) != POSE_WORDS:
-        raise Refused('the game code the app uses is not the measured one')
+    for at, words in ((g.l.thunk, g.l.thunk_words), (g.l.by_pose, POSE_WORDS)):
+        if g.p.read(g.g(at), len(words)) != words:
+            raise Refused('the game code the app uses is not the measured one')
     if g.u32(s + MEDAL_AT) != 0xFFFFFFFF:
         raise Refused('Link is already travelling')
 
@@ -966,11 +1251,10 @@ def _go_medallion(index, pos, rot, deadline, pid=None, close_map=None, out=None)
     page = None
     try:
         s = g.screen()
-        _leftovers(g, s)                     # what an attempt that died left behind, before the gate reads it
-        if not g.drawing():
-            raise Refused('the game is paused because its window is not in front')
-        check(g, s)
+        _ready(g, s)
         check_pose(g, s)
+        if g.l.pair:
+            return _go_paired(g, s, deadline, close_map, out, medal=(index, pos, rot))
         g.h = g.h or ls.open_writer(g.pid, g.p)
         seq = g.u64(g.u64(g.g(SEQ_MGR)))
         head = g.p.read(s + HELPER_POS, 8)
@@ -996,17 +1280,7 @@ def _go_medallion(index, pos, rot, deadline, pid=None, close_map=None, out=None)
 
         fired, t0, t1, _ = _armed(g, s, g.g(THUNK), page + PAGE_POS, prepare,
                                   (s + HELPER_POS, 8, SENTINEL, False), deadline, after=after, page=page)
-        if not fired:
-            out.update(ok=False, why='the game did not take it', state=g.u32(seq + 0xA8))
-            return out
-        out.update(ok=True, why='', ms=(t1 - t0) * 1e3)
-        if close_map is not None:
-            out['map'] = _close_map(g, close_map)
-        try:
-            out['state'] = g.u32(seq + 0xA8)
-        except Exception:                    # noqa: BLE001
-            out['state'] = None
-        return out
+        return _told(g, out, seq, fired, (t1 - t0) * 1e3, close_map)
     finally:
         try:
             # (for the report: a page kept stays in the game, 4 KB, until the next attempt's _repair finds it)
@@ -1137,7 +1411,10 @@ def report(pid=None):
     try:
         g = _open(pid)
         out['measured_build'] = True
-        out['globals'] = [g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))]
+        # (which of the two ways, by where its two words are: the travel screen's trigger and the thunk's guard, or the stub's)
+        out['way'] = "the travel screen's" if g.l.pair else "the menu library's"
+        s = g.screen() if g.l.pair else 0
+        out['globals'] = [g.u64(s + TRIGGER), g.u64(s + PAIR_GUARD)] if s else [g.u64(g.g(G_TARGET)), g.u64(g.g(G_ARG))]
     except Exception as e:                   # noqa: BLE001
         out['measured_build'] = False
         out['globals_why'] = str(e)

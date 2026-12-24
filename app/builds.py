@@ -15,6 +15,8 @@ Each entry:
   profile  the Live class constants this build has otherwise (the names are the constants'); None for a feature
            this build does not have (yet), which the status list then reports as not available
   missing  {status row: why it is not available}, for the features whose profile entry is None
+  travel   the places in the program that a fast travel from the app's map goes through (fasttravel.py); a build
+           without it is not offered Travel
 How each was measured is in PLANNED.md ("Game 1.0.0, tested 2026-11-11 on Weeping of the Empire"): the live game with
 the user fast travelling, riding, walking and entering a shrine, the readings recorded ten times a second."""
 
@@ -67,6 +69,13 @@ BUILDS = [
         },
         'missing': {
         },
+        # Each found by matching the code of 1.4.3's own (2026-12-24, docs/RESEARCH.md "Travel on game 1.2.1 and 1.0.0",
+        # which says what each one is), then read, called and travelled through on the running game.
+        'travel': {
+            'uimgr': 0x4557A20, 'lists': 0x4563018, 'listed': 0x66, 'starts': 0x455ADF0, 'seq': 0x4557B30,
+            'vtable': 0x42C5EF8, 'empty': 0x27A3E74, 'by_name': 0x19437FC, 'by_pose': 0x1943438,
+            'first': 0x2A1C68C, 'second': 0x21598D4, 'thunk': 0x29CCACC,
+        },
     },
     {
         # Measured 2026-11-12 on the recomp 0.4.0 built from the game's 1.2.1 update (totk-install.json "version"), with
@@ -116,6 +125,12 @@ BUILDS = [
             'autobuild': False,
         },
         'missing': {
+        },
+        # (as for 1.0.0, above)
+        'travel': {
+            'uimgr': 0x462E180, 'lists': 0x46398A8, 'listed': 0x67, 'starts': 0x4631658, 'seq': 0x462E3E8,
+            'vtable': 0x4391788, 'empty': 0x2807760, 'by_name': 0x198CE64, 'by_pose': 0x198CA5C,
+            'first': 0x2A8EE64, 'second': 0x21CE614, 'thunk': 0x2A3F120,
         },
     },
 ]

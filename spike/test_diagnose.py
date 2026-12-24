@@ -103,6 +103,11 @@ def main():
                 said.append([ln.strip() for ln in gamereport.game_report().splitlines() if 'lacks' in ln])
         check('the report names the functions a program lacks', len(said[0]) == 1
               and said[0][0].endswith("Some Recomp.exe's own table lacks: main+0x609848, main+0x1fd1470") and said[1:] == [[], []], said)
+        # A travel whose page of the app's own stayed in the game says so, and no other does.
+        tries = [{'at': 0.0, 'pid': 1, 'key': 'Dungeon133', 'name': 'x', 'ok': True, 'ms': 7.0, 'page': page} for page in ('freed', 'kept', None)]
+        with patched(fasttravel, report=lambda pid: {'why_not': None, 'names': 1, 'attempts': tries, 'globals': [0, 0], 'way': 'w', 'lacks': {}}):
+            said = [ln for ln in gamereport.game_report().splitlines() if 'Dungeon133' in ln]
+        check('the report says of a travel that its page stays in the game', ['stays in the game' in ln for ln in said] == [False, True, False], said)
     finally:
         sys.stdout, sys.stderr = real_out, real_err
         import applog

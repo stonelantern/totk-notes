@@ -313,7 +313,9 @@ player adds fixes and features.
    sound and the exact words; on 2026-12-24 what is wrong with a recording, shown and put right by hand. Not released: it waits for the
    player's own test. What was decided, where it departs from the official app and what to test: "Voice memories" below.
    On main with it, done and checked, for 1.5.0 or for a release before it should one be wanted:
-   a. Travel on every recomp of game 1.4.3, tried on UltraTears (the last points of "Fast travel from the app's map" below).
+   a. Travel on every recomp of game 1.4.3, tried on UltraTears (the last points of "Fast travel from the app's map" below). With it, but
+      in no release before the player has watched one run: Travel on game 1.2.1 and 1.0.0 (the last of those points says how it is held
+      back). A release made before that run leaves them out of its text too: they have an entry of their own in CHANGELOG.md.
    b. The update's popup (the player, 2026-12-24: that it really works). It did in a real 1.4.1 against the real GitHub: it came by
       itself 6 s after the start, and Update led to 1.4.2, open again 9.4 s after the press. Three things made better: its title was that
       of the version the player has ("What's new in ...") and it had no button to update; it cut a text off at 4,000 characters; and
@@ -697,11 +699,16 @@ watches for the dissolve and the loading screen, having saved first (a crash is 
 - **On every recomp of game 1.4.3** (2026-12-24, the player: no feature held back for a recomp being experimental): the running program
   is asked for the five functions of the game that Travel needs (`fasttravel._lacks`), not its name. Done on UltraTears 0.4.0, three
   travels (docs/RESEARCH.md "Travel on other recomps, and on other versions"). No Travel, with the reason in the Status tab: a program that
-  keeps the game's memory in a window (SkyboundTOTK), and every other version of the game.
-- **Travel on game 1.2.1 and 1.0.0: not built, needs another way in.** All of its places were found in both (same section, a table), but
-  the two words of the game that hand the call its arguments are free in 1.4.3 alone: the older versions set and clear them themselves
-  round every menu they build, so borrowing them could crash the game. Wanted: another function, or two in a row, that calls a target with an
-  argument, both the app's. 1.1.0 is not on this PC to look into.
+  keeps the game's memory in a window (SkyboundTOTK), and every version of the game but the three below.
+- **On game 1.2.1 and 1.0.0: BUILT 2026-12-24**, another way than 1.4.3's, as these versions write the two words that one borrows
+  themselves: two functions of the game's own in a row, the first of which ends the call itself (docs/RESEARCH.md "Travel on game 1.2.1 and
+  1.0.0"). Tried by Claude on both running games: harmless calls first, 160 on each, 40 of them with the whole game stopped at a random
+  moment; then a shrine, out of a shrine to a tower, a Travel Medallion, with the game's map open, from the page's own cards, and with the
+  game stopped just as the app writes. Reviewed the same day: eight findings, all fixed, the main one that a new frame of the game is now
+  counted and no longer taken from the time that has passed. **It is in no release until the player has watched one run of it** (a new way of
+  writing into the game): `fasttravel.OLDER_VERSIONS` has it on in the app run from the source and off in a packaged one; once watched, it
+  becomes True and the comment above it goes. Checklist `tvl16`. Not built: 1.1.0 (not on this PC to look into) and the versions between,
+  each of which needs its places measured and a row of its own.
 
 ## The order of the work (the player, 2026-11-24; the Release roadmap of 2026-11-30 replaced it)
 
@@ -1713,8 +1720,9 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
     the order was the marker lists' with batches by look, so no real order. Not compared by pictures with the game yet.
     The game's own pan stopping partway: the user's guess is that the loading screen finishes once the world can be
     drawn at the new place, so the panes' code stops with it (not checked in the code).
-  - open: Weeping's MapChange counter is not read as moving (the page now does not depend on it); not re-read on Weeping,
-    1.2.1, UltraTears or SkyboundTOTK since the paths and the root pane were added; the game's panes stopping partway on
+  - Weeping's MapChange counter moves too, as on 1.2.1 and 1.4.3 (read again on all three on 2026-12-24, six loading screens each, and on four
+    of UltraTears', all six objects found each time: it stands still only as a save loads, as Link walks into a shrine, and in a travel to
+    where he already is). Open: not re-read on SkyboundTOTK since the paths and the root pane were added; the game's panes stopping partway on
     1.1.0 is not explained (a load that holds the UI thread? the pane code is not found); a letterboxed window was tried (window 1920x1200 over a 2560x1440 picture: the layout read 1920x1080, all
     counters fine); a different output_res (2560x1080: another layout shape) was not.
   - the guided test for a build the app cannot read (the player travels once while the app watches words near the pointer

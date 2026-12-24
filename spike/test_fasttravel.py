@@ -125,7 +125,10 @@ def build_game(**broken):
     m.put(BASE + STUB, bytes(28) if broken.get('stub') else STUB_WORDS)
     put(BASE + G_TARGET, 0x1234 if broken.get('globals') else 0)
     put(BASE + G_ARG, 0)
-    put(BASE + STARTPOS_ROOT, 0 if broken.get('no_save') else MGR)
+    # (the loader's table entry, which is never empty, and what it leads to: 1fd1700 reads through both. Until 2026-12-24 the check
+    # read the entry alone, and this game was made to match it.)
+    put(BASE + STARTPOS_ROOT, MGR + 0x210)
+    put(MGR + 0x210, 0 if broken.get('no_save') else MGR)
     put(BASE + LISTS, LISTS_AT + 0x80)
     put(LISTS_AT + 0x80, LISTS_AT)
     ids = bytes() if broken.get('off_list') else bytes([SCREEN_ID])
@@ -173,6 +176,16 @@ def table(*left_out, base=BASE, only=None):
     return (np.sort(np.concatenate([others, named])) + np.uint64(base)).astype('<u8').tobytes()
 
 
+def offsets_table(*left_out, only=None, nothing=(), five=(STUB, TRAVEL_FN, RET_SLOT7, 0x283340C, 0x1FD1470)):
+    """The same as Weeping of the Empire's program keeps it (seen in it, 2026-12-24): 16 bytes a function, its offset into the game's
+    main program, ascending, and beside it where the program's own code for it is; 0 there for the ones in `nothing`."""
+    every = np.arange(8, 0x2bb9000, 0x40, '<u8')
+    named = np.array(sorted((set(five) if only is None else set(only)) - set(left_out)), '<u8')
+    offs = np.sort(np.concatenate([every[~np.isin(every, np.array([*five], '<u8'))], named]))
+    code = (np.uint64(0x140001000) + offs[::-1] * np.uint64(8)) * ~np.isin(offs, np.array([*nothing], '<u8'))      # (anywhere: these do not ascend)
+    return np.column_stack([offs, code]).astype('<u8').tobytes()
+
+
 def driving(m, w, lacks=(), measured=True, pid=PID):
     """Everything that would reach the real machine, pointed at the made-up game instead; the mutex given a name of
     its own so that a running copy of the app cannot make this test wait, or be made to wait by it."""
@@ -180,7 +193,7 @@ def driving(m, w, lacks=(), measured=True, pid=PID):
             patched(gamecode, main_base=lambda p: BASE),
             patched(builds, is_base=lambda p, b: measured),
             patched(ls, open_writer=lambda pid, reader: 1, write=lambda *a: w.write(*a)),
-            patched(ft, _lacks=lambda pid, base: lacks, MUTEX=r'Local\TotKNotesTest-%d' % os.getpid(),
+            patched(ft, _lacks=lambda pid, base, wanted: lacks, MUTEX=r'Local\TotKNotesTest-%d' % os.getpid(),
                     names=lambda romfs=None: {'StartPos_CDungeon133'}))
 
 
@@ -215,6 +228,8 @@ def gate():
     m = build_game()
     with nested(*driving(m, Writer(m))):
         check('the gate passes on a sound game', ft.why_not() is None, ft.why_not())
+        with patched(ft, OLDER_VERSIONS=False):
+            check('... and in a release that holds the older versions back', ft.why_not() is None, ft.why_not())
 
     # A real game arms through armwatch.dll (spike/test_armwatch.py checks the DLL itself on a real process), and is
     # refused when the DLL is missing: travelling without it is what asked the game twice. Here the made-up game is
@@ -257,7 +272,8 @@ def gate():
             why = ft.why_not()
             got = ft.go('StartPos_CDungeon133', deadline=0.5)
         check('another recomp of the same build, its functions all there, is offered it: ' + exe, why is None and got.get('ok'), (why, got))
-    check('... each asked for them where its main program sits', set(asked) == {(4343, BASE)}, asked)
+    check('... each asked for them where its main program sits', {a[:2] for a in asked} == {(4343, BASE)}, asked)
+    check('... for the five the app names', {frozenset(a[2]) for a in asked} == {frozenset((STUB, TRAVEL_FN, RET_SLOT7, 0x283340C, 0x1FD1470))}, asked)
     with patched(mp, pid_of_any=lambda names: (None, None)):
         check('none of the game\'s programs running: the game is not running', ft.why_not() == 'the game is not running', ft.why_not())
     # One that keeps the game's memory in a window (memprobe.GuestProc: `start`, where the window lies): the game's addresses
@@ -319,17 +335,35 @@ def gate():
         check('a program whose main sits elsewhere: its table is looked for there', ft._lacking(theirs, 0x800000000) == [])
         check('... and at the main recomp\'s address it has none', sorted(ft._lacking(theirs, BASE)) == sorted(five))
         read = []
-        with patched(ft, _not_in_table=lambda words, base, real=ft._not_in_table: read.append(words.nbytes) or real(words, base)):
+        with patched(ft, _not_in_table=lambda words, *more, real=ft._not_in_table: read.append(words.nbytes) or real(words, *more)):
             ft._lacking(program(sections((b'.text', q(3) * 400000), (b'.rdata', table()))), BASE)
         check('only the read-only data is read where the table is there', set(read) == {len(table()) + -len(table()) % 0x200}, set(read))
+        # The other way of keeping it, a function's offset and its code side by side: at a multiple of 16 or only of 8, whatever the base.
+        for what, before in (('', b''), (', 8 bytes further on', q(9))):
+            check('offsets with the code beside them' + what + ': all there',
+                  [ft._lacking(program(sections((b'.rdata', lone + before + offsets_table()))), at) for at in (BASE, 0x800000000)] == [[], []])
+            for off in five:
+                got = ft._lacking(program(sections((b'.rdata', lone + before + offsets_table(off)))), BASE)
+                check('... without %#x: named' % off, got == [off], got)
+                got = ft._lacking(program(sections((b'.rdata', lone + before + offsets_table(nothing=(off,))))), BASE)
+                check('... with no code beside %#x: named' % off, got == [off], got)
+        check('... in another part of the program', ft._lacking(program(sections((b'.rdata', lone), (b'.data', offsets_table()))), BASE) == [])
+        split = offsets_table(only=(STUB, RET_SLOT7)) + offsets_table(only=(TRAVEL_FN, 0x283340C, 0x1FD1470))
+        check('... two lists with some of them each: what the better one lacks', sorted(ft._lacking(program(split), BASE)) == [STUB, RET_SLOT7])
+        other = 0x123456, 0x2A00F0C, 0x1111114
+        check('asked for other functions, by either way of keeping them', [ft._lacking(program(p), BASE, other) for p in (
+            offsets_table(five=other), offsets_table(other[1], five=other))] == [[], [other[1]]]
+              and sorted(ft._lacking(program(table()), BASE, other)) == sorted(other))
         asked = []
         exe = program(table())
-        with patched(ft, _LACKS={}, _lacking=lambda p, base: asked.append((p, base)) or []), patched(mp, exe_path=lambda pid: exe):
+        with patched(ft, _LACKS={}, _lacking=lambda p, base, wanted: asked.append((p, base, *wanted)) or []), patched(mp, exe_path=lambda pid: exe):
+            five = ft.CODE_POINTERS
             check('a program is asked once, whichever run of it',
-                  [ft._lacks(1, BASE), ft._lacks(1, BASE), ft._lacks(2, BASE)] == [[]] * 3 and asked == [(exe, BASE)], asked)
-            check('... and again where its main program sits elsewhere', ft._lacks(1, 0x800000000) == [] and asked[1:] == [(exe, 0x800000000)], asked)
+                  [ft._lacks(1, BASE), ft._lacks(1, BASE), ft._lacks(2, BASE)] == [[]] * 3 and asked == [(exe, BASE, *five)], asked)
+            check('... and again where its main program sits elsewhere', ft._lacks(1, 0x800000000) == [] and asked[1:] == [(exe, 0x800000000, *five)], asked)
             program(table(), b'updated')
-            check('... and again once another one is in its place, with the same number too', ft._lacks(2, BASE) == [] and asked[2:] == [(exe, BASE)], asked)
+            check('... and again once another one is in its place, with the same number too', ft._lacks(2, BASE) == [] and asked[2:] == [(exe, BASE, *five)], asked)
+            check('... and again for other functions', ft._lacks(2, BASE, (1, 2)) == [] and asked[3:] == [(exe, BASE, 1, 2)], asked)
         with patched(ft, _LACKS={}), patched(mp, exe_path=lambda pid: None):
             first = ft._lacks(1, BASE)
             with patched(mp, exe_path=lambda pid: exe):
@@ -872,11 +906,15 @@ def map_close():
         health.note_travel('Dungeon133', 'StartPos_CDungeon133', {'ok': True, 'code': '', 'ms': 7.0, 'map': 'closed'})
         health.note_travel('Dungeon133', 'StartPos_CDungeon133', {'ok': False, 'code': 'a dialog is open on the map',
                                                                   'detail': 'its layer: 0x2d814bfa in state 2'})
+        for page in ('freed', 'kept'):
+            health.note_travel('Medallion0', '', {'ok': True, 'code': '', 'ms': 7.0, 'page': page})
         kept = list(health._HEALTH['travel'])
     lines = said.getvalue().splitlines()
     check('a travel reaches the log, with what became of the open map',
-          len(lines) == 2 and 'the open map: closed' in lines[0] and 'its layer' in lines[1], lines)
-    check('  and the report keeps it', [e.get('map') for e in kept] == ['closed', None], kept)
+          len(lines) == 4 and 'the open map: closed' in lines[0] and 'its layer' in lines[1], lines)
+    check('  and the report keeps it', [e.get('map') for e in kept] == ['closed', None, None, None], kept)
+    check("  a page of the app's own that stays in the game is said and kept, one given back is not", ['stays in the game' in ln for ln in lines]
+          == [False, False, False, True] and [e.get('page') for e in kept] == [None, None, 'freed', 'kept'], (lines, kept))
     for code in ('a dialog is open on the map', 'the map is opening or closing', 'the app cannot close the map'):
         check('  in words for the player: %s' % code, livedata.PLAIN.get(code) not in (None, code))
     # The status list's row, which the page offers Travel by: why it is not on offer, in the card's words.
@@ -889,7 +927,7 @@ def map_close():
             with patched(health, _HEALTH=fresh, _FAILED={}), patched(ft, why_not=lambda *a: why):
                 return next(r for r in health.live_health()['rows'] if r['key'] == 'travel')
         check('the status row: Travel on offer', travel_row(None)['state'] == 'ok', travel_row(None))
-        for code in ('this game version has not been measured for fast travel', ft.ANOTHER_WAY, "the app could not read the game's program", 'no save is loaded'):
+        for code in ('this game version has not been measured for fast travel', ft.NOT_RELEASED, ft.ANOTHER_WAY, "the app could not read the game's program", 'no save is loaded'):
             row = travel_row(code)
             check('... not on offer, and why in words for the player: ' + code, row['state'] == 'off' and row['note'] == livedata.PLAIN[code], row)
         row = travel_row('a reason with no words of its own')
