@@ -19,6 +19,7 @@ const searchText = new WeakMap();      // marker -> its words, lower case
 let regionLabels = null;
 
 function regionOf(m) {
+  if (m.area) return m.area;                 // (a voice memory's is known: the official app's, voice_memories.json)
   if (!regionLabels) {
     regionLabels = { sky: [], surface: [] };
     for (const r of state.markers) {

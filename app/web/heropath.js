@@ -209,6 +209,7 @@ function heroPathBar(show) {
     if (!show) return;
     bar = document.createElement('div');
     bar.id = 'heropathbar';
+    bar.hidden = true;
     bar.innerHTML = `<div class="hpgauge"><div class="hprec"></div><div class="hpfill"></div><div class="hphead"></div></div>
       <div class="hpbtns">
         <span class="hpgroup"><button data-hp="slower" title="Slower">L</button><span class="hpspeed"></span>` +
@@ -263,7 +264,10 @@ function heroPathBar(show) {
       };
     }
   }
-  if (bar.hidden !== !show) bar.hidden = !show;
+  if (bar.hidden !== !show) {
+    bar.hidden = !show;
+    if (show && typeof toFront === 'function') toFront(bar);       // (what opens last is in front: card.js)
+  }
   if (show) updateHeroBar();
 }
 

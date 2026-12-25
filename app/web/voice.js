@@ -22,7 +22,7 @@ const voiceNo = (v) => `${VOICE_WHO[v.who].name} ${String(v.no).padStart(3, '0')
 
 const voice = {
   ver: null, on: false,              // the server's version of all this, and the sensor's switch
-  list: [], byId: new Map(),         // the memories: {id, who, no, pos, layer, title, found: when or 0, sound, words}
+  list: [], byId: new Map(),         // the memories: {id, who, no, pos, layer, title, area, found: when or 0, sound, words}
   markers: [], asking: null,
   held: false, aside: [],            // the server's file of all this: open in another program; broken, and kept as these
   state: null, running: false,       // the sensor's: null while off, 0 nothing near, 1 one in reach, 2 near one; the game's
@@ -85,7 +85,7 @@ function takeVoice(res) {
 function voiceMarkers() {
   voice.markers = voice.list.map((v) => {
     const inside = typeof dungeonAt === 'function' && dungeonAt(v.pos);
-    return { type: 'voice', name: v.title, detail: voiceNo(v), layer: v.layer, pos: v.pos, who: v.who, no: v.no, vid: v.id,
+    return { type: 'voice', name: v.title, detail: voiceNo(v), layer: v.layer, pos: v.pos, who: v.who, no: v.no, vid: v.id, area: v.area,
              ...(inside ? { dungeon: inside.key, floor: inside.floor } : {}) };
   });
   return voice.markers;

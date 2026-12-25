@@ -45,6 +45,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   app lists them and lets you choose; before, it took the first one without asking. If you choose the setup's folder by mistake, it says so.
 - **No more squares that stay blurry:** with the Compact window open beside the main one, a square of the map could now and then stay
   blurry until you started the app again. Every square turns sharp by itself now.
+- **Windows on the map can be brought to the front:** when an icon's card lies over another one, such as the bar of Hero's Path, click the
+  one underneath and it comes to the front, so you can always reach its buttons and its x. A new card also opens beside that bar
+  instead of over it where there is room.
 - **Check marks stay with their icon:** where icons of different kinds overlap, the check mark of the one underneath no longer
   shows on top of the other.
 - **A map that stutters while you play:** when the game uses all of the graphics card, the map has to wait for it. A lower frame limit in

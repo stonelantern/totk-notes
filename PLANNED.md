@@ -445,7 +445,9 @@ the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.p
 `app/voicematch.py`, what is wrong with either in `app/voicecheck.py`, the reading of its words in `app/voiceread.py`, the page in
 `web/voice.js`, `voiceplay.js`, `voicemedia.js`, `voiceimport.js` and `voicefix.js`. Checked twice with the packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with
 the window in view, behind the game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the running game");
-Windows' own file window.
+Windows' own file window. Since then, asked for by the player on 2026-12-25: 114 places stand on what the memory is about (89 in the
+middle of that thing as the game's files have it, 25 where the official app has its icon), each has the area the official app writes under
+its title, and of the windows over the map the one opened or pressed last is in front (docs/RESEARCH.md "The places"; `web/card.js toFront`).
 
 **Decided by the player** (2026-12-22):
 - The rule for the whole feature: as close to the official experience as possible, better where the official app is limited, and
@@ -476,7 +478,8 @@ Windows' own file window.
    told its voice is seen: the violet line of the game's own noise meter, which rises and falls with it until it is told or paused
    (the player, the same day, in place of a gold ring that was too like a pinned icon's; docs/RESEARCH.md "The noise meter, and
    the ring of a memory being told"). The portraits lie under the map's other icons (the player, the same day).
-5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends.
+5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends, and no number of it is
+   published. The player finds 200 a bit large and says before the release which distances it gets.
 6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
    ones stay on it with "Hide completed" on, as they are there to be played again.
 7. Pin and Route in Find take the place of the official voice guidance.
@@ -488,7 +491,8 @@ Windows' own file window.
 - The sheet "Voice memory located." stands 3.5 s before its memory plays (2.5 until 2026-12-25: a little too short for the player),
   and the player's bar goes away 8 s after a memory's end. A button pressed in either window takes the playing over; closing the player
   or beginning a journey also lets go of the found ones still waiting for their turn.
-- In the Compact window the player takes the list's place at its foot; the subtitles stand over the map.
+- In the Compact window the player takes the list's place at its foot; the subtitles stand over the map. While the card of the memory being
+  told is open, that is its player and has its words, as in the main window (2026-12-25: they lay on it).
 - A journey takes 2.2 s to glide to each place, and ends when the map is moved elsewhere while it plays. Paused, the map is the
   player's; playing on goes back to the place.
 - The import page keeps the titles of those not found to itself unless a file names them or its box is ticked. A file of its own goes
@@ -527,13 +531,15 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 **Left:**
 - By the player, before the release: the rest of their test, begun on 2026-12-25. Bringing their recording in is DONE (all 240, the words of
   each right to the letter), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer, a
-  ring that moves with the voice, the portraits under the other icons, and a found icon's check mark that stays with it. Not heard of
+  ring that moves with the voice, the portraits under the other icons, a found icon's check mark that stays with it, places in the middle
+  of what they are about, and a player that comes over an icon's card. To come from them: the three distances (5 above). Not heard of
   yet: putting one right on its page, and how the sound, the chimes and the subtitles are in the app's two windows (the checklist's "Voice
   memories"). Claude's own checks ran without sound, or at 3% volume.
+- Offered to the player (2026-12-25), not built: the region on every other icon's card is still that of the nearest label, for one in
+  five another than most of its area has (all of Death Mountain says Akkala); the game's own area is in the data (`m.region`), as the
+  Link card has it.
 - Not tried, as there is none here: a recording in another language, one by somebody else, a phone's own screen recording (films of a
   phone's tall shape were made from the one here, and read), a PC without text recognition for English.
-- An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they
-  stand within about 6 units of ours).
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).

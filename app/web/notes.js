@@ -36,8 +36,8 @@ if (COMPACT) {
   // stood on Link, who is in the middle of this window's map.
   const told = document.createElement('div');
   told.id = 'voicestack';
+  $('voicebar').before(told);
   told.append($('voicesub'), $('voicebar'));
-  $('compactbar').after(told);
 }
 
 // The app's own window opens it (totknotes.py, in its WebView2 window); else a popup window of the same browser (its

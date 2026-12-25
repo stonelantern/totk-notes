@@ -93,7 +93,8 @@ class Memories:
                     listed = json.load(f)
                 self.languages = listed['languages']
                 for who, no, pos, titles in listed['memories']:
-                    m = {'id': ident(who, no), 'who': who, 'no': no, 'pos': pos, 'layer': LAYERS[who], 'title': titles[0]}
+                    area = max((int(k), name) for k, name in listed['areas'][who].items() if int(k) <= no)[1]
+                    m = {'id': ident(who, no), 'who': who, 'no': no, 'pos': pos, 'layer': LAYERS[who], 'title': titles[0], 'area': area}
                     self.all.append(m)
                     self.by_id[m['id']] = m
                     self.titles[m['id']] = titles

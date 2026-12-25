@@ -1,0 +1,126 @@
+# What a voice memory is about, where that is one thing in the game's own files: the memory's place is then the middle of that thing
+# and not of what the two lists say (voice_places.tsv); or, where that was measured, the official app's own icon. voice_merge.py works the
+# places out; docs/RESEARCH.md "The places" says how each was told (the memory's title, the official app's picture of the place, the objects
+# that stand round it). Only within 14.6 units of the lists' place and 15 of either list's, the distance a memory is found at, so that whoever
+# stands where a guide says finds it all the same (one is two steps short: Zelda 102, voice_merge.py STEPS). A memory that is not here (a view,
+# a wood, a stretch of water, a thing farther off) keeps the lists' place.
+# how: middle    the middle of the box round the object's model, as it stands in the world; the nearest object of that name
+#      origin    the object's own origin: where its model reaches far to one side (a rock with its room in it, a camp), or it has none
+#      all       the middle of all the objects of these names (a pattern) within 20 units
+#      at        x z, measured in a model: the last column says where
+#      official  x z of the official app's own icon, read off its map (good to about 1.5 units)
+narrator	number	how	what	about
+Rauru	2	middle	B_Generator_A	the crystal refinery
+Rauru	4	middle	SkyObj_MasterSwordAltar_A_01	the altar
+Rauru	7	middle	SkyObj_StoneMonument_A_01	the round slab in the ground
+Rauru	8	middle	Npc_Zonau_Golem_Servant_FirstIsland_03	the construct that cooks
+Rauru	9	middle	RBox_Field_A	the device dispenser
+Rauru	13	middle	Npc_Zonau_Golem_Servant_FirstIsland_18	the construct at its wheel
+Rauru	19	middle	DgnObj_LargeDungeonWater_SecretStoneBase_A_01	the wellspring
+Rauru	21	middle	SkyObj_Firone_Raimei_Capstan_A_02	the capstan that launches
+Rauru	22	middle	SkyObj_Structure_Parts_catapult_B_01	the mine's platform
+Rauru	30	middle	DgnObj_ElectricStatueMirror_A_04	the mirror in the island's middle
+Rauru	35	middle	SkyObj_ZonauTreasureAltar_A_01	the slab with the map
+Zelda	2	official	-95.0 -870.7	the dining hall
+Zelda	4	middle	TwnObj_HyruleCastle_ThirdCitadel_A_01	the gatehouse
+Zelda	7	official	-238.3 -1184.3	the docks
+Zelda	8	official	-153.0 -1067.3	the library
+Zelda	9	middle	TwnObj_HyruleCastle_Battle_A_01	the throne room
+Zelda	10	middle	TwnObj_HyruleCastle_Bell_A_01	the bell
+Zelda	11	middle	TwnObj_HyruleCastleInside_PrincessRoom_A_01	her room
+Zelda	12	middle	TwnObj_HyruleCastleInside_PrincessRoom_A_02	her study
+Zelda	13	middle	TwnObj_HyruleCastle_Arbor_A_02	the gazebo
+Zelda	14	middle	TwnObj_HyruleCity_Fountain_A_01	the fountain
+Zelda	16	middle	FldObj_Cenotaph_A_01	the memorial stone
+Zelda	17	middle	PicObj_HyliaWoodRuinburn_A_01	the burnt frame of the house
+Zelda	19	middle	FldObj_Cenotaph_A_01	the memorial stone
+Zelda	23	official	-1030.3 -2732.1	the temple's front
+Zelda	28	middle	TwnObj_Village_RitoGate_A_01	the wooden gate
+Zelda	29	middle	TwnObj_Village_RitoBase_B_01	the rock it is on
+Zelda	31	at	-3590.4 -1802.1	the great crest painted on the landing (the pieces of TwnObj_Village_RitoBase_A_02's emblem shape on that deck)
+Zelda	32	middle	TwnObj_Village_RitoMayorHouse_A_01	the elder's house
+Zelda	33	origin	TwnObj_Hermitage_A_01	the hut
+Zelda	34	official	-2842.2 -2887.0	the peak
+Zelda	38	middle	TwnObj_HorseMonument_A_01	the statue of the horse
+Zelda	40	official	-1435.0 1265.7	before the stable
+Zelda	45	official	-3208.3 2525.5	the oasis
+Zelda	47	middle	TwnObj_City_GerudoMayerAudienceRoom_A_01	the audience room
+Zelda	50	middle	TwnObj_City_GerudoRentalCounter_A_02	the front of the sand seal rental
+Zelda	51	middle	TwnObj_City_GerudoBarInside_A_01	the canteen
+Zelda	58	middle	FldObj_Cenotaph_A_01	the memorial stone
+Zelda	60	official	-1127.7 1912.1	the mouth of the cave
+Zelda	61	middle	TwnObj_TempleOfTime_A_01	the Temple of Time
+Zelda	62	middle	FldObj_KingsTomb_A_01	the king's grave
+Zelda	63	middle	TwnObj_HunterHouse_A_01	the hut
+Zelda	66	origin	Cave_CentralHyrule_0020	the hollow of the stump
+Zelda	67	origin	TwnObj_BaseCampShelter_A_01	the middle of Lookout Landing
+Zelda	69	origin	TwnObj_BaseCampObservatory_A_01	the hall
+Zelda	70	middle	FldObj_WoodStorage_A_01	the pallet of materials
+Zelda	73	middle	FldObj_Cenotaph_A_01	the memorial stone
+Zelda	74	middle	TwnObj_StableHostelTent_A_01	the troupe's tent
+Zelda	78	middle	TwnObj_City_GoronHouse_A_02	the house
+Zelda	79	middle	TwnObj_City_GoronOreShopTable_A_01	the shop's counter
+Zelda	80	origin	TwnObj_City_GoronHouse_A_01	the smithy
+Zelda	83	middle	TwnObj_City_GoronYunStatue_B_01	the statue
+Zelda	87	middle	FldObj_Cenotaph_A_01	the memorial stone
+Zelda	90	origin	FldObj_PlayerChapel_A_01	the spring's middle
+Zelda	94	middle	TwnObj_Village_IchikaraHouse_A_03	the company's house
+Zelda	95	origin	Npc_UMiiVillage009	Hunson, where he stands
+Zelda	96	middle	AsbObj_WoodIchikaraRopeway_A_01	the rail car
+Zelda	99	middle	FldObj_RockZoraRelief_A_M_07_ma	the stone with the writing
+Zelda	101	middle	TwnObj_Village_ZoraBridge_A_02	the head of the bridge
+Zelda	102	middle	TwnObj_Village_Zora_Statue_B_01	the statue in the plaza
+Zelda	104	official	3333.7 -493.9	the smith's room
+Zelda	105	official	3299.3 -510.8	the inn
+Zelda	106	origin	TwnObj_Village_Zora_Retreat_B_01	the chamber
+Zelda	107	middle	TwnObj_Village_ZoraStatue_A_01	Mipha's statue
+Zelda	109	official	887.6 157.9	before the stable
+Zelda	111	official	327.6 1083.8	before the stable
+Zelda	113	official	880.1 2388.8	the ruin of the dragon's head
+Zelda	114	official	1553.6 3523.7	where the dondons graze
+Zelda	115	middle	FldObj_GroundPondHeart_A_01	the heart-shaped pond
+Zelda	116	official	2561.9 3603.6	the mountain
+Zelda	117	official	2828.7 3384.1	the village's shore
+Zelda	120	middle	TwnObj_GoddesStatue_A_02	the goddess statue
+Zelda	124	middle	FldObj_Cenotaph_A_01	the memorial stone
+Zelda	125	official	1326.8 1930.9	between the peaks
+Zelda	126	official	2039.0 1947.1	the graves in the water
+Zelda	127	middle	FldObj_Cenotaph_A_01	the memorial stone
+Zelda	128	official	1746.8 1921.5	before the stable
+Zelda	130	middle	TwnObj_Village_SheikerMayorHouseSet_A_01	Impa's house
+Zelda	132	middle	TwnObj_Village_SheikerFrogStatue_A_01	the frog statue
+Zelda	133	all	Obj_TreeUmeTree_A_0[12]_OwnedByNpc	Mellie's plum trees
+Zelda	134	official	1868.3 954.0	the village
+Zelda	135	official	1929.1 890.8	the wood by the village
+Zelda	136	origin	FldObj_PlayerChapel_B_01	the spring's middle
+Zelda	138	middle	TwnObj_Village_HatenoTailor_A_01	the tailor's shop
+Zelda	139	middle	TwnObj_Village_HatenoHouseSet_A_L_02	the dye shop
+Zelda	140	official	3362.6 1993.1	before the school
+Zelda	141	official	3620.8 2090.5	the pasture
+Zelda	143	middle	TwnObj_AncientCivilLaboSet_B_03	the lab's upper room
+Zelda	145	official	3286.7 2197.5	the pond under the cliff
+Zelda	146	middle	TwnObj_Village_HatenoCaveRoom_A_01	the room in the well
+Zelda	147	middle	TwnObj_Village_HatenoHouse_A_L_03	her house
+Zelda	148	official	881.8 -1897.8	the edge of the wood
+Zelda	150	middle	TwnObj_MasterSwordBase_A_01	the sword's pedestal
+Kohga	2	origin	FldObj_MinusFieldCheckPoint_A_01	the lightroot
+Kohga	5	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	6	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	9	origin	FldObj_MinusFieldCheckPoint_A_01	the lightroot
+Kohga	10	middle	Npc_Zonau_Golem_Servant_Minus0013	the forge construct
+Kohga	12	origin	Npc_MinusFieldGhost_000	the shadow of the soldier
+Kohga	13	middle	FldObj_WisemanStatue_A_01	the statue
+Kohga	14	origin	MinusObj_Quarry_Abandoned_A_04	the mine's middle
+Kohga	15	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	19	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	23	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	24	origin	MinusObj_TooreroofRuins_A_02	the ruin to ascend from
+Kohga	27	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	29	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	31	middle	FldObj_WisemanStatue_A_07	the statue of the Zora
+Kohga	32	origin	MinusObj_Quarry_Abandoned_A_04	the mine's middle
+Kohga	33	origin	MinusObj_Quarry_Abandoned_A_04	the mine's middle
+Kohga	34	origin	MinusObj_StoneStorage_A_01	the store of devices
+Kohga	40	middle	Npc_Assassin_011	the spy
+Kohga	43	origin	DgnObj_RaumiLabo_A_03	the mine's middle
+Kohga	54	middle	FldObj_MercenaryTraceTent_B_02	the tent

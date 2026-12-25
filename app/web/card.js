@@ -295,7 +295,8 @@ function cardShowsKey(key) {
   return !!card.m && !card.el.hidden && card.m.key === key;
 }
 
-// Beside its icon, on the side with room, inside the window; it follows the icon as the map moves.
+// Beside its icon, on the side with room, inside the window; it follows the icon as the map moves. A memory's player or Hero's
+// Path's bar at the window's foot is left clear where the card has room above it.
 function placeCard() {
   const el = card.el, m = card.m;
   if (!el || !m) return;
@@ -308,6 +309,11 @@ function placeCard() {
     // (no room on either side, as in the Compact window: under the icon, or over it, so as not to cover it)
     left = sx - w / 2;
     top = sy + gap + h <= innerHeight - 8 || sy - gap - h < 8 ? sy + gap : sy - gap - h;
+  } else {
+    for (const id of FLOATING) {
+      const o = $(id), b = o && o !== el && !o.hidden && o.getBoundingClientRect();
+      if (b && left < b.right + 8 && left + w > b.left - 8 && b.top - 16 >= h) top = Math.min(top, b.top - 8 - h);
+    }
   }
   el.style.left = `${Math.max(8, Math.min(left, innerWidth - w - 8))}px`;
   el.style.top = `${Math.max(8, Math.min(top, innerHeight - h - 8))}px`;
@@ -330,12 +336,24 @@ function openCard() {
   card.key = noteKey(m);
   card.html = '';
   card.el.hidden = false;
+  toFront(card.el);
   $('tip').hidden = true;
   renderCard(true);
   // (its state and where it is from Link once a second; where it stands follows the map's frames: markers.js render)
   clearInterval(card.timer);
   if (card.m) card.timer = setInterval(() => renderCard(), 1000);
 }
+
+// The windows that can lie over each other on the map: an icon's card, wherever its icon is, a memory's player and Hero's Path's
+// bar at the map's foot. The one pressed or opened last is in front (style.css .front), so that its × can be reached.
+const FLOATING = ['card', 'voicebar', 'heropathbar'];
+function toFront(el) {
+  for (const id of FLOATING) { const o = $(id); if (o) o.classList.toggle('front', o === el); }
+}
+addEventListener('pointerdown', (e) => {
+  const el = e.target.closest && e.target.closest(FLOATING.map((id) => `#${id}`).join());
+  if (el) toFront(el);
+}, true);
 
 // Esc closes the card, not when it was meant for a field elsewhere (the search box) or a menu open over the map.
 function cardKey(e) {

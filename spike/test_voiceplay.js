@@ -29,6 +29,7 @@ async function oneWindow() {
   const bar = w.$('voicebar');
   check('found: the sheet, "Voice memory located.", with the place, and one chime', !bar.hidden && bar.innerHTML.includes('Voice memory located.') && bar.innerHTML.includes('Title 1')
         && pc.chimes.length === 1 && pc.chimes[0].which === 'mid', [bar.hidden, bar.innerHTML.slice(0, 80), pc.chimes]);
+  check('... in front of an icon\'s card that is open', w.front === 'voicebar', w.front);
   check('... and nothing plays yet', !pc.playing().length);
   await pc.run(700);
   check('3.5 s after it, it plays by itself', pc.playing().join() === 'main' && near(w.audio.sounding.from - t0, 3500, 150), w.audio.sounding && w.audio.sounding.from - t0);
@@ -55,6 +56,71 @@ async function oneWindow() {
   bar.hover = false;
   await pc.run(8500);
   check('... and else goes too', bar.hidden);
+}
+
+// A sound's words, said in these lines; and the lines standing over the Compact window's map (voiceSub), the ones on their way out left out.
+const said = (...lines) => ({ timed: true, text: lines.map((l) => l[2]).join(' '), lines });
+function overMap(o) {
+  const lines = [], box = o.$('voicesub'), up = () => lines.filter((el) => !el.gone);
+  const room = { appendChild(el) { lines.push(el); el.gone = false; el.classList = { add: () => { el.gone = true; } }; el.remove = () => { lines.splice(lines.indexOf(el), 1); }; } };
+  box.querySelector = (q) => (q === '.vst' ? room : lines[0] || null);
+  box.querySelectorAll = up;
+  return () => up().map((el) => /class="tx">([^<]*)</.exec(el.innerHTML)[1]).join('|');
+}
+async function overTheMap() {
+  const pc = made({ sounds: { ...SOUNDS, 'zelda-1': { length: 10, about: { long: 10, words: said([0, 3, 'One.'], [3, 10, 'Two.']) } } } }), w = pc.open(), o = pc.open({ compact: true }), seen = overMap(o);
+  await pc.run(500);
+  check('nothing told: no words over the map', seen() === '', seen());
+  w('voicePress')('zelda-1');
+  await pc.run(1500);
+  const one = seen();
+  await pc.run(2000);
+  check('told: each line in its turn, alone', one === 'One.' && seen() === 'Two.', [one, seen()]);
+  w('voicePress')('zelda-1');
+  await pc.run(200);
+  check('... and paused as one had just taken the other\'s place: none', seen() === '', seen());
+  w('voicePress')('zelda-1');
+  await pc.run(300);
+  check('... which is back when it goes on', seen() === 'Two.', seen());
+  await pc.run(8000);
+  check('... and gone at its end', seen() === '', seen());
+}
+
+// Its bar among the windows that lie over the map (card.js toFront): in front where it comes up for one that begins, and only then.
+async function inFront() {
+  const pc = made({ sounds: { ...SOUNDS, 'zelda-1': { length: 10, about: { long: 10, words: said([0, 10, 'A line, and more.']) } } } }), w = pc.open(), o = pc.open({ compact: true }), seen = overMap(o);
+  const front = () => { const was = [w, o].map((x) => (x.$('voicebar').hidden ? 'none' : x.front ? 'front' : 'as it was')).join(', '); w.front = o.front = null; return was; };
+  await pc.run(500);
+  w('card').m = { vid: 'zelda-1' };
+  w('voicePress')('zelda-1');
+  await pc.run(1000);
+  let is = front();
+  check('played on its card, which tells it there: only the Compact window has the bar, and in front', is === 'none, front', is);
+  o('card').m = { vid: 'zelda-1' };
+  await pc.run(300);
+  const on = [o.$('voicebar').hidden, seen()];
+  o('card').m = null;
+  await pc.run(300);
+  is = front();
+  check('... its card open there too: no bar and no words over the map', on.join() === 'true,', on);
+  check('... until that is closed', is === 'none, as it was' && seen() === 'A line, and more.', [is, seen()]);
+  w('card').m = { vid: 'a korok' };
+  await pc.run(300);
+  is = front();
+  check('... another icon\'s card opened: the bar is there too, and leaves that in front', is === 'as it was, as it was', is);
+  w('voiceClose')();
+  w('voiceJourney')(['zelda-2', 'zelda-3']);
+  await pc.run(1000);
+  is = front();
+  check('... closed and a journey begun: in front in both', is === 'front, front', is);
+  await pc.run(8000);
+  is = front();
+  check('... whose next one leaves things as they are', w('vnow').id === 'zelda-3' && is === 'as it was, as it was', [w('vnow'), is]);
+  await pc.run(3000);
+  find(pc, 'zelda-7');
+  await pc.run(9000);
+  is = front();
+  check('... and one found meanwhile comes in front once it is its turn', w('vsheet').id === 'zelda-7' && is === 'front, front', [w('vsheet').id, is]);
 }
 
 // A memory cut out of a recording lies in a file that is a little longer at both ends: here from its 4th second to its 14th, of 18.
@@ -920,18 +986,18 @@ function words() {
 async function mended() {
   const part = () => ({ dataset: {}, textContent: '', innerHTML: '', title: '', scrollTop: 0, style: { setProperty() {} }, classList: { toggle() {} }, querySelector: () => null, querySelectorAll: () => [] }), parts = {};
   const el = { ...part(), dataset: { vpid: 'zelda-1' }, querySelector: (q) => (q === '.vpline' ? null : (parts[q] = parts[q] || part())) };
-  const said = (s) => ({ timed: true, text: s, lines: [[0, 5, s]] }), about = { long: 10, words: said('A lime'), exact: false };
+  const about = { long: 10, words: said([0, 5, 'A lime']), exact: false };
   const pc = desk({ memories: [M('Zelda', 1)], sounds: { 'zelda-1': { length: 10, about } } });
   const w = pc.open({ document: { querySelector: () => null, querySelectorAll: (q) => (q === '.vp' ? [el] : []), addEventListener() {}, createElement: () => part(), visibilityState: 'visible' } });
   const shown = async () => { await pc.run(500); w('voiceFill')(); await pc.run(100); w('voiceFill')(); return [parts['.vptext'].innerHTML.replace(/<[^>]*>/g, ''), parts['.vptext'].title]; };
   const before = await shown();
-  pc.news(() => Object.assign(about, { words: said('A line'), exact: true }));
+  pc.news(() => Object.assign(about, { words: said([0, 5, 'A line']), exact: true }));
   const now = await shown();
   check('put right by hand: its words on the page are the new ones, though its file is the same', JSON.stringify([before, now]) === JSON.stringify([['A lime', 'Something in these words is not as the memory has it'], ['A line', '']]), [before, now]);
 }
 
 (async () => {
   words();
-  for (const part of [mended, oneWindow, inside, loudness, several, buttons, slow, minimised, twoWindows, sensor, journey]) await part();
+  for (const part of [mended, oneWindow, overTheMap, inFront, inside, loudness, several, buttons, slow, minimised, twoWindows, sensor, journey]) await part();
   done();
 })();

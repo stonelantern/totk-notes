@@ -395,7 +395,7 @@ function voiceFill() {
     }
   }
   for (const row of document.querySelectorAll('.vmrow[data-vmid]')) row.classList.toggle('on', told && row.dataset.vmid === vnow.id);
-  if (COMPACT) voiceSub(told, at);
+  if (COMPACT) voiceSub(told && !$('voicebar').hidden, at);          // (its own card, open, has the words too)
 }
 
 document.addEventListener('click', (e) => {
@@ -501,14 +501,19 @@ function voiceBar() {
   const el = $('voicebar');
   if (vsheet.id && vsheet.ready && voiceTelling() && vsheet.id !== vnow.id) vsheet.id = null;
   const id = vsheet.id || (vnow && vnow !== vsheet.shut ? vnow.id : null), v = id && voice.byId.get(id);
-  const there = v && !vsheet.id && (voicePageOpen() || (!COMPACT && card.m && card.m.vid === id));
+  const there = v && !vsheet.id && (voicePageOpen() || (card.m && card.m.vid === id));
+  // In front of a card where it comes up for one that begins, or is found; not where only its own card went to another icon, which the
+  // player has just opened, nor at a journey's next one.
+  const first = !!v && el.dataset.told !== id && (el.hidden || vsheet.id === id);
+  el.dataset.told = v ? id : '';
   el.hidden = !v || !!there;
   if (el.hidden) return;
+  if (first) toFront(el);
   const found = vsheet.id === id, ready = !found || vsheet.ready, trip = vnow && vnow.id === id && vnow.trip;
   const key = [id, v.sound, found, ready, trip ? `${trip.k}/${trip.ids.length}` : '', vsheet.queue.length].join('|');
   if (el.dataset.key !== key) {
     el.dataset.key = key;
-    el.className = found ? 'found' : '';
+    el.classList.toggle('found', found);
     el.innerHTML = `<button class="vbx" data-vb="close" title="Close">×</button>` +
       (found && !ready ? `<div class="vbhead">${voiceSensorHtml()}<b>Voice memory located.</b></div>` : '') +
       (found && !COMPACT ? `<div class="vbpic" style="${voiceMapCss(v, 390, 116, 1)}"><img src="${voiceIconUrl(v.who)}" alt=""></div>` : '') +
@@ -633,8 +638,10 @@ const vsub = { id: null, k: -1 };
 
 function voiceSub(told, at) {
   const box = $('voicesub'), about = told ? voiceSounds.get(vnow.id) : null, on = !!about && about.lines.length > 0;
+  // (every line that stands there: at a change of lines there are two for a moment, the one that goes first)
+  const leave = () => { for (const old of box.querySelectorAll('.vsl:not(.gone)')) { old.classList.add('gone'); setTimeout(() => old.remove(), 700); } };
   if (!on) {
-    if (vsub.id) { vsub.id = null; vsub.k = -1; box.classList.add('out'); box.querySelector('.vsl') && box.querySelector('.vsl').classList.add('gone'); }
+    if (vsub.id) { vsub.id = null; vsub.k = -1; box.classList.add('out'); leave(); }
     return;
   }
   const pick = (n) => Math.floor(Math.random() * n);
@@ -651,13 +658,12 @@ function voiceSub(told, at) {
   const k = voiceLineAt(about.lines, at);
   if (k === vsub.k) return;
   vsub.k = k;
-  const room = box.querySelector('.vst');
-  for (const old of room.querySelectorAll('.vsl:not(.gone)')) { old.classList.add('gone'); setTimeout(() => old.remove(), 700); }
+  leave();
   if (k < 0) return;
   const s = escapeHtml(about.lines[k][2]), el = document.createElement('div');
   el.className = 'vsl';
   el.innerHTML = `<span class="sh">${s}</span><span class="tx">${s}</span><span class="li" aria-hidden="true">${s}</span><span class="fl" aria-hidden="true">${s}</span>`;
-  room.appendChild(el);
+  box.querySelector('.vst').appendChild(el);
 }
 
 // A memory already being told in the other window when this one opens.
