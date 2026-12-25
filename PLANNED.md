@@ -472,7 +472,9 @@ Windows' own file window.
    file here. It is off until turned on, and nothing is found while it is off; then it works whatever page is open, and
    shows as a green ring round Link on the map: the ring of an icon clicked, in the greens of the sensor's icon on the game's
    map (the player, 2026-12-24, in place of a gold wave; docs/RESEARCH.md "The sensor's pulse on the map"). The same ring opens
-   round the icon of the memory being told and round the sensor's icon on its sheet and on the page (the player, 2026-12-25).
+   round the sensor's icon on the sheet of a found memory and on the page (the player, 2026-12-25). Round the icon of the memory being
+   told stands a gold one, always there and breaking up without end until it is told or paused (the player, the same day;
+   docs/RESEARCH.md "The gold ring round a memory being told").
 5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends.
 6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
    ones stay on it with "Hide completed" on, as they are there to be played again.
@@ -482,8 +484,8 @@ Windows' own file window.
 10. There is no "mark as found" by hand, and playing one not found from its card does not find it.
 
 **Chosen by Claude on the way**, each easily changed if the player wants it otherwise:
-- The sheet "Voice memory located." stands 3.5 s before its memory plays, and the player's bar goes away 10 s after a memory's end
-  (2.5 and 8 until 2026-12-25: a little too short for the player). A button pressed in either window takes the playing over; closing the player
+- The sheet "Voice memory located." stands 3.5 s before its memory plays (2.5 until 2026-12-25: a little too short for the player),
+  and the player's bar goes away 8 s after a memory's end. A button pressed in either window takes the playing over; closing the player
   or beginning a journey also lets go of the found ones still waiting for their turn.
 - In the Compact window the player takes the list's place at its foot; the subtitles stand over the map.
 - A journey takes 2.2 s to glide to each place, and ends when the map is moved elsewhere while it plays. Paused, the map is the

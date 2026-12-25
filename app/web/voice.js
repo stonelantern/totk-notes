@@ -185,8 +185,8 @@ function voiceMapCss(v, w, h, level) {
 // Its beat, as recordings of the official app have it (docs/RESEARCH.md "Voice memories"): every 2.5 s one pulse while a
 // memory is in reach, two of them 0.3 s apart once it is near.
 const VOICE_BEAT = 2.5, VOICE_SECOND = 0.3;
-// A pulse is a green ring that opens round Link on the map (drawVoicePulse) and round the sensor's icon on the book's page
-// (voiceWaves). The memory that has the word has the same ring round its icon (voiceRings).
+// A pulse is a green ring that opens round Link on the map (drawVoicePulse) and round the sensor's icon, on the book's page and
+// on the sheet of a memory just found (voiceWaves).
 
 // (A live reading sets a timer for the next one, as they come once a second only while Link stands still. Without readings
 // nobody knows where he is, and it ends.)
@@ -282,7 +282,7 @@ function voiceChimeHold() {
 // map shows that one (the player's choice among seven, 2026-12-24); it is the ring's own here, so that it turns, breaks up and
 // goes with the ring.
 const VOICE_GREEN = [15, 171, 72], VOICE_GLOW = [23, 255, 42], VOICE_PULSE = 'VoicePulse';
-const VOICE_BLUR = 3, VOICE_HALF = 0.5 / 0.631;           // (blurred by 3 pixels, the ring's picture is 0.631 at its brightest)
+const VOICE_BLUR = 3, VOICE_TOP = 0.631, VOICE_HALF = 0.5 / VOICE_TOP;    // (blurred by 3 pixels, the ring's picture is 0.631 at its brightest)
 const VOICE_FAINT = 64 / 255;                             // (the alpha of P_Icon2_02)
 function voicePulsePart() {
   if (!PARTS || PARTS[VOICE_PULSE]) return !!PARTS;
@@ -307,21 +307,8 @@ function voicePulsePart() {
   PARTS[VOICE_PULSE] = { layers: [glow, green], loop: of.loop, states };
   return true;
 }
-// The rings round (x, y) on the map, begun at each of `times` (seconds, performance.now): whether the last one still goes on.
-function drawVoiceRing(x, y, px, times, now) {
-  const { anim, frames, extra } = WARP_KINDS.decide;
-  if (now - times.at(-1) > frames / UI_FPS) return false;
-  if (!voicePulsePart()) { frameAnimated = true; return true; }           // (its picture is on the way)
-  // Off the map in view, glow and all, it goes on unseen: the map is not drawn again and again for it.
-  const far = px / 2 * layerLook(PARTS[VOICE_PULSE], PARTS[VOICE_PULSE].layers[0], { frames: { [anim]: frames, ...extra } }, 0).w;
-  if (x < -far || y < -far || x > mapView.w + far || y > mapView.h + far) return true;
-  frameAnimated = true;
-  for (const t0 of times) {
-    const f = Math.floor((now - t0) * UI_FPS);
-    if (f >= 0 && f <= frames) drawPart(VOICE_PULSE, x, y, px, { frames: { [anim]: f, ...extra }, time: now });
-  }
-  return true;
-}
+// Whether something `wide` pixels wide round (x, y) is off the map in view: the map is not drawn again and again for what nobody sees.
+const voiceUnseen = (x, y, wide) => x < -wide / 2 || y < -wide / 2 || x > mapView.w + wide / 2 || y > mapView.h + wide / 2;
 function drawVoicePulse(now) {
   drawVoiceTold(now);
   if (!voice.pulses.length || !state.live) return;
@@ -331,30 +318,78 @@ function drawVoicePulse(now) {
   if ((dg && (!ld || ld.key !== dg.key)) || !linkWarpLook(now)) return;
   // (as large as the click's, and smaller as his arrow is on a map zoomed far out)
   const s = state.shown || { x: state.live[0], z: state.live[2] }, [x, y] = toScreen(s.x, s.z), px = playerScale() / PLAYER.scale * iconScale();
-  if (!drawVoiceRing(x, y, px, voice.pulses, now)) voice.pulses = [];
+  const { anim, frames, extra } = WARP_KINDS.decide;
+  if (now - voice.pulses.at(-1) > frames / UI_FPS) { voice.pulses = []; return; }
+  if (!voicePulsePart()) { frameAnimated = true; return; }           // (its picture is on the way)
+  if (voiceUnseen(x, y, px * layerLook(PARTS[VOICE_PULSE], PARTS[VOICE_PULSE].layers[0], { frames: { [anim]: frames, ...extra } }, 0).w)) return;
+  frameAnimated = true;
+  for (const t0 of voice.pulses) {
+    const f = Math.floor((now - t0) * UI_FPS);
+    if (f >= 0 && f <= frames) drawPart(VOICE_PULSE, x, y, px, { frames: { [anim]: f, ...extra }, time: now });
+  }
 }
 
-// The memory that has the word: the one whose sheet has just opened, then the one being told (voiceplay.js). The ring opens round
-// its icon at once and again with every VOICE_BEAT, on the map that has the icon (its layer's, or a temple's: dungeon.js), and
-// with it the one round the sensor's icon on the sheet. Paused, or told, it has no more of them; one that is open ends as it would.
-const vring = { id: null, of: null, at: -Infinity, timer: 0 };         // id: whose turn it is; of, at: whose the last ring is, and when it began
+// The memory that has the word: the one whose sheet has just opened, then the one being told (voiceplay.js), until it is told or
+// paused. Round its icon on the map stands a gold ring (drawVoiceTold), and on its sheet the pulse opens round the sensor's icon,
+// at once and with every VOICE_BEAT.
+const vring = { id: null, timer: 0, told: new Map() };         // id: whose turn it is; told: the gold rings, by memory (voiceToldTurn)
 function voiceRings(again = false) {
   const id = vsheet.id && !vsheet.ready ? vsheet.id : voiceTelling() ? vnow.id : null;
   if (id === vring.id && !again) return;
   clearTimeout(vring.timer);
+  if (id !== vring.id) {
+    voiceToldTurn(vring.id, false);
+    voiceToldTurn(id, true);
+  }
   vring.id = id;
   if (!id) return;
-  vring.of = id;
-  vring.at = performance.now() / 1000;
   vring.timer = setTimeout(() => voiceRings(true), VOICE_BEAT * 1000);
-  voiceWaves('.vbhead', [vring.at]);
+  voiceWaves('.vbhead', [performance.now() / 1000]);
+}
+
+// The gold ring is always as large and never still: no pulse there, but the way the ring breaks up, without end (the player,
+// 2026-12-25). It is the ring of an icon clicked, held at its frame 14, where it has begun to break up. Its two beams turn on
+// opposite ways, once round in 240 frames, which is how fast the click's turn and how those of the HUD's sensor do without end
+// (EnvironmentInfo_00, P_SensorWave_00): so gaps open and close all round it. It goes as the click's does, in that one's frames
+// 14 to 24, thinner and fainter, and comes the same way backwards.
+// Its gold is that of the still ring it had at first, rgb(255, 214, 92): one beam has 0.6 of that light, two that cross 1.2. The
+// shade under it is the blurred picture of the pulse's glow, and takes 0.95 of the ground's light where it is darkest: gold alone
+// turns nearly white on the map's pale ground, as light is added to it (docs/RESEARCH.md "The gold ring round a memory being told").
+const VOICE_TOLD = 'VoiceTold', VOICE_GOLD = [153, 103, 16], VOICE_SHADE = [6, 2, 0], VOICE_DARK = 0.95 / VOICE_TOP, VOICE_STANDS = 14, VOICE_GOES = 10;
+function voiceToldPart() {
+  if (!voicePulsePart()) return false;
+  if (PARTS[VOICE_TOLD]) return true;
+  const of = PARTS[WARP_KINDS.decide.part], ring = of.layers.find((l) => l.name === 'P_Effect_00'), [glow] = PARTS[VOICE_PULSE].layers;
+  const w = TYPES.voice.size * 1.55, wide = w * glow.w / ring.w;           // (the icon's own edge is at three quarters of the ring's radius)
+  const gold = { ...ring, w, h: w, color: [...VOICE_GOLD, ring.color[3]], black: [0, 0, 0, ring.black[3]] };
+  const shade = { ...glow, name: 'P_Shade', w: wide, h: wide, blend: 'normal', alpha: VOICE_DARK, color: [...VOICE_SHADE, 255], black: [...VOICE_SHADE, 0] };
+  // (of the click's frames only what breaks the ring up and fades it: not its size, nor its turning, which goes on)
+  const going = of.states.DecideEffect.slice(VOICE_STANDS, VOICE_STANDS + VOICE_GOES + 1)
+    .map(({ P_Effect_00: { alpha_mul, color, black } }) => ({ P_Effect_00: { alpha_mul, color, black }, P_Shade: { alpha_mul } }));
+  const turn = { tsrt0_2: [[0, 0, -1.5], [240, -360, -1.5]], tsrt1_2: [[0, 0, 1.5], [240, 360, 1.5]] };
+  PARTS[VOICE_TOLD] = { layers: [shade, gold], states: { Go: going }, loop: { length: 240, curves: { P_Effect_00: turn, P_Shade: turn } } };
+  return true;
+}
+// How far a ring has gone at `now`, in those frames: 0 as it stands, VOICE_GOES when there is nothing of it (yet, or any more). One that
+// is turned back on the way, paused and played on at once, goes on from where it was.
+const voiceGone = (r, now) => Math.max(0, Math.min(VOICE_GOES, r.from + (r.on ? -1 : 1) * (now - r.at) * UI_FPS));
+function voiceToldTurn(id, on) {
+  if (!id) return;
+  const now = performance.now() / 1000, r = vring.told.get(id);
+  vring.told.set(id, { on, at: now, from: r ? voiceGone(r, now) : VOICE_GOES });
   draw();
 }
+// (round the icon, so only where the map shows that, as the pinned ones' rings are, and grown with it under the mouse: markers.js. The
+// part's loop has the map drawn on: mapgl.js partLayers)
 function drawVoiceTold(now) {
-  const m = vring.of && voice.markers.find((x) => x.vid === vring.of);
-  if (!m || (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer)) return;
-  const [x, y] = toScreen(m.pos[0], m.pos[2]);
-  if (!drawVoiceRing(x, y, iconScale(), [vring.at], now)) vring.of = null;
+  for (const [id, r] of vring.told) {
+    const gone = voiceGone(r, now), i = state.markers.indexOf(voice.markers.find((x) => x.vid === id));
+    if (!r.on && gone >= VOICE_GOES) { vring.told.delete(id); continue; }
+    if (i < 0 || state.hideIcons || !markerShown(i)) continue;
+    if (!voiceToldPart()) { frameAnimated = true; continue; }          // (its picture is on the way)
+    const { pos } = state.markers[i], [x, y] = toScreen(pos[0], pos[2]), px = iconScale() * (i === state.selected ? HOVER_GROW : 1);
+    if (!voiceUnseen(x, y, px * PARTS[VOICE_TOLD].layers[0].w)) drawPart(VOICE_TOLD, x, y, px, { frames: { Go: Math.floor(gone) }, time: now });
+  }
 }
 
 // ---- the sensor on the book's page: the game's own, its icon's arcs lit by how strong it is as in the HUD (style.css .vsens)
@@ -526,13 +561,16 @@ function voicePage() {
   if (book.view === 'voice' && !$('book').hidden && !voiceImporting() && !voiceFixing()) renderBook();
 }
 
+// (their places asked for on the map, so shown: with the kind off in the Legend the map would only move)
+function voiceKindOn() {
+  if (!state.enabled.voice) { state.enabled.voice = true; savePrefs(); renderFilters(); }
+}
 async function voiceDo(act, id) {
   const v = voice.byId.get(id);
   if (act === 'play') voicePress(id);
   else if (act === 'show') {
     closeBook();
-    // (asked for, so shown: with the kind off in the Legend the map would only move)
-    if (!state.enabled.voice) { state.enabled.voice = true; savePrefs(); renderFilters(); }
+    voiceKindOn();
     const i = state.markers.findIndex((m) => m.vid === id), m = state.markers[i];
     if (!m) return;
     // (while others are pinned the map shows only those: pinned with them, as a result of Quick search is)
@@ -545,6 +583,7 @@ async function voiceDo(act, id) {
   else if (act === 'files') voiceImportOpen(null);
   else if (act === 'journey') {
     closeBook();
+    voiceKindOn();
     voiceJourney(voice.list.filter((x) => x.who === voice.who && voiceOpen(x) && x.sound).map((x) => x.id));
   } else if (act === 'reset' || act === 'resetno') { voice.sure = act === 'reset'; voicePage(); }
   else if (act === 'resetyes') {

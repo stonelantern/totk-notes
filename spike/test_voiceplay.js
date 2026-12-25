@@ -37,10 +37,10 @@ async function oneWindow() {
   check('where it is, is the time since it began', near(w('voiceAt()'), (pc.t - w.audio.sounding.from) / 1000, 0.05), w('voiceAt()'));
   await pc.run(6500);
   check('it plays to its end once', pc.heard.length === 1 && near(pc.heard[0].till, 10, 0.01), pc.heard);
-  await pc.run(8800);
+  await pc.run(6800);
   check('the bar stays a while after it', !bar.hidden);
   await pc.run(1700);
-  check('... and goes by itself 10 s after its end', bar.hidden);
+  check('... and goes by itself 8 s after its end', bar.hidden);
   await pc.run(20000);
   check('nothing more is played or chimed', pc.heard.length === 1 && pc.chimes.length === 1, [pc.heard, pc.chimes]);
 
@@ -53,7 +53,7 @@ async function oneWindow() {
   await pc.run(30000);
   check('... which stays under the mouse', !bar.hidden);
   bar.hover = false;
-  await pc.run(10500);
+  await pc.run(8500);
   check('... and else goes too', bar.hidden);
 }
 

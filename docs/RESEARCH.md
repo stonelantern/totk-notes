@@ -4418,9 +4418,9 @@ colours come out nearly white as a ring. The sensor's icon keeps its gold.
 **In its other places** (2026-12-25; the player, trying the voice memories, found the old wave blurred and did not want it
 anywhere). The wave is the picture `G_Beam^s` drawn once and without the threshold, so its edge is as soft as the picture's. It
 still stood round the sensor's icon, on the sheet of a memory just found and on the book's page, and, unmoving and in gold,
-round the icon on the map of the memory in the player. All of them have this ring now:
-- Round the icon of the memory that has the word it opens at once and then every 2.5 s, as large as round an icon clicked, from
-  its sheet on until it is told; paused, there is none (`voiceRings`, `drawVoiceTold`).
+round the icon on the map of the memory in the player.
+- Round the icon on the map this ring opened every 2.5 s for one version. The player wanted that one gold again and always there:
+  the next section.
 - Round the sensor's icon it is worked out for a small canvas of the page, as the map's renderer draws on nothing but the map
   (`voiceWaves`, `voiceRingPicture`): the same part, frame for frame, with the shader's own arithmetic (two textures added, the
   alpha thresholded) and its light added in linear light to the dark ground it stands on, the sheet's or the page foot's
@@ -4434,6 +4434,40 @@ two of them mostly meet inside a pixel, where each covers its part only and the 
 Laying them on whole pixels did not do, as the sheet itself begins on a fraction of one: in the sheets of eight memories at the three
 scalings most of the lines were still 9 to 29 of 255 levels off the pixels beside them. With the same tiles once more behind, a pixel
 larger on each side, all of them are under half a level off, at 100% too.
+
+### The gold ring round a memory being told (2026-12-25)
+
+The player's wish: gold, not opening again and again but always there, and breaking up all the time as the ring does when it
+goes, from the memory's sheet on until it is told or paused (`web/voice.js` `voiceToldPart`, `voiceToldTurn`, `drawVoiceTold`;
+`spike/test_voicepulse.js`, `test_voicepage.js`).
+
+**What the game has.** No ring of its own does this. Every ring with a `Loop` opens outward again and again, from 0.25 to 0.8 of
+its size in 40 frames and fading in the 20th to 30th, in (255, 229, 62)/(17, 9, 0): quests (`PaMapIconChallenge_00`,
+`PaChallengeMark_00`), an item's box, the daily challenge, horses, checkpoints, targets. Only the wave of the HUD's sensor
+(`EnvironmentInfo_00`, `P_SensorWave_00` and `_01`) has a `Loop` that turns and nothing else, its two beams once round in 240
+frames and opposite ways; its size comes from other animations. All of them turn at the same 1.5 degrees a frame and break up in
+the same way: an alpha threshold that rises over two beams of uneven strength.
+
+**What it is made of:** the ring of an icon clicked, so its picture, its two beams, their turning and their threshold; the
+turning goes on as the HUD's does, the threshold is held at that of the click's frame 14 (166 to 240 of 255), and the size is
+held at 68.2, which is 1.55 of the icon (its line 28.5 to 30 from the middle, the icon's edge at 22). Between 0.68 and 0.89 of
+the round is there at any moment (24 of them, all through its turn), and a fifth of the round or more is another one a third of
+a second later. Tried on the map as film strips: at the thresholds of frames 18 and 24 the line is thin; a threshold that swings
+looks like breathing, and two rings taking turns flicker, both too near to the pulse that was not wanted. It comes in a third of
+a second by the click's frames 24 to 14, and goes by them forwards.
+
+**Where it stands:** round the icon, so only where the map shows that (`markerShown`, as the pinned icons' rings): there is none
+round nothing when the map is zoomed out past 0.3, the kind is off in the Legend, others are pinned or the icons are hidden. Under
+the mouse, and after "Show on the map", the icon is drawn 1.4 times as large with its edge at 30.8, on the ring's own line, so the
+ring grows with it. A journey asks for its places on the map and turns the kind on in the Legend, as "Show on the map" does; the
+ring is round the next place from the start of the way there.
+
+**Its gold** is that of the still ring it had at first, rgb(255, 214, 92): one beam gives 0.6 of its light and two that cross
+1.2, so (153, 103, 16)/(0, 0, 0). The game's own gold comes out pale here, as two beams of it are more than the screen has.
+Light added to a pale ground turns white, so under the ring lies a shade: the blurred picture of the pulse's glow in nearly
+black, which takes 0.95 of the ground's light where it is darkest. With it the ring is 4 from that gold on brown land, 6 on pale
+land, 7 in the sky, 8 in the Depths and 9 on snow (CIE 1976). Snow is the palest the surface gets: a thousandth of its tiles'
+pixels are lighter than (201, 200, 179). There 0.62 to 0.83 of the round stands out from the ground.
 
 ### The places
 

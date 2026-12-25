@@ -412,9 +412,9 @@ document.addEventListener('click', (e) => {
 // The sheet of a memory just found, as the official app shows it: "Voice memory located." with the place and who tells it,
 // and after VOICE_SHEET seconds the player, which starts by itself. More of them at once wait for their turn: the next comes
 // as soon as the one before it is told (one with nothing to tell stays VOICE_TURN seconds more). The bar it stands in goes by
-// itself VOICE_STAY seconds after there is nothing more to hear. (3.5 and 10 since 2026-12-25: at 2.5 and 8 it went a little too
+// itself VOICE_STAY seconds after there is nothing more to hear. (The sheet's 3.5 since 2026-12-25: at 2.5 it went a little too
 // soon for the player. The ring round the sensor's icon opens twice in that time.)
-const VOICE_SHEET = 3.5, VOICE_TURN = 3, VOICE_STAY = 10;
+const VOICE_SHEET = 3.5, VOICE_TURN = 3, VOICE_STAY = 8;
 const vsheet = { id: null, queue: [], ready: false, shut: null, timer: 0 };   // shut: the record whose bar has gone
 
 function voiceFound(ids) {

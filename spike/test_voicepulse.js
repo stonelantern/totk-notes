@@ -7,6 +7,10 @@
 // picture ends. And the one round the sensor's icon on a page (voiceRingPicture), which no graphics card draws, is the map's own to
 // the eye, pixel for pixel, and has its whole width on its canvas.
 //
+// Then the gold ring round the icon of the memory being told (drawVoiceTold; the player's wish of 2026-12-25): it is always there,
+// at one size, and its gaps open and close round it without end, from the sheet of a memory found until it is told or paused; it comes and
+// goes by the way the game's ring breaks up. Drawn: gold on every ground, the pale ones too, and never whole, never gone.
+//
 //   node spike/test_voicepulse.js        (spike/run_tests.py runs it with the others; with `show` it prints what was measured)
 'use strict';
 const fs = require('fs');
@@ -39,9 +43,10 @@ const SIDE = 114;                     // (the beam's picture, in its pixels, as 
 function inThePage() {
   const made = [], images = new Map([['beam~s', { img: { width: SIDE, height: SIDE }, ok: false }]]), drawn = [], before = JSON.stringify(CLICK);
   const canvas = () => { const c = { at: [], getContext: () => ({ set filter(v) { c.filter = v; }, drawImage: (...a) => c.at.push([c.filter, ...a.slice(1)]) }) }; made.push(c); return c; };
-  const P = loadParts(['images.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'WARP_KINDS', 'VOICE_BEAT', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoiceRing', 'drawVoicePulse'], {
-    PARTS: null, images, icon: (name) => { const im = images.get(name); return im && im.ok ? im.img : null; }, document: { createElement: canvas }, voice: { pulses: [] }, drawVoiceTold() {}, frameAnimated: false, gone: false, linkWarpLook: () => (P.gone ? null : { scale: 1, alpha: 1 }),
-    state: { live: [100, 200, 300], shown: { x: 110, z: 310 }, layer: 'surface', dungeon: null, linkDungeon: null }, toScreen: (x, z) => [x * 2, z * 2], PLAYER: { scale: 2.1 }, arrow: 2.1, playerScale: () => P.arrow, iconScale: () => 0.8, mapView: { w: 900, h: 700 },
+  const P = loadParts(['images.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'WARP_KINDS', 'VOICE_BEAT', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'voiceUnseen', 'drawVoicePulse',
+    'vring', 'VOICE_TOLD', 'voiceToldPart', 'voiceGone', 'voiceToldTurn', 'drawVoiceTold'], {
+    PARTS: null, images, icon: (name) => { const im = images.get(name); return im && im.ok ? im.img : null; }, document: { createElement: canvas }, voice: { pulses: [], markers: [] }, TYPES: { voice: { size: 44 } }, performance: { now: () => 1000 * P.clock }, clock: 0, draw: () => { P.asked++; }, asked: 0, frameAnimated: false, gone: false, linkWarpLook: () => (P.gone ? null : { scale: 1, alpha: 1 }),
+    state: { live: [100, 200, 300], shown: { x: 110, z: 310 }, layer: 'surface', dungeon: null, linkDungeon: null, get markers() { return P.voice.markers; } }, markerShown: () => true, HOVER_GROW: 1.4, toScreen: (x, z) => [x * 2, z * 2], PLAYER: { scale: 2.1 }, arrow: 2.1, playerScale: () => P.arrow, iconScale: () => 0.8, mapView: { w: 900, h: 700 },
     drawPart: (name, x, y, px, opts) => drawn.push({ name, x, y, px, opts }) });
   const at = (now) => { drawn.length = 0; P.frameAnimated = false; P.drawVoicePulse(now); return drawn.map((d) => d.opts.frames.DecideEffect); };
 
@@ -99,6 +104,62 @@ function inThePage() {
   P.arrow = 2.1;
   const spots = [[450, 350], [-66, 350], [-68, 350], [450, -66], [450, -68], [966, 350], [968, 350], [450, 766], [450, 768]].map(([x, y]) => seenAt(x, y));
   check('... with him off the map in view: it goes on, but nothing is drawn, and the map is not drawn for it', spots.join(' ') === '1,true,1 1,true,1 0,false,1 1,true,1 0,false,1 1,true,1 0,false,1 1,true,1 0,false,1', spots);
+
+  // The gold ring. What it is made of: the click's ring, held where that one has begun to break up.
+  P.voice.pulses = [];
+  P.voice.markers = [{ vid: 'a', layer: 'surface', pos: [100, 0, 100] }, { vid: 'b', layer: 'surface', pos: [200, 0, 100] }];
+  const seen = (now) => { P.clock = now; drawn.length = 0; P.frameAnimated = false; P.drawVoicePulse(now); return drawn.map((d) => `${P.voice.markers.find((m) => m.pos[0] * 2 === d.x).vid}${d.opts.frames.Go}`).join(' '); };
+  const turn = (now, id, on) => { P.clock = now; P.voiceToldTurn(id, on); };
+  images.get('beam~s').ok = false;
+  delete P.PARTS.VoicePulse;
+  turn(100, 'a', true);
+  check('the gold ring, its picture still to come: nothing, and it goes on asking', seen(100.1) === '' && P.frameAnimated && P.asked > 0, [P.frameAnimated, P.asked]);
+  images.get('beam~s').ok = true;
+  check('... then it is there, round its icon', seen(101) === 'a0' && drawn[0].y === 200 && drawn[0].px === 0.8, drawn);
+  const told = P.PARTS[drawn[0].name], [dark, gold] = told.layers, at30 = (l, f, go = 0) => P.layerLook(told, l, { frames: { Go: go } }, f), click = (f) => P.layerLook(CLICK, CLICK.layers[0], { frames: { DecideEffect: f } }, 0);
+  check('the shade, and over it the ring', same(told.layers.map((l) => l.name), ['P_Shade', 'P_Effect_00']) && dark.blend === 'normal' && gold.blend === 'add');
+  const wrong = [];
+  // (44 is the icon's size and 0.434 of its picture's width the ring's radius: 1.55 times the icon has the ring 7.6 clear of its edge)
+  for (let f = 0; f < 240; f++) {
+    const a = at30(gold, f), b = at30(dark, f), c = click(14), turned = (s, t, by) => near(((s.srts[t][2] - by * f) % 360 + 540) % 360, 180, 1e-6);
+    if (!near(a.w, 68.2, 1e-9) || !near(a.h, 68.2, 1e-9) || !near(b.w, 68.2 * room, 1e-6) || a.x || a.y || !turned(a, 0, -1.5) || !turned(a, 1, 1.5) || !turned(b, 0, -1.5) || !turned(b, 1, 1.5)
+        || a.color[3] !== c.color[3] || a.black[3] !== c.black[3] || !near(a.alpha, c.alpha, 1e-9)) wrong.push(f);
+  }
+  check('it never changes its size, and turns on and on as the click\'s does, broken up as that one is at its 14th frame', wrong.length === 0 && told.loop.length === 240, [wrong.slice(0, 5), at30(gold, 3)]);
+  const ends = Array.from({ length: 11 }, (_, k) => k).filter((k) => { const a = at30(gold, 7, k), b = at30(dark, 7, k), c = click(14 + k); return a.color[3] !== c.color[3] || a.black[3] !== c.black[3] || !near(a.alpha, c.alpha, 1e-9) || !near(b.alpha, dark.alpha * c.alpha, 1e-9) || a.w !== at30(gold, 7).w || !same(a.srts, at30(gold, 7).srts); });
+  check('... it goes as the click\'s does from there, to nothing, but for its size', ends.length === 0 && at30(gold, 0, 10).alpha === 0 && at30(dark, 0, 10).alpha === 0, ends);
+  // The still ring it had at first, rgb(255, 214, 92), is 0.6 of its light where there is one beam and 1.2 where two cross.
+  const light = (v) => ((v / 255 + 0.055) / 1.055) ** 2.4 * 255, OLD = [255, 214, 92].map(light);
+  check('its gold is the one of the still ring it had', gold.color.slice(0, 3).every((v, k) => near(v, 0.6 * OLD[k], 0.6)) && same(gold.black.slice(0, 3), [0, 0, 0]), [gold.color, OLD]);
+  check('... the shade under it nearly black, and whole', dark.color.slice(0, 3).every((v) => v < 8) && !dark.mat.thr && dark.tex === glow.tex, dark);
+  check('the click\'s own part is as it was, and the pulse\'s', JSON.stringify(CLICK) === before && P.PARTS.VoicePulse.layers[1].color[1] !== gold.color[1]);
+
+  // When: a third of a second to come, as long as wanted, and the same to go.
+  turn(200, 'a', false);
+  seen(300);
+  check('over: nothing of it, and the map is not drawn on for it', seen(300.1) === '' && !P.frameAnimated && P.vring.told.size === 0, [P.vring.told.size]);
+  const film = (from, n) => Array.from({ length: n }, (_, k) => seen(from + (k + 0.5) / 30)).join(' ').trim();
+  turn(400, 'a', true);
+  check('it comes in a third of a second', film(400, 12) === 'a9 a8 a7 a6 a5 a4 a3 a2 a1 a0 a0 a0', film(400, 12));
+  check('... and stands, however long', seen(460) === 'a0' && seen(4000) === 'a0');
+  turn(4000, 'a', false);
+  check('paused, or told: it goes in a third of a second', film(4000, 12) === 'a0 a1 a2 a3 a4 a5 a6 a7 a8 a9', film(4000, 12));
+  turn(5000, 'a', true);
+  seen(5010);
+  turn(5010, 'a', false);
+  const last = seen(5010 + 4.9 / 30);
+  turn(5010 + 5 / 30, 'a', true);
+  check('played on while it goes: from where it is, no jump', last === 'a4' && film(5010 + 5 / 30, 6) === 'a4 a3 a2 a1 a0 a0', [last, film(5010 + 5 / 30, 6)]);
+  turn(5020, 'a', false);
+  turn(5020, 'b', true);
+  check('another one is told: the one goes where it is, the other comes at its own', film(5020, 11) === 'a0 b9 a1 b8 a2 b7 a3 b6 a4 b5 a5 b4 a6 b3 a7 b2 a8 b1 a9 b0 b0', film(5020, 11));
+  turn(5030, null, true);
+  turn(5030, 'c', true);
+  check('nobody\'s turn, or one the map has no icon of: nothing, no error', seen(5031) === 'b0');
+  // Off the map in view: 68.2 and as much more as its shade's picture is larger (138 of 114), so 41.3 x 0.8 = 33 from its middle.
+  const spot = (x, y) => { P.voice.markers = [{ vid: 'b', layer: 'surface', pos: [x / 2, 0, y / 2] }]; P.clock = 5040; drawn.length = 0; P.frameAnimated = false; P.drawVoicePulse(5040); return drawn.length; };
+  const spots2 = [[450, 350], [-32, 350], [-34, 350], [450, -32], [450, -34], [932, 350], [934, 350], [450, 732], [450, 734]].map(([x, y]) => spot(x, y)).join('');
+  check('off the map in view it is not drawn, nor the map for it', spots2 === '110101010' && !P.frameAnimated, spots2);
 }
 
 // ---- drawn
@@ -106,10 +167,10 @@ function inThePage() {
 const code = [
   fs.readFileSync(path.join(__dirname, '..', 'app', 'web', 'gl.js'), 'utf8'),
   `var W = 200, H = 200, PARTS = { PaMapIconBtnTemplate_00: ${JSON.stringify(CLICK)} }, images = new Map(), icon = (name) => { const im = images.get(name); return im && im.ok ? im.img : null; };
-   var state = { live: [0, 0, 0], shown: { x: 0, z: 0 }, layer: 'surface', dungeon: null, linkDungeon: null }, voice = { pulses: [] }, frameAnimated = false, drawVoiceTold = () => {}, linkWarpLook = () => ({ scale: 1, alpha: 1 }), toScreen = () => [W / 2, H / 2], mapView = { w: W, h: H };
+   var state = { live: [0, 0, 0], shown: { x: 0, z: 0 }, layer: 'surface', dungeon: null, linkDungeon: null, get markers() { return voice.markers; } }, markerShown = () => true, HOVER_GROW = 1.4, voice = { pulses: [], markers: [{ vid: 'a', layer: 'surface', pos: [0, 0, 0] }] }, TYPES = { voice: { size: 44 } }, draw = () => {}, frameAnimated = false, linkWarpLook = () => ({ scale: 1, alpha: 1 }), toScreen = () => [W / 2, H / 2], mapView = { w: W, h: H };
    var PLAYER = { scale: 2.1 }, playerScale = () => 2.1, iconScale = () => 1, drawPart = (...a) => drawPartGL(...a);
    var LINEAR = Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)), toSRGB = (l) => { const v = Math.min(1, Math.max(0, l)); return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)); };`,
-  cutParts(['images.js', 'mapgl.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'partLooks', 'partLookCount', 'partLayers', 'turnOf', 'drawPartGL', 'WARP_KINDS', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoiceRing', 'drawVoicePulse', 'VOICE_GROUND', 'voiceBeams', 'voiceBeam', 'voiceBeamAt', 'voiceRingPicture']),
+  cutParts(['images.js', 'mapgl.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'partLooks', 'partLookCount', 'partLayers', 'turnOf', 'drawPartGL', 'WARP_KINDS', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'voiceUnseen', 'drawVoicePulse', 'vring', 'VOICE_TOLD', 'voiceToldPart', 'voiceGone', 'voiceToldTurn', 'drawVoiceTold', 'VOICE_GROUND', 'voiceBeams', 'voiceBeam', 'voiceBeamAt', 'voiceRingPicture']),
 ].join('\n');
 
 // Runs in the page. `real`: the game's own beam, where this computer has it (a data: address).
@@ -144,7 +205,8 @@ async function inPage(real) {
   const apart = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 
   const out = { grounds: [] }, R = (f) => across(f) * 0.868 / 2;
-  for (const [name, ground] of [['brown land', [72, 57, 16]], ['pale land', [125, 116, 84]], ['the Depths', [159, 145, 176]], ['the sky', [142, 143, 125]], ['black', [0, 0, 0]]]) {
+  const GROUNDS = [['brown land', [72, 57, 16]], ['pale land', [125, 116, 84]], ['the Depths', [159, 145, 176]], ['the sky', [142, 143, 125]], ['black', [0, 0, 0]]];
+  for (const [name, ground] of GROUNDS) {
     const g = colour(round(frame(ground, pulse(9)), R(9), 3)), w = colour(round(frame(ground, white(9)), R(9), 3)), y = colour(round(frame(ground, gold(9)), R(9), 3));
     out.grounds.push([name, g.map(Math.round), +apart(g, w).toFixed(1), +apart(g, y).toFixed(1), +apart(w, y).toFixed(1)]);
   }
@@ -159,6 +221,29 @@ async function inPage(real) {
   out.light = +(Math.max(...only(soft, 9)) / PARTS.VoicePulse.states.DecideEffect[9].P_Glow.alpha_mul).toFixed(3);
   const dashes = only(ring, 17), halo = only(soft, 17), gaps = halo.filter((_, a) => dashes[a] < 0.02), full = halo.filter((_, a) => dashes[a] > 0.3);
   out.broken = [gaps.length, full.length, +(mean(gaps) / mean(full)).toFixed(2)];
+  // The gold ring, at 24 moments of its turn: how much of the round is there at the least and the most, its colour, where it stands, and how
+  // much of it has changed a third of a second later.
+  // (snow: the palest thousandth of the surface's own tiles, measured on 5.2 million of their pixels, 2026-12-25)
+  const toldLook = () => GROUNDS.concat([['snow', [201, 200, 179]]]).map(([name, ground]) => {
+    vring.told.set('a', { on: true, at: 0, from: 0 });
+    const now = [], where = [], change = [], golds = [], is = (c) => apart(c, ground) > 20 && c[0] > c[2] + 40;
+    for (let k = 0; k < 24; k++) {
+      const film = (t) => round(frame(ground, () => drawVoiceTold(t)), 68.2 * 0.434, 3), a = film((k * 10 + 0.5) / 30), b = film((k * 10 + 10.5) / 30).map(is), there = a.map(is);
+      now.push(there.filter(Boolean).length / 360);
+      change.push(there.filter((v, i) => v !== b[i]).length / 360);
+      golds.push(colour(a));
+      const at = frame(ground, () => drawVoiceTold((k * 10 + 0.5) / 30));
+      for (let i = 0; i < 360; i += 3) { let best = 0, r0 = 0; for (let r = 24; r <= 36; r += 0.25) { const c = at(MID + r * Math.cos(i * Math.PI / 180), MID + r * Math.sin(i * Math.PI / 180)), v = c[0] - c[2]; if (is(c) && v > best) { best = v; r0 = r; } } if (r0) where.push(r0); }
+    }
+    where.sort((a, b) => a - b);
+    const mid = [0, 1, 2].map((c) => Math.round(mean(golds.map((g) => g[c]))));
+    return { name, least: +Math.min(...now).toFixed(2), most: +Math.max(...now).toFixed(2), change: +Math.min(...change).toFixed(2), gold: mid, off: +apart(mid, [255, 214, 92]).toFixed(1), radius: [where[Math.floor(where.length * 0.02)], where[Math.floor(where.length * 0.98)]] };
+  });
+  out.told = toldLook();
+  frame([0, 0, 0], () => { frameAnimated = false; drawVoiceTold(9); out.toldMoves = [frameAnimated]; });
+  vring.told.set('a', { on: false, at: 0, from: 0 });
+  const left = frame([125, 116, 84], () => { frameAnimated = false; drawVoiceTold(0.34); out.toldMoves.push(frameAnimated); });
+  out.toldOver = Math.max(...Array.from({ length: 200 * 200 }, (_, i) => Math.abs(left(i % 200, Math.floor(i / 200))[0] - 125)));
   // The ring of a page: laid on that page's ground by the browser, against the map's own on the same ground (once with the made-up beam, once
   // with the game's). How far any pixel is off, and all of them on the whole where either has a ring; how much there is of it; and its border.
   const N = 160;
@@ -191,10 +276,12 @@ async function inPage(real) {
     const im = new Image(); im.src = real; await im.decode();
     const c = document.createElement('canvas'), n = c.width = c.height = im.width + 24, g = c.getContext('2d'); g.filter = 'blur(3px)'; g.drawImage(im, 12, 12);
     const d = g.getImageData(0, 0, n, n).data; let top = 0; for (let i = 3; i < d.length; i += 4) top = Math.max(top, d[i]);
-    out.real = [im.width, +(top / 255 * soft.alpha).toFixed(3)];
+    out.real = [im.width, +(top / 255 * soft.alpha).toFixed(3), +(top / 255 * PARTS.VoiceTold.layers[0].alpha).toFixed(3)];
     images.set('beam~s', { ok: true, img: im });
     delete PARTS.VoicePulse; partLooks.clear(); GLR.release && GLR.release(im); voiceBeams.clear(); voicePulsePart();
     out.pageReal = [VOICE_GROUND['.vbhead'], VOICE_GROUND['.vsensor']].map((ground) => compare(STEPS, ground));
+    delete PARTS.VoiceTold;
+    out.told = out.told.concat(toldLook());
   }
   out.error = gl.getError();
   return out;
@@ -215,7 +302,13 @@ async function inPage(real) {
   check('... before its picture ends: no square round the ring', r.border <= 1 && r.beyond === 0, [r.border, r.beyond]);
   check('... and less of it where the ring has broken up', r.broken[0] >= 10 && r.broken[1] >= 60 && r.broken[2] < 0.8, r.broken);
   if (r.real) check('... and as faint on the game\'s own picture of the ring', r.real[0] === SIDE && near(r.real[1], ICON_LIGHT, 0.003), r.real);
+  if (r.real) check('... and the gold ring\'s shade on it takes nearly all of the ground\'s light at its darkest, never more than there is', near(r.real[2], 0.95, 0.01), r.real);
   else console.log('SKIP  the glow of the game\'s own picture (no cache/icons on this computer)');
+  check('the gold ring: always there, two fifths of the round at the least', r.told.length === (r.real ? 12 : 6) && r.told.every((t) => t.least >= 0.4), r.told);
+  check('... never whole, and never the same a third of a second later', r.told.every((t) => t.most < 1 && t.change > 0.05), r.told);
+  check('... gold on every ground, as the still one was on the brown land', r.told.every((t) => t.gold[0] > t.gold[1] + 15 && t.gold[1] > t.gold[2] + 50 && t.off < 25), r.told);
+  check('... always as large', r.told.every((t) => t.radius[1] - t.radius[0] <= 3), r.told);              // (its line is 4 wide)
+  check('... the map is drawn on as long as it is there; once it has gone nothing of it is left', String(r.toldMoves) === 'true,false' && r.toldOver === 0, [r.toldMoves, r.toldOver]);
   // (drawn smaller than its picture, at frames 6 to 9, a graphics card reads it from a smaller copy of the picture, and the page's own does not)
   const alike = (rows) => rows.length === 7 && rows.every(([frames, most, mean, n, border]) => n > 2500 && mean <= 2 && border === 0 && (/\b[6-9]\b/.test(frames) || most <= 4));
   check('the ring round the sensor\'s icon on the sheet: the map\'s own on that ground, and none of it cut off', alike(r.page), r.page);
