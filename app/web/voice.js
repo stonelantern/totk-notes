@@ -323,10 +323,12 @@ function drawVoiceTold() {
 // player chose (layout PaAppMapSensor_00: P_Icon2_04 to _07, and the glow round them, P_Icon2_02). The ring is two beams that turn
 // opposite ways: where there is one of them it has the icon's green, where they cross its glow's (the material adds the second
 // one: black + (white - black) x 1 to 2). Round it lies a glow as the game makes that icon's, the picture itself blurred by 3
-// of its pixels and at half its light (measured: docs/RESEARCH.md "The sensor's pulse on the map"), here the ring's own, so that
-// it turns, breaks up and goes with the ring; in full, as the HUD's sensor shows its own once what it looks for is close.
+// of its pixels and at half its light (measured: docs/RESEARCH.md "The sensor's pulse on the map"), and as faint as the game's
+// map shows that one (the player's choice among seven, 2026-12-24); it is the ring's own here, so that it turns, breaks up and
+// goes with the ring.
 const VOICE_GREEN = [15, 171, 72], VOICE_GLOW = [23, 255, 42], VOICE_PULSE = 'VoicePulse';
 const VOICE_BLUR = 3, VOICE_HALF = 0.5 / 0.631;           // (blurred by 3 pixels, the ring's picture is 0.631 at its brightest)
+const VOICE_FAINT = 64 / 255;                             // (the alpha of P_Icon2_02)
 function voicePulsePart() {
   if (!PARTS || PARTS[VOICE_PULSE]) return !!PARTS;
   const of = PARTS[WARP_KINDS.decide.part], ring = of && of.layers.find((l) => l.name === 'P_Effect_00');
@@ -341,7 +343,7 @@ function voicePulsePart() {
   g.drawImage(beam, room, room);
   images.set(tex, { img: c, ok: true });
   const wider = (o) => (o.w == null ? o : { ...o, w: o.w * grow, h: o.h * grow });
-  const glow = { ...wider(ring), name: 'P_Glow', tex, alpha: VOICE_HALF, color: [...VOICE_GLOW, 255], black: [...VOICE_GLOW, 0],
+  const glow = { ...wider(ring), name: 'P_Glow', tex, alpha: VOICE_HALF * VOICE_FAINT, color: [...VOICE_GLOW, 255], black: [...VOICE_GLOW, 0],
                  mat: { ...ring.mat, tex: [tex, tex], thr: 0 } };
   const green = { ...ring, color: [...VOICE_GREEN, ring.color[3]], black: [...VOICE_GREEN.map((k, i) => 2 * k - VOICE_GLOW[i]), ring.black[3]] };
   // (the ring's frames, for its glow too: but for the alphas of its colours, which break the ring into dashes and are its own)

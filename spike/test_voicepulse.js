@@ -1,6 +1,6 @@
 // Checks the pulse of the voice memories' sensor on the map (app/web/voice.js voicePulsePart and drawVoicePulse; the player's wish
 // of 2026-12-24): the ring that opens round an icon clicked, frame for frame and without its streaks, in the green of the game's
-// sensor, with a glow that grows, turns and goes with it; one ring a beat, a second 0.3 s after it once a memory is near, round Link
+// sensor, with a faint glow that grows, turns and goes with it; one ring a beat, a second 0.3 s after it once a memory is near, round Link
 // wherever he goes, and none where his arrow is not (a temple he is not in, a fast travel). Then the same drawn on a real graphics
 // card (gpukit.js; without one this part is not checked, and it says so): on each of the map's grounds it is green, and cannot be
 // taken for the white ring of an icon clicked nor for the gold one of a pinned icon, and its glow fades to nothing before its
@@ -15,7 +15,8 @@ const { onCard } = require('./gpukit');
 
 const near = (a, b, by) => Math.abs(a - b) <= by, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // The greens of the sensor's icon on the game's map (layout PaAppMapSensor_00, read from the game's files), as linear colours.
-const ICON = [15, 171, 72], ICON_GLOW = [23, 255, 42];
+// Its glow has 64 of 255 of its picture's light there (P_Icon2_02's alpha), and that picture is at half where it is brightest.
+const ICON = [15, 171, 72], ICON_GLOW = [23, 255, 42], ICON_LIGHT = 0.5 * 64 / 255;
 
 // The part an icon clicked plays, in the way of the game's (PaMapIconBtnTemplate_00: 31 frames at 30 a second): the ring's two
 // beams, turned opposite ways, and two streaks. A frame leaves out what is as the layout has it, as the game's 14th does the size.
@@ -37,7 +38,7 @@ const SIDE = 114;                     // (the beam's picture, in its pixels, as 
 function inThePage() {
   const made = [], images = new Map([['beam~s', { img: { width: SIDE, height: SIDE }, ok: false }]]), drawn = [], before = JSON.stringify(CLICK);
   const canvas = () => { const c = { at: [], getContext: () => ({ set filter(v) { c.filter = v; }, drawImage: (...a) => c.at.push([c.filter, ...a.slice(1)]) }) }; made.push(c); return c; };
-  const P = loadParts(['images.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'WARP_KINDS', 'VOICE_BEAT', 'VOICE_GREEN', 'VOICE_BLUR', 'voicePulsePart', 'drawVoicePulse'], {
+  const P = loadParts(['images.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'WARP_KINDS', 'VOICE_BEAT', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoicePulse'], {
     PARTS: null, images, icon: (name) => { const im = images.get(name); return im && im.ok ? im.img : null; }, document: { createElement: canvas }, voice: { pulses: [] }, drawVoiceTold() {}, frameAnimated: false, gone: false, linkWarpLook: () => (P.gone ? null : { scale: 1, alpha: 1 }),
     state: { live: [100, 200, 300], shown: { x: 110, z: 310 }, layer: 'surface', dungeon: null, linkDungeon: null }, toScreen: (x, z) => [x * 2, z * 2], PLAYER: { scale: 2.1 }, arrow: 2.1, playerScale: () => P.arrow, iconScale: () => 0.8,
     drawPart: (name, x, y, px, opts) => drawn.push({ name, x, y, px, opts }) });
@@ -105,7 +106,7 @@ const code = [
   `var W = 200, H = 200, PARTS = { PaMapIconBtnTemplate_00: ${JSON.stringify(CLICK)} }, images = new Map(), icon = (name) => { const im = images.get(name); return im && im.ok ? im.img : null; };
    var state = { live: [0, 0, 0], shown: { x: 0, z: 0 }, layer: 'surface', dungeon: null, linkDungeon: null }, voice = { pulses: [] }, frameAnimated = false, drawVoiceTold = () => {}, linkWarpLook = () => ({ scale: 1, alpha: 1 }), toScreen = () => [W / 2, H / 2];
    var PLAYER = { scale: 2.1 }, playerScale = () => 2.1, iconScale = () => 1, drawPart = (...a) => drawPartGL(...a);`,
-  cutParts(['images.js', 'mapgl.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'partLooks', 'partLookCount', 'partLayers', 'turnOf', 'drawPartGL', 'WARP_KINDS', 'VOICE_GREEN', 'VOICE_BLUR', 'voicePulsePart', 'drawVoicePulse']),
+  cutParts(['images.js', 'mapgl.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'partLooks', 'partLookCount', 'partLayers', 'turnOf', 'drawPartGL', 'WARP_KINDS', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoicePulse']),
 ].join('\n');
 
 // Runs in the page. `real`: the game's own beam, where this computer has it (a data: address).
@@ -150,16 +151,17 @@ async function inPage(real) {
   out.border = 0;
   for (let k = -wide; k <= wide; k += 1) for (const s of [-wide + 1.5, wide - 1.5]) out.border = Math.max(out.border, ...black(MID + k, MID + s), ...black(MID + s, MID + k));
   out.beyond = Math.max(...Array.from({ length: W }, (_, x) => (Math.abs(x + 0.5 - MID) > wide + 1 ? Math.max(...black(x, MID)) : 0)));
-  // And where the ring has broken up there is less of it. (Late in its time, by the ring drawn alone.)
+  // Alone: its light where it is brightest, and where the ring has broken up there is less of it. (Late in its time, by the ring drawn alone.)
   const [soft, ring] = PARTS.VoicePulse.layers, only = (l, f) => { PARTS.VoicePulse.layers = [l]; const at = frame([0, 0, 0], pulse(f)); PARTS.VoicePulse.layers = [soft, ring]; return round(at, R(f), 2).map((c) => linear(c[1])); };
+  out.light = +(Math.max(...only(soft, 9)) / PARTS.VoicePulse.states.DecideEffect[9].P_Glow.alpha_mul).toFixed(3);
   const dashes = only(ring, 17), halo = only(soft, 17), gaps = halo.filter((_, a) => dashes[a] < 0.02), full = halo.filter((_, a) => dashes[a] > 0.3);
   out.broken = [gaps.length, full.length, +(mean(gaps) / mean(full)).toFixed(2)];
-  // The one number in the code that was measured on the game's picture: how bright its beam is once blurred.
+  // The same on the game's own picture, whose blurred beam's brightest point is the one number in the code measured on it.
   if (real) {
     const im = new Image(); im.src = real; await im.decode();
     const c = document.createElement('canvas'), n = c.width = c.height = im.width + 24, g = c.getContext('2d'); g.filter = 'blur(3px)'; g.drawImage(im, 12, 12);
     const d = g.getImageData(0, 0, n, n).data; let top = 0; for (let i = 3; i < d.length; i += 4) top = Math.max(top, d[i]);
-    out.real = [im.width, +(top / 255 * VOICE_HALF).toFixed(3)];
+    out.real = [im.width, +(top / 255 * soft.alpha).toFixed(3)];
   }
   out.error = gl.getError();
   return out;
@@ -175,10 +177,11 @@ async function inPage(real) {
   check('green on every ground: more of it than of red and of blue', r.grounds.every(([, [R, G, B]]) => G > R + 25 && G > B + 15), r.grounds);
   // (a difference of 2 is just seen side by side; the white and the gold ring are 7 apart on the Depths' pale ground, 47 on the brown land)
   check('... and not to be taken for the ring of an icon clicked, nor of one pinned', r.grounds.every(([, , w, y]) => w >= 20 && y >= 20), r.grounds);
-  check('its glow: bright at the ring, fading outwards to nothing', r.fades[0] > 60 && r.fades.every((v, k) => !k || v < r.fades[k - 1] || v === 0) && r.fades.at(-1) <= 1, r.fades);
+  check('its glow: as faint as the one round the sensor\'s icon on the game\'s map', near(r.light, ICON_LIGHT, 0.012), [r.light, ICON_LIGHT]);
+  check('... strongest at the ring, fading outwards to nothing', r.fades[0] > 40 && r.fades.every((v, k) => !k || v < r.fades[k - 1] || v === 0) && r.fades.at(-1) <= 1, r.fades);
   check('... before its picture ends: no square round the ring', r.border <= 1 && r.beyond === 0, [r.border, r.beyond]);
   check('... and less of it where the ring has broken up', r.broken[0] >= 10 && r.broken[1] >= 60 && r.broken[2] < 0.8, r.broken);
-  if (r.real) check('... half as bright as can be, as the game\'s own glow of the sensor\'s icon, on the game\'s picture', r.real[0] === SIDE && near(r.real[1], 0.5, 0.01), r.real);
+  if (r.real) check('... and as faint on the game\'s own picture of the ring', r.real[0] === SIDE && near(r.real[1], ICON_LIGHT, 0.003), r.real);
   else console.log('SKIP  the glow of the game\'s own picture (no cache/icons on this computer)');
   done();
 })();
