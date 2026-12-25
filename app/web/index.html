@@ -145,9 +145,6 @@
   <div id="korokhint" hidden></div>
   <div id="coords" class="coord"></div>
   <div id="highlight" hidden></div>
-  <!-- a voice memory: found, or playing; and the Compact window's subtitles (voiceplay.js) -->
-  <div id="voicebar" hidden></div>
-  <div id="voicesub" aria-live="polite"></div>
 
   <!-- compact window: what is nearest, over the map -->
   <div id="compactbar" hidden>
@@ -159,6 +156,11 @@
     </div>
   </div>
 </main>
+
+<!-- a voice memory: found, or playing; and the Compact window's subtitles (voiceplay.js). Outside the map, which is a layer of its
+     own (it is fixed): in it, the bar could never come over an icon's card (card.js toFront) -->
+<div id="voicebar" hidden></div>
+<div id="voicesub" aria-live="polite"></div>
 
 <!-- the Compendium, album and achievements, over the map -->
 <div id="book" hidden>
@@ -219,6 +221,7 @@
 <script src="voicemedia.js"></script>
 <script src="voiceimport.js"></script>
 <script src="voicefix.js"></script>
+<script src="voicereach.js"></script>
 <script src="tour.js"></script>
 </body>
 </html>

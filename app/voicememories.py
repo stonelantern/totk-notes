@@ -9,6 +9,7 @@ Nothing is looked for while the sensor is off, which it is until the player turn
 import json
 import math
 import os
+import sys
 import threading
 import time
 
@@ -33,6 +34,9 @@ SENSOR_FAR = 200.0
 # A step already taken is kept until Link is this much farther, so that standing on the line does not make it flutter.
 SENSOR_HOLD = 2.0
 SILENT, FAR, NEAR = 0, 1, 2
+# A TRIAL, not for a release: the three distances above set by hand and drawn on the map (web/voicereach.js has all of it, and how it
+# goes again). Kept in the player's file as "trial"; the packaged program neither offers them nor goes by them.
+TRIAL = not getattr(sys, 'frozen', False)
 
 # Between two readings Link's way is taken as straight and the whole of it is looked at, so running past a place finds it
 # however fast he goes (the official app looks once every beat of its sensor, 2.5 s, and can miss one: the first of our
@@ -93,7 +97,8 @@ class Memories:
                     listed = json.load(f)
                 self.languages = listed['languages']
                 for who, no, pos, titles in listed['memories']:
-                    m = {'id': ident(who, no), 'who': who, 'no': no, 'pos': pos, 'layer': LAYERS[who], 'title': titles[0]}
+                    area = max((int(k), name) for k, name in listed['areas'][who].items() if int(k) <= no)[1]
+                    m = {'id': ident(who, no), 'who': who, 'no': no, 'pos': pos, 'layer': LAYERS[who], 'title': titles[0], 'area': area}
                     self.all.append(m)
                     self.by_id[m['id']] = m
                     self.titles[m['id']] = titles
@@ -108,6 +113,9 @@ class Memories:
                             'found': {k: v for k, v in dict(kept.get('found') or {}).items() if k in self.by_id},
                             'sounds': {k: v for k, v in dict(kept.get('sounds') or {}).items()
                                        if k in self.by_id and isinstance(v, dict) and isinstance(v.get('file'), str)}}
+                    data['trial'] = self.trial_of(kept.get('trial'))
+                    if not data['trial']:
+                        del data['trial']
             except (OSError, ValueError, AttributeError, TypeError) as e:
                 self.error, self.unread, self.retry = f'{type(e).__name__}: {e}', True, time.monotonic() + RETRY
                 if not isinstance(e, OSError):
@@ -201,6 +209,31 @@ class Memories:
                 self.data['found'] = {}
                 self.keep()
 
+    @staticmethod
+    def trial_of(d):
+        """The distances tried out, kept or sent: {'reach': [found, two pulses, one pulse], 'shown': the circles}, or None."""
+        try:
+            reach = [float(x) for x in d['reach']]
+            if len(reach) == 3 and 1 <= reach[0] <= reach[1] <= reach[2] <= 1000:
+                return {'reach': reach, 'shown': d.get('shown') is True}
+        except (AttributeError, KeyError, TypeError, ValueError):
+            pass
+        return None
+
+    def set_trial(self, d):
+        trial = self.trial_of(d)
+        if not TRIAL or not trial:
+            raise ValueError('those distances cannot be tried')
+        with self.lock:
+            self.load(change=True)
+            self.data['trial'] = trial
+            self.state = SILENT                 # (a circle drawn in from under him is no step of his: SENSOR_HOLD)
+            self.keep()
+
+    def reach(self):
+        """How near a memory is found, pulses twice and pulses once."""
+        return self.data['trial']['reach'] if TRIAL and self.data.get('trial') else [FOUND_NEAR, SENSOR_NEAR, SENSOR_FAR]
+
     # ---- Link's way
 
     def note(self, pos, where=None, loading=False, now=None):
@@ -224,9 +257,9 @@ class Memories:
             start = pos
             if was and now - was[0] <= STEP_SILENCE and math.dist(was[1], pos) <= STEP_LONGEST:
                 start = was[1]
-            found = self.data['found']
+            found, (found_near, sensor_near, sensor_far) = self.data['found'], self.reach()
             left = [m for m in self.all if m['id'] not in found]
-            near = [m for m in left if way_off(m['pos'], start, pos) <= FOUND_NEAR]
+            near = [m for m in left if way_off(m['pos'], start, pos) <= found_near]
             if near:
                 when = int(time.time())
                 for m in near:
@@ -236,11 +269,11 @@ class Memories:
                 self.unsaved = True
                 self.catch_up()
             gap = min((math.dist(m['pos'], pos) for m in left), default=math.inf)
-            edges = [SENSOR_NEAR + (SENSOR_HOLD if self.state == NEAR else 0),
-                     SENSOR_FAR + (SENSOR_HOLD if self.state >= FAR else 0)]
+            edges = [sensor_near + (SENSOR_HOLD if self.state == NEAR else 0),
+                     sensor_far + (SENSOR_HOLD if self.state >= FAR else 0)]
             self.state = NEAR if gap <= edges[0] else FAR if gap <= edges[1] else SILENT
-            edges = [FOUND_NEAR, SENSOR_NEAR + (SENSOR_HOLD if self.state == NEAR else 0),
-                     SENSOR_FAR + (SENSOR_HOLD if self.state >= FAR else 0)]
+            edges = [found_near, sensor_near + (SENSOR_HOLD if self.state == NEAR else 0),
+                     sensor_far + (SENSOR_HOLD if self.state >= FAR else 0)]
             self.seen = (pos, min(abs(gap - e) for e in edges) if left else math.inf)
             return [self.state, self.ver]
 
@@ -252,7 +285,9 @@ class Memories:
         self.load()
         with self.lock:
             found, sounds = self.data['found'], self.data['sounds']
-            return {'ver': self.ver, 'on': self.data['on'], 'held': self.unread, 'aside': self.asides(), 'memories': [
+            trial = {'trial': {'reach': self.reach(), 'first': [FOUND_NEAR, SENSOR_NEAR, SENSOR_FAR],
+                               'shown': bool(self.data.get('trial', {}).get('shown'))}} if TRIAL else {}
+            return {'ver': self.ver, 'on': self.data['on'], 'held': self.unread, 'aside': self.asides(), **trial, 'memories': [
                 {**m, 'found': found.get(m['id'], 0), **({'sound': 1} if m['id'] in sounds else {}),
                  **({'words': 1} if sounds.get(m['id'], {}).get('text') else {}),
                  **({'exact': 1} if sounds.get(m['id'], {}).get('exact') else {}), **self.looks(sounds.get(m['id'], {}))} for m in self.all]}
@@ -276,6 +311,8 @@ class Memories:
             bad = f'; the file could not be read{" yet" if self.unread else " and was set aside"} ({self.error.split(":")[0]})'
         if self.unsaved:
             bad += '; what was found last is not in the file yet'
+        if self.reach() != [FOUND_NEAR, SENSOR_NEAR, SENSOR_FAR]:
+            bad += '; trying out other distances: ' + ', '.join(f'{r:g}' for r in self.reach())
         return [f"voice memories: the sensor {'on' if d['on'] else 'off'}, {len(d['found'])} of {len(self.all)} found, "
                 f"{len(d['sounds'])} with a sound, {sum(1 for s in d['sounds'].values() if s.get('text'))} with words; "
                 f"the last reading's state {self.state}{bad}"]

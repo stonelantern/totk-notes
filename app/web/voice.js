@@ -22,7 +22,7 @@ const voiceNo = (v) => `${VOICE_WHO[v.who].name} ${String(v.no).padStart(3, '0')
 
 const voice = {
   ver: null, on: false,              // the server's version of all this, and the sensor's switch
-  list: [], byId: new Map(),         // the memories: {id, who, no, pos, layer, title, found: when or 0, sound, words}
+  list: [], byId: new Map(),         // the memories: {id, who, no, pos, layer, title, area, found: when or 0, sound, words}
   markers: [], asking: null,
   held: false, aside: [],            // the server's file of all this: open in another program; broken, and kept as these
   state: null, running: false,       // the sensor's: null while off, 0 nothing near, 1 one in reach, 2 near one; the game's
@@ -65,6 +65,8 @@ function takeVoice(res) {
   voice.aside = res.aside || [];
   voice.list = res.memories;
   voice.byId = new Map(res.memories.map((v) => [v.id, v]));
+  voice.trial = res.trial;
+  if (typeof voiceReachTake === 'function') voiceReachTake();          // (voicereach.js, a trial: later than this at the page's start)
   const told = voice.list.filter((v) => v.sound);
   voice.worded = told.filter((v) => v.words).length > told.length / 2;
   voiceSounds.clear();
@@ -85,7 +87,7 @@ function takeVoice(res) {
 function voiceMarkers() {
   voice.markers = voice.list.map((v) => {
     const inside = typeof dungeonAt === 'function' && dungeonAt(v.pos);
-    return { type: 'voice', name: v.title, detail: voiceNo(v), layer: v.layer, pos: v.pos, who: v.who, no: v.no, vid: v.id,
+    return { type: 'voice', name: v.title, detail: voiceNo(v), layer: v.layer, pos: v.pos, who: v.who, no: v.no, vid: v.id, area: v.area,
              ...(inside ? { dungeon: inside.key, floor: inside.floor } : {}) };
   });
   return voice.markers;
@@ -531,6 +533,7 @@ function voiceRender(body) {
         <label class="sw" title="The sensor's chime (its pulse on the map stays)"><input type="checkbox" data-vmset="chime" ${voicePrefs.chime ? 'checked' : ''}><u></u><span>Chime</span></label>
         <label class="sw" title="Plays a memory by itself when it is found"><input type="checkbox" data-vmset="auto" ${voicePrefs.auto ? 'checked' : ''}><u></u><span>Play when found</span></label>
         <label class="vmvol" title="How loud the memories and the chime are">Volume <input type="range" min="0" max="100" value="${Math.round(voicePrefs.vol * 100)}" data-vmset="vol"></label>
+        ${voice.trial ? '<button class="btn small" data-vreach title="How near a memory is found and from how far the sensor pulses, as circles on the map, with sliders (for trying out)">' + voiceReachName() + '</button>' : ''}
       </div>
       <div class="vmreset">${voice.sure ? 'Mark every memory as not found, for all narrators? <a data-vm="resetyes">Yes, start over</a> · <a data-vm="resetno">No</a>'
         : 'What you find counts for all your saves. <a data-vm="reset">Start over</a>'}</div>

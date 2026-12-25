@@ -41,16 +41,52 @@ def check_places():
             r = line.rstrip('\n').split('\t')
             if not line.startswith('#') and r[0] != 'narrator':
                 raw[r[0], int(r[1])] = [(float(r[2]), float(r[3]), float(r[4])), (float(r[5]), float(r[6]), float(r[7]))]
+    # What a memory is about, where that is one thing in the game's files (voice_subjects.tsv): its place is that thing's middle.
+    about, twice = {}, []
+    with open(os.path.join(ROOT, 'spike', 'voice_subjects.tsv'), encoding='utf-8') as f:
+        for line in f:
+            r = line.rstrip('\n').split('\t')
+            if not line.startswith('#') and r[0] != 'narrator':
+                twice += [r[:2]] if (r[0], int(r[1])) in about else []
+                about[r[0], int(r[1])] = r[2:]
+    check('what a memory is about: each of them known, and once', not twice and set(about) <= set(raw) and len(about) > 100
+          and all(len(r) == 3 and r[0] in ('middle', 'origin', 'all', 'at', 'official') and r[2] for r in about.values()), (twice, set(about) - set(raw)))
+    # (a guide's coordinates must lead to it: in the reach measured on the official app from the middle of the two lists, and within 15 of
+    # either, straight)
+    lost, steps = [], {}
+    for who, no, (x, y, z), _ in rows:
+        if (who, no) in about:
+            a, b = raw[who, no]
+            if math.hypot(a[0] - b[0], a[1] - b[1]) > 15:          # (one of the two has a slip: the other)
+                a = b = min((a, b), key=lambda p: math.hypot(p[0] - x, p[1] + z))
+            off = math.dist((x, y - 105.5, -z), [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2])
+            if off > FOUND_AT:
+                lost.append((who, no, round(off, 1)))
+            off = max(math.dist((x, y - 105.5, -z), (p[0], p[2], p[1])) for p in (a, b))
+            if off > 15:
+                steps[who, no] = round(off, 1)
+    check('who stands at the lists\' place finds each one that was moved', not lost, lost)
+    check('... and who stands where either has it, but for the statue on the Zora\'s plaza: two steps short of it', steps == {('Zelda', 102): 16.8}, steps)
+    at = {(who, no): pos for who, no, pos, _ in rows}
+    told = [(k, r[1], at[k]) for k, r in about.items() if r[0] in ('at', 'official')]
+    check('a place that is given is the one shipped', len(told) > 20 and all([float(v) for v in what.split()] == [p[0], p[2]] for _, what, p in told),
+          [t for t in told if [float(v) for v in t[1].split()] != [t[2][0], t[2][2]]][:3])
+    # Things whose own origin is their middle, as the game's files place them (Translate, x and z; read from them 2026-12-25).
+    things = {('Zelda', 14): (-254.0, -426.0), ('Zelda', 102): (3305.35, -478.26), ('Zelda', 62): (-1288.22, 2220.73),
+              ('Zelda', 130): (1775.91, 984.36), ('Zelda', 107): (3758.98, -418.15), ('Zelda', 70): (-279.6, 41.09),
+              ('Zelda', 10): (-254.0, -1061.77), ('Zelda', 150): (431.66, -2110.99), ('Rauru', 4): (453.76, 636.06)}
+    off = {k: round(math.hypot(at[k][0] - x, at[k][2] - z), 2) for k, (x, z) in things.items()}
+    check('the fountain, the statues, the grave, Impa\'s house and the bell: each place at the thing itself', max(off.values()) < 1, off)
     far, high = [], []
     for who, no, (x, y, z), _ in rows:
         off = [math.hypot(x - a[0], -z - a[1]) for a in raw[who, no]]
-        if max(off) > 8:
+        if max(off) > 8 and (who, no) not in about:
             far.append((who, no, round(min(off), 1)))
         # (the HUD's height is the ground's less about 105.5)
         if min(abs(y - 105.5 - a[2]) for a in raw[who, no]) > 8:
             high.append((who, no, y))
-    check('each place within 8 units of both lists, but where one of them has a slip: there of the other',
-          sorted(f[:2] for f in far) == [('Rauru', 2), ('Zelda', 123)] and all(f[2] <= 8 for f in far), far)
+    check('each other place within 8 units of both lists, but where one of them has a slip: there of the other',
+          sorted(f[:2] for f in far) == [('Zelda', 123)] and all(f[2] <= 8 for f in far), far)
     check('each height within 8 of a list\'s', not high, high)
     check('the sky\'s are high, the Depths\' below the ground', min(r[2][1] for r in rows if r[0] == 'Rauru') > 600
           and max(r[2][1] for r in rows if r[0] == 'Kohga') < 0)
@@ -64,8 +100,19 @@ def check_places():
                 shared.append(s)
     check('no title is that of two memories (a file is told by it)', not shared, shared[:5])
     # The repository is public and may have the places, never what is told there.
-    check('nothing but narrator, number, place and titles', set(d) == {'about', 'languages', 'memories'}
+    check('nothing but narrator, number, place, titles and areas', set(d) == {'about', 'languages', 'areas', 'memories'}
           and all(len(r) == 4 for r in rows) and max(len(s) for r in rows for s in r[3]) < 60)
+
+
+def check_areas():
+    # As the official app writes them under the title (read off its own pictures, at both ends of a few).
+    want = {'zelda-1': 'Hyrule Castle', 'zelda-13': 'Hyrule Castle', 'zelda-14': 'Central Hyrule', 'zelda-62': 'Central Hyrule', 'zelda-89': 'Eldin',
+            'zelda-147': 'Necluda', 'zelda-150': 'Great Hyrule Forest', 'rauru-13': 'Great Sky Island', 'rauru-14': 'Necluda Sky',
+            'rauru-28': 'Central Hyrule Sky', 'rauru-29': 'Hebra Sky', 'kohga-19': 'Part One - The Fall', 'kohga-20': 'Part Two - Research',
+            'kohga-55': 'Part Three - Search for the Magnificent One'}
+    got = {m['id']: m['area'] for m in vm.Memories().public()['memories']}
+    check('each has the area the official app writes', len(got) == 240 and all(got.values()) and {k: got[k] for k in want} == want,
+          {k: got.get(k) for k in want if got.get(k) != want[k]})
 
 
 # ---- made-up memories: far enough from each other that each case has one to do with
@@ -292,7 +339,8 @@ def check_file():
     one = next(m for m in pub['memories'] if m['id'] == 'zelda-1')
     other = next(m for m in pub['memories'] if m['id'] == 'zelda-3')
     check('the page is sent: place, layer, title, found, and that it has a sound and words', len(pub['memories']) == 5 and pub['on'] is True
-          and one == {'id': 'zelda-1', 'who': 'Zelda', 'no': 1, 'pos': list(A), 'layer': 'surface', 'title': 'Title Zelda 1', 'found': 0, 'sound': 1, 'words': 1}
+          and one == {'id': 'zelda-1', 'who': 'Zelda', 'no': 1, 'pos': list(A), 'layer': 'surface', 'title': 'Title Zelda 1', 'area': 'Area of Zelda',
+                      'found': 0, 'sound': 1, 'words': 1}
           and 'sound' not in other, one)
     line = w.m.report()
     check('the report: one line of numbers, no name of a file of the player\'s', len(line) == 1 and '0 of 5 found' in line[0]
@@ -427,6 +475,47 @@ def check_file():
         check('... and written once it can be, with nothing else found', set(kept['found']) == {'zelda-1'} and 'not in the file' not in w.m.report()[0], kept)
 
 
+def check_trial():
+    """The distances tried out by hand (web/voicereach.js): goes with them."""
+    import updates
+    here = [f for f in ('app/web/voicereach.js',) if os.path.exists(os.path.join(ROOT, f))]
+    check('the trial of the distances is gone before 1.5.0 goes out', not here or tuple(map(int, updates.RELEASE.split('.'))) < (1, 5), here)
+    w = Walk()
+    check('nothing tried yet: the measured distances, and no circles', w.m.public().get('trial') == {'reach': [15, 40, 200], 'first': [15, 40, 200], 'shown': False}, w.m.public().get('trial'))
+    ver = w.m.ver
+    w.at(*beside(B, 120))
+    w.m.set_trial({'reach': [20, 60, 100], 'shown': True})
+    check('one pulse from 100 only: silent at 120 at once, with Link standing still', w.at(*beside(B, 120)) == 0 and w.m.ver > ver)
+    w.at(*beside(B, 59))
+    w.m.set_trial({'reach': [20, 58, 100], 'shown': True})
+    check('a circle drawn in by a step from under him: one pulse at once, not held as when he steps out of it', w.at(*beside(B, 59)) == 1)
+    w.m.set_trial({'reach': [20, 60, 100], 'shown': True})
+    check('the report tells of it', 'other distances: 20, 60, 100' in w.m.report()[0], w.m.report())
+    check('... one at 99, two at 59, found at 19 and not at 21', (w.at(*beside(B, 99)), w.at(*beside(B, 59)), w.at(*beside(B, 21)), w.found) == (1, 2, 2, [])
+          and w.at(*beside(B, 19)) == 0 and w.found == ['zelda-3'], w.found)
+    again = Walk(on=False).m
+    check('kept for the next start', again.public()['trial'] == {'reach': [20, 60, 100], 'first': [15, 40, 200], 'shown': True}, again.public()['trial'])
+    for bad in ({'reach': [30, 20, 200]}, {'reach': [15, 40]}, {'reach': [15, 40, 'x']}, {'reach': [float('nan'), 40, 200]}, {'reach': [15, 40, 1e9]}, {}):
+        try:
+            again.set_trial(bad)
+            check('distances that cannot be are refused', False, bad)
+        except ValueError:
+            pass
+    check('... and those before stay', again.reach() == [20, 60, 100])
+    with patched(vm, TRIAL=False):
+        w = Walk()
+        w.m.reset()
+        w.at(*beside(B, 19))
+        check('the packaged program: none of it, and the measured distances', 'trial' not in w.m.public() and w.found == [] and w.at(*beside(B, 120)) == 1, w.found)
+    with open(appstate.VOICE_FILE, encoding='utf-8') as g:
+        kept = json.load(g)
+    kept['trial'] = {'reach': 'x'}
+    with open(appstate.VOICE_FILE, 'w', encoding='utf-8') as g:
+        json.dump(kept, g)
+    w = Walk(on=False)
+    check('broken in the file: the measured ones, and nothing in the report', w.m.reach() == [15, 40, 200] and 'distances' not in w.m.report()[0], w.m.report())
+
+
 def check_chimes():
     with patched(vm, _CHIMES={}):
         check('a chime of no such name: none, and nothing is kept of it', vm.chime('../x') is None and vm._CHIMES == {})
@@ -444,11 +533,13 @@ def check_chimes():
 
 check_places()
 with scratch() as tmp:
+    with patched(appstate, VOICE_FILE=os.path.join(tmp, 'none.json')):
+        check_areas()
     made = os.path.join(tmp, 'places.json')
     with open(made, 'w', encoding='utf-8') as out:
-        json.dump({'about': '', 'languages': ['en', 'de'],
+        json.dump({'about': '', 'languages': ['en', 'de'], 'areas': {who: {'1': f'Area of {who}'} for who in ('Zelda', 'Rauru', 'Kohga')},
                    'memories': [[who, no, list(p), [f'Title {who} {no}', f'Titel {who} {no}']] for who, no, p in MADE]}, out)
-    for part in (check_found, check_sensor, check_short_cut, check_file, check_chimes):
+    for part in (check_found, check_sensor, check_short_cut, check_file, check_trial, check_chimes):
         with patched(vm, PLACES=made), patched(appstate, VOICE_FILE=os.path.join(tmp, f'{part.__name__}.json')):
             if part in (check_found, check_sensor):
                 # (each Walk starts with nothing found: the file is written, but not where the next one reads)

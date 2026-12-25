@@ -4375,6 +4375,12 @@ to 0.33 s apart near. The step between them is at about 40 units (one pulse at 4
 "stronger and more frequent" is that second pulse; the beat does not change. The page says "Searching for voice memory..." in
 both states and "Voice memory detected nearby." for the last 0.3 to 1.1 s before some finds. Single pulses are still heard 140
 units from any memory, and no recording shows a silent sensor that is on, so the reach of 200 units is the app's own choice.
+Looked for again on 2026-12-25 (Nintendo's support page, both wikis, reviews): no number is published. To choose by: of the
+9,000 x 7,800 units the land lies in, seen from above, 100 units round every memory of Zelda's are 5%, 120 are 7%, 150 are
+10%, 200 are 17%; half of her 150 have another one within 190. Under 140 the sensor would be deafer than the official one was
+heard to be. The player tries the three distances with sliders and circles on the map (`web/voicereach.js`, a trial that goes
+again before 1.5.0). A circle drawn in from under a standing Link counts at once: the 2 units a pulse is held for (`SENSOR_HOLD`) are for
+his steps. While the numbers are not the usual ones, the page's button and the report tell them.
 
 The official pulse, near 2,320 Hz, is in no file here. In its place stand the game's own Shrine Sensor sounds, from the
 player's copy (`Sound/Resource/Stream/Sys_Item_PuruaSensor_Low`, `_Mid`, `_High`): Low for one pulse, High for two, Mid when
@@ -4536,12 +4542,44 @@ it. Snow is the palest the surface gets: a thousandth of its tiles' pixels are l
 
 Zelda Wiki and Zelda Dungeon each list all 240 with the coordinates of the game's HUD (`spike/voice_places.tsv`); written down
 apart, they agree within 14.3 units across, median 4.2, but for three slips (Rauru 2 and 14, Zelda 123), each settled by the
-other list and the ground (`spike/voice_merge.py SLIPS`). A place is the middle of the two. Its height is the listed one plus
-105.5 (the HUD's zero; the median against the game's ground is 105.5, 105.3 and 104.0 for Rauru, Zelda and Kohga), or the
-ground's own where the two are within 3 units; for 84 the map's ground is not what one stands on (caves, buildings, an
-island's upper floor). Of the 35 the recording above shows on its map, the official icons stand within about 6 units of
-these, on the whole 0.4 east and 3 south. The titles are in the game's 15 languages: 2,876 different ones
-(compared without accents, signs and spaces), none shared by two memories.
+other list and the ground (`spike/voice_merge.py SLIPS`). A place is the middle of the two, or since 2026-12-25 that of what the
+memory is about (below). Its height is the listed one plus 105.5 (the HUD's zero; the median against the game's ground is
+105.5, 105.3 and 104.0 for Rauru, Zelda and Kohga), or the ground's own where the two are within 3 units; for 80 the map's
+ground is not what one stands on (caves, buildings, an island's upper floor). Of the 35 the recording above shows on its map,
+the official icons stand within about 6 units of the lists' places, on the whole 0.4 east and 3 south. The titles are in the
+game's 15 languages: 2,876 different ones (compared without accents, signs and spaces), none shared by two memories.
+
+**What a memory is about** (2026-12-25; the player saw that Castle Town's fountain had its icon beside it, 3.8 units off). For all
+240 the title, the official app's picture of the place and what the game's files put round it (553,845 objects in
+`Banc/MainField` and `MinusField`, names from the game's own texts) were looked at for the one thing meant. 114 have one, and
+their place is its middle (`spike/voice_subjects.tsv` names each; `spike/voice_merge.py` works them out in 10 s): for 62 the middle
+of the box round the object's model as it stands in the world; for 25 the object's own origin, where the model reaches far to
+one side (a rock with its room in it, a camp) or it has none; for Mellie's Plum Garden the middle of its trees; for Revali's
+Landing the great crest on its deck, found among the pieces of the landing's model; for 25 the official icon (below). They
+moved by 0.2 to 14.1 units, median 3.2. None may move farther than 14.6 from the lists' middle, the farthest off a find was seen, nor
+stand farther than 15 from either list's own coordinates, so that these still lead to it (`spike/test_voice.py check_places`). One
+does: Mipha's statue (Zelda 102) stands in the middle of its plaza, as in the official app's picture, 8.8 from Zelda Dungeon's
+coordinates and 16.8 from Zelda Wiki's, where the sensor pulses twice and two steps are missing. All 114 were looked at on the map's closest tiles, old place and
+new: the new ones stand in the middle of the fountain, the plaza's statue, the heart-shaped pond, the king's grave, Impa's house,
+the castle's rooms, the Depths' storehouses, mines and lightroots.
+
+**Where the official app has its icons.** Ten of those things also have an icon measured on the recording's map (Zelda 12, 33,
+78, 95, 107, 120, 132, 136, 138, 146; an even shift of 2.7 units, which all 35 share, taken off): 0.4 to 4.8 units from the
+thing's middle, median 1.6, on the whole not to one side. So a small thing that stands alone (a statue, a hut, a man, a room) has
+its icon on it, while before stables, large houses, schools and labs it stands in front, where one walks up. The other 25 of the
+35 are of that kind, or have no one thing to take the middle of (a peak, an oasis, a wood, the castle's library): theirs is the
+official place as measured, good to about 1.5 units.
+
+**126 keep the lists' place.** Views, woods, water, skies, and ways have no one thing in the middle. Others are too large or too far
+from where both lists stand: the castle's gates (Zelda 1, 15 off), the skeletons of 22 and 55, a cherry tree 34 off (39), a
+well 28 off (43), a tower's axis 19 off (68), a signboard 19 off (86), two labs (92, 142: 22 and 17 to 20 off), a goddess statue 45
+off (93: the memory is at the town's entrance), a workshop 34 off (97), a ship-shaped house 21 off (119). 54 and 103 stood right
+already (the lookout's platform, the throne room; its king is 12 off), 118's woman moves with the story, 149 is on the Deku Tree.
+
+**The area under a title** (2026-12-25) is what the official app writes there: Hyrule Castle for Zelda 1 to 13, Great Sky Island for
+Rauru 1 to 13, and for Kohga the part of his story (`voice_merge.py AREAS`, 36 runs of numbers, read off the recording of
+all 240; Zelda 135's is not in it and lies among its like). Until then the page named the nearest of the map's region labels,
+another one for 51 of the 185 of Zelda and Rauru: the king's grave on the Great Plateau was in Faron, the Master Sword in Eldin.
 
 ### Checked on the running game
 
@@ -4556,7 +4594,8 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
   Landing, likely in the shelter there, and was found from above. Zelda 149 is up on the Great Deku Tree: 16 below it the
   sensor says near, and an Ascend from there leads to it; the game's own files have a start position for Link 1.2 units
   from it (`StartPos` in `F-2_Dynamic`, 430.0, 268.2, -2146.7).
-- **In a temple or the Castle** a memory is on that one's own map and floor (`dungeonmaps`): Rauru 19 and 27, Kohga 28, Zelda 8 to 13.
+- **In a temple or the Castle** a memory is on that one's own map and floor (`dungeonmaps`): Rauru 19 and 27, Kohga 28, Zelda 8 to 13
+  (the same floors with the places of 2026-12-25; the 22 above were gone to at the lists' places).
 - **The beat** is 2.50 s to the millisecond while Link stands still, and only one of the two windows chimes.
 - **What leaves the speakers**, read off Windows' output meter with the app's volume at 3%: chimes 0.0038 (Low), 0.0034 (Mid) and
   0.0028 (High), a memory 0.026, the same with the window minimised.

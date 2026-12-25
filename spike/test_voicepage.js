@@ -54,6 +54,12 @@ async function onTheMap() {
   state.showUndiscovered = false;
   check('... off: only what was found, and no title of another', found() === 'zelda-1,rauru-1' && !/Secret (Zelda [23]|Kohga)/.test(el.searchres.innerHTML), [found(), el.searchres.innerHTML]);
 
+  // The area under a title is the official app's, not that of the nearest of the map's region labels.
+  const region = loadParts(['search.js'], ['regionLabels', 'regionOf'], { placeName: (r) => r.name, state: { markers: [{ type: 'location', cat: 'Region', layer: 'surface', name: 'Faron', pos: [0, 0, 0] }] } }).regionOf;
+  const grave = desk({ memories: [M('Zelda', 62, [1, 0, 0], { area: 'Central Hyrule' })], feed: 0 }).open();
+  check('a memory\'s area is its own; another marker\'s is that of the nearest label', region(grave('voice.list[0]')) === 'Central Hyrule' && region(grave('voiceMarkers()')[0]) === 'Central Hyrule'
+        && region({ layer: 'surface', pos: [1, 0, 0] }) === 'Faron', [region(grave('voice.list[0]')), region(grave('voiceMarkers()')[0])]);
+
   // The news: one found. The page's start is none.
   said.length = 0;
   w('globalThis').news = [];

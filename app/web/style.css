@@ -804,8 +804,11 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
                   color: var(--text); font: 11px/1.35 Consolas, monospace; }
 
 /* An icon's card, on a left click (card.js): the tooltip's glass, with its icon, state tag, facts, note and buttons. */
+/* (it can lie over a memory's player or Hero's Path's bar: the one pressed or opened last is in front, card.js toFront) */
+#card.front, #voicebar.front, #heropathbar.front { z-index: 7; }
+#voicestack:has(#voicebar.front) { z-index: 7; }             /* (in the Compact window with its words) */
 #card {
-  position: fixed; z-index: 7; width: 290px; padding: 9px 11px 10px; border-radius: 8px;
+  position: fixed; z-index: 6; width: 290px; padding: 9px 11px 10px; border-radius: 8px;
   background: var(--glass-hi); border: 1px solid var(--line); box-shadow: 0 6px 22px rgba(0, 0, 0, .55);
   color: var(--text); font-size: 13px;
 }

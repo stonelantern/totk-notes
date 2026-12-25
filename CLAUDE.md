@@ -150,7 +150,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
 - Voice memories (1.5.0; docs/RESEARCH.md "Voice memories", and PLANNED.md "Voice memories" names each departure from the
   official app): `app/voicememories.py` (the 240 places of `voice_memories.json`, what is found, the sensor;
-  `MEMORIES.note` runs at every live reading), `app/voicefiles.py` (the import of the player's recording or sound files, copied
+  `MEMORIES.note` runs at every live reading; the places are made by `spike/voice_merge.py`, for 114 of them by what the memory is about,
+  `spike/voice_subjects.tsv`: the middle of that thing in the game's files, or for 25 the official app's own icon), `app/voicefiles.py` (the import of the player's recording or sound files, copied
   into `voices/` and named in `voice.json`, both the player's own: no build of the data may touch them), `app/voicematch.py` (which
   memory a sound is, by its loudness, and whether a text is right to the letter: `voice_prints.json`, made by
   `spike/voice_prints.py`), `app/voicecheck.py` (what is wrong with a sound and where, one of which only a part is there, words perhaps
@@ -159,7 +160,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   line of the game's noise meter that the voice moves round its icon, the book's page), `voiceplay.js` (the player, one record both
   windows share through localStorage; how loud it is told at any moment, `voiceLoud`; the found sheet, the journey, the
   subtitles), `voicemedia.js` (sound and pictures out of a film or a long recording, in pieces, with `mediabunny.min.mjs`, MPL-2.0,
-  as published), `voiceimport.js` (the import's steps and its list), `voicefix.js` (a memory put right by hand). The repository carries narrators, numbers, titles, places, and
+  as published), `voiceimport.js` (the import's steps and its list), `voicefix.js` (a memory put right by hand), and until 1.5.0 `voicereach.js` (a trial
+  for the player: the three distances as circles on the map, with sliders; its head says what goes with it). The repository carries narrators, numbers, titles, places, areas, and
   of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound, pictures or words (nor codes of
   lines or words, which could be tried one by one); tests use made-up texts, and neither notes nor the app's wording say where
   recordings can be had, nor name a video something was measured from (the player, 2026-12-24). A minimised WebView2 window holds
@@ -199,7 +201,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `extras.js`): `book.js` (the book's views: Achievements, Regions, Compendium, album, Adventure Log, profiles),
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
   `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), `card.js`
-  (an icon's card on a left click; `spike/test_card.js`), `voice.js`, `voiceplay.js`, `voicemedia.js`, `voiceimport.js` and `voicefix.js` (voice memories), and
+  (an icon's card on a left click; `toFront`: of the windows that float over the map the one pressed last is in front, which holds only
+  for those outside `#map`, a fixed layer of its own; `spike/test_card.js`), `voice.js`, `voiceplay.js`, `voicemedia.js`, `voiceimport.js` and `voicefix.js` (voice memories), and
   `tour.js` last (the first-start tour; a renamed or moved element it points at fails `spike/test_tour.py`). The side
   panel is tabbed (Find / Notes / Legend / Status under the Link card).
 - `app/` also holds everything the app ships that reads the game (moved from `spike/` 2026-11-23, audit step 9): the
@@ -340,12 +343,12 @@ build) before and after the user's in-game action, diff, and look the hashes up 
 Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
 `spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
 
-## Where things stand (2026-12-24)
+## Where things stand (2026-12-25)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
   sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab) and 1.4.2 (2026-12-24, on top of 1.4.1:
   the recomp 0.5.4, Travel from inside a shrine). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the end of the player's test, begun 2026-12-25 with their own recording; Travel on game 1.2.1, 1.1.0 and 1.0.0 goes out with the next release, done and checked, on their word; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the end of the player's test, begun 2026-12-25 with their own recording, and for the three distances they choose with the trial's sliders (then the trial goes); Travel on game 1.2.1, 1.1.0 and 1.0.0 goes out with the next release, done and checked, on their word; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds

@@ -1,25 +1,34 @@
 """Makes app/voice_memories.json, the 240 voice memories' places the app ships, from what two wikis list
-(spike/voice_places.tsv) and their titles in the game's languages; checks each place against the game's own ground.
+(spike/voice_places.tsv), what each memory is about (spike/voice_subjects.tsv: the middle of that thing in the game's own
+files, or the official app's own icon) and their titles in the game's languages; checks each place against the game's own ground.
 
-  voice_merge.py [TITLES.json]     TITLES: {'Zelda 1': {'en': ..., 'ja': ..., ...}, ...} (else the titles already in the
-                                   shipped file are kept)
+  voice_merge.py [-v] [TITLES.json]     TITLES: {'Zelda 1': {'en': ..., 'ja': ..., ...}, ...} (else the titles already in the
+                                        shipped file are kept); -v: how far each place was taken, and to what
 
-A place is the middle of the two lists' (they agree within 15 units across, median 4.2), but for SLIPS below. Its height:
-the game's ground where that is within GROUND_NEAR of the listed height, else the listed one (places in caves, on
-buildings and on islands' upper floors: the map's ground is not what one stands on there).
+A place is the middle of the two lists' (they agree within 15 units across, median 4.2), but for SLIPS below, or that of the
+memory's subject where it has one. Its height: the game's ground where that is within GROUND_NEAR of the listed height,
+else the listed one (places in caves, on buildings and on islands' upper floors: the map's ground is not what one stands on
+there). About 10 s: all the maps' files are read.
 """
 import json
 import math
 import os
+import re
 import statistics
 import sys
 
+import numpy as np
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'app'))
+import bfres            # noqa: E402
+import dragonmodel      # noqa: E402
 import mapmarks         # noqa: E402
+import partmodel        # noqa: E402
 import totkfmt as t     # noqa: E402
 
 LAYER = {'Rauru': 'sky', 'Zelda': 'surface', 'Kohga': 'depths'}
+FIELD = {'Rauru': 'MainField', 'Zelda': 'MainField', 'Kohga': 'MinusField'}
 OUT = os.path.join(ROOT, 'app', 'voice_memories.json')
 # One wrong or missing digit each, told by the other list and by what the game has there:
 SLIPS = {
@@ -27,8 +36,29 @@ SLIPS = {
     ('Zelda', 123): ('zw', 'north', -3545),     # -3445 written: over the island's chasm; the other's is Toronbo Beach
     ('Rauru', 14): ('zw', 'height', 961),       # 861 written: 100 under the ground both stand on
 }
+# What the official app writes under each one's title, from this number on: the area, and for Kohga the part of his story (read off a
+# recording of all 240; all but Zelda 135's, which lies among its like). The game's own map areas are finer (areas.py), and the
+# nearest of its region labels is often another (the king's grave on the Great Plateau: Faron's).
+AREAS = {
+    'Rauru': {1: 'Great Sky Island', 14: 'Necluda Sky', 16: 'Lanayru Sky', 21: 'Akkala Sky', 24: 'Central Hyrule Sky', 25: 'Hebra Sky',
+              28: 'Central Hyrule Sky', 29: 'Hebra Sky', 30: 'Gerudo Sky', 33: 'Faron Sky'},
+    'Zelda': {1: 'Hyrule Castle', 14: 'Central Hyrule', 21: 'Great Hyrule Forest', 22: 'Eldin', 23: 'Hebra', 36: 'Central Hyrule', 41: 'Gerudo',
+              58: 'Central Hyrule', 73: 'Great Hyrule Forest', 74: 'Eldin', 75: 'Great Hyrule Forest', 76: 'Eldin', 87: 'Akkala', 89: 'Eldin',
+              90: 'Akkala', 99: 'Lanayru', 110: 'Necluda', 111: 'Central Hyrule', 112: 'Faron', 115: 'Necluda', 136: 'Lanayru',
+              137: 'Necluda', 148: 'Great Hyrule Forest'},
+    'Kohga': {1: 'Part One - The Fall', 20: 'Part Two - Research', 41: 'Part Three - Search for the Magnificent One'},
+}
 SEA = 105.5             # the HUD's height is the ground's less this (the median of both lists' places on open ground)
 GROUND_NEAR = 3.0
+# A memory is found within FOUND of its place, at REACH the farthest off (measured on the official app, docs/RESEARCH.md "Voice memories"):
+# no place is taken farther than that from the middle of the two lists, nor farther than FOUND from either, so that a guide's coordinates
+# still lead to it. STEPS: but for the statue on the plaza of Zora's Domain, in the middle of the official app's own picture and 16.8 from
+# where Zelda Wiki stands, two steps short. An object's own origin can be higher or lower than one stands (a statue on its pillar): up to
+# OTHER_HEIGHT.
+FOUND, REACH = 15.0, 14.6
+STEPS = {('Zelda', 102)}
+OTHER_HEIGHT = 40.0
+ALL_WITHIN = 20.0
 
 
 def listed():
@@ -41,17 +71,86 @@ def listed():
     return out
 
 
+def subjects():
+    """{(narrator, number): (how, what)} of voice_subjects.tsv."""
+    with open(os.path.join(ROOT, 'spike', 'voice_subjects.tsv'), encoding='utf-8') as f:
+        rows = [line.rstrip('\n').split('\t') for line in f if not line.startswith('#')]
+    out = {(r[0], int(r[1])): (r[2], r[3]) for r in rows[1:]}
+    assert len(out) == len(rows) - 1, 'a memory stands there twice'
+    return out
+
+
+def placed(names, romfs):
+    """Every object of these names (patterns) on the two maps: {map: [(name, where, turned, how large)]}. The map's merged groups
+    are left out: what is in them stands there by the group's own place."""
+    one = re.compile('|'.join(names))
+    some = re.compile('|'.join(names).encode())
+    out = {}
+    for field in set(FIELD.values()):
+        out[field] = []
+        for path in romfs.find(f'Banc/{field}/', '.bcett.byml.zs'):
+            if path.startswith(f'Banc/{field}/Merged/'):
+                continue
+            data = romfs.read(path)
+            if not some.search(data):
+                continue
+            for a in t.byml(data).get('Actors', []):
+                if one.fullmatch(a['Gyaml']):
+                    out[field].append((a['Gyaml'], *(np.array(a.get(k, (v, v, v)), float)
+                                                     for k, v in (('Translate', 0.0), ('Rotate', 0.0), ('Scale', 1.0)))))
+    return out
+
+
+def turn(r):
+    """The matrix of an object's Rotate (about x, then y, then z)."""
+    (cx, cy, cz), (sx, sy, sz) = np.cos(r), np.sin(r)
+    return (np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]) @ np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
+            @ np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]]))
+
+
+def middle(thing, romfs, boxes={}):
+    """The middle, in the world, of the box round an object's model as it stands there."""
+    name, where, turned, large = thing
+    if name not in boxes:
+        shapes = dragonmodel.skinned_shapes(bfres.Model(dragonmodel.unpack(romfs, partmodel.model_path(romfs, name))))
+        pos = np.concatenate([s['pos'] for s in shapes])
+        boxes[name] = pos.min(0), pos.max(0)
+    corners = np.array([[boxes[name][i >> k & 1][k] for k in range(3)] for i in range(8)])
+    world = corners * large @ turn(turned).T + where
+    return (world.min(0) + world.max(0)) / 2
+
+
+def subject(how, what, x, y, z, things, romfs):
+    """(x, z) of what a memory is about, near the lists' place (x, y, z)."""
+    if how in ('at', 'official'):
+        return tuple(float(v) for v in what.split())
+    found = []
+    for thing in things:
+        if re.fullmatch(what, thing[0]) and abs(thing[1][1] - y) <= OTHER_HEIGHT:
+            at = thing[1] if how == 'origin' else middle(thing, romfs)
+            found.append((math.hypot(at[0] - x, at[2] - z), at[0], at[2]))
+    if not found:
+        raise SystemExit(f'no {what} stands near {x:.0f}, {z:.0f}')
+    if how == 'all':
+        near = [f for f in found if f[0] <= ALL_WITHIN]
+        return tuple(statistics.mean(f[k] for f in near) for k in (1, 2))
+    return min(found)[1:]
+
+
 def main():
+    args = [a for a in sys.argv[1:] if a != '-v']
     titles = {}
-    if len(sys.argv) > 1:
-        with open(sys.argv[1], encoding='utf-8') as f:
+    if args:
+        with open(args[0], encoding='utf-8') as f:
             titles = json.load(f)
     elif os.path.exists(OUT):
         with open(OUT, encoding='utf-8') as f:
             old = json.load(f)
         titles = {f'{m[0]} {m[1]}': dict(zip(old['languages'], m[3])) for m in old['memories']}
     langs = ['en'] + sorted({k for v in titles.values() for k in v} - {'en'})
-    romfs, rows, apart, off = t.RomFS(), [], [], 0
+    romfs, rows, apart, off, taken = t.RomFS(), [], [], 0, []
+    about = subjects()
+    things = placed({what for how, what in about.values() if how not in ('at', 'official')}, romfs)
     for (who, no), p in sorted(listed().items(), key=lambda kv: (list(LAYER).index(kv[0][0]), kv[0][1])):
         if (who, no) in SLIPS:
             which, field, value = SLIPS[who, no]
@@ -63,18 +162,32 @@ def main():
             print(f'{who} {no}: the lists are {d:.0f} apart, heights {a["height"]:.0f} and {b["height"]:.0f}')
         x, z = (a['x'] + b['x']) / 2, -(a['north'] + b['north']) / 2
         y = (a['height'] + b['height']) / 2 + SEA
+        listed_at = x, y, z
+        if (who, no) in about:
+            how, what = about[who, no]
+            x, z = subject(how, what, x, y, z, things[FIELD[who]], romfs)
         ground = mapmarks.map_height(LAYER[who], x, z, romfs)
         if ground is not None and abs(ground - y) <= GROUND_NEAR:
             y = ground
         else:
             off += 1
         names = titles[f'{who} {no}']
+        if (who, no) in about:
+            taken.append(math.dist((x, y, z), listed_at))
+            if '-v' in sys.argv:
+                print(f'{who} {no} {names["en"]}: {taken[-1]:.1f} ({x - listed_at[0]:+.1f}, {y - listed_at[1]:+.1f}, {z - listed_at[2]:+.1f}) '
+                      f'{how} {what}')
+            each = max(math.dist((x, y, z), (p['x'], p['height'] + SEA, -p['north'])) for p in (a, b))
+            if taken[-1] > REACH or (each > FOUND and (who, no) not in STEPS):
+                raise SystemExit(f'{who} {no}: {what} is {taken[-1]:.1f} units from where the lists have it, up to {each:.1f} from one of them')
         rows.append([who, no, [round(x, 1), round(y, 1), round(z, 1)], [names.get(k, '') for k in langs]])
     print(f'{len(rows)} places; apart: median {statistics.median(apart):.1f}, most {max(apart):.1f}; '
-          f'{off} not on the map\'s open ground')
+          f'{off} not on the map\'s open ground; {len(taken)} at what they are about, median {statistics.median(taken):.1f} from '
+          f'the lists\' place, most {max(taken):.1f}')
     with open(OUT, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('{"about": "The voice memories of Zelda Notes: narrator, number, place [x, y, z] in the game\'s units, titles by '
-                'language. Made by spike/voice_merge.py.",\n"languages": ' + json.dumps(langs) + ',\n"memories": [\n')
+                'language; and the area each lies in, from that number on. Made by spike/voice_merge.py.",\n"languages": '
+                + json.dumps(langs) + ',\n"areas": ' + json.dumps(AREAS) + ',\n"memories": [\n')
         f.write(',\n'.join(json.dumps(r, ensure_ascii=False) for r in rows))
         f.write('\n]}\n')
 

@@ -569,6 +569,8 @@ class Handler(BaseHTTPRequestHandler):
                 voicememories.MEMORIES.set_on(req.get('on') is True)
             elif what == 'reset':
                 voicememories.MEMORIES.reset()
+            elif what == 'trial':
+                voicememories.MEMORIES.set_trial(req)
             elif what == 'remove':
                 ids = req.get('ids')
                 if ids != 'all' and not (isinstance(ids, list) and all(isinstance(i, str) for i in ids)):

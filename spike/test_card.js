@@ -8,7 +8,8 @@
 //
 //   node spike/test_card.js        (spike/run_tests.py runs it with the others)
 'use strict';
-const { check, done, loadParts } = require('./jskit');
+const fs = require('fs'), path = require('path');
+const { check, done, loadParts, loadPage } = require('./jskit');
 
 const SHRINE_FOUND = 2;          // (DungeonState Open: its entrance touched, on the game's map; core.js)
 const TYPES = { shrine: {}, lightroot: {}, tower: {}, chest: {}, dispenser: {}, stamp: {}, pin: {}, quest: {}, entrypin: { dot: true },
@@ -206,4 +207,46 @@ check('...not when typed in a field elsewhere (the search box)', !esc({ tagName:
 overlays.add('stampbox');
 check('...nor while the Stamp Box is open over the map', !esc({ tagName: 'CANVAS' }));
 overlays.clear();
+
+// ---- the card, a memory's player and Hero's Path's bar over each other (the player's screenshot of 2026-12-25: the card lay on
+// the player's x, and nothing brought the player over it)
+{
+  const web = (name) => fs.readFileSync(path.join(__dirname, '..', 'app', 'web', name), 'utf8');
+  const classes = () => { const on = new Set(); return { on, toggle: (c, yes) => { if (yes) on.add(c); else on.delete(c); } }; };
+  const made = (id, box) => ({ id, hidden: false, style: {}, classList: classes(), offsetWidth: 290, offsetHeight: 280, getBoundingClientRect: () => box });
+  const els = { card: made('card'), voicebar: made('voicebar', { left: 490, top: 700, right: 910, bottom: 882 }), heropathbar: made('heropathbar', { left: 320, top: 780, right: 1080, bottom: 882 }) };
+  els.heropathbar.hidden = true;
+  let pressed = null, at = [0, 0];
+  const here = { type: 'shrine', pos: [0, 0, 0] };
+  const page = loadPage(['card.js'], { $: (id) => els[id] || { hidden: true }, state: { markers: [here], selected: 0, dungeon: null }, noteKey: () => 'k', markerShown: () => null, setInterval: () => 0, clearInterval: () => {}, innerWidth: 1400, innerHeight: 900, iconSize: () => 40, toScreen: () => at,
+    canvas: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, addEventListener: (kind, fn) => { if (kind === 'pointerdown') pressed = fn; } });
+  page('card').el = els.card;
+  page('card').m = here;
+  const inside = (id) => ({ target: { closest: (q) => (q.split(',').includes(`#${id}`) ? els[id] : null) } });
+  const front = () => Object.keys(els).filter((id) => els[id].classList.on.has('front')).join();
+  for (const id of ['card', 'voicebar', 'heropathbar', 'card']) { pressed(inside(id)); check(`pressed: ${id} is in front, alone`, front() === id, front()); }
+  pressed({ target: { closest: () => null } });
+  check('a press on the map changes nothing', front() === 'card');
+  pressed(inside('voicebar'));
+  page('openCard()');
+  check('a card opened comes to the front', front() === 'card', front());
+  page('card').m = here;
+  // (z-index counts only within one layer: the bar inside the map's stayed under the card whatever its number)
+  const css = web('style.css'), html = web('index.html');
+  const z = (id) => +new RegExp(`\\n#${id} \\{[^}]*z-index: (\\d+)`).exec(css)[1];
+  const over = /\n#card\.front, #voicebar\.front, #heropathbar\.front \{ z-index: (\d+); \}/.exec(css);
+  check('...and the one in front is over the others', over && ['card', 'voicebar', 'heropathbar'].every((id) => z(id) < +over[1]), [over && over[1], z('card'), z('voicebar'), z('heropathbar')]);
+  check('...which are all outside the map, a layer of its own', (html.split('</main>')[1] || '').includes('id="voicebar"') && /#map \{ position: fixed/.test(css) && /body\.appendChild\(card\.el\)/.test(web('card.js')) && /body\.appendChild\(bar\)/.test(web('heropath.js')));
+
+  const place = (x, y) => { at = [x, y]; page('placeCard()'); return [parseFloat(els.card.style.left), parseFloat(els.card.style.top)]; };
+  check('beside its icon', place(700, 300).join() === '730,276', place(700, 300));
+  check('near the player\'s bar: over it, still beside the icon', place(700, 650).join() === '730,412', place(700, 650));
+  check('...not where the bar does not reach', place(1000, 650).join() === '1030,612' && place(100, 650).join() === '130,612', [place(1000, 650), place(100, 650)]);
+  els.voicebar.getBoundingClientRect = () => ({ left: 490, top: 250, right: 910, bottom: 882 });
+  check('...nor where there is no room over it: it lies on it, and a press decides', place(700, 650).join() === '730,612', place(700, 650));
+  els.voicebar.hidden = true;
+  check('...nor for a bar that is not up', place(700, 650).join() === '730,612', place(700, 650));
+  els.heropathbar.hidden = false;
+  check('Hero\'s Path\'s bar the same', place(700, 650).join() === '730,492', place(700, 650));
+}
 done();
