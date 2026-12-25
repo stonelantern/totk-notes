@@ -321,6 +321,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   before it is called fixed (the tiles' borders, 2026-12-21: the first fix was measured at one zoom only, and they still
   showed). A hidden browser does it without the pane or a window (`spike/gpukit.js`, as `spike/test_tilesgpu.js` and
   `spike/test_placenamesgpu.js` use it).
+- A fault that comes rarely is made common before a fix for it counts: a map square refused to one of two windows looked cured over HTTP
+  (379 of 14,400 requests before, none after) while its cause was still there, and six threads in step on the code itself met that
+  once in eight (2026-12-25; docs/RESEARCH.md "Map tiles", `spike/test_tilestore.py test_naming`).
 - The map's size is `mapView` (`view.js measureView`), exact and often a fraction of a CSS pixel, never
   `canvas.clientWidth`, which is rounded: a canvas a pixel off its place has the whole map stretched by the browser
   (docs/RESEARCH.md "The canvas, pixel for pixel"; `spike/test_mapsize.js`). Which sizes were off was first estimated with
