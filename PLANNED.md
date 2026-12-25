@@ -330,6 +330,10 @@ player adds fixes and features.
       found from the game's folder and the one above it. New: from the launcher's library too; with several games in the folder the
       player is asked, where the first by name was taken; and the setup's own folder is told from the game's (docs/RESEARCH.md "The
       recomp 0.5.4", "Set up by hand"; `spike/test_saves.py`). Tried on every install on this PC through the app's own chooser.
+   d. The map lagging while the game's camera turns (the player, 2026-12-24). Found, and not the app's: a game that does not reach its
+      frame limit uses all of the graphics card, and Windows lets the program in front go first (docs/RESEARCH.md "The map waits for
+      the graphics card when the game fills it"). Nothing tried in the app gets round it; a limit the game can hold does (90 here), and
+      its Low Latency setting helps. The Frame rate's hint says so, and the report now tells how evenly the map is drawn.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.

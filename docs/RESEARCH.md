@@ -45,6 +45,7 @@ game readers until 2026-11-23; `server.py` was split into modules the same day: 
     - [A game folder that cannot be built](#a-game-folder-that-cannot-be-built)
     - [Nothing corrupts the player's data or setup](#nothing-corrupts-the-players-data-or-setup)
     - [What a player sees, and the map's weight](#what-a-player-sees-and-the-maps-weight)
+    - [The map waits for the graphics card when the game fills it](#the-map-waits-for-the-graphics-card-when-the-game-fills-it)
     - [A player's report is enough](#a-players-report-is-enough)
     - [Memory and CPU](#memory-and-cpu)
     - [What is written into the game (pins, stamps, an Autobuild) on a build other than 1.4.3](#what-is-written-into-the-game-pins-stamps-an-autobuild-on-a-build-other-than-143)
@@ -2267,6 +2268,53 @@ Another game folder, another `VERSION` or a build that stopped still builds ever
 #### What a player sees, and the map's weight
 
 (2026-11-17, audit step 4). A fast travel that followed the loading screen's frames ends when a reading loses them (`noteLoad`: the screen counts as closed) and in any case after `TRAVEL_MAX`; before, it could keep Link's arrow hidden and the map redrawing at full speed until a reload. The on-foot route's searches keep the times of the stops they reached when one cannot be reached, and stops that share a 20-unit cell are all goals (`route.js footSearch`, goals: cell -> [stops]). The map has one renderer, WebGL2 (above); a failed start of the page or a save that cannot be shown says what happened instead of a frozen page or "Server not reachable" (`showStop`, `pollProgress`). An Autobuild part that could not be fetched is asked for again, and a picture drawn without it is drawn again (`build3d.js`). Memory reads with a size read from the game are bounded (`loadingfade._crawl`; `gamedata.object_flags` searches again after a doubling wait). Lighter: tiles are let go by bytes for every level and variant (`evictTiles`, `TILE_MIN_BYTES`), cleared picture caches free their textures (`dropSprites`), the 3D dragons draw at 30 frames a second or when the view moves (`dragonFrame`), the dragons' poll no longer redraws the map twice a second with 3D dragons, and the route's hold-off sets one timer, not one per frame. Each frame's reason is counted (`noteFrame`: asked, view, link, smooth, animated) and the Copy report carries the window's frames a second by reason, so a window that redraws too often says why. Measured in play beside the game the same day: standing still 29-30 frames a second (the icons) at 21-27% of a core; following a moving Link up to 123 a second (the screen's rate: the view changes every refresh) at up to 74%, the 118-131 case of the audit. The Legend tab's Frame rate (`fpsPref`, kept as `totknotes.fps`) is now 30 fps by default, drawing at most UI_FPS frames a second, or Unlocked; dragging and the wheel are drawn at full rate either way for `INPUT_SMOOTH` seconds (checked in the page: 29 frames a second capped, 104 unlocked, 112 while dragging under the cap).
+
+#### The map waits for the graphics card when the game fills it
+
+(2026-12-24, after the player saw the map lag while turning the game's camera, just after the sensor's green ring came in; the
+main recomp 0.5.4 full screen at 4K, a field of view of 140 and a limit of 144 frames a second, on an RTX 3090; the map in the
+app's own window on another screen, Unlocked, its page timed through WebView2's debugging port.)
+
+**Not the ring.** On one heavy view, the camera still and the map drawn at every step of the screen: with the ring 21 to 26
+frames a second, without it 22. The page as it was before the ring, in turns with the new one in the same window: 73, 55 and
+58 against 55, 58 and 59.
+
+**What it is.** A game that does not reach its frame limit uses all of the graphics card, and Windows then gives the card to
+the program in front first. Whatever is behind gets a turn about every 53 ms, however little it asks for: on that view the map
+came out 19 to 29 times a second, a page that only clears its canvas 28 times, and a small box moved by the browser itself
+stepped every 49 ms; with nothing new to show, the page's steps stayed at 7 ms. With the app's window in front instead, the
+same view gave an even 144, and the game 107 to 110 instead of 130. The readings of the game were never the cause (as many a
+second as the game drew frames, 95 in 100 within 20 ms of the last), nor was Windows' own compositor, which kept its 144. Why
+it had not shown before: the game's log has the limit raised from 60 to 144 the evening before.
+
+**Nothing in the app gets round it.** Tried on the same view, none better than without beyond the scatter of the runs: a
+higher graphics priority for the browser's processes (`D3DKMTSetProcessSchedulingPriorityClass`, above normal and high, while
+they run and from each one's first moments), a longer queue of pictures (`DXGIWaitableSwapChain`), no wait for the screen
+(`DXGISwapChainPresentInterval0`, `--disable-gpu-vsync`), Windows putting the page's pieces together (`DelegatedCompositing`)
+or not at all (`--disable-direct-composition`), a desynchronized canvas, and 30 frames a second instead of Unlocked. Drawing
+without the card (SwiftShader) gives 9 a second and takes the game down to 96.
+
+**Room on the card does,** which the game's own settings (F1) give. The camera turning all the time in Hyrule Field, 14 s each:
+
+| The game's limit | Low Latency (Reflex) | The game | The map | Of its time in waits over 25 ms | The longest |
+|---|---|---|---|---|---|
+| 144 | off | 116 | 96 | 36% | 99 ms |
+| 144 | on | 116 | 110 | 24% | 80 ms |
+| 120 | off | 103 | 119 | 17% | 54 ms |
+| 120 | on | 109 | 133 | 7% | 51 ms |
+| 90 | off | 90 | 143 | 0 (one wait) | 28 ms |
+| 72 | off | 72 | 142 | 0 | 16 ms |
+| 60 | off | 60 | 127 | 0 | 22 ms |
+
+So the map is even wherever the game holds its limit, and Reflex, which keeps the game's queue on the card short, helps where
+it does not, at no cost to the game (on the heavy view, the camera still: 76 and 79 a second instead of 19 to 29, the game at
+130 as before). (At 60 the map has nothing new to draw at some of the screen's steps.) The map itself takes 4 to 5% of the
+card at 143 frames a second: the game ran at 124 on that view with it and 129 without.
+
+**In the app:** the Legend tab's Frame rate says so in its hint, and the report's `map window` line gives, beside the frames a
+second, how long the page's steps were (`frames.js noteStep`, `framesSaid`; `spike/test_framesteps.js`): half of them, 95 in
+100 and the longest. Even steps of the screen's own length say that the page had its time; steps of 50 ms and more, that it
+waited for the card.
 
 #### A player's report is enough
 

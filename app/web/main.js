@@ -714,10 +714,8 @@ $('reportbtn').onclick = async () => {
   let text = '';
   try { text = (await getJSON('/api/game/report')).text; } catch (e) { b.textContent = 'Could not make the report'; }
   if (text && frameWhy.last) {
-    // The map window's own part: how often it redrew a second over its last 5 seconds, and why (noteFrame).
-    const f = frameWhy.last, total = Object.values(f).reduce((a, v) => a + v, 0);
-    text += `\nmap window: ${total} frames a second (${Object.entries(f).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}); ` +
-            `WebGL ${GLR.format === 0x8C43 ? 'sRGB target' : 'float target'}`;      // (0x8C43: SRGB8_ALPHA8, gl.js resize)
+    // The map window's own part, over the last seconds it was drawn in (frames.js).
+    text += `\nmap window: ${framesSaid()}; WebGL ${GLR.format === 0x8C43 ? 'sRGB target' : 'float target'}`;      // (0x8C43: SRGB8_ALPHA8, gl.js resize)
   }
   if (text) {
     try { await navigator.clipboard.writeText(text); box.hidden = true; b.textContent = 'Copied: paste it where you send it'; }

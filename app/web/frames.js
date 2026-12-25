@@ -88,6 +88,20 @@ fpsUI();
 // second), for the report: a window that redraws more often than it should says why (the 118 to 131 a second seen
 // twice during the audit of 2026-11-17 could not be traced after the fact).
 const frameWhy = { start: performance.now() / 1000, n: { asked: 0, view: 0, link: 0, smooth: 0, animated: 0 }, last: null };
+// And how long each step of the frame loop took in the same seconds, counted by the millisecond (the last: that long or longer):
+// a map that lags because the game in front leaves it no time on the graphics card shows in these alone, in steps of 50 ms and
+// more (docs/RESEARCH.md "The map waits for the graphics card when the game fills it").
+const STEP_MOST = 250, frameSteps = { n: new Uint32Array(STEP_MOST + 1), at: null, last: null };
+function noteStep(t) {
+  if (frameSteps.at != null) frameSteps.n[Math.min(STEP_MOST, Math.round((t - frameSteps.at) * 1000))]++;
+  frameSteps.at = t;
+}
+// What half of them stay within, what 95 in 100 do, and the longest; the count begins anew.
+function takeSteps() {
+  const all = frameSteps.n.reduce((a, v) => a + v, 0), out = [0.5, 0.95, 1].map((share) => { let ms = 0, seen = frameSteps.n[0]; while (seen < all * share) seen += frameSteps.n[++ms]; return ms; });
+  frameSteps.n.fill(0);
+  return all ? out : null;
+}
 function noteFrame(why, t) {
   frameWhy.n[why]++;
   if (t - frameWhy.start >= 5) {
@@ -95,11 +109,19 @@ function noteFrame(why, t) {
     frameWhy.last = Object.fromEntries(Object.entries(frameWhy.n).map(([k, v]) => [k, Math.round(v / secs)]));
     frameWhy.start = t;
     for (const k in frameWhy.n) frameWhy.n[k] = 0;
+    frameSteps.last = takeSteps();
   }
+}
+// The report's line on the map's window: how often it was drawn in those seconds and why, and how evenly the browser let it.
+function framesSaid() {
+  const f = frameWhy.last, total = Object.values(f).reduce((a, v) => a + v, 0), why = Object.entries(f).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(', ');
+  const [half, most, longest] = frameSteps.last || [];
+  return `${total} frames a second (${why || 'none'})` + (frameSteps.last ? `; steps of ${half} ms, 95 in 100 within ${most}, the longest ${longest}${longest === STEP_MOST ? ' or more' : ''}` : '');
 }
 function animate() {
   looping = true;
   const t = performance.now() / 1000, held = stepMapChange(t);
+  noteStep(t);
   if (state.live) {
     state.shown = interpolated(t) || state.shown;
     travelStep(t);

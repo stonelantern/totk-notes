@@ -43,6 +43,10 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   asks for the game folder, you can also choose the folder it is in, such as the launcher's library. If there are several games in there, the
   app lists them and lets you choose; before, it took the first one without asking. If you choose the setup's folder by mistake, it says so.
 
+- **A map that stutters while you play:** when the game uses all of the graphics card, the map has to wait for it. A lower frame limit in
+  the game, one it can hold, makes the map smooth again; the main recomp's Low Latency setting helps too. The Legend tab's Frame rate now
+  says so when you point at it, and Copy report tells how evenly the map is drawn.
+
 ## 1.4.2 (2026-12-24)
 
 - **The recomp 0.5.4 and its launcher:** the launcher keeps the game in a folder of its own inside the recomp's. The app finds it

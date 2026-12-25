@@ -43,7 +43,7 @@ const canvas = { getBoundingClientRect: () => box, get clientWidth() { return Ma
 // ---- the frame loop. At 125%, 1,382 and 1,383 screen pixels are both 1,106 whole CSS pixels.
 {
   let frames = 0;
-  const F = loadParts(['view.js', 'frames.js'], ['mapView', 'measureView', 'pending', 'frameAnimated', 'lastFrame', 'frameWhy', 'noteFrame', 'animate'], {
+  const F = loadParts(['view.js', 'frames.js'], ['mapView', 'measureView', 'pending', 'frameAnimated', 'lastFrame', 'frameWhy', 'noteFrame', 'STEP_MOST', 'noteStep', 'takeSteps', 'animate'], {
     canvas, devicePixelRatio: 1.25, performance, UI_FPS: 30, fpsPref: 'max', INPUT_SMOOTH: 0.25, inputAt: -1, stepMapChange: () => false, requestAnimationFrame: () => {}, render: () => { frames++; },
     state: { cx: 0, cz: 0, scale: 1, layer: 'surface', live: null, shown: null, facing: null }, toRelease: [],
   });
