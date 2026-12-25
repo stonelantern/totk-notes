@@ -38,12 +38,12 @@ _EFFECT_TEX, _EFFECT_LOCK = {}, threading.Lock()
 #  - the map's: the map-opening effect's fibre pattern's alpha (Sd_CmnTexWallBoxPartsFiberB_00^s) and noise (Abstract04^w),
 #    and the dungeon map's background (PaLargeDungeonMap_00 P_BG_00): the fibre pattern itself (CmnTexWallBoxPartsFiberB_00^r,
 #    one channel) and the cloud (Cloud512_01^o, sRGB);
-#  - the voice memories' sensor: the Shrine Sensor of the HUD (EnvironmentInfo_00), its icon's parts, disc and wave;
+#  - the voice memories' sensor: the Shrine Sensor of the HUD (EnvironmentInfo_00), its icon and the icon's three arcs;
 #  - their subtitles: the voice heard in the temples (MessageDungeon_00), its backing, its light's cloud, and the 14
 #    ancient letters behind it with their glow.
 EFFECT_GROUPS = (
     ('Sd_CmnTexWallBoxPartsFiberB_00~s', 'Abstract04~w', 'CmnTexWallBoxPartsFiberB_00~r', 'Cloud512_01~o'),
-    ('G_Beam~s', 'Nt_Circle64_00~s', *(f'SeekSensor_{k:02}~s' for k in range(5))),
+    tuple(f'SeekSensor_{k:02}~s' for k in range(4)),
     ('MessageSh_00~s', 'Kumo64_00~r', *(f'Ancient2_{k:02}{glow}~s' for k in range(14) for glow in ('', '_Sh'))),
 )
 

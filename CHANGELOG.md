@@ -9,8 +9,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   (the sky) or Master Kohga (the Depths) has something to tell, in the book's new Voice Memories page. Turn the sensor on
   there: with the game running it chimes once every 2.5 seconds when a memory is in reach and twice when it is near, each
   time with a green ring round Link on the map, and a memory is found within 15 meters of its place, as in the official
-  app; running past one counts too. A found memory is told at once, stays on the map and plays again whenever you like,
-  for all your saves. Finding them works without any sound.
+  app; running past one counts too. A found memory is told at once, with the same ring round its icon on the map, stays
+  there and plays again whenever you like, for all your saves. Finding them works without any sound.
   - The sounds and the words are Nintendo's and are not in the app: add your own recording. One video of the official app's
     screen is enough, with all of the memories or with those you have. The app knows each memory by its sound, cuts it out as
     it is, reads its words off the picture and checks them letter by letter; where something is not right, it shows the

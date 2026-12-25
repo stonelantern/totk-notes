@@ -895,14 +895,14 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .vsensor .sw { padding: 0; gap: 7px; }
 .vmvol { display: flex; align-items: center; gap: 7px; }
 .vmvol input { width: 84px; accent-color: #d9b75a; }
-.vmreset { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.vmreset { color: var(--muted); font-size: 11px; margin-top: 11px; }
 .vmreset a, .cfact a { color: var(--gold); cursor: pointer; }
 .vmplayer:not(:empty) { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; gap: 0 18px; align-items: center; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
 .vmplayer .vp { margin: 0; min-width: 0; }
 
-/* The game's own sensor (HUD layout EnvironmentInfo_00: a disc of 63, the icon's parts of 48, the wave up to 99 on it), in its
-   gold. The arcs light one after another as in PaAppMapSensor_00's Loop, 60 frames; more of them while a memory is near. The
-   wave is in the green of the pulse on the map (voice.js VOICE_GREEN, written out in sRGB). */
+/* The game's own sensor (HUD layout EnvironmentInfo_00: a disc of 63, the icon's parts of 48), in its gold. The arcs light one after
+   another as in PaAppMapSensor_00's Loop, 60 frames; more of them while a memory is near. From behind it opens the ring of the pulse
+   on the map (voice.js voiceWaves), 62 across at its widest on this canvas: the room round the icon is made for it. */
 .vsens { position: relative; width: 42px; height: 42px; flex: none; display: inline-block; }
 .vsens i { position: absolute; }
 .vsens .vb { inset: 0; border-radius: 50%; background: rgba(0, 0, 0, .78); }
@@ -916,7 +916,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 [data-s="1"] .a2, [data-s="2"] .a2, .vbhead .a2 { animation: vsArc 2s linear .2s infinite; }
 [data-s="2"] .a3, .vbhead .a3 { animation: vsArc 2s linear .4s infinite; }
 @keyframes vsArc { 0%, 3.3% { opacity: .13; } 16.7% { opacity: 1; } 76.7%, 100% { opacity: .13; } }
-.vsens .vw { inset: -32%; background: rgb(69, 214, 145); opacity: 0; -webkit-mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; mask: url("/api/effecttex?name=G_Beam~s") center / 100% 100% no-repeat; }
+.vsens canvas { position: absolute; left: 50%; top: 50%; width: 88px; height: 88px; margin: -44px; pointer-events: none; }
 
 /* The player: back to the start, play, the sound's shape as its time line, and the line said now (or, on the page, all of them). */
 .vp { --p: 0; margin-top: 8px; }
@@ -964,11 +964,11 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 body:not(.compact) #voicebar.found .vbx { right: 17px; top: 14px; padding: 1px 6px 3px; border-radius: 5px; background: rgba(14, 17, 15, .8); }
 #voicebar .vbx:hover { color: var(--text); }
 #voicebar .vbwho { padding-right: 18px; }
-.vbhead { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; font-size: 16px; color: var(--glow); }
+.vbhead { display: flex; align-items: center; gap: 14px; margin: 3px 0 12px; font-size: 16px; color: var(--glow); }
 .vbpic { position: relative; max-width: 100%; margin: 0 0 10px; border-radius: 6px; border: 1px solid var(--line); }
-/* (where in it the memory is) */
-.vbpic::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -9px; border: 3px solid var(--glow); border-radius: 50%;
-  box-shadow: 0 0 0 1.5px rgba(20, 14, 0, .75), inset 0 0 0 1.5px rgba(20, 14, 0, .75), 0 0 9px 3px rgba(255, 228, 138, .5); }
+.vbhead b { position: relative; }           /* (over the ring's glow) */
+/* (its icon where it is: in the middle of the picture as voiceBar has it made) */
+.vbpic img { position: absolute; left: 195px; top: 58px; width: 36px; height: 36px; margin: -18px; }
 .vbacts { display: flex; align-items: center; gap: 8px; margin-top: 9px; color: var(--muted); font-size: 12px; }
 .vbacts:empty { display: none; }
 .vbacts button { font: inherit; color: var(--text); background: rgba(233, 207, 122, .12); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
@@ -982,6 +982,7 @@ body:has(#voicebar:not([hidden])) #korokhint { bottom: auto; top: 104px; }
 #voicestack { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #voicestack #voicebar { position: relative; left: auto; bottom: auto; width: auto; transform: none; padding: 7px 10px 8px; pointer-events: auto; animation-name: vbInCompact; }
 @keyframes vbInCompact { from { opacity: 0; transform: translateY(10px); } }
+#voicestack .vbhead { margin: 5px 2px 11px; }
 #voicestack .vp { margin-top: 5px; }
 #voicestack .vpline { display: none; }
 #voicestack .vface { width: 32px; height: 32px; }

@@ -4,7 +4,8 @@
 // wherever he goes, and none where his arrow is not (a temple he is not in, a fast travel). Then the same drawn on a real graphics
 // card (gpukit.js; without one this part is not checked, and it says so): on each of the map's grounds it is green, and cannot be
 // taken for the white ring of an icon clicked nor for the gold one of a pinned icon, and its glow fades to nothing before its
-// picture ends.
+// picture ends. And the one round the sensor's icon on a page (voiceRingPicture), which no graphics card draws, is the map's own to
+// the eye, pixel for pixel, and has its whole width on its canvas.
 //
 //   node spike/test_voicepulse.js        (spike/run_tests.py runs it with the others; with `show` it prints what was measured)
 'use strict';
@@ -38,9 +39,9 @@ const SIDE = 114;                     // (the beam's picture, in its pixels, as 
 function inThePage() {
   const made = [], images = new Map([['beam~s', { img: { width: SIDE, height: SIDE }, ok: false }]]), drawn = [], before = JSON.stringify(CLICK);
   const canvas = () => { const c = { at: [], getContext: () => ({ set filter(v) { c.filter = v; }, drawImage: (...a) => c.at.push([c.filter, ...a.slice(1)]) }) }; made.push(c); return c; };
-  const P = loadParts(['images.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'WARP_KINDS', 'VOICE_BEAT', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoicePulse'], {
+  const P = loadParts(['images.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'WARP_KINDS', 'VOICE_BEAT', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoiceRing', 'drawVoicePulse'], {
     PARTS: null, images, icon: (name) => { const im = images.get(name); return im && im.ok ? im.img : null; }, document: { createElement: canvas }, voice: { pulses: [] }, drawVoiceTold() {}, frameAnimated: false, gone: false, linkWarpLook: () => (P.gone ? null : { scale: 1, alpha: 1 }),
-    state: { live: [100, 200, 300], shown: { x: 110, z: 310 }, layer: 'surface', dungeon: null, linkDungeon: null }, toScreen: (x, z) => [x * 2, z * 2], PLAYER: { scale: 2.1 }, arrow: 2.1, playerScale: () => P.arrow, iconScale: () => 0.8,
+    state: { live: [100, 200, 300], shown: { x: 110, z: 310 }, layer: 'surface', dungeon: null, linkDungeon: null }, toScreen: (x, z) => [x * 2, z * 2], PLAYER: { scale: 2.1 }, arrow: 2.1, playerScale: () => P.arrow, iconScale: () => 0.8, mapView: { w: 900, h: 700 },
     drawPart: (name, x, y, px, opts) => drawn.push({ name, x, y, px, opts }) });
   const at = (now) => { drawn.length = 0; P.frameAnimated = false; P.drawVoicePulse(now); return drawn.map((d) => d.opts.frames.DecideEffect); };
 
@@ -92,11 +93,12 @@ function inThePage() {
   place();
   check('as large as the ring of an icon clicked, and smaller where his arrow is', near(usual, P.WARP_KINDS.decide.px(), 1e-9) && near(drawn[0].px, usual / 2, 1e-9), [usual, drawn[0].px]);
   check('all of it over before the next beat', 0.3 + 31 / 30 < P.VOICE_BEAT);
-
-  // The wave round the sensor's icon on the book's page (style.css) is in the ring's green, written out in sRGB.
-  const css = fs.readFileSync(path.join(__dirname, '..', 'app', 'web', 'style.css'), 'utf8'), wave = /\.vsens \.vw \{[^}]*background: rgb\((\d+), (\d+), (\d+)\)/.exec(css);
-  const srgb = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
-  check('the book\'s page: the wave round the sensor in the same green', wave && ICON.every((v, k) => near(+wave[k + 1], srgb(v / 255), 1)), wave && wave.slice(1));
+  // Where he is off the map in view the map is left still, as nothing of the ring is on it: 1.5 times the game's 91.8 across at its widest,
+  // and as much larger as its glow's picture is (138 of 114), so 83.3 x 0.8 = 66.7 from its middle.
+  const seenAt = (sx, sy) => { drawn.length = 0; P.state.shown = { x: sx / 2, z: sy / 2 }; P.voice.pulses = [9]; P.frameAnimated = false; P.drawVoicePulse(9.2); return [drawn.length, P.frameAnimated, P.voice.pulses.length].join(); };
+  P.arrow = 2.1;
+  const spots = [[450, 350], [-66, 350], [-68, 350], [450, -66], [450, -68], [966, 350], [968, 350], [450, 766], [450, 768]].map(([x, y]) => seenAt(x, y));
+  check('... with him off the map in view: it goes on, but nothing is drawn, and the map is not drawn for it', spots.join(' ') === '1,true,1 1,true,1 0,false,1 1,true,1 0,false,1 1,true,1 0,false,1 1,true,1 0,false,1', spots);
 }
 
 // ---- drawn
@@ -104,9 +106,10 @@ function inThePage() {
 const code = [
   fs.readFileSync(path.join(__dirname, '..', 'app', 'web', 'gl.js'), 'utf8'),
   `var W = 200, H = 200, PARTS = { PaMapIconBtnTemplate_00: ${JSON.stringify(CLICK)} }, images = new Map(), icon = (name) => { const im = images.get(name); return im && im.ok ? im.img : null; };
-   var state = { live: [0, 0, 0], shown: { x: 0, z: 0 }, layer: 'surface', dungeon: null, linkDungeon: null }, voice = { pulses: [] }, frameAnimated = false, drawVoiceTold = () => {}, linkWarpLook = () => ({ scale: 1, alpha: 1 }), toScreen = () => [W / 2, H / 2];
-   var PLAYER = { scale: 2.1 }, playerScale = () => 2.1, iconScale = () => 1, drawPart = (...a) => drawPartGL(...a);`,
-  cutParts(['images.js', 'mapgl.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'partLooks', 'partLookCount', 'partLayers', 'turnOf', 'drawPartGL', 'WARP_KINDS', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoicePulse']),
+   var state = { live: [0, 0, 0], shown: { x: 0, z: 0 }, layer: 'surface', dungeon: null, linkDungeon: null }, voice = { pulses: [] }, frameAnimated = false, drawVoiceTold = () => {}, linkWarpLook = () => ({ scale: 1, alpha: 1 }), toScreen = () => [W / 2, H / 2], mapView = { w: W, h: H };
+   var PLAYER = { scale: 2.1 }, playerScale = () => 2.1, iconScale = () => 1, drawPart = (...a) => drawPartGL(...a);
+   var LINEAR = Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)), toSRGB = (l) => { const v = Math.min(1, Math.max(0, l)); return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)); };`,
+  cutParts(['images.js', 'mapgl.js', 'travel.js', 'voice.js'], ['UI_FPS', 'curveAt', 'layerLook', 'partLooks', 'partLookCount', 'partLayers', 'turnOf', 'drawPartGL', 'WARP_KINDS', 'VOICE_GREEN', 'VOICE_BLUR', 'VOICE_FAINT', 'voicePulsePart', 'drawVoiceRing', 'drawVoicePulse', 'VOICE_GROUND', 'voiceBeams', 'voiceBeam', 'voiceBeamAt', 'voiceRingPicture']),
 ].join('\n');
 
 // Runs in the page. `real`: the game's own beam, where this computer has it (a data: address).
@@ -156,12 +159,42 @@ async function inPage(real) {
   out.light = +(Math.max(...only(soft, 9)) / PARTS.VoicePulse.states.DecideEffect[9].P_Glow.alpha_mul).toFixed(3);
   const dashes = only(ring, 17), halo = only(soft, 17), gaps = halo.filter((_, a) => dashes[a] < 0.02), full = halo.filter((_, a) => dashes[a] > 0.3);
   out.broken = [gaps.length, full.length, +(mean(gaps) / mean(full)).toFixed(2)];
+  // The ring of a page: laid on that page's ground by the browser, against the map's own on the same ground (once with the made-up beam, once
+  // with the game's). How far any pixel is off, and all of them on the whole where either has a ring; how much there is of it; and its border.
+  const N = 160;
+  const compare = (which, GROUND = VOICE_GROUND['.vbhead']) => {
+    const at = [N / 2, N / 2], big = layerLook(PARTS.VoicePulse, PARTS.VoicePulse.layers[0], { frames: { DecideEffect: 30, Select: 1 } }, 0).w, px = N / big, rows = [];
+    for (const fs of which) {
+      const map = frame(GROUND, () => { voice.pulses = []; for (const f of fs) drawPartGL('VoicePulse', MID, MID, px, { frames: { DecideEffect: f, Select: 1 }, time: 0 }); });
+      const im = voiceRingPicture(N, fs, GROUND), one = document.createElement('canvas'), page = document.createElement('canvas');
+      one.width = one.height = page.width = page.height = N;
+      one.getContext('2d').putImageData(im, 0, 0);
+      const c = page.getContext('2d', { willReadFrequently: true });
+      c.fillStyle = `rgb(${GROUND})`; c.fillRect(0, 0, N, N); c.drawImage(one, 0, 0);
+      const d = c.getImageData(0, 0, N, N).data;
+      let most = 0, all = 0, n = 0, border = 0;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const a = map(MID - at[0] + x, MID - at[1] + y), b = [0, 1, 2].map((k) => d[4 * (y * N + x) + k]), far = Math.max(...a.map((v, k) => Math.abs(v - b[k])));
+        most = Math.max(most, far);
+        if (Math.max(...a.map((v, k) => Math.abs(v - GROUND[k])), ...b.map((v, k) => Math.abs(v - GROUND[k]))) > 12) { all += far; n++; }
+        if (!x || !y || x === N - 1 || y === N - 1) border = Math.max(border, im.data[4 * (y * N + x) + 3]);
+      }
+      rows.push([fs.join('+'), most, +(all / n).toFixed(2), n, border]);
+    }
+    return rows;
+  };
+  const STEPS = [[7], [9], [13], [17], [21], [15, 6], [23, 14]];
+  out.page = compare(STEPS);
+  out.foot = compare(STEPS, VOICE_GROUND['.vsensor']);
   // The same on the game's own picture, whose blurred beam's brightest point is the one number in the code measured on it.
   if (real) {
     const im = new Image(); im.src = real; await im.decode();
     const c = document.createElement('canvas'), n = c.width = c.height = im.width + 24, g = c.getContext('2d'); g.filter = 'blur(3px)'; g.drawImage(im, 12, 12);
     const d = g.getImageData(0, 0, n, n).data; let top = 0; for (let i = 3; i < d.length; i += 4) top = Math.max(top, d[i]);
     out.real = [im.width, +(top / 255 * soft.alpha).toFixed(3)];
+    images.set('beam~s', { ok: true, img: im });
+    delete PARTS.VoicePulse; partLooks.clear(); GLR.release && GLR.release(im); voiceBeams.clear(); voicePulsePart();
+    out.pageReal = [VOICE_GROUND['.vbhead'], VOICE_GROUND['.vsensor']].map((ground) => compare(STEPS, ground));
   }
   out.error = gl.getError();
   return out;
@@ -183,5 +216,10 @@ async function inPage(real) {
   check('... and less of it where the ring has broken up', r.broken[0] >= 10 && r.broken[1] >= 60 && r.broken[2] < 0.8, r.broken);
   if (r.real) check('... and as faint on the game\'s own picture of the ring', r.real[0] === SIDE && near(r.real[1], ICON_LIGHT, 0.003), r.real);
   else console.log('SKIP  the glow of the game\'s own picture (no cache/icons on this computer)');
+  // (drawn smaller than its picture, at frames 6 to 9, a graphics card reads it from a smaller copy of the picture, and the page's own does not)
+  const alike = (rows) => rows.length === 7 && rows.every(([frames, most, mean, n, border]) => n > 2500 && mean <= 2 && border === 0 && (/\b[6-9]\b/.test(frames) || most <= 4));
+  check('the ring round the sensor\'s icon on the sheet: the map\'s own on that ground, and none of it cut off', alike(r.page), r.page);
+  check('... on the book\'s page', alike(r.foot), r.foot);
+  if (r.real) check('... with the game\'s own picture too, on either', r.pageReal.every(alike), r.pageReal);
   done();
 })();

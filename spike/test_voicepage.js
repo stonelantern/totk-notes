@@ -2,7 +2,8 @@
 // nowhere with "Show undiscovered" off (not on the map, in Quick search, in Find, in the book or on the import page: no title
 // gives it away), all of them with it on; one found is on the map and can be played either way, also with Hide completed on.
 // And their markers and done flags, which go after the importer's in the same order; the news of one found; the picture of
-// its place cut from the map's tiles; what the sensor says; and which of the two windows is to sound.
+// its place cut from the map's tiles; what the sensor says; and which of the two windows is to sound. And the ring of the memory that
+// has the word: when it opens, where on the map, and on the canvas behind the sensor's icon.
 //
 //   node spike/test_voicepage.js        (spike/run_tests.py runs it with the others)
 'use strict';
@@ -122,23 +123,27 @@ async function around() {
   // Inside a temple: on that one's map, on its floor (dungeon.js reads both off the marker).
   const inside = pc.open({ dungeonAt: (p) => (p[0] === 0 && p[1] > 0 ? { key: 'LargeDungeonWind', floor: 3 } : null) })('voiceMarkers()');
   check('one inside a temple says which and on what floor, another nothing', inside.filter((m) => 'dungeon' in m || 'floor' in m).map((m) => [m.vid, m.dungeon, m.floor].join()).join(' ') === 'rauru-1,LargeDungeonWind,3', inside);
-  // The gold ring round the icon of the one in the player: on the map that has the icon, the temple's too.
-  const rings = [], g = pc.open({ dungeonAt: (p) => (p[0] === 0 && p[1] > 0 ? { key: 'LargeDungeonWind', floor: 3 } : null), dungeonShows: (m) => m.dungeon === g('state').dungeon.key && m.floor === g('state').dungeon.floor,
-    GLR: { picture: (c, x, y, sx, sy) => rings.push([x + sx / 2, y + sy / 2].join()), pictureTexture: (c) => c }, toScreen: (x, z) => [x, z], iconScale: () => 1, TYPES: { voice: { size: 38 } } });
+  // The ring round the icon of the one that has the word: on the map that has the icon, the temple's too.
+  const drawn = [], g = pc.open({ dungeonAt: (p) => (p[0] === 0 && p[1] > 0 ? { key: 'LargeDungeonWind', floor: 3 } : null), dungeonShows: (m) => m.dungeon === g('state').dungeon.key && m.floor === g('state').dungeon.floor,
+    toScreen: (x, z) => [2 * x, z], iconScale: () => 0.8 });
   g('voiceMarkers()');
-  g('voiceRingTexture = () => "ring"');
-  const ring = (id, layer, dungeon = null, more = {}) => {
-    rings.length = 0;
+  Object.assign(g('globalThis'), { drawn, going: true });
+  g('drawVoiceRing = (x, y, px, times, now) => { drawn.push([x, y, px, times.join("+"), now].join()); return going; }');
+  const ring = (id, layer, dungeon = null) => {
+    drawn.length = 0;
     Object.assign(g('state'), { layer, dungeon });
-    g('globalThis').rec = id && { id, on: true, ...more };
-    g('vnow = rec');
-    g('drawVoiceTold')();
-    return rings.join(' ');
+    Object.assign(g('vring'), { of: id, at: 7 });
+    g('drawVoiceTold')(7.5);
+    return drawn.join(' ');
   };
   const floor = (n) => ({ key: 'LargeDungeonWind', floor: n });
-  const got = [ring(null, 'surface'), ring('zelda-1', 'surface'), ring('zelda-1', 'surface', null, { on: false }), ring('zelda-1', 'surface', null, { on: false, done: true }), ring('zelda-1', 'sky'), ring('zelda-1', 'surface', floor(3)),
-               ring('rauru-1', 'sky'), ring('rauru-1', 'sky', floor(3)), ring('rauru-1', 'sky', floor(2))];
-  check('the ring of the one being told: round its icon where the map has it, on its floor in a temple, until it is told', JSON.stringify(got) === JSON.stringify(['', '100,0', '100,0', '', '', '', '0,0', '0,0', '']), got);
+  const got = [ring(null, 'surface'), ring('zelda-1', 'surface'), ring('zelda-1', 'sky'), ring('zelda-1', 'surface', floor(3)), ring('rauru-1', 'sky'), ring('rauru-1', 'sky', floor(3)), ring('rauru-1', 'sky', floor(2))];
+  check('the ring of a memory: round its icon, as large as one clicked has it, where the map has the icon, on its floor in a temple', JSON.stringify(got) === JSON.stringify(['', '200,0,0.8,7,7.5', '', '', '0,0,0.8,7,7.5', '0,0,0.8,7,7.5', '']), got);
+  const goes = g('vring').of;
+  ring('zelda-1', 'surface');
+  g('globalThis').going = false;
+  g('drawVoiceTold')(8.1);
+  check('... and forgotten once it is over', goes === 'rauru-1' && g('vring').of === null, [goes, g('vring')]);
   const main = fs.readFileSync(path.join(__dirname, '..', 'app', 'web', 'main.js'), 'utf8');
   check('... for which main() takes the temples\' maps first', main.indexOf('setDungeons(state.dungeonList)') > 0 && main.indexOf('setDungeons(state.dungeonList)') < main.indexOf('concat(voiceMarkers())'));
 
@@ -188,22 +193,134 @@ function newInTheLegend() {
   check('... switched by the player since: as they have it', after({ ...preset('none'), voice: true })[0] === true && after({ ...preset('all'), voice: false })[0] === false);
 }
 
-// The picture of a place: the map's own tiles, laid so that the place is in the middle of it, and nothing of it bare.
+// The ring opens at once for the memory that has the word and with every beat of 2.5 s after it, in both windows: from its sheet on
+// until it is told, not while it is paused.
+async function rings() {
+  const pc = desk({ memories: made().map((m) => ({ ...m, found: 0, sound: m.sound || +(m.who === 'Rauru') })), sounds: { 'zelda-1': { length: 10, about: { long: 10 } }, 'zelda-2': { length: 6, about: { long: 6 } }, 'rauru-1': { length: 6, about: { long: 6 } } } });
+  const windows = [pc.open(), pc.open({ compact: true })], began = windows.map(() => []);
+  windows.forEach((w, k) => { w('globalThis').began = (...a) => began[k].push(a); w('voiceWaves = (where, times) => { if (where === ".vbhead") began(vring.of, times[0] * 1000); }'); });
+  await pc.run(500);
+  // (what opened since the last time asked, in both windows: whose, and how many seconds after the first one; that one within a tenth
+  // of what set it off, the time a live reading takes to bring the news)
+  let t0 = pc.t;
+  const since = () => {
+    const out = began.map((list) => { const all = list.splice(0), from = all.length ? all[0][1] : 0; return (all.length && !near(from, t0 + 50, 60) ? `(${from - t0} ms late) ` : '') + all.map(([id, t]) => `${id} ${((t - from) / 1000).toFixed(1)}`).join(', '); });
+    t0 = pc.t;
+    return out[0] === out[1] ? out[0] : out.join(' | ');
+  };
+  const find = (...ids) => pc.news(() => { for (const m of pc.memories) if (ids.includes(m.id)) m.found = 5; });
+  find('zelda-2');
+  await pc.run(30000);
+  let seen = since();
+  check('found: a ring as its sheet opens, then every 2.5 s until it is told (3.5 s of the sheet and its 6)', seen === 'zelda-2 0.0, zelda-2 2.5, zelda-2 5.0, zelda-2 7.5', seen);
+  find('zelda-3');
+  await pc.run(30000);
+  seen = since();
+  check('found without a sound: while its sheet says so', seen === 'zelda-3 0.0, zelda-3 2.5', seen);
+  windows[0]('voicePress')('zelda-1');
+  await pc.run(4000);
+  windows[1]('voicePress')('zelda-1');
+  await pc.run(6000);
+  seen = since();
+  check('played with its button, then paused: at once, and no more from then on', seen === 'zelda-1 0.0, zelda-1 2.5', seen);
+  windows[0]('voicePress')('zelda-1');
+  await pc.run(3000);
+  windows[1]('voicePress')('zelda-2');
+  await pc.run(1000);
+  seen = since();
+  check('... played on: at once again; another one: round that one at once', seen === 'zelda-1 0.0, zelda-1 2.5, zelda-2 3.0', seen);
+  windows[0]('voiceClose')();
+  await pc.run(10000);
+  check('closed: none', since() === '');
+  const again = async (...ids) => { pc.news(() => pc.memories.forEach((m) => { m.found = 0; })); await pc.run(500); since(); find(...ids); };
+  await again('zelda-2');
+  await pc.run(1500);
+  windows[1]('voicePress')('zelda-1');
+  await pc.run(30000);
+  seen = since();
+  check('another one started while a sheet is up: the sheet\'s has it to its end, then that one, at once', seen === 'zelda-2 0.0, zelda-2 2.5, zelda-1 3.5, zelda-1 6.0, zelda-1 8.5, zelda-1 11.0', seen);
+  await again('zelda-3', 'rauru-1');
+  await pc.run(40000);
+  seen = since();
+  check('two found at once, the first without a sound: the second one\'s ring opens with its sheet, 6.5 s later', seen === 'zelda-3 0.0, zelda-3 2.5, rauru-1 6.5, rauru-1 9.0, rauru-1 11.5, rauru-1 14.0', seen);
+  for (const w of windows) w('voicePrefs').auto = false;
+  await again('zelda-2');
+  await pc.run(4500);
+  windows[0]('voicePress')('zelda-2');
+  await pc.run(30000);
+  seen = since();
+  check('not told by itself (a switch of the player\'s): none after the sheet, and at once with the play button', /^zelda-2 0\.0, zelda-2 2\.5, zelda-2 4\.[45], zelda-2 (6\.9|7\.0), zelda-2 9\.[45]$/.test(seen), seen);
+
+  // The canvas behind the sensor's icon: the ring's frames one after another, as wide as the screen's pixels have it, then nothing.
+  const canvas = (more = {}) => ({ clientWidth: 88, width: 300, height: 150, isConnected: true, put: [], getContext() { return { putImageData: (im) => this.put.push(im) }; }, ...more });
+  let list = [canvas()];
+  const w = pc.open({ devicePixelRatio: 1.5, document: { querySelector: () => null, querySelectorAll: (q) => (q === '.vsensor .vsens canvas' ? list : []), addEventListener() {}, createElement: () => ({}), visibilityState: 'visible' } });
+  w('voiceRingPicture = (n, frames, ground) => { ground_ = String(ground); return `${n}: ${frames.join("+")}`; }');
+  w('voicePulsePart = () => ready');
+  w('globalThis').ready = true;
+  const wave = async (times, ms) => { w('voiceWaves')('.vsensor', times); await pc.run(ms); return list[0].put.join(', '); };
+  const frames = (from, to, more = () => '') => Array.from({ length: to - from + 1 }, (_, k) => `132: ${from + k}${more(from + k)}`).join(', '), sec = () => pc.t / 1000;
+  let put = await wave([sec()], 3000);
+  check('on a page: each of the ring\'s frames once, in the screen\'s own pixels, and at the end an empty picture', put === `${frames(0, 30)}, 132: ` && list[0].width === 132 && list[0].height === 132, [put, list[0].width]);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'app', 'web', 'style.css'), 'utf8'), rgb = (re) => (re.exec(css) || []).slice(1, 4).join();
+  const foot = rgb(/\.vmfoot \{[^}]*background: rgba\((\d+), (\d+), (\d+), \.97\)/), sheet = rgb(/--glass-hi: rgba\((\d+), (\d+), (\d+), \.9\)/);
+  check('... on the ground it stands on: the foot of the page, and the sheet', w('ground_') === foot && String(w('VOICE_GROUND')['.vbhead']) === sheet && /#voicebar \{[^}]*background: var\(--glass-hi\)/.test(css) && foot !== sheet, [w('ground_'), foot, sheet]);
+  list = [canvas()];
+  put = await wave([sec(), sec() + 0.3], 3000);
+  // (0.3 s are nine frames; where the clock stands on the edge of one, its sums may take the second ring for a frame younger)
+  const both = put.split(', ').map((s) => s.slice(5).split('+').filter(Boolean).map(Number)), many = both.map((f) => f.length).join('');
+  check('... two of them 0.3 s apart, no picture twice', /^1{9,10}2{21,25}1{8,9}0$/.test(many) && both.every((f) => f.length < 2 || f[0] - f[1] === 9 || f[0] - f[1] === 10) && new Set(both.map(String)).size === both.length
+    && both[0][0] === 0 && both.at(-2)[0] === 30, put);
+  list = [canvas()];
+  await wave([sec()], 400);
+  const cut = list[0].put.length;
+  put = await wave([sec()], 3000);
+  check('... a later one begun meanwhile: that one alone from then on', cut >= 12 && cut <= 13 && put.endsWith(`${frames(0, 30)}, 132: `) && list[0].put.length === cut + 32, [cut, put]);
+  list = [canvas()];
+  await wave([sec()], 400);
+  list[0].isConnected = false;
+  await pc.run(3000);
+  check('... the sheet gone: no more of it', list[0].put.length <= 13, list[0].put.length);
+  list = [canvas({ clientWidth: 0 })];
+  check('... not shown: nothing drawn', await wave([sec()], 3000) === '' && list[0].width === 300);
+  list = [canvas()];
+  w('globalThis').ready = false;
+  w('voiceWaves')('.vsensor', [sec()]);
+  await pc.run(210);
+  w('globalThis').ready = true;
+  await pc.run(3000);
+  check('... the ring\'s picture slow to come: from then on', list[0].put.join(', ') === `${frames(+list[0].put[0].split(' ')[1], 30)}, 132: ` && /^132: [67]$/.test(list[0].put[0]), list[0].put);
+  // Minimised, the window gets no frames at all, for hours perhaps, while the sensor beats on.
+  const waiting = new Map(), h = pc.open({ requestAnimationFrame: (fn) => (waiting.set(waiting.size + 1, fn), waiting.size), cancelAnimationFrame: (id) => waiting.delete(id),
+    document: { querySelector: () => null, querySelectorAll: (q) => (q === '.vsensor .vsens canvas' ? list : []), addEventListener() {}, createElement: () => ({}), visibilityState: 'hidden' } });
+  h('voiceRingPicture = () => ""');
+  h('voicePulsePart = () => true');
+  list = [canvas()];
+  for (let k = 0; k < 6; k++) { h('voiceWaves')('.vsensor', [sec()]); await pc.run(2500); }
+  check('... the window minimised: one step waits for it to be shown, not one of every beat', waiting.size === 1, waiting.size);
+}
+
+// The picture of a place: the map's own tiles, laid so that the place is in the middle of it, and nothing of it bare. Several of them
+// stand once more behind, a pixel larger on each side: where two meet inside a pixel of a scaled screen, a thin dark line showed.
 function picture() {
   const w = desk({ memories: made(), feed: 0 }).open({ variant: (layer, cr) => `${layer} ${cr}&` });
-  let bad = null, n = 0;
+  let bad = null, n = 0, several = 0;
   for (const [x, z] of [[0, 0], [-194, -748], [3999.5, 2000], [-5000, -3999], [1000, 1000], [4711, -1234]]) {
     for (const [wide, high, level] of [[96, 54, 2], [390, 116, 1], [300, 300, 0]]) {
       const css = w('voiceMapCss')({ pos: [x, 0, z], layer: 'surface' }, wide, high, level), side = C.SECTION * C.LEVELS[level];
-      const tiles = [...css.matchAll(/url\('\/tiles\/surface\/(\d)\/(\d\d)-(\d\d)\.png\?v=([^']*)'\) (-?\d+)px (-?\d+)px \/ ([\d.]+)px ([\d.]+)px no-repeat/g)];
-      const cover = (px, py) => tiles.some((t) => px >= +t[5] - 1 && px <= +t[5] + side + 1 && py >= +t[6] - 1 && py <= +t[6] + side + 1);
-      const right = tiles.every((t) => +t[1] === level && near(+t[5], (+t[2] * C.SECTION + C.X0 - x) * C.LEVELS[level] + wide / 2, 0.51) && near(+t[6], (+t[3] * C.SECTION + C.Z0 - z) * C.LEVELS[level] + high / 2, 0.51)
-        && t[4] === encodeURIComponent(`surface ${t[2]}-${t[3]}&`) && +t[7] === side);
+      const all = [...css.matchAll(/url\('\/tiles\/surface\/(\d)\/(\d\d)-(\d\d)\.png\?v=([^']*)'\) (-?\d+)px (-?\d+)px \/ ([\d.]+)px ([\d.]+)px no-repeat/g)]
+        .map((t) => ({ url: `${t[1]} ${t[2]}-${t[3]} ${t[4]}`, level: +t[1], col: +t[2], row: +t[3], v: t[4], x: +t[5], y: +t[6], w: +t[7], h: +t[8] }));
+      const tiles = all.slice(0, Math.ceil(all.length / 2)), behind = all.slice(tiles.length);
+      const cover = (px, py) => tiles.some((t) => px >= t.x - 1 && px <= t.x + side + 1 && py >= t.y - 1 && py <= t.y + side + 1);
+      const right = tiles.every((t) => t.level === level && near(t.x, (t.col * C.SECTION + C.X0 - x) * C.LEVELS[level] + wide / 2, 0.51) && near(t.y, (t.row * C.SECTION + C.Z0 - z) * C.LEVELS[level] + high / 2, 0.51)
+        && t.v === encodeURIComponent(`surface ${t.col.toString().padStart(2, '0')}-${t.row.toString().padStart(2, '0')}&`) && t.w === side && t.h === side);
+      const again = tiles.length === 1 ? !behind.length : behind.length === tiles.length && tiles.every((t, k) => { const o = behind[k]; return o.url === t.url && o.x === t.x - 1 && o.y === t.y - 1 && o.w === side + 2 && o.h === side + 2; });
       n++;
-      if (!tiles.length || !right || ![[0, 0], [wide, 0], [0, high], [wide, high], [wide / 2, high / 2]].every(([a, b]) => cover(a, b)) || !css.startsWith(`width:${wide}px;height:${high}px;background:`)) bad = bad || [x, z, wide, high, level, css];
+      several += tiles.length > 1;
+      if (!tiles.length || !right || !again || css.split('url(').length !== all.length + 1 || ![[0, 0], [wide, 0], [0, high], [wide, high], [wide / 2, high / 2]].every(([a, b]) => cover(a, b)) || !css.startsWith(`width:${wide}px;height:${high}px;background:`)) bad = bad || [x, z, wide, high, level, css];
     }
   }
-  check(`a place's picture, ${n} of them: the place in the middle, all of it covered, in this save's state`, !bad, bad);
+  check(`a place's picture, ${n} of them: the place in the middle, all of it covered, in this save's state; ${several} of several tiles, each with a larger one behind it`, !bad && several > 5 && several < n, bad || [several, n]);
   const edge = w('voiceMapCss')({ pos: [-5999, 0, -4999], layer: 'surface' }, 390, 116, 1);
   check('... at the map\'s corner: no tile there is none of', !/\/(-\d|1[2-9]-|\d\d-1\d)/.test(edge) && edge.includes('/tiles/surface/1/00-00.png'), edge);
 }
@@ -236,6 +353,6 @@ async function whoSounds() {
 (async () => {
   picture();
   newInTheLegend();
-  for (const part of [onTheMap, inTheBook, around, whoSounds]) await part();
+  for (const part of [onTheMap, inTheBook, around, rings, whoSounds]) await part();
   done();
 })();

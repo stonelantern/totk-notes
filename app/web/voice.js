@@ -163,16 +163,20 @@ function voiceIconUrl(who) {
 // The game's map round a memory as a CSS background, w x h pixels: where the official app shows a photo of the place, which
 // is Nintendo's. From the map's own tiles of one zoom level (core.js LEVELS), in the state this save gives them.
 function voiceMapCss(v, w, h, level) {
-  const side = SECTION * LEVELS[level], out = [];
+  const side = SECTION * LEVELS[level], tiles = [];
   const left = (v.pos[0] - X0) * LEVELS[level] - w / 2, top = (v.pos[2] - Z0) * LEVELS[level] - h / 2;
   for (let row = Math.floor(top / side); row * side < top + h; row++) {
     for (let col = Math.floor(left / side); col * side < left + w; col++) {
       if (col < 0 || row < 0 || col >= COLS || row >= ROWS) continue;
       const cr = `${String(col).padStart(2, '0')}-${String(row).padStart(2, '0')}`;
-      out.push(`url('/tiles/${v.layer}/${level}/${cr}.png?v=${encodeURIComponent(variant(v.layer, cr))}') ` +
-               `${Math.round(col * side - left)}px ${Math.round(row * side - top)}px / ${side}px ${side}px no-repeat`);
+      tiles.push((more) => `url('/tiles/${v.layer}/${level}/${cr}.png?v=${encodeURIComponent(variant(v.layer, cr))}') ` +
+        `${Math.round(col * side - left) - more}px ${Math.round(row * side - top) - more}px / ${side + 2 * more}px ${side + 2 * more}px no-repeat`);
     }
   }
+  // (Where the screen is scaled, to 150% say, two tiles mostly meet inside one of its pixels. Each covers its part of that pixel only,
+  // so what is behind them shows through as a thin line: behind them are the same tiles again, a pixel larger on each side.)
+  const out = tiles.map((tile) => tile(0));
+  if (tiles.length > 1) out.push(...tiles.map((tile) => tile(1)));
   return `width:${w}px;height:${h}px;background:${out.join(',')}`;
 }
 
@@ -181,13 +185,8 @@ function voiceMapCss(v, w, h, level) {
 // Its beat, as recordings of the official app have it (docs/RESEARCH.md "Voice memories"): every 2.5 s one pulse while a
 // memory is in reach, two of them 0.3 s apart once it is near.
 const VOICE_BEAT = 2.5, VOICE_SECOND = 0.3;
-// A pulse is a green ring round Link on the map (drawVoicePulse), and round the sensor's icon on the book's page, in the same
-// green (style.css .vsens .vw), the wave that icon has in the game's own HUD (voiceWaves; layout EnvironmentInfo_00, animations
-// SensorWaveP and, for the second, SensorWaveS, key for key the same): its size in layout units and its alpha by [frame, value,
-// slope], 30 frames a second.
-const VOICE_WAVE = { size: [[0, 64, 0], [2, 64, 0], [2, 64, 3.562], [10, 88, 2.041], [40, 99, 0]],
-                     alpha: [[1, 1, 0], [16, 1, 0], [16, 1, -0.125], [24, 0, -0.125], [24, 0, 0]], frames: 24 };
-const VOICE_GOLD = 'rgb(255, 214, 92)';
+// A pulse is a green ring that opens round Link on the map (drawVoicePulse) and round the sensor's icon on the book's page
+// (voiceWaves). The memory that has the word has the same ring round its icon (voiceRings).
 
 // (A live reading sets a timer for the next one, as they come once a second only while Link stands still. Without readings
 // nobody knows where he is, and it ends.)
@@ -202,7 +201,7 @@ function voiceBeat(now) {
   voice.timer = 0;
   voice.beat = now;
   voice.pulses = voice.state === 2 ? [now, now + VOICE_SECOND] : [now];
-  voiceWaves();
+  voiceWaves('.vsensor', voice.pulses);
   if (voicePrefs.chime) {
     const which = voice.state === 2 ? 'high' : 'low', times = voice.pulses.map((at) => at - now);
     // (not over a memory being told, nor into the moment before it is: voiceplay.js, the sheet of one just found)
@@ -273,50 +272,6 @@ function voiceChimeHold() {
   voiceChimes.next = null;
 }
 
-// A ring round the icon of the memory in the player, until it is told, on the map that has the icon: its layer's, or a
-// temple's (dungeon.js). It is the pulse's texture, still, in the gold of the icon.
-let voiceRing = null;
-function voiceRingTexture() {
-  if (!voiceRing) {
-    voiceRing = { c: null };
-    const img = new Image();
-    img.onload = () => {
-      const c = document.createElement('canvas');
-      c.width = img.width;
-      c.height = img.height;
-      const g = c.getContext('2d');
-      // (a shade behind it, as the sensor's icon has in the HUD: gold alone is lost on the map's pale ground)
-      g.shadowColor = 'rgba(40, 24, 0, .9)';
-      g.shadowBlur = 5;
-      g.drawImage(img, 0, 0);
-      g.drawImage(img, 0, 0);
-      const t = document.createElement('canvas');
-      t.width = c.width;
-      t.height = c.height;
-      const h = t.getContext('2d');
-      h.drawImage(img, 0, 0);
-      h.globalCompositeOperation = 'source-in';
-      h.fillStyle = VOICE_GOLD;
-      h.fillRect(0, 0, t.width, t.height);
-      g.shadowColor = 'transparent';
-      g.drawImage(t, 0, 0);
-      g.drawImage(t, 0, 0);
-      voiceRing.c = c;
-      draw();
-    };
-    img.src = `/api/effecttex?name=${encodeURIComponent('G_Beam~s')}`;
-  }
-  return voiceRing.c;
-}
-// (vnow: voiceplay.js, which a frame drawn at the start can come before)
-function drawVoiceTold() {
-  const id = typeof vnow !== 'undefined' && vnow && !vnow.done ? vnow.id : null, m = id && voice.markers.find((x) => x.vid === id);
-  const c = m && voiceRingTexture();
-  if (!c || (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer)) return;
-  const [x, y] = toScreen(m.pos[0], m.pos[2]), size = TYPES.voice.size * iconScale() * 1.55;
-  GLR.picture(GLR.pictureTexture(c), x - size / 2, y - size / 2, size, size, { alpha: 0.95 });
-}
-
 // The pulse on the map: the ring that opens round an icon clicked, without its streaks (travel.js WARP_KINDS.decide), round
 // Link and with him as he goes (mapgl.js renderGL, under his arrow). White is an icon clicked, gold one pinned (focus.js), and
 // the sensor's is green (the player, 2026-12-24), in the two greens of its icon on the game's own map while it looks for what the
@@ -352,29 +307,60 @@ function voicePulsePart() {
   PARTS[VOICE_PULSE] = { layers: [glow, green], loop: of.loop, states };
   return true;
 }
+// The rings round (x, y) on the map, begun at each of `times` (seconds, performance.now): whether the last one still goes on.
+function drawVoiceRing(x, y, px, times, now) {
+  const { anim, frames, extra } = WARP_KINDS.decide;
+  if (now - times.at(-1) > frames / UI_FPS) return false;
+  if (!voicePulsePart()) { frameAnimated = true; return true; }           // (its picture is on the way)
+  // Off the map in view, glow and all, it goes on unseen: the map is not drawn again and again for it.
+  const far = px / 2 * layerLook(PARTS[VOICE_PULSE], PARTS[VOICE_PULSE].layers[0], { frames: { [anim]: frames, ...extra } }, 0).w;
+  if (x < -far || y < -far || x > mapView.w + far || y > mapView.h + far) return true;
+  frameAnimated = true;
+  for (const t0 of times) {
+    const f = Math.floor((now - t0) * UI_FPS);
+    if (f >= 0 && f <= frames) drawPart(VOICE_PULSE, x, y, px, { frames: { [anim]: f, ...extra }, time: now });
+  }
+  return true;
+}
 function drawVoicePulse(now) {
-  drawVoiceTold();
+  drawVoiceTold(now);
   if (!voice.pulses.length || !state.live) return;
   const ld = state.linkDungeon, dg = state.dungeon;
   // It goes round his arrow, so there is none where that is not drawn (markers.js drawLink): on the map of a temple he is not in,
   // and once he is gone in a fast travel. On another layer's map, or another floor's, the arrow is hollow, as the game's.
   if ((dg && (!ld || ld.key !== dg.key)) || !linkWarpLook(now)) return;
-  const { anim, frames, extra } = WARP_KINDS.decide;
-  if (now - voice.pulses.at(-1) > frames / UI_FPS) { voice.pulses = []; return; }
-  frameAnimated = true;
-  if (!voicePulsePart()) return;
   // (as large as the click's, and smaller as his arrow is on a map zoomed far out)
   const s = state.shown || { x: state.live[0], z: state.live[2] }, [x, y] = toScreen(s.x, s.z), px = playerScale() / PLAYER.scale * iconScale();
-  for (const t0 of voice.pulses) {
-    const f = Math.floor((now - t0) * UI_FPS);
-    if (f >= 0 && f <= frames) drawPart(VOICE_PULSE, x, y, px, { frames: { [anim]: f, ...extra }, time: now });
-  }
+  if (!drawVoiceRing(x, y, px, voice.pulses, now)) voice.pulses = [];
+}
+
+// The memory that has the word: the one whose sheet has just opened, then the one being told (voiceplay.js). The ring opens round
+// its icon at once and again with every VOICE_BEAT, on the map that has the icon (its layer's, or a temple's: dungeon.js), and
+// with it the one round the sensor's icon on the sheet. Paused, or told, it has no more of them; one that is open ends as it would.
+const vring = { id: null, of: null, at: -Infinity, timer: 0 };         // id: whose turn it is; of, at: whose the last ring is, and when it began
+function voiceRings(again = false) {
+  const id = vsheet.id && !vsheet.ready ? vsheet.id : voiceTelling() ? vnow.id : null;
+  if (id === vring.id && !again) return;
+  clearTimeout(vring.timer);
+  vring.id = id;
+  if (!id) return;
+  vring.of = id;
+  vring.at = performance.now() / 1000;
+  vring.timer = setTimeout(() => voiceRings(true), VOICE_BEAT * 1000);
+  voiceWaves('.vbhead', [vring.at]);
+  draw();
+}
+function drawVoiceTold(now) {
+  const m = vring.of && voice.markers.find((x) => x.vid === vring.of);
+  if (!m || (state.dungeon ? !dungeonShows(m) : m.layer !== state.layer)) return;
+  const [x, y] = toScreen(m.pos[0], m.pos[2]);
+  if (!drawVoiceRing(x, y, iconScale(), [vring.at], now)) vring.of = null;
 }
 
 // ---- the sensor on the book's page: the game's own, its icon's arcs lit by how strong it is as in the HUD (style.css .vsens)
 
-const voiceSensorHtml = () => '<span class="vsens"><i class="vb"></i><i class="va a0"></i><i class="va a1"></i><i class="va a2"></i>' +
-  '<i class="va a3"></i><i class="vw"></i><i class="vw"></i></span>';
+const voiceSensorHtml = () => '<span class="vsens"><canvas></canvas><i class="vb"></i><i class="va a0"></i><i class="va a1"></i><i class="va a2"></i>' +
+  '<i class="va a3"></i></span>';
 // The words of the official app's page, for when it searches and when one is near.
 function voiceSensorWords() {
   if (!voice.on) return ['The sensor is off', 'Turn it on, and it reacts when Link gets close to a voice memory.'];
@@ -390,16 +376,81 @@ function voiceSensorUI() {
     if (el.querySelector('small').textContent !== more) el.querySelector('small').textContent = more;
   }
 }
-function voiceWaves() {
-  const f = VOICE_WAVE.frames, at = (k) => ({ transform: `scale(${evalCurve(VOICE_WAVE.size, k) / 99})`, opacity: evalCurve(VOICE_WAVE.alpha, k), offset: k / f });
-  for (const el of document.querySelectorAll('.vsens')) {
-    const waves = el.querySelectorAll('.vw');
-    voice.pulses.forEach((t0, k) => {
-      if (waves[k] && waves[k].animate) {
-        waves[k].animate([0, 4, 7, 10, 16, 20, 24].map(at), { duration: f / UI_FPS * 1000, delay: (t0 - voice.pulses[0]) * 1000 });
+// The ring round that icon, on every page's part that `where` names, begun at each of `times`: the map's own, on a canvas behind
+// the icon (style.css .vsens canvas), as the map's renderer draws on nothing but the map.
+function voiceWaves(where, times) {
+  const last = WARP_KINDS.decide.frames;
+  for (const c of document.querySelectorAll(`${where} .vsens canvas`)) {
+    let drawn = null;
+    const step = () => {
+      if (!c.isConnected) return;                                    // (the sheet is gone)
+      const now = performance.now() / 1000, frames = times.map((t0) => Math.floor((now - t0) * UI_FPS)), open = frames.filter((f) => f >= 0 && f <= last);
+      const n = Math.round(c.clientWidth * devicePixelRatio);
+      if (open.join() !== drawn && n && voicePulsePart()) {
+        drawn = open.join();
+        if (c.width !== n) c.width = c.height = n;
+        c.getContext('2d').putImageData(voiceRingPicture(n, open, VOICE_GROUND[where]), 0, 0);
       }
-    });
+      if (frames.at(-1) <= last) c.next = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(c.next);                                    // (of the beat before: none comes while the window is minimised)
+    step();
   }
+}
+// That ring as a picture n pixels wide, which holds it at its widest, glow and all, at one of its frames or at several at once: the
+// layers of the map's own part, pixel by pixel as the map's shader has them (gl.js FS: two textures added, the ring's alpha
+// thresholded). Their light is added to the ground it stands on in linear light, as on the map, and what that comes to is
+// written so that the page's own mixing gives it. (About 1 ms a frame, 132 pixels wide.)
+const VOICE_GROUND = { '.vsensor': [14, 17, 15], '.vbhead': [28, 33, 30] };      // (the foot of the book's page and the sheet: style.css .vmfoot, --glass-hi)
+const voiceBeams = new Map();                             // texture -> {w, h, a: its alphas; near, far: between which it has any, from its middle in shares of it, squared}
+function voiceBeam(tex) {
+  let t = voiceBeams.get(tex);
+  if (t) return t;
+  const img = icon(tex), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), w = c.width = img.width, h = c.height = img.height;
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, w, h).data, a = new Float32Array(w * h);
+  let near = 1, far = 0;
+  for (let i = 0; i < a.length; i++) {
+    a[i] = d[4 * i + 3] / 255;
+    if (!a[i]) continue;
+    const r = Math.hypot((i % w + 0.5) / w - 0.5, (Math.floor(i / w) + 0.5) / h - 0.5);
+    near = Math.min(near, r);
+    far = Math.max(far, r);
+  }
+  voiceBeams.set(tex, t = { w, h, a, near: Math.max(0, near - 2 / w) ** 2, far: (far + 2 / w) ** 2 });
+  return t;
+}
+// (at (u, v) from its middle, in shares of it, read between its texels as a graphics card does)
+function voiceBeamAt(t, u, v) {
+  const x = Math.max(0, Math.min(t.w - 1.001, (u + 0.5) * t.w - 0.5)), y = Math.max(0, Math.min(t.h - 1.001, (v + 0.5) * t.h - 0.5));
+  const i = Math.floor(x), p = x - i, q = y - Math.floor(y), k = Math.floor(y) * t.w + i;
+  return (t.a[k] * (1 - p) + t.a[k + 1] * p) * (1 - q) + (t.a[k + t.w] * (1 - p) + t.a[k + t.w + 1] * p) * q;
+}
+function voiceRingPicture(n, frames, ground) {
+  const { anim, frames: last, extra } = WARP_KINDS.decide, part = PARTS[VOICE_PULSE], light = new Float32Array(3 * n * n);
+  const look = (layer, f) => layerLook(part, layer, { frames: { [anim]: f, ...extra } }, 0), widest = look(part.layers[0], last).w;
+  for (const f of frames) {
+    for (const layer of part.layers) {
+      const L = look(layer, f), t = voiceBeam(L.tex), step = widest / n / L.w, lo = L.black[3] / 255, hi = L.color[3] / 255, sharp = layer.mat.thr;
+      const [[c0, s0], [c1, s1]] = L.srts.map((s) => [Math.cos(s[2] * Math.PI / 180), Math.sin(s[2] * Math.PI / 180)]);
+      const base = [0, 1, 2].map((k) => L.black[k] / 255), more = base.map((b, k) => L.color[k] / 255 - b);
+      for (let i = 0; i < n * n; i++) {
+        const u = (i % n + 0.5 - n / 2) * step, v = (Math.floor(i / n) + 0.5 - n / 2) * step, r = u * u + v * v;
+        if (r < t.near || r > t.far) continue;
+        const one = voiceBeamAt(t, c0 * u - s0 * v, s0 * u + c0 * v), two = voiceBeamAt(t, c1 * u - s1 * v, s1 * u + c1 * v), top = Math.max(one, two);
+        const alpha = L.alpha * (sharp ? Math.max(0, Math.min(1, (top - lo) / (hi - lo))) : lo + (hi - lo) * top);
+        for (let k = 0; k < 3; k++) light[3 * i + k] += alpha * (base[k] + more[k] * (1 + two));
+      }
+    }
+  }
+  const im = new ImageData(n, n), seen = [0, 0, 0];
+  for (let i = 0; i < n * n; i++) {
+    if (!light[3 * i + 1]) continue;
+    let a = 0;
+    for (let k = 0; k < 3; k++) { seen[k] = toSRGB(LINEAR[ground[k]] + light[3 * i + k]) - ground[k]; a = Math.max(a, seen[k] / (255 - ground[k])); }
+    if (a > 0) for (let k = 0; k < 4; k++) im.data[4 * i + k] = Math.round(k < 3 ? ground[k] + seen[k] / a : 255 * a);
+  }
+  return im;
 }
 
 // ---- the book's page

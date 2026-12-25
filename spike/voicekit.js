@@ -205,7 +205,7 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
       addEventListener: listen, localStorage: storage(w), Audio: sound(w, mine), Intl, URLSearchParams, btoa, navigator: {}, Image: class { set src(url) { w.pictures.push(url); } }, File: class {},
       canvas: { addEventListener: (kind, fn) => listen(`map ${kind}`, fn) }, drag: null,
       Date: class extends Date { static now() { return DAY + t; } }, performance: { now: () => t },
-      setTimeout: mine, clearTimeout: drop, setInterval: (fn, ms) => mine(fn, ms, ms), clearInterval: drop, requestAnimationFrame: (fn) => mine(() => fn(t), 16),
+      setTimeout: mine, clearTimeout: drop, setInterval: (fn, ms) => mine(fn, ms, ms), clearInterval: drop, requestAnimationFrame: (fn) => mine(() => fn(t), 16), cancelAnimationFrame: drop,
       getJSON: (url) => new Promise((ok, no) => {
         w.asked.push(url);
         const id = (/^\/api\/voice\/about\?id=(.*)$/.exec(url) || [])[1], s = id && pc.sounds[id];
@@ -221,7 +221,7 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
         mine(() => ok({ ok: !!which && pc.game, arrayBuffer: async () => ({ which }) }), pc.slow || 10);
       }),
       state: { showUndiscovered: false, layer: 'surface', enabled: { voice: true }, live: [0, 0, 0], running: true, cx: 0, cz: 0, scale: 1, markers: [], done: '', dungeon: null, ...state },
-      book: { view: null }, card: { m: null }, mapView: { w: 1000, h: 600 }, UI_FPS: 30, evalCurve: () => 0, layerOf: () => 'surface', regionOf: () => 'a region', variant: () => 'v',
+      book: { view: null }, card: { m: null }, mapView: { w: 1000, h: 600 }, UI_FPS: 30, WARP_KINDS: { decide: { anim: 'DecideEffect', frames: 30, extra: { Select: 1 } } }, devicePixelRatio: 1, layerOf: () => 'surface', regionOf: () => 'a region', variant: () => 'v',
       draw() {}, iconsArrived() {}, setDone() {}, doneChanged() {}, renderBook() {}, closeBook() {}, finishMapChange() {},
       openBook: (view) => { page('book').view = view; w.$('book').hidden = false; }, pauseFollow: () => { w.held = true; w.holds++; }, setLayer: (layer) => { page('state').layer = layer; },
       focus: { icons: new Set() }, focusKeeps: () => true, focusChanged() {}, keyOf: (m) => m.vid,

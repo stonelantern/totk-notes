@@ -388,6 +388,7 @@ function voiceShow() {
   voiceDock();
   voiceFill();
   voiceGlideTo();
+  voiceRings();
 }
 
 // ---- the card of a memory's icon (card.js): the narrator's picture, the player, or that it has no sound yet
@@ -411,8 +412,9 @@ document.addEventListener('click', (e) => {
 // The sheet of a memory just found, as the official app shows it: "Voice memory located." with the place and who tells it,
 // and after VOICE_SHEET seconds the player, which starts by itself. More of them at once wait for their turn: the next comes
 // as soon as the one before it is told (one with nothing to tell stays VOICE_TURN seconds more). The bar it stands in goes by
-// itself VOICE_STAY seconds after there is nothing more to hear.
-const VOICE_SHEET = 2.5, VOICE_TURN = 3, VOICE_STAY = 8;
+// itself VOICE_STAY seconds after there is nothing more to hear. (3.5 and 10 since 2026-12-25: at 2.5 and 8 it went a little too
+// soon for the player. The ring round the sensor's icon opens twice in that time.)
+const VOICE_SHEET = 3.5, VOICE_TURN = 3, VOICE_STAY = 10;
 const vsheet = { id: null, queue: [], ready: false, shut: null, timer: 0 };   // shut: the record whose bar has gone
 
 function voiceFound(ids) {
@@ -439,9 +441,15 @@ function voiceNext() {
     if (vsheet.id !== id) return;
     vsheet.ready = true;
     // (another one was started meanwhile: that is what the player wants to hear)
-    if (v.sound && voicePrefs.auto && !voiceTelling() && await voiceMine()) voicePlay(id);
-    else { voiceStay(); voiceBar(); }
+    const tells = v.sound && voicePrefs.auto && !voiceTelling();
+    if (tells && await voiceMine()) voicePlay(id);
+    else {
+      voiceStay();
+      voiceBar();
+      if (!tells) voiceRings();         // (told by the other window, its ring goes on in this one as it is)
+    }
   }, VOICE_SHEET * 1000);
+  voiceRings();
 }
 function voiceStay() {
   clearTimeout(vsheet.timer);
@@ -471,7 +479,7 @@ function voiceBar() {
     el.className = found ? 'found' : '';
     el.innerHTML = `<button class="vbx" data-vb="close" title="Close">×</button>` +
       (found && !ready ? `<div class="vbhead">${voiceSensorHtml()}<b>Voice memory located.</b></div>` : '') +
-      (found && !COMPACT ? `<div class="vbpic" style="${voiceMapCss(v, 390, 116, 1)}"></div>` : '') +
+      (found && !COMPACT ? `<div class="vbpic" style="${voiceMapCss(v, 390, 116, 1)}"><img src="${voiceIconUrl(v.who)}" alt=""></div>` : '') +
       `<div class="vbwho"><span class="vface">${voiceFaceHtml(v.who)}</span><div><b>${escapeHtml(v.title)}</b><small>${escapeHtml(voiceNo(v))} · ${escapeHtml(regionOf(v))}</small></div></div>` +
       (v.sound ? (ready ? voicePlayerHtml(id) : '') : '<p class="note">No sound file for this one yet.</p>') +
       (ready ? '<div class="vbacts">' + (trip

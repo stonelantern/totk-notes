@@ -25,22 +25,22 @@ async function oneWindow() {
   check('at the start nothing plays and no bar is up', pc.heard.length === 0 && !pc.playing().length && w.$('voicebar').hidden);
   const t0 = pc.t;
   find(pc, 'zelda-1');
-  await pc.run(2000);
+  await pc.run(3300);
   const bar = w.$('voicebar');
   check('found: the sheet, "Voice memory located.", with the place, and one chime', !bar.hidden && bar.innerHTML.includes('Voice memory located.') && bar.innerHTML.includes('Title 1')
         && pc.chimes.length === 1 && pc.chimes[0].which === 'mid', [bar.hidden, bar.innerHTML.slice(0, 80), pc.chimes]);
   check('... and nothing plays yet', !pc.playing().length);
-  await pc.run(1000);
-  check('2.5 s after it, it plays by itself', pc.playing().join() === 'main' && near(w.audio.sounding.from - t0, 2500, 150), w.audio.sounding && w.audio.sounding.from - t0);
+  await pc.run(700);
+  check('3.5 s after it, it plays by itself', pc.playing().join() === 'main' && near(w.audio.sounding.from - t0, 3500, 150), w.audio.sounding && w.audio.sounding.from - t0);
   check('... in the bar, as the player', !bar.hidden && bar.innerHTML.includes('data-vpid="zelda-1"') && !bar.innerHTML.includes('located'));
   await pc.run(4000);
   check('where it is, is the time since it began', near(w('voiceAt()'), (pc.t - w.audio.sounding.from) / 1000, 0.05), w('voiceAt()'));
   await pc.run(6500);
   check('it plays to its end once', pc.heard.length === 1 && near(pc.heard[0].till, 10, 0.01), pc.heard);
-  await pc.run(6800);
+  await pc.run(8800);
   check('the bar stays a while after it', !bar.hidden);
   await pc.run(1700);
-  check('... and goes by itself 8 s after its end', bar.hidden);
+  check('... and goes by itself 10 s after its end', bar.hidden);
   await pc.run(20000);
   check('nothing more is played or chimed', pc.heard.length === 1 && pc.chimes.length === 1, [pc.heard, pc.chimes]);
 
@@ -53,7 +53,7 @@ async function oneWindow() {
   await pc.run(30000);
   check('... which stays under the mouse', !bar.hidden);
   bar.hover = false;
-  await pc.run(8500);
+  await pc.run(10500);
   check('... and else goes too', bar.hidden);
 }
 
@@ -114,8 +114,8 @@ async function several() {
   check('three at once: the first one\'s sheet', bar.innerHTML.includes('Title 1'));
   await pc.run(60000);
   check('each that has a sound plays, one after the other', ids(pc.heard) === 'zelda-1 zelda-7' && !over(pc.heard) && pc.heard.every((h) => near(h.till, SOUNDS[h.id].length, 0.02)), pc.heard);
-  // 1: sheet 2.5 s, 10 s told. Then at once 5: sheet 2.5 s, no sound, 3 s more. Then 7: 2.5 s, and it plays.
-  check('... the one without a sound shown in between for 5.5 s', near(pc.heard[1].from - pc.heard[0].to, 2500 + 3000 + 2500, 200), pc.heard[1].from - pc.heard[0].to);
+  // 1: sheet 3.5 s, 10 s told. Then at once 5: sheet 3.5 s, no sound, 3 s more. Then 7: 3.5 s, and it plays.
+  check('... the one without a sound shown in between for 6.5 s', near(pc.heard[1].from - pc.heard[0].to, 3500 + 3000 + 3500, 200), pc.heard[1].from - pc.heard[0].to);
   check('... a chime for each', pc.chimes.map((c) => c.which).join() === 'mid,mid,mid', pc.chimes);
   check('... and the bar gone in the end', bar.hidden && pc.t - t0 > 30000);
 
@@ -133,7 +133,7 @@ async function several() {
   const pd = made(), d = pd.open();
   await pd.run(500);
   find(pd, 'zelda-1', 'zelda-4', 'zelda-7');
-  await pd.run(5000);
+  await pd.run(6000);
   check('(three found, the first one is told)', ids(pd.playing().map(() => d.audio.sounding)) === 'zelda-1');
   await d.$('voicebar').fire('click', pd.on_({ vb: 'close' }));
   await pd.run(60000);
@@ -418,7 +418,7 @@ async function twoWindows() {
   check('... and can go on with it', pc.playing().join() === other.win && other.audio.sounding.at > 0.5, other.audio.sounding);
 
   // Closed in the one: closed in the other, at each of its moments; and the ones waiting do not come up there either.
-  for (const [when, ms, n] of [['while the sheet is up, before anything was played', 1200, 0], ['while the first one is told', 6000, 1], ['after its end', 13500, 1]]) {
+  for (const [when, ms, n] of [['while the sheet is up, before anything was played', 1200, 0], ['while the first one is told', 6000, 1], ['after its end', 14500, 1]]) {
     for (const first of [0, 1]) {
       const px = made(), xs = [px.open(), px.open({ compact: true })];
       await px.run(500);
@@ -562,7 +562,7 @@ async function sensor() {
   pc.chimes.splice(0, pc.chimes.length - 2);
   const beat = pc.chimes.map((x) => x.which).join();
   find(pc, 'zelda-4');
-  await pc.run(2520);                                                  // (to just before it is told: the next beat was due by then)
+  await pc.run(3520);                                                  // (to just before it is told: the next beat was due by then)
   c = pc.chimes.map((x) => x.which).join();
   check('no pulse of another one into the moment one is found', beat === 'high,high' && c === 'high,mid', [beat, pc.chimes]);
   await pc.run(12000);
@@ -599,7 +599,7 @@ async function sensor() {
   check('... and at the click no heap of them, but each at its time from then on', burst <= 1 && shy.chimes.length >= 7 && shy.chimes.every((x, k) => !k || x.t - shy.chimes[k - 1].t > 250), [burst, shy.chimes]);
 
   // The chimes' files are slow to come the first time.
-  for (const [ms, low, mid] of [[1500, 0, 1], [6000, 0, 0]]) {
+  for (const [ms, low, mid] of [[1500, 0, 1], [3000, 0, 1], [6000, 0, 0]]) {
     const late = made();
     late.open();
     late.slow = ms;

@@ -440,7 +440,7 @@ reaches their places. None of it is in the game's files (1.4.3 looked through 20
 script of them: the player supplies the sound files. How the official app behaves, and where every number comes from:
 docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch 2 here).
 
-**Where it stands** (2026-12-23): BUILT, not released: it waits for the player's test ("Left" below). The places, the sensor and
+**Where it stands** (2026-12-25): BUILT, not released: it waits for the end of the player's test ("Left" below). The places, the sensor and
 the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, what is known of a memory's sound and words in
 `app/voicematch.py`, what is wrong with either in `app/voicecheck.py`, the reading of its words in `app/voiceread.py`, the page in
 `web/voice.js`, `voiceplay.js`, `voicemedia.js`, `voiceimport.js` and `voicefix.js`. Checked twice with the packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with
@@ -471,7 +471,8 @@ Windows' own file window.
 4. The sensor's sounds are the game's Shrine Sensor's (Low far, High near, Mid when one is found); the official one is in no
    file here. It is off until turned on, and nothing is found while it is off; then it works whatever page is open, and
    shows as a green ring round Link on the map: the ring of an icon clicked, in the greens of the sensor's icon on the game's
-   map (the player, 2026-12-24, in place of a gold wave; docs/RESEARCH.md "The sensor's pulse on the map").
+   map (the player, 2026-12-24, in place of a gold wave; docs/RESEARCH.md "The sensor's pulse on the map"). The same ring opens
+   round the icon of the memory being told and round the sensor's icon on its sheet and on the page (the player, 2026-12-25).
 5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends.
 6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
    ones stay on it with "Hide completed" on, as they are there to be played again.
@@ -481,7 +482,8 @@ Windows' own file window.
 10. There is no "mark as found" by hand, and playing one not found from its card does not find it.
 
 **Chosen by Claude on the way**, each easily changed if the player wants it otherwise:
-- The player's bar goes away 8 s after a memory's end. A button pressed in either window takes the playing over; closing the player
+- The sheet "Voice memory located." stands 3.5 s before its memory plays, and the player's bar goes away 10 s after a memory's end
+  (2.5 and 8 until 2026-12-25: a little too short for the player). A button pressed in either window takes the playing over; closing the player
   or beginning a journey also lets go of the found ones still waiting for their turn.
 - In the Compact window the player takes the list's place at its foot; the subtitles stand over the map.
 - A journey takes 2.2 s to glide to each place, and ends when the map is moved elsewhere while it plays. Paused, the map is the
@@ -520,8 +522,10 @@ docs/RESEARCH.md "What is wrong with a sound, and where". Of the English recordi
 of the same day are fixed, each with a check that a planted fault makes fail.
 
 **Left:**
-- By the player, before the release: with their own recording, bringing it in, putting one right on its page, and how the sound, the chimes
-  and the subtitles are in the app's two windows (the checklist's "Voice memories"). The checks above ran without sound, or at 3% volume.
+- By the player, before the release: the rest of their test, begun on 2026-12-25. Bringing their recording in is DONE (all 240, the words of
+  each right to the letter), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer. Not heard of
+  yet: putting one right on its page, and how the sound, the chimes and the subtitles are in the app's two windows (the checklist's "Voice
+  memories"). Claude's own checks ran without sound, or at 3% volume.
 - Not tried, as there is none here: a recording in another language, one by somebody else, a phone's own screen recording (films of a
   phone's tall shape were made from the one here, and read), a PC without text recognition for English.
 - An idea, not needed for 1.5.0: the exact places of Zelda's 150 could be read off the recording's own map, as 35 were (they

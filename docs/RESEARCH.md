@@ -4351,7 +4351,8 @@ one is found. They are BWAV files with Nintendo's DSP-ADPCM, decoded by `app/bwa
 
 The sensor's picture is the game's HUD Shrine Sensor (layout `EnvironmentInfo_00`): a disc 63 across with the icon's parts at
 48 (`SeekSensor_00^s`, its arcs `_01` to `_03`) in gold (217, 190, 0), and the wave `G_Beam^s`: size 64 at frame 2, 88 at
-10, 99 at 40; opaque to frame 16, gone at 24. The app draws it so on the book's page.
+10, 99 at 40; opaque to frame 16, gone at 24. The app had it so round the sensor's icon until 2026-12-25; the ring there is
+now the map's (next section, "In its other places").
 
 ### The sensor's pulse on the map (2026-12-24)
 
@@ -4392,8 +4393,27 @@ out from the ring the glow is 5 to 9 from the ground.
 its own once what it looks for is close: 18 to 28 from the ground five pixels out, and the ring itself paler by it (55 and 38 on
 Hyrule Field, 25 and 24 in the Depths). The other five: no glow; one 1.6 times as strong as the full one, which makes the ring a
 band; all of it in (23, 255, 42); (23, 255, 42)/(15, 171, 72), a lime; (15, 171, 72)/(5, 64, 27), a mint. The HUD wave's own two
-colours come out nearly white as a ring. On the book's page the wave round the sensor's icon has the same green, and the icon
-keeps its gold.
+colours come out nearly white as a ring. The sensor's icon keeps its gold.
+
+**In its other places** (2026-12-25; the player, trying the voice memories, found the old wave blurred and did not want it
+anywhere). The wave is the picture `G_Beam^s` drawn once and without the threshold, so its edge is as soft as the picture's. It
+still stood round the sensor's icon, on the sheet of a memory just found and on the book's page, and, unmoving and in gold,
+round the icon on the map of the memory in the player. All of them have this ring now:
+- Round the icon of the memory that has the word it opens at once and then every 2.5 s, as large as round an icon clicked, from
+  its sheet on until it is told; paused, there is none (`voiceRings`, `drawVoiceTold`).
+- Round the sensor's icon it is worked out for a small canvas of the page, as the map's renderer draws on nothing but the map
+  (`voiceWaves`, `voiceRingPicture`): the same part, frame for frame, with the shader's own arithmetic (two textures added, the
+  alpha thresholded) and its light added in linear light to the dark ground it stands on, the sheet's or the page foot's
+  (`VOICE_GROUND`). Against the map's renderer on both, 160 pixels wide, with the game's own picture: at frames 13 to 23 no pixel
+  is more than 3 of 255 off, 0.7 to 0.9 on average; at frames 6 to 9, where the graphics card reads a smaller copy of the picture,
+  single pixels are up to 24 off, 0.8 to 1.1 on average. A frame takes about 1 ms. It is 62 across at its widest: at 68 it met the
+  words beside it and the picture under it, at 83 it went over the sheet's edge.
+
+**The map in the sheet** (2026-12-25) is the map's tiles as CSS backgrounds (`voiceMapCss`). On a screen scaled to 125, 150 or 175%
+two of them mostly meet inside a pixel, where each covers its part only and the dark ground behind came through as a thin line.
+Laying them on whole pixels did not do, as the sheet itself begins on a fraction of one: in the sheets of eight memories at the three
+scalings most of the lines were still 9 to 29 of 255 levels off the pixels beside them. With the same tiles once more behind, a pixel
+larger on each side, all of them are under half a level off, at 100% too.
 
 ### The places
 
