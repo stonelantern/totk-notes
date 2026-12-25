@@ -684,7 +684,8 @@ keys; the recomp's default keys are in `runtime/libtotkrt-v2.a`, `input_map.o`: 
 - Hover: icons with a `Select` animation use its frame 1; the cave stamps (caves, wells, chests, Addison signs) have
   none and do not change under the game's cursor, so they and Bubbul gems grow by 1.4, the Zonai relief stamp's
   `Select` scale. The hovered icon is drawn above the others.
-- Koroks and Bubbul gems are collectibles: faded until collected, no check mark. Caves, wells, Addison signs and
+- Koroks and Bubbul gems are collectibles: at their full look until collected, then with the check mark of the game's cave
+  stamps (`markers.js` `checkSpec`; at first they were faded until collected, without one). Caves, wells, Addison signs and
   chests keep the game's cave check mark when done.
 
 Calibrated on the game's map rather than read from files (the game's code decides these): the player part is drawn
@@ -2049,7 +2050,18 @@ search is not in a thread: it ran only while the loading screen is up, where Lin
 
 #### The icons' layer order
 
-(2026-11-13, `web/view.js` `ICON_LAYERS`). The game's map draws its icon types in the order of the icon groups in `blyt/PaMapIcon_00.bflyt` (the Common layout archive; each `N_*Root_00` pane holds one part, a later pane over an earlier one), bottom to top: Dead (R.I.P.), DragonTears, Cave, Building, FairyFountain, ImportantShop, Shop, Korok, ZonauRelief, RecycleBox, TargetArmor, TargetTreasure, Stamp, Dungeon (shrines; the app's lightroots use this part), Labo, StartPoint, Cannon (its part is PaMapIconTower: the Skyview Towers), WarpMarker (medallions), LargeDungeon, Horse, GerudoNest, GerudoChara, Sage, Pin (Pa_Pin_00, then Pa_DungeonCheckPoint_00), Challenge, FrontierPoint, MiniGameGoalPoint, Player. The app drew in its marker lists' order, in batches by look (a batch at the place its first marker came), so shrines and towers could lie over icons the game draws over them (user: they are under others in the game). It now sorts by this order (stable; within a layer stamps first, then done ones, then the rest, as before); the app's chests and Bubbul gems, which the game has no icons for, go below all, any other non-game marker above all. Which layer the game puts lightroots in is not known (the Depths' check-point part may be theirs); not compared by pictures.
+(2026-11-13, `web/view.js` `ICON_LAYERS`). The game's map draws its icon types in the order of the icon groups in `blyt/PaMapIcon_00.bflyt` (the Common layout archive; each `N_*Root_00` pane holds one part, a later pane over an earlier one), bottom to top: Dead (R.I.P.), DragonTears, Cave, Building, FairyFountain, ImportantShop, Shop, Korok, ZonauRelief, RecycleBox, TargetArmor, TargetTreasure, Stamp, Dungeon (shrines; the app's lightroots use this part), Labo, StartPoint, Cannon (its part is PaMapIconTower: the Skyview Towers), WarpMarker (medallions), LargeDungeon, Horse, GerudoNest, GerudoChara, Sage, Pin (Pa_Pin_00, then Pa_DungeonCheckPoint_00), Challenge, FrontierPoint, MiniGameGoalPoint, Player. The app drew in its marker lists' order, in batches by look (a batch at the place its first marker came), so shrines and towers could lie over icons the game draws over them (user: they are under others in the game). It now sorts by this order (stable; within a layer stamps first, then done ones, then the rest, as before); the app's chests and Bubbul gems, which the game has no icons for, go below all, any other non-game marker above all (but the voice memories' portraits: below). Which layer the game puts lightroots in is not known (the Depths' check-point part may be theirs); not compared by pictures.
+
+The voice memories' portraits lie under all of them, the chests and gems too, since 2026-12-25 (`layerRank`): drawn above
+all, as the app's other markers are, and 44 across, they hid what stood close by (the player). The price, over all 240 with
+every kind shown, as portraits with less than a quarter in sight, less than half, and wholly in sight: 64, 92 and 75 at zoom
+0.6; 20, 53 and 133 at 1.2; 11, 20 and 197 at 3; 3, 7 and 211 at 6. The icon under the mouse is still drawn over everything.
+
+A done icon's check mark is drawn right after the icons of its look (`mapgl.js` `drawMarkersGL`), so an icon of another look
+that covers it covers its mark, as with the marks inside the game's own icons. Until 2026-12-25 the marks came last, over
+every icon: that of a found Bubbul gem hidden by a portrait stood on the portrait (the player, at -1111, -0432, 0022 and
+-3477, 0440, 0278). Two done icons of one look that overlap still show both marks on top, as each layer of a look is drawn
+for all its icons before the next one: both are done, so neither mark says anything wrong.
 
 #### Dragons while the game is paused
 
@@ -4419,8 +4431,8 @@ colours come out nearly white as a ring. The sensor's icon keeps its gold.
 anywhere). The wave is the picture `G_Beam^s` drawn once and without the threshold, so its edge is as soft as the picture's. It
 still stood round the sensor's icon, on the sheet of a memory just found and on the book's page, and, unmoving and in gold,
 round the icon on the map of the memory in the player.
-- Round the icon on the map this ring opened every 2.5 s for one version. The player wanted that one gold again and always there:
-  the next section.
+- Round the icon on the map this ring opened every 2.5 s for one version, and for another a gold one was always there. Now the
+  narrator's voice is: the next section.
 - Round the sensor's icon it is worked out for a small canvas of the page, as the map's renderer draws on nothing but the map
   (`voiceWaves`, `voiceRingPicture`): the same part, frame for frame, with the shader's own arithmetic (two textures added, the
   alpha thresholded) and its light added in linear light to the dark ground it stands on, the sheet's or the page foot's
@@ -4435,39 +4447,90 @@ Laying them on whole pixels did not do, as the sheet itself begins on a fraction
 scalings most of the lines were still 9 to 29 of 255 levels off the pixels beside them. With the same tiles once more behind, a pixel
 larger on each side, all of them are under half a level off, at 100% too.
 
-### The gold ring round a memory being told (2026-12-25)
+### The noise meter, and the ring of a memory being told (2026-12-25)
 
-The player's wish: gold, not opening again and again but always there, and breaking up all the time as the ring does when it
-goes, from the memory's sheet on until it is told or paused (`web/voice.js` `voiceToldPart`, `voiceToldTurn`, `drawVoiceTold`;
-`spike/test_voicepulse.js`, `test_voicepage.js`).
+The ring round the icon of the memory being told was gold, and too like a pinned icon's. The player asked whether it could
+follow the sound. The game has a picture of sound of its own: the meter in the HUD's corner of how much noise Link makes, a
+violet line on a dark disc that lies nearly still as he stands and rises in waves as he runs. The ring is that line, bent
+down both sides of the portrait, with the narrator's loudness for his (`web/voice.js` `voiceWave`, `drawVoiceTold`;
+`web/gl.js` `soundRing`; `web/voiceplay.js` `voiceLoud`; `spike/test_voicering.js`).
 
-**What the game has.** No ring of its own does this. Every ring with a `Loop` opens outward again and again, from 0.25 to 0.8 of
-its size in 40 frames and fading in the 20th to 30th, in (255, 229, 62)/(17, 9, 0): quests (`PaMapIconChallenge_00`,
-`PaChallengeMark_00`), an item's box, the daily challenge, horses, checkpoints, targets. Only the wave of the HUD's sensor
-(`EnvironmentInfo_00`, `P_SensorWave_00` and `_01`) has a `Loop` that turns and nothing else, its two beams once round in 240
-frames and opposite ways; its size comes from other animations. All of them turn at the same 1.5 degrees a frame and break up in
-the same way: an alpha threshold that rises over two beams of uneven strength.
+**The meter's layout** (`EnvironmentInfo_00`): `P_NoiseBase_00`, a disc 63 across, black at 200 of 255; `P_NoiseGauge_01`,
+the line, 96 x 96 in (188, 32, 255), added; `P_NoiseCapture_00`, its glow in (255, 0, 238), added, through the filter
+`NoiseGauge_00`; the disc masks both. `EnvironmentInfo_00_Noise` (100 frames) takes the line's alpha from 255 to 220. The
+line is in no file: the game draws it in every frame into `FBLayout_01` (64 x 1.5 x the layout's scale, 144 pixels) as a
+strip of 128 points, twice, 2w and then w thick, where w is 1.5 pixels x that scale.
 
-**What it is made of:** the ring of an icon clicked, so its picture, its two beams, their turning and their threshold; the
-turning goes on as the HUD's does, the threshold is held at that of the click's frame 14 (166 to 240 of 255), and the size is
-held at 68.2, which is 1.55 of the icon (its line 28.5 to 30 from the middle, the icon's edge at 22). Between 0.68 and 0.89 of
-the round is there at any moment (24 of them, all through its turn), and a fifth of the round or more is another one a third of
-a second later. Tried on the map as film strips: at the thresholds of frames 18 and 24 the line is thin; a threshold that swings
-looks like breathing, and two rings taking turns flicker, both too near to the pulse that was not wanted. It comes in a third of
-a second by the click's frames 24 to 14, and goes by them forwards.
+**Its shader** is `noise_gauge_line` (`AglShader.sharcb` in `Shader/ApplicationPackage...sarc.zs`): program 23 of the list at
+0x60278, whose first binary is number 162 of the records {size, stage, 0, size - 0x10, code offset, ...}; the code is at
+0x62000 and that offset, after a header of 0x30. The recomp's `totk_xlate.exe JOBS.json OUTDIR` translates it (JOBS: a list
+of {key, stage, debug, code (a path), c1 (hex), tex, img, attr, fout}), then `spirv-opt -O` and `spirv-cross --version 450`.
+The vertex shader takes x from 0 to 1, draws it at 2x - 1, and as high as
 
-**Where it stands:** round the icon, so only where the map shows that (`markerShown`, as the pinned icons' rings): there is none
-round nothing when the map is zoomed out past 0.3, the kind is off in the Legend, others are pinned or the icons are hidden. Under
-the mouse, and after "Show on the map", the icon is drawn 1.4 times as large with its edge at 30.8, on the ring's own line, so the
-ring grows with it. A journey asks for its places on the map and turns the kind on in the Legend, as "Show on the map" does; the
-ring is round the next place from the start of the way there.
+    sin(pi x) (0.05 + a) 0.15 (the sum over k = 0 to 15 of 0.9^k sin(2 pi x (30 a + k) + (k + 1) z + phase k))
 
-**Its gold** is that of the still ring it had at first, rgb(255, 214, 92): one beam gives 0.6 of its light and two that cross
-1.2, so (153, 103, 16)/(0, 0, 0). The game's own gold comes out pale here, as two beams of it are more than the screen has.
-Light added to a pale ground turns white, so under the ring lies a shade: the blurred picture of the pulse's glow in nearly
-black, which takes 0.95 of the ground's light where it is darkest. With it the ring is 4 from that gold on brown land, 6 on pale
-land, 7 in the sky, 8 in the Depths and 9 on snow (CIE 1976). Snow is the palest the surface gets: a thousandth of its tiles'
-pixels are lighter than (201, 200, 179). There 0.62 to 0.83 of the round stands out from the ground.
+where a is the loudness, 0 to 1, and z was 0 in every reading. So it is held at both ends, and has more waves the louder it
+is.
+
+**In the running game** (1.4.3) the gauge is at G = u64(u64(u64(main + 0x3a6b2c0) + 0x128) + 0xa70), its constants (0x140
+bytes, two buffers in turn) at u64(G + 0x2f8): 128, a, z, 0.15, then the 16 waves as (0.9^k, phase, 0, a constant). Each
+phase turns by a step of its own in every frame, the same one over all of 479 frames, at 80 a second: so it goes by frames,
+and the console has 30 of them a second. The 16 steps are `VOICE_STEPS`.
+
+**How it moves** (9,621 readings on a test game): 0 while Link stands, 0.85 to 0.92 running, 0.94 to 1.00 sprinting, 0.1 to
+0.3 for moments after a landing or a swing of his sword. It changes 30 times a second. Up it goes 0.03, 0.27, 0.56, 0.70,
+0.77, 0.81, 0.82, most of the way in a tenth of a second; down 0.88, 0.61, 0.46, 0.36, 0.29, 0.23, 0.17, 0.15, and the rest
+in about a second.
+
+**On the game's screen** (14 pictures of that game) the brightest violet is about rgb(154, 77, 178), in linear light 0.73 of
+its blue in red and 0.15 to 0.18 in green: the layout's (188, 32, 255) as linear light, as all layouts' colours are, which is
+rgb(223, 99, 255) at full strength. The glow is only a faint haze.
+
+**The ring** is in the icon's units (the portrait's edge is at 22). From the game are the line's formula and steps, its
+colours, the disc's 200 of 255 and the 128 points: down one side they are 93 units long, where the meter's line has 96. Of
+the app's own choice:
+- The line lies 29.5 from the middle and the disc ends at 40. It swings 22 to the meter's 1, which has 48 there: for the room
+  between portrait and disc. In 12,208 moments of 20 memories its furthest point was 33 from the middle in half of them,
+  under 41 in 95 of 100 and 48 at most; it is past the disc's edge in 8 of 100.
+- It is 1.8 wide, and its glow is a Gaussian of 3 units at 0.12 of the layout's light, as faint as in the pictures. Tried
+  first at 0.5, it made the line a neon sign.
+- It always has the waves of a loudness of 0.2. A voice rises and falls several times a second, and with it the whole pattern
+  ran to and fro along the ring.
+
+**How loud** is read off the memory's sound file, not off what plays: both windows show the ring and one of them sounds. Of
+its levels, 20 ms each, 1 is the loudest twentieth's (recordings and narrators differ), and those a twentieth of a second to
+either side of the moment count, the nearest most: a rise takes a tenth of a second, as the meter's, but nothing lags. In the
+page, with a real recording, the ring goes with the file's loudness at a correlation of 0.993, and 0.992 in the Compact
+window; a file is fetched and decoded in 37 to 58 ms, off the page's thread. The levels are kept by the file (`voiceHeard`),
+as news of another memory make the page forget all it knows of the sounds: the line fell flat for a moment then. The line
+costs nothing that can be measured (a frame takes 1.545 ms with it and 1.58 without).
+
+**Where and when it stands:** from the memory's sheet on until it is told or paused, coming out from behind the portrait in
+10 frames and going back there. Only where the map shows the icon (`markerShown`, as the pinned icons' rings): there is none
+round nothing when the map is zoomed out past 0.3, the kind is off in the Legend, others are pinned or the icons are hidden.
+Under the mouse, and after "Show on the map", the icon is drawn 1.4 times as large, and the ring with it. A journey asks for
+its places on the map and turns the kind on in the Legend, as "Show on the map" does; the ring is round the next place from
+the start of the way there. It lies under all icons, and a pinned memory has no gold ring while it is told (`focus.js`
+`drawFocus`): opening within the disc, that one and the line were one tangle. That ring is back in the frame after the line's
+last: the pins' rings are drawn first in a frame, so `drawVoiceTold` asks for one more. Without it, and with nothing else on
+the map that moves, it stayed away until something did (at 4 places of 12).
+
+**Drawn** by a shader of its own: each pixel goes by its distance to the nearest piece of the line, so the line is as sharp
+at any size. A pixel looks at the 16 pieces to either side of its direction; those further on make a difference only where
+the portrait lies. The page draws its frames in `R11F_G11F_B10F`, whose blue has five bits: 3 of 255 levels off in a bright
+blue is that, not the shader. This is the map's sixth program; begun one after another they took 449 ms from a cold start
+(454 to the first frame), five of them 434 (438), and all six begun side by side 364 (399): `gl.js` `glPrograms`. A driver
+that refuses this one costs the ring and not the map: the start goes on without it, and the log says why (`setup`,
+`core.js`).
+
+**The gold ring before it**, for one version, was the ring of an icon clicked held at its frame 14, where it has begun to
+break up, with its two beams turning on. The game has no ring that does this. Every ring of its layouts with a `Loop` opens
+outward again and again, from 0.25 to 0.8 of its size in 40 frames, in (255, 229, 62)/(17, 9, 0): quests
+(`PaMapIconChallenge_00`, `PaChallengeMark_00`), an item's box, the daily challenge, horses, checkpoints, targets. Only the
+wave of the HUD's sensor (`EnvironmentInfo_00`, `P_SensorWave_00` and `_01`) turns and does nothing else, its two beams once
+round in 240 frames and opposite ways. All of them turn at 1.5 degrees a frame and break up in the same way: an alpha
+threshold that rises over two beams of uneven strength. Light added to a pale ground turns white, so it needed a shade under
+it. Snow is the palest the surface gets: a thousandth of its tiles' pixels are lighter than (201, 200, 179).
 
 ### The places
 

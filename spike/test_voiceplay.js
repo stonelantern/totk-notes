@@ -105,6 +105,39 @@ async function inside() {
   check('... another one begun meanwhile is not ended by it', ids(pc.heard) === 'zelda-1 zelda-2' && near(pc.heard[1].till, 6, 0.02), pc.heard);
 }
 
+// What the ring round its icon moves by (voiceLoud; its numbers: test_voicering.js), in both windows: the loudness of the moment that is
+// heard, in the one that is silent too. The memory is its file's 4th to 14th second: two of silence, four loud, four half as loud.
+async function loudness() {
+  const rate = 1000, pcm = Float32Array.from({ length: 18 * rate }, (_, i) => { const s = i / rate; return (s < 4 || s >= 14 ? 0.9 : s < 6 ? 0 : s < 10 ? 0.3 : 0.15) * Math.sin(i * 0.9); });
+  const about = { long: 10, from: 4, to: 14 }, pc = desk({ memories: [M('Zelda', 1, { found: 1 }), M('Zelda', 2, { found: 1 })], sounds: { 'zelda-1': { length: 18, about }, 'zelda-2': { length: 6 } } });
+  const windows = [pc.open(), pc.open({ compact: true })];
+  for (const w of windows) w('globalThis').voiceDecode = async () => ({ pcm, rate });
+  await pc.run(500);
+  const now = () => windows.map((w) => +w('voiceLoud("zelda-1")').toFixed(1)).join('|');
+  // (the ring asks all the time, and so the file is on its way as soon as it is there)
+  const film = async (...ms) => { const out = []; for (const n of ms) { for (let k = 0; k < n; k += 100) { now(); await pc.run(100); } out.push(now()); } return out.join(' '); };
+  windows[0]('voicePress')('zelda-1');
+  const told = await film(1000, 3000, 4000);
+  check('how loud it is told, in both windows, at the moment that is heard', told === '0|0 1|1 0.5|0.5' && pc.playing().join() === 'main', [told, pc.playing()]);
+  windows[1]('voicePress')('zelda-1');
+  await pc.run(100);
+  const paused = now();
+  windows[1]('voicePress')('zelda-1');
+  await pc.run(200);
+  check('... none while it is paused, and on from there', `${paused} ${now()}` === '0|0 0.5|0.5', [paused, now()]);
+  await pc.run(10000);
+  check('... none once it is told', now() === '0|0', now());
+  // (its start and end moved by hand: the file, and its address, are the same)
+  pc.news(() => Object.assign(about, { long: 4, from: 8, to: 12 }));
+  await pc.run(200);
+  windows[1]('voicePress')('zelda-1');
+  const after = await film(1000, 2000);
+  check('... and by its new part once that has been put right by hand', after === '1|1 0.5|0.5', after);
+  windows[1]('voicePress')('zelda-2');
+  await pc.run(1000);
+  check('... none while another one is told', now() === '0|0' && pc.playing().length === 1, now());
+}
+
 async function several() {
   const pc = made(), w = pc.open(), bar = w.$('voicebar');
   await pc.run(500);
@@ -899,6 +932,6 @@ async function mended() {
 
 (async () => {
   words();
-  for (const part of [mended, oneWindow, inside, several, buttons, slow, minimised, twoWindows, sensor, journey]) await part();
+  for (const part of [mended, oneWindow, inside, loudness, several, buttons, slow, minimised, twoWindows, sensor, journey]) await part();
   done();
 })();

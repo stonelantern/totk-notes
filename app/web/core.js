@@ -247,7 +247,8 @@ const glTries = (() => { try { return Number(sessionStorage.getItem(GL_RETRY)) |
 const glPlan = GL_ON ? null : glNext(GL_MISSING, glTries);
 if (GL_ON) {
   try { sessionStorage.removeItem(GL_RETRY); } catch (e) { /* (no storage: nothing kept) */ }
-} else {
+}
+if (!GL_ON || GLR.failure) {              // (a failure with the map drawn: an ornament it has to do without, gl.js setup)
   (GL_MISSING ? glWhy() : Promise.resolve(GLR.failure))
     .then((why) => fetch('/api/pagelog', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                            body: JSON.stringify({ what: 'webgl', detail: `${why}${Number.isFinite(glTries) ? ` (start ${glTries + 1})` : ''}` }) }))

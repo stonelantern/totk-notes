@@ -88,11 +88,12 @@ function renderGL() {
     drawLabelsGL(w, h);
   }
   if (!dg) drawTowerFxGL();
+  if (typeof drawVoiceTold === 'function') drawVoiceTold(now / 1000);        // (the ring of the voice memory being told, under all the icons: voice.js)
   if (!state.hideIcons) {
     drawMarkersGL(w, h, now / 1000);
   }
   drawWarps(now / 1000);
-  if (typeof drawVoicePulse === 'function') drawVoicePulse(now / 1000);      // (the voice memories' sensor round Link's arrow, and the ring of the one being told: voice.js)
+  if (typeof drawVoicePulse === 'function') drawVoicePulse(now / 1000);      // (the voice memories' sensor, round Link's arrow: voice.js)
   drawLink(now);
   korokHint();
   GLR.end();
@@ -860,7 +861,7 @@ function drawPictures(spec, at) {
 
 function drawMarkersGL(w, h, time) {
   const k = iconScale();
-  const groups = new Map(), checks = new Map();
+  const groups = new Map();
   let hovered = null;
   // Stamps under everything, as the game draws them (one on a shrine is hidden by it), then done ones, then the rest.
   const list = drawingOrder(visibleMarkers());
@@ -880,27 +881,20 @@ function drawMarkersGL(w, h, time) {
   const over = hovered && markerSpec(hovered[0], hovered[1], hovered[2], k, time, 1, true);
   if (over) looks.push(over);
   pictureTurn = nextPicture(looks);
-  for (const { spec, at } of groups.values()) {
-    if (spec.sprite || spec.crisp) {
-      if (!drawPictures(spec, at)) continue;       // (still loading: no check mark beside nothing)
-    } else {
-      for (const it of partLayers(spec.part, spec.px, spec.opts, spec.key)) {
-        if (it.cone) continue;
-        for (let i = 0; i < at.length; i += 2) GLR.emit(it.q, at[i] + it.dx, at[i + 1] + it.dy, 0, 0, 0);
-      }
-    }
-    if (spec.check) {
-      let cg = checks.get(spec.check.key);
-      if (!cg) { cg = { spec: spec.check, at: [] }; checks.set(spec.check.key, cg); }
-      for (const v of at) cg.at.push(v);
-    }
-  }
-  // The check marks of the done icons, over every icon.
-  for (const { spec, at } of checks.values()) {
+  const drawParts = (spec, at) => {
     for (const it of partLayers(spec.part, spec.px, spec.opts, spec.key)) {
       if (it.cone) continue;
       for (let i = 0; i < at.length; i += 2) GLR.emit(it.q, at[i] + it.dx, at[i + 1] + it.dy, 0, 0, 0);
     }
+  };
+  for (const { spec, at } of groups.values()) {
+    if (spec.sprite || spec.crisp) {
+      if (!drawPictures(spec, at)) continue;       // (still loading: no check mark beside nothing)
+    } else drawParts(spec, at);
+    // (the check marks of done icons go with them, as the ones inside the game's own icons do, so an icon of another look that
+    // covers one covers its mark: drawn last, over every icon, a found gem's stood on the portrait that lay on the gem: the
+    // player, 2026-12-25)
+    if (spec.check) drawParts(spec.check, at);
   }
   if (over) {
     const x = hovered[3], y = hovered[4], c = over.check;

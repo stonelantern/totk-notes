@@ -76,6 +76,9 @@ function drawFocus(time) {
   const gl = ctx === overlay.getContext('2d');
   const w = mapView.w, h = mapView.h;
   const ring = (m, o) => {
+    // (a voice memory being told has its voice's ring instead, voice.js drawVoiceTold: this one opened and went within that one's
+    // disc, and the two read as one tangle)
+    if (m.vid && vring.told.has(m.vid)) return;
     const [x, y] = toScreen(m.pos[0], m.pos[2]);
     const s = iconSize(m.type) * 1.7;
     if (x < -s || y < -s || x > w + s || y > h + s) return;

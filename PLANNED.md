@@ -473,8 +473,9 @@ Windows' own file window.
    shows as a green ring round Link on the map: the ring of an icon clicked, in the greens of the sensor's icon on the game's
    map (the player, 2026-12-24, in place of a gold wave; docs/RESEARCH.md "The sensor's pulse on the map"). The same ring opens
    round the sensor's icon on the sheet of a found memory and on the page (the player, 2026-12-25). Round the icon of the memory being
-   told stands a gold one, always there and breaking up without end until it is told or paused (the player, the same day;
-   docs/RESEARCH.md "The gold ring round a memory being told").
+   told its voice is seen: the violet line of the game's own noise meter, which rises and falls with it until it is told or paused
+   (the player, the same day, in place of a gold ring that was too like a pinned icon's; docs/RESEARCH.md "The noise meter, and
+   the ring of a memory being told"). The portraits lie under the map's other icons (the player, the same day).
 5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends.
 6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
    ones stay on it with "Hide completed" on, as they are there to be played again.
@@ -525,7 +526,8 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 
 **Left:**
 - By the player, before the release: the rest of their test, begun on 2026-12-25. Bringing their recording in is DONE (all 240, the words of
-  each right to the letter), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer. Not heard of
+  each right to the letter), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer, a
+  ring that moves with the voice, the portraits under the other icons, and a found icon's check mark that stays with it. Not heard of
   yet: putting one right on its page, and how the sound, the chimes and the subtitles are in the app's two windows (the checklist's "Voice
   memories"). Claude's own checks ran without sound, or at 3% volume.
 - Not tried, as there is none here: a recording in another language, one by somebody else, a phone's own screen recording (films of a

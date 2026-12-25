@@ -138,16 +138,15 @@ async function around() {
   // Inside a temple: on that one's map, on its floor (dungeon.js reads both off the marker).
   const inside = pc.open({ dungeonAt: (p) => (p[0] === 0 && p[1] > 0 ? { key: 'LargeDungeonWind', floor: 3 } : null) })('voiceMarkers()');
   check('one inside a temple says which and on what floor, another nothing', inside.filter((m) => 'dungeon' in m || 'floor' in m).map((m) => [m.vid, m.dungeon, m.floor].join()).join(' ') === 'rauru-1,LargeDungeonWind,3', inside);
-  // The gold ring round the icon of the one that has the word: where the map shows that icon, by the map's own rule (markers.js), and
-  // as large as it is. (How it looks, comes and goes: test_voicepulse.js.)
+  // The ring round the icon of the one that has the word: where the map shows that icon, by the map's own rule (markers.js), and
+  // as large as it is. (How it looks, comes and goes: test_voicering.js.)
   const drawn = [], pins = new Set(), dungeonShows = (m) => m.dungeon === g('state').dungeon.key && m.floor === g('state').dungeon.floor;
   const g = pc.open({ dungeonAt: (p) => (p[0] === 0 && p[1] > 0 ? { key: 'LargeDungeonWind', floor: 3 } : null), toScreen: (x, z) => [2 * x, z], iconScale: () => 0.8, markerShown: (i) => map.markerShown(i),
-    PARTS: { VoiceTold: { layers: [{ w: 80 }] } }, drawPart: (name, x, y, px) => drawn.push([name, x, y, +px.toFixed(3)].join()) });
+    frameAnimated: false, GLR: { RING_POINTS: 128, soundRing: (x, y, k) => drawn.push([x, y, +k.toFixed(3)].join()) } });
   const map = loadParts(['markers.js'], ['HIDE_DONE_KINDS', 'discovered', 'togglesShow', 'pinnedHere', 'EVERY_LAYER', 'HOVER_GROW', 'markerShown'],
     { state: g('state'), TYPES: loadParts(['core.js'], ['TYPES'], { FAR_SCALE: 0.3, CAVE_CHECK: {}, SHRINE_COLOR: [], SHRINE_FOUND: 2 }).TYPES, focusActive: () => pins.size > 0, isFocused: (m) => pins.has(m.vid), focusKeeps: (m) => !pins.size || pins.has(m.vid), SHRINE_FOUND: 2, dungeonShows });
   g('globalThis').HOVER_GROW = map.HOVER_GROW;
   const usual = { markers: [{ type: 'korok', layer: 'surface', pos: [0, 0, 0] }].concat(g('voiceMarkers()')), done: `0${g('voiceDone()')}`, states: '', mapShown: '', hideDone: false, solo: null, enabled: { voice: true }, hideIcons: false, selected: -1, scale: 1 };
-  g('voiceToldPart = () => true');
   const ring = (id, layer, dungeon = null, more = {}) => {
     drawn.length = 0;
     Object.assign(g('state'), usual, { layer, dungeon }, more);
@@ -158,17 +157,17 @@ async function around() {
   };
   const floor = (n) => ({ key: 'LargeDungeonWind', floor: n });
   const got = [ring(null, 'surface'), ring('zelda-1', 'surface'), ring('zelda-1', 'sky'), ring('zelda-1', 'surface', floor(3)), ring('rauru-1', 'sky'), ring('rauru-1', 'sky', floor(3)), ring('rauru-1', 'sky', floor(2))];
-  check('the gold ring of a memory: round its icon, where the map has the icon, on its floor in a temple', JSON.stringify(got) === JSON.stringify(['', 'VoiceTold,200,0,0.8', '', '', 'VoiceTold,0,0,0.8', 'VoiceTold,0,0,0.8', '']), got);
+  check('the ring of a memory: round its icon, where the map has the icon, on its floor in a temple', JSON.stringify(got) === JSON.stringify(['', '200,0,0.8', '', '', '0,0,0.8', '0,0,0.8', '']), got);
   const with_ = (more) => ring('zelda-1', 'surface', null, more), none = [{ scale: 0.29 }, { enabled: { voice: false } }, { solo: 'korok' }, { hideIcons: true }].map(with_);
-  check('... none round nothing: zoomed out too far for the icon, its kind off in the Legend, another one alone, the icons hidden', none.join('') === '' && with_({ scale: 0.3 }) === 'VoiceTold,200,0,0.8', none);
+  check('... none round nothing: zoomed out too far for the icon, its kind off in the Legend, another one alone, the icons hidden', none.join('') === '' && with_({ scale: 0.3 }) === '200,0,0.8', none);
   pins.add('zelda-2');
   const others = with_({});
   pins.add('zelda-1');
-  check('... while others are pinned: none; pinned itself: at every zoom, as its icon is', others === '' && with_({ scale: 0.1 }) === 'VoiceTold,200,0,0.8', [others, with_({ scale: 0.1 })]);
+  check('... while others are pinned: none; pinned itself: at every zoom, as its icon is', others === '' && with_({ scale: 0.1 }) === '200,0,0.8', [others, with_({ scale: 0.1 })]);
   pins.clear();
   // (the icon is drawn 1.4 times as large under the mouse, and after "Show on the map": 0.8 x 1.4)
   const grown = [with_({ selected: 1 }), with_({ selected: 2 })];
-  check('... and grown with its icon under the mouse, not with another', grown.join(' ') === 'VoiceTold,200,0,1.12 VoiceTold,200,0,0.8', grown);
+  check('... and grown with its icon under the mouse, not with another', grown.join(' ') === '200,0,1.12 200,0,0.8', grown);
   Object.assign(g('state'), { hideIcons: true });
   g('vring').told.set('zelda-1', { on: false, at: 7, from: 0 });
   g('drawVoiceTold')(8);
@@ -223,7 +222,7 @@ function newInTheLegend() {
 }
 
 // The memory that has the word, in both windows, from its sheet on until it is told, not while it is paused: round its icon on the map stands
-// the gold ring all that time, and on its sheet a green one opens at once and with every beat of 2.5 s after it.
+// its ring all that time, and on its sheet a green one opens at once and with every beat of 2.5 s after it.
 async function rings() {
   const pc = desk({ memories: made().map((m) => ({ ...m, found: 0, sound: m.sound || +(m.who === 'Rauru') })), sounds: { 'zelda-1': { length: 10, about: { long: 10 } }, 'zelda-2': { length: 6, about: { long: 6 } }, 'rauru-1': { length: 6, about: { long: 6 } } } });
   const windows = [pc.open(), pc.open({ compact: true })], began = windows.map(() => []), turned = windows.map(() => []);
@@ -233,8 +232,8 @@ async function rings() {
     w('{ const turn = voiceToldTurn; voiceToldTurn = (id, on) => { if (id) turned(id, on); turn(id, on); }; }');
   });
   await pc.run(500);
-  // (the gold rings that came, +, and went, -, since the last time asked, and the seconds after the first of them)
-  const gold = () => {
+  // (the rings on the map that came, +, and went, -, since the last time asked, and the seconds after the first of them)
+  const onMap = () => {
     const out = turned.map((list) => { const all = list.splice(0); return all.map(([id, on, t]) => `${on ? '+' : '-'}${id} ${((t - all[0][2]) / 1000).toFixed(1)}`).join(', '); });
     return out[0] === out[1] ? out[0] : out.join(' | ');
   };
@@ -252,51 +251,51 @@ async function rings() {
   await pc.run(30000);
   let seen = since();
   check('found: a green ring as its sheet opens, then every 2.5 s until it is told (3.5 s of the sheet and its 6)', seen === 'zelda-2 0.0, zelda-2 2.5, zelda-2 5.0, zelda-2 7.5', seen);
-  stood = gold();
-  check('... and the gold one there all that time', stood === '+zelda-2 0.0, -zelda-2 9.5', stood);
+  stood = onMap();
+  check('... and the one on the map there all that time', stood === '+zelda-2 0.0, -zelda-2 9.5', stood);
   find('zelda-3');
   await pc.run(30000);
   seen = since();
-  stood = gold();
+  stood = onMap();
   check('found without a sound: while its sheet says so', seen === 'zelda-3 0.0, zelda-3 2.5' && stood === '+zelda-3 0.0, -zelda-3 3.5', [seen, stood]);
   windows[0]('voicePress')('zelda-1');
   await pc.run(4000);
   windows[1]('voicePress')('zelda-1');
   await pc.run(6000);
   seen = since();
-  stood = gold();
+  stood = onMap();
   check('played with its button, then paused: at once, and no more from then on', seen === 'zelda-1 0.0, zelda-1 2.5' && stood === '+zelda-1 0.0, -zelda-1 4.0', [seen, stood]);
   windows[0]('voicePress')('zelda-1');
   await pc.run(3000);
   windows[1]('voicePress')('zelda-2');
   await pc.run(1000);
   seen = since();
-  stood = gold();
+  stood = onMap();
   check('... played on: at once again; another one: round that one at once', seen === 'zelda-1 0.0, zelda-1 2.5, zelda-2 3.0' && stood === '+zelda-1 0.0, -zelda-1 3.0, +zelda-2 3.0', [seen, stood]);
   windows[0]('voiceClose')();
   await pc.run(10000);
-  stood = gold();
+  stood = onMap();
   check('closed: none', since() === '' && stood === '-zelda-2 0.0', stood);
-  const again = async (...ids) => { pc.news(() => pc.memories.forEach((m) => { m.found = 0; })); await pc.run(500); since(); gold(); find(...ids); };
+  const again = async (...ids) => { pc.news(() => pc.memories.forEach((m) => { m.found = 0; })); await pc.run(500); since(); onMap(); find(...ids); };
   await again('zelda-2');
   await pc.run(1500);
   windows[1]('voicePress')('zelda-1');
   await pc.run(30000);
   seen = since();
-  stood = gold();
+  stood = onMap();
   check('another one started while a sheet is up: the sheet\'s has it to its end, then that one, at once', seen === 'zelda-2 0.0, zelda-2 2.5, zelda-1 3.5, zelda-1 6.0, zelda-1 8.5, zelda-1 11.0'
     && stood === '+zelda-2 0.0, -zelda-2 3.5, +zelda-1 3.5, -zelda-1 11.5', [seen, stood]);
   await again('zelda-3', 'rauru-1');
   await pc.run(40000);
   seen = since();
-  stood = gold();
+  stood = onMap();
   check('two found at once, the first without a sound: the second one\'s ring opens with its sheet, 6.5 s later', seen === 'zelda-3 0.0, zelda-3 2.5, rauru-1 6.5, rauru-1 9.0, rauru-1 11.5, rauru-1 14.0'
     && stood === '+zelda-3 0.0, -zelda-3 3.5, +rauru-1 6.5, -rauru-1 16.0', [seen, stood]);
   // (10 and 6 s long, and 2.2 s of the way to each place before)
   windows[0]('voiceJourney')(['zelda-1', 'rauru-1']);
   await pc.run(40000);
   seen = since();
-  stood = gold();
+  stood = onMap();
   check('a journey: round the place it goes to, from the start of the way there until its memory is told, then round the next', seen === 'zelda-1 0.0, zelda-1 2.5, zelda-1 5.0, zelda-1 7.5, zelda-1 10.0, rauru-1 12.2, rauru-1 14.7, rauru-1 17.2, rauru-1 19.7'
     && stood === '+zelda-1 0.0, -zelda-1 12.2, +rauru-1 12.2, -rauru-1 20.4', [seen, stood]);
   windows[0]('voicePress')('zelda-1');
@@ -308,14 +307,14 @@ async function rings() {
   check('a window opened while one is told: its ring there too, and gone with the others at the end', there.join() === 'zelda-1,zelda-1 true' && late('vring').id === null && lit() === 'zelda-1 false', [there, late('vring').id, lit()]);
   late.close();
   since();
-  gold();
+  onMap();
   for (const w of windows) w('voicePrefs').auto = false;
   await again('zelda-2');
   await pc.run(4500);
   windows[0]('voicePress')('zelda-2');
   await pc.run(30000);
   seen = since();
-  stood = gold();
+  stood = onMap();
   check('not told by itself (a switch of the player\'s): none after the sheet, and at once with the play button', /^zelda-2 0\.0, zelda-2 2\.5, zelda-2 4\.[45], zelda-2 (6\.9|7\.0), zelda-2 9\.[45]$/.test(seen) && /^\+zelda-2 0\.0, -zelda-2 3\.5, \+zelda-2 4\.[45], -zelda-2 10\.[45]$/.test(stood), [seen, stood]);
 
   // The canvas behind the sensor's icon: the ring's frames one after another, as wide as the screen's pixels have it, then nothing.

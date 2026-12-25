@@ -99,6 +99,11 @@ const gpu = () => ({ init: () => false, failure: 'webgl2 context not created' })
   check('the map drawn: no card, the count cleared, nothing logged',
         p.stops.length === 0 && p.timers.length === 0 && p.store === null && p.logs.length === 0, p);
 
+  // The map drawn, without an ornament its driver refused (gl.js setup): nothing on the screen for it, but the report has it.
+  p = await start({ init: () => true, failure: 'no ring round it: the driver\'s words' }, null);
+  check('the map drawn without a ring that the driver refused: no card, no new try, and the log says which',
+        p.stops.length === 0 && p.timers.length === 0 && p.logs.length === 1 && p.logs[0].what === 'webgl' && /^no ring round it: the driver's words/.test(p.logs[0].detail), p);
+
   // No storage: a reload would not see the count, so no retry at all.
   p = await start(undefined, 'throw');
   check('no storage: the card at once, no retry, the log without a start number',

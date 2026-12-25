@@ -9,8 +9,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   (the sky) or Master Kohga (the Depths) has something to tell, in the book's new Voice Memories page. Turn the sensor on
   there: with the game running it chimes once every 2.5 seconds when a memory is in reach and twice when it is near, each
   time with a green ring round Link on the map, and a memory is found within 15 meters of its place, as in the official
-  app; running past one counts too. A found memory is told at once, with a shimmering gold ring round its icon on the map
-  while it plays. It stays on the map and plays again whenever you like, for all your saves. Finding them works without any sound.
+  app; running past one counts too. A found memory is told at once, and round its icon on the map a violet line moves with
+  the voice, like the game's own sound meter. It stays on the map and plays again whenever you like, for all your saves.
+  Finding them works without any sound.
   - The sounds and the words are Nintendo's and are not in the app: add your own recording. One video of the official app's
     screen is enough, with all of the memories or with those you have. The app knows each memory by its sound, cuts it out as
     it is, reads its words off the picture and checks them letter by letter; where something is not right, it shows the
@@ -44,6 +45,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   app lists them and lets you choose; before, it took the first one without asking. If you choose the setup's folder by mistake, it says so.
 - **No more squares that stay blurry:** with the Compact window open beside the main one, a square of the map could now and then stay
   blurry until you started the app again. Every square turns sharp by itself now.
+- **Check marks stay with their icon:** where icons of different kinds overlap, the check mark of the one underneath no longer
+  shows on top of the other.
 - **A map that stutters while you play:** when the game uses all of the graphics card, the map has to wait for it. A lower frame limit in
   the game, one it can hold, makes the map smooth again; the main recomp's Low Latency setting helps too. The Legend tab's Frame rate now
   says so when you point at it, and Copy report tells how evenly the map is drawn.

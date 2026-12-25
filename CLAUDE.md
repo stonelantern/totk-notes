@@ -156,7 +156,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `spike/voice_prints.py`), `app/voicecheck.py` (what is wrong with a sound and where, one of which only a part is there, words perhaps
   misread), `app/voiceread.py` (the words read off a film's picture with Windows' text recognition, through
   `winrt`), `app/bwav.py` (the game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the
-  book's page), `voiceplay.js` (the player, one record both windows share through localStorage; the found sheet, the journey, the
+  line of the game's noise meter that the voice moves round its icon, the book's page), `voiceplay.js` (the player, one record both
+  windows share through localStorage; how loud it is told at any moment, `voiceLoud`; the found sheet, the journey, the
   subtitles), `voicemedia.js` (sound and pictures out of a film or a long recording, in pieces, with `mediabunny.min.mjs`, MPL-2.0,
   as published), `voiceimport.js` (the import's steps and its list), `voicefix.js` (a memory put right by hand). The repository carries narrators, numbers, titles, places, and
   of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound, pictures or words (nor codes of
@@ -304,7 +305,8 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   drawn before they come (a picture arriving calls `draw()`), so what a frame reaches in a later file is behind `typeof`.
   `spike/test_loadorder.js` checks both; `spike/loadorder.py` holds each script after main.js back on the real page,
   where any callback that slips shows in the console.
-- Shared WebGL pieces live at the top of `gl.js` (loaded first): `glProgram`, `GL_FULLSCREEN_VS`, `GL_SRGB_ENCODE`,
+- Shared WebGL pieces live at the top of `gl.js` (loaded first): `glProgram` (`glPrograms` for several: begun side by side they are
+  ready sooner, so a new program of the map's goes into its list in `setup`), `GL_FULLSCREEN_VS`, `GL_SRGB_ENCODE`,
   `glIconLevels`. Use them in a new shader instead of another copy. The map's tiles are drawn as one picture cut into cells
   (`GLR.mapCell`, between `mapBegin` and `mapEnd`; docs/RESEARCH.md "The tiles as one picture"): drawn with `GLR.picture`,
   their borders show. A place's name is no coloured picture either: its texture holds two shares a texel, letters and dark

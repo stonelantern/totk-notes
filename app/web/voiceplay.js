@@ -92,6 +92,38 @@ function voiceAbout(id) {
   }
   return voiceAsked.get(id);
 }
+const voiceSoundUrl = (id, about) => `/api/voice/sound?id=${id}&v=${encodeURIComponent(about.key)}`;
+
+// How loud the memory `id` is told at this moment, 0 to 1: the ring round its icon moves by it (voice.js drawVoiceTold). Both windows
+// show that ring and one of them sounds, so it is read off the sound's file and not off what plays, as soon as there is a ring. 1 is as
+// loud as the loudest twentieth of it: neither recordings nor narrators are alike. Of the levels VOICE_BLEND seconds round the moment
+// the nearest count most, so it swells and falls as the game's own meter does, a tenth of a second for the most of it, but never lags:
+// what comes next is known. 0 while nothing sounds, and where the file cannot be read.
+// voiceHeard: the levels of the last one asked after. They are kept by its file and not with voiceSounds, which news of another memory
+// empties (voice.js takeVoice): the line fell flat then, until all of it had come again.
+const VOICE_BLEND = 0.1;
+let voiceHeard = { id: null, file: '', levels: [] };
+function voiceLoud(id) {
+  const about = voiceSounds.get(id), file = about && [about.key, about.from, about.to].join();
+  if (about && (voiceHeard.id !== id || voiceHeard.file !== file)) {
+    const heard = voiceHeard = { id, file, levels: [] };
+    voiceAsk(async () => (await fetch(voiceSoundUrl(id, about))).arrayBuffer()).then(voiceDecode).then(({ pcm, rate }) => {
+      // (only its own part of the file: what lies beside it may be louder)
+      const at = (secs) => Math.round(secs / VOICE_STEP), own = voiceLevels(pcm, rate).slice(at(about.from), about.to == null ? undefined : at(about.to));
+      const top = own.slice().sort((a, b) => a - b)[Math.floor(own.length * 0.95)];
+      if (top) heard.levels = own.map((v) => v / top);
+    }).catch(() => { /* a calm ring */ });
+  }
+  if (voiceHeard.id !== id || !voiceTelling() || vnow.id !== id || vnow.asked) return 0;
+  const at = voiceAt() / VOICE_STEP - 0.5, wide = VOICE_BLEND / VOICE_STEP / 2;         // (in levels, each one's middle at its number)
+  let sum = 0, all = 0;
+  for (let k = Math.ceil(at - wide); k <= at + wide; k++) {
+    const w = 1 + Math.cos(Math.PI * (k - at) / wide);
+    sum += w * (voiceHeard.levels[k] || 0);
+    all += w;
+  }
+  return Math.min(1, sum / all);
+}
 
 // A memory cut out of a recording lies in a file that is a little longer at both ends (from, to: where it is in it, so that its start
 // and end can be moved later on, voicefix.js): it ends before the file does, and the browser says so only at the file's end.
@@ -126,7 +158,7 @@ async function voicePlay(id, at = 0, { trip = null, wait = 0 } = {}) {
         voiceAudio.addEventListener('error', no, { once: true });
       });
       voiceHushed = 0;                   // (a pause not told yet never is: the browser drops the old sound's events)
-      voiceAudio.src = `/api/voice/sound?id=${id}&v=${encodeURIComponent(about.key)}`;
+      voiceAudio.src = voiceSoundUrl(id, about);
       await ready;
       if (turn !== voiceTurn) return;
     }

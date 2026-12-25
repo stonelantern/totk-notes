@@ -5,21 +5,31 @@
 // Quads are batched by textures, wrap modes and blend, so a frame of a few thousand icons is a few dozen draws.
 'use strict';
 
-// Compiles and links a WebGL2 program for any of the page's contexts (the map's, the map-open effect's filter, the
-// dragons', Autobuild's): the one helper, there were four copies (audit C75). Throws with the driver's log.
-function glProgram(gl, vs, fs) {
-  const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    gl.attachShader(p, s);
+// Compiles and links WebGL2 programs for any of the page's contexts (the map's, the map-open effect's filter, the dragons',
+// Autobuild's): the one helper, there were four copies (audit C75). pairs: [[vertex shader, fragment shader], ...]. All are begun
+// before any is asked after, so the driver works on them side by side: the map's six are ready in 364 ms, where five took 434 one
+// after another (a browser with nothing kept from before, 2026-12-25). Throws with the driver's log.
+function glPrograms(gl, pairs) {
+  const made = pairs.map(([vs, fs]) => {
+    const p = gl.createProgram();
+    const parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      gl.attachShader(p, s);
+      return s;
+    });
+    gl.linkProgram(p);
+    return { p, parts };
+  });
+  for (const { p, parts } of made) {
+    if (gl.getProgramParameter(p, gl.LINK_STATUS)) continue;
+    const bad = parts.find((s) => !gl.getShaderParameter(s, gl.COMPILE_STATUS));
+    throw new Error(bad ? gl.getShaderInfoLog(bad) : gl.getProgramInfoLog(p));
   }
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-  return p;
+  return made.map((m) => m.p);
 }
+const glProgram = (gl, vs, fs) => glPrograms(gl, [[vs, fs]])[0];
 
 // What several of those programs share (there were three copies of the first and two of the second, audit C75): a
 // vertex shader drawing one triangle over the whole target (vertices 0, 1, 2 at (-1, -1), (3, -1), (-1, 3)), with vUv
@@ -266,7 +276,8 @@ const GLR = (() => {
   // Whether the map can be drawn: false where the browser gives no WebGL2 (a blocked or very old graphics driver), or
   // where a shader does not compile on it (before, that threw out of core.js's first lines and the page stopped).
   // `failure` says why, in the browser's words where it gives any (its webglcontextcreationerror's statusMessage, a
-  // shader's log): core.js writes it in the app's log, the only trace a player's report can carry of it.
+  // shader's log), or what the map has to do without: core.js writes it in the app's log, the only trace a player's report
+  // can carry of it.
   let failure = '';
   function init(el) {
     canvas = el;
@@ -291,13 +302,16 @@ const GLR = (() => {
   }
 
   function setup() {
-    prog = program(VS, FS);
-    present = program(PVS, PFS);
-    // (and mapTexture's, nameTexture's and iconPicture's: one that does not compile stops the start, which says so, and not
-    // the first tile)
-    halfProg = program(PVS, HALF_FS);
-    nameProg = program(PVS, NAME_FS);
-    iconProg = program(PVS, ICON_FS);
+    // (with mapTexture's, nameTexture's and iconPicture's: one that does not compile stops the start, which says so, and not the
+    // first tile. But not soundRing's: a driver that refuses that one has the map without the ornament, and the log says so)
+    const map = [[VS, FS], [PVS, PFS], [PVS, HALF_FS], [PVS, NAME_FS], [PVS, ICON_FS]];
+    try {
+      [prog, present, halfProg, nameProg, iconProg, ringProg] = glPrograms(gl, [...map, [PVS, RING_FS]]);
+    } catch (e) {
+      [prog, present, halfProg, nameProg, iconProg] = glPrograms(gl, map);
+      ringProg = null;
+      failure = `no ring round a voice memory being told: ${e.message}`;
+    }
     halfFbo = gl.createFramebuffer();
     vbo = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -829,6 +843,66 @@ const GLR = (() => {
     if (quads >= MAX_QUADS) flush();
   }
 
+  // ---- the ring round the icon of a voice memory being told (voice.js drawVoiceTold): a line given by how far it is from the
+  // middle at RING_POINTS places down one side, from the top to the bottom, the other side alike, with a glow, on a disc. Each
+  // pixel goes by the nearest piece of the line, so it is sharp at any size, and no brighter where two pieces meet.
+  // (RING_REACH: how many pieces to either side a pixel looks at. Those further on are too far away for even their glow, but in
+  // the middle, where the portrait lies on it: measured against all of them, 2026-12-25)
+  const RING_POINTS = 128, RING_REACH = 16;
+  const ringLine = new Float32Array(2 * RING_POINTS);
+  let ringProg = null;
+  const RING_FS = `#version 300 es
+  precision highp float; precision highp int;
+  uniform vec4 uAt;                      // its middle (pixels from the bottom left), a unit in pixels, how much of it is there
+  uniform vec4 uLine[${RING_POINTS / 2}];
+  uniform vec4 uCore, uGlow;             // the line's light and half its width; its glow's and how wide that is (sigma)
+  uniform vec2 uDisc;                    // radius, alpha
+  out vec4 o;
+  vec2 point(int i) { vec4 two = uLine[i >> 1]; return (i & 1) == 0 ? two.xy : two.zw; }
+  void main() {
+    vec2 p = (gl_FragCoord.xy - uAt.xy) / uAt.z;
+    float r = length(p), d = 1000.0;
+    p.x = max(abs(p.x), 0.0001);
+    int at = int(atan(p.x, p.y) / 3.14159265 * ${RING_POINTS - 1}.0);
+    int first = max(at - ${RING_REACH}, 0), last = min(at + ${RING_REACH + 1}, ${RING_POINTS - 1});
+    vec2 a = point(first);
+    for (int i = first; i < last; i++) {
+      vec2 b = point(i + 1), along = b - a, v = p - a;
+      d = min(d, length(v - along * clamp(dot(v, along) / dot(along, along), 0.0, 1.0)));
+      a = b;
+    }
+    float line = clamp((uCore.w - d) * uAt.z + 0.5, 0.0, 1.0);
+    float glow = max(exp(-d * d / (2.0 * uGlow.w * uGlow.w)) - 0.0111, 0.0);          // (nothing left of it at 3 sigma)
+    float disc = uDisc.y * clamp((uDisc.x - r) * uAt.z + 0.5, 0.0, 1.0);
+    o = vec4(mix(uGlow.rgb * glow, uCore.rgb, line), max(line, disc)) * uAt.w;
+  }`;
+  // x, y: its middle, and k its unit (CSS pixels); radii: the line, RING_POINTS of them in units; look: { core: [r, g, b, half the
+  // line's width], glow: [r, g, b, sigma], disc: [radius, alpha] }, in linear light and units; there: how much of it is there, 0 to 1.
+  function soundRing(x, y, k, radii, { core, glow, disc }, there) {
+    if (!ringProg) return;
+    flush();
+    let far = disc[0];
+    for (let i = 0; i < RING_POINTS; i++) {
+      const turn = Math.PI * i / (RING_POINTS - 1), r = radii[i];
+      ringLine[2 * i] = r * Math.sin(turn);
+      ringLine[2 * i + 1] = r * Math.cos(turn);
+      if (r > far) far = r;
+    }
+    const px = k * dpr, cx = x * dpr, cy = fboH - y * dpr, half = Math.ceil((far + 3 * glow[3]) * px) + 1;
+    const at = (name) => gl.getUniformLocation(ringProg, name);
+    gl.useProgram(ringProg);
+    gl.bindVertexArray(quadVao);
+    gl.viewport(Math.floor(cx) - half, Math.floor(cy) - half, 2 * half, 2 * half);
+    gl.uniform4f(at('uAt'), cx, cy, px, there);
+    gl.uniform4fv(at('uLine'), ringLine);
+    gl.uniform4fv(at('uCore'), core);
+    gl.uniform4fv(at('uGlow'), glow);
+    gl.uniform2fv(at('uDisc'), disc);
+    BLENDS.over(gl);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    backToFrame();
+  }
+
   // A quad through a material of up to three textures (entries), as the icon layers are drawn: wraps 0 clamp, 1 repeat,
   // 2 mirror; uvs [3][8] by corner (top-left, top-right, bottom-left, bottom-right); mode as the fragment shader's.
   function material(entries, wraps, corners, uvs, white, black, alpha, mode, blend) {
@@ -1087,7 +1161,7 @@ const GLR = (() => {
     gl.bindVertexArray(null);
   }
 
-  return { init, begin, end, picture, mapTexture, mapReading, mapBegin, mapCell, mapEnd, mapCover, NAME_FINER, nameTexture, nameLine, ICON_FINER, iconPicture, iconAt, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
+  return { init, begin, end, picture, mapTexture, mapReading, mapBegin, mapCell, mapEnd, mapCover, NAME_FINER, nameTexture, nameLine, ICON_FINER, iconPicture, iconAt, RING_POINTS, soundRing, material, pictureTexture, hasTexture, iconTexture, release, prepare, emit, flush, setLines,
            pathBegin, pathLines, pathEnd,
            get ok() { return !!gl; }, get format() { return fboFormat; }, get failure() { return failure; } };
 })();

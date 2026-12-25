@@ -48,8 +48,10 @@ const ICON_LAYERS = ['PaMapIconDead_00', 'PaMapIconDragonTears_00', 'PaMapIconCa
   'PaMapIconDungeonCheckPoint_00', 'PaMapIconChallenge_00', 'PaMapIconFrontierPoint_00', 'PaMapIconMiniGameGoalPoint_00',
   'PaMapIconPlayer_00'];
 // The layer a marker is drawn in: below every game icon for the app's own collectibles (the game has none), above them
-// for anything else the app adds that is not an icon of the game's.
+// for anything else the app adds that is not an icon of the game's. The voice memories' portraits lie under all of it: they
+// are large, and hid whatever stood close by (the player, 2026-12-25).
 function layerRank(m, st) {
+  if (m.type === 'voice') return -2;
   if (m.type === 'chest' || m.type === 'bubbul') return -1;
   const t = TYPES[m.type];
   let part = null;

@@ -310,7 +310,6 @@ function voicePulsePart() {
 // Whether something `wide` pixels wide round (x, y) is off the map in view: the map is not drawn again and again for what nobody sees.
 const voiceUnseen = (x, y, wide) => x < -wide / 2 || y < -wide / 2 || x > mapView.w + wide / 2 || y > mapView.h + wide / 2;
 function drawVoicePulse(now) {
-  drawVoiceTold(now);
   if (!voice.pulses.length || !state.live) return;
   const ld = state.linkDungeon, dg = state.dungeon;
   // It goes round his arrow, so there is none where that is not drawn (markers.js drawLink): on the map of a temple he is not in,
@@ -330,9 +329,9 @@ function drawVoicePulse(now) {
 }
 
 // The memory that has the word: the one whose sheet has just opened, then the one being told (voiceplay.js), until it is told or
-// paused. Round its icon on the map stands a gold ring (drawVoiceTold), and on its sheet the pulse opens round the sensor's icon,
-// at once and with every VOICE_BEAT.
-const vring = { id: null, timer: 0, told: new Map() };         // id: whose turn it is; told: the gold rings, by memory (voiceToldTurn)
+// paused. Round its icon on the map stands a ring that its voice moves (drawVoiceTold), and on its sheet the pulse opens round the
+// sensor's icon, at once and with every VOICE_BEAT.
+const vring = { id: null, timer: 0, told: new Map() };         // id: whose turn it is; told: the rings, by memory (voiceToldTurn)
 function voiceRings(again = false) {
   const id = vsheet.id && !vsheet.ready ? vsheet.id : voiceTelling() ? vnow.id : null;
   if (id === vring.id && !again) return;
@@ -347,48 +346,53 @@ function voiceRings(again = false) {
   voiceWaves('.vbhead', [performance.now() / 1000]);
 }
 
-// The gold ring is always as large and never still: no pulse there, but the way the ring breaks up, without end (the player,
-// 2026-12-25). It is the ring of an icon clicked, held at its frame 14, where it has begun to break up. Its two beams turn on
-// opposite ways, once round in 240 frames, which is how fast the click's turn and how those of the HUD's sensor do without end
-// (EnvironmentInfo_00, P_SensorWave_00): so gaps open and close all round it. It goes as the click's does, in that one's frames
-// 14 to 24, thinner and fainter, and comes the same way backwards.
-// Its gold is that of the still ring it had at first, rgb(255, 214, 92): one beam has 0.6 of that light, two that cross 1.2. The
-// shade under it is the blurred picture of the pulse's glow, and takes 0.95 of the ground's light where it is darkest: gold alone
-// turns nearly white on the map's pale ground, as light is added to it (docs/RESEARCH.md "The gold ring round a memory being told").
-const VOICE_TOLD = 'VoiceTold', VOICE_GOLD = [153, 103, 16], VOICE_SHADE = [6, 2, 0], VOICE_DARK = 0.95 / VOICE_TOP, VOICE_STANDS = 14, VOICE_GOES = 10;
-function voiceToldPart() {
-  if (!voicePulsePart()) return false;
-  if (PARTS[VOICE_TOLD]) return true;
-  const of = PARTS[WARP_KINDS.decide.part], ring = of.layers.find((l) => l.name === 'P_Effect_00'), [glow] = PARTS[VOICE_PULSE].layers;
-  const w = TYPES.voice.size * 1.55, wide = w * glow.w / ring.w;           // (the icon's own edge is at three quarters of the ring's radius)
-  const gold = { ...ring, w, h: w, color: [...VOICE_GOLD, ring.color[3]], black: [0, 0, 0, ring.black[3]] };
-  const shade = { ...glow, name: 'P_Shade', w: wide, h: wide, blend: 'normal', alpha: VOICE_DARK, color: [...VOICE_SHADE, 255], black: [...VOICE_SHADE, 0] };
-  // (of the click's frames only what breaks the ring up and fades it: not its size, nor its turning, which goes on)
-  const going = of.states.DecideEffect.slice(VOICE_STANDS, VOICE_STANDS + VOICE_GOES + 1)
-    .map(({ P_Effect_00: { alpha_mul, color, black } }) => ({ P_Effect_00: { alpha_mul, color, black }, P_Shade: { alpha_mul } }));
-  const turn = { tsrt0_2: [[0, 0, -1.5], [240, -360, -1.5]], tsrt1_2: [[0, 0, 1.5], [240, 360, 1.5]] };
-  PARTS[VOICE_TOLD] = { layers: [shade, gold], states: { Go: going }, loop: { length: 240, curves: { P_Effect_00: turn, P_Shade: turn } } };
-  return true;
+// The ring round the icon of the memory being told is its voice, made visible (the player, 2026-12-25: the gold ring it had was too
+// like a pinned icon's, focus.js). The game has a picture of sound of its own: the meter in the HUD's corner of how much noise Link
+// makes (layout EnvironmentInfo_00), a violet line on a dark disc that lies nearly still as he stands and rises in waves as he
+// runs. This is that line, bent down both sides of the portrait, with the narrator's loudness for his (voiceplay.js voiceLoud). By
+// the game's shader (noise_gauge_line) it is at x, 0 to 1 from one end to the other, as high as
+//   sin(pi x) (0.05 + loudness) 0.15 times the sum over k = 0 to 15 of 0.9^k sin(2 pi x (30 loudness + k) + phase k),
+// and each phase turns by a step of its own every frame (VOICE_STEPS, read from the running game). Colours and disc are the layout's:
+// P_NoiseGauge_01, its glow P_NoiseCapture_00, P_NoiseBase_00 (docs/RESEARCH.md "The noise meter, and the ring of a memory being told").
+// Set by eye are the widths of the line and its glow, how faint that is (as on the game's own screen, where it is hardly seen), and
+// its swing, for the room there is between the portrait's edge (22) and the disc's. And its waves are always as many as the game's at
+// a loudness of 0.2: the voice rises and falls several times a second, and with it the whole pattern ran to and fro along the ring.
+const VOICE_STEPS = [0.19605, -0.17635, 0.07365, -0.16771, -0.15403, 0.06837, 0.15146, -0.05702, 0.20108, 0.05555, -0.09291, 0.06929, 0.04112, 0.15127, 0.22599, 0.02381];
+// (in the icon's own units; wide: what it could reach at the very most, across. Light is linear, as the layout's colours are)
+const VOICE_METER = { middle: 29.5, swing: 22, waves: 30 * 0.2, wide: 134 };
+const VOICE_LOOK = { core: [188 / 255, 32 / 255, 1, 0.9], glow: [0.12, 0, 0.12 * 238 / 255, 3], disc: [40, 200 / 255] };
+// The line at `now`, as far from the middle as GLR.soundRing wants it.
+function voiceWave(loud, now) {
+  const { middle, swing, waves } = VOICE_METER, last = GLR.RING_POINTS - 1;
+  return Array.from({ length: last + 1 }, (_, i) => {
+    const x = i / last;
+    let sum = 0;
+    for (let k = 0, w = 1; k < VOICE_STEPS.length; k++, w *= 0.9) sum += w * Math.sin(2 * Math.PI * x * (waves + k) + VOICE_STEPS[k] * UI_FPS * now + 1.7 * k);
+    return middle + swing * Math.sin(Math.PI * x) * (0.05 + loud) * 0.15 * sum;
+  });
 }
-// How far a ring has gone at `now`, in those frames: 0 as it stands, VOICE_GOES when there is nothing of it (yet, or any more). One that
-// is turned back on the way, paused and played on at once, goes on from where it was.
+// How far a ring has gone at `now`, in frames of the game's: 0 as it stands, VOICE_GOES when there is nothing of it (yet, or any more).
+// One that is turned back on the way, paused and played on at once, goes on from where it was.
+const VOICE_GOES = 10;
 const voiceGone = (r, now) => Math.max(0, Math.min(VOICE_GOES, r.from + (r.on ? -1 : 1) * (now - r.at) * UI_FPS));
 function voiceToldTurn(id, on) {
   if (!id) return;
   const now = performance.now() / 1000, r = vring.told.get(id);
-  vring.told.set(id, { on, at: now, from: r ? voiceGone(r, now) : VOICE_GOES });
+  vring.told.set(id, { on, at: now, from: r ? voiceGone(r, now) : VOICE_GOES, loud: r ? r.loud : 0 });
   draw();
 }
-// (round the icon, so only where the map shows that, as the pinned ones' rings are, and grown with it under the mouse: markers.js. The
-// part's loop has the map drawn on: mapgl.js partLayers)
+// (round the icon, so only where the map shows that, as the pinned ones' rings are, and grown with it under the mouse: markers.js. It
+// comes out from behind the portrait and goes back there, with the waves it had last)
 function drawVoiceTold(now) {
   for (const [id, r] of vring.told) {
     const gone = voiceGone(r, now), i = state.markers.indexOf(voice.markers.find((x) => x.vid === id));
-    if (!r.on && gone >= VOICE_GOES) { vring.told.delete(id); continue; }
+    if (!r.on && gone >= VOICE_GOES) { vring.told.delete(id); draw(); continue; }          // (once more: a pinned one has its own ring again, focus.js)
     if (i < 0 || state.hideIcons || !markerShown(i)) continue;
-    if (!voiceToldPart()) { frameAnimated = true; continue; }          // (its picture is on the way)
-    const { pos } = state.markers[i], [x, y] = toScreen(pos[0], pos[2]), px = iconScale() * (i === state.selected ? HOVER_GROW : 1);
-    if (!voiceUnseen(x, y, px * PARTS[VOICE_TOLD].layers[0].w)) drawPart(VOICE_TOLD, x, y, px, { frames: { Go: Math.floor(gone) }, time: now });
+    const { pos } = state.markers[i], [x, y] = toScreen(pos[0], pos[2]), px = iconScale() * (i === state.selected ? HOVER_GROW : 1), there = 1 - gone / VOICE_GOES;
+    if (voiceUnseen(x, y, px * VOICE_METER.wide)) continue;
+    if (r.on) r.loud = voiceLoud(id);
+    frameAnimated = true;
+    GLR.soundRing(x, y, px * (0.7 + 0.3 * there), voiceWave(r.loud, now), VOICE_LOOK, there);
   }
 }
 

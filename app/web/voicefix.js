@@ -92,7 +92,7 @@ async function voiceFixOpen(id) {
   try {
     const about = await voiceAbout(id);
     if (!about) throw new Error('its sound file is not there');
-    const r = { i: `kept ${id}`, url: `/api/voice/sound?id=${id}&v=${encodeURIComponent(about.key)}`, name: about.name, film: false, held: null };
+    const r = { i: `kept ${id}`, url: voiceSoundUrl(id, about), name: about.name, film: false, held: null };
     r.read = await voiceRead(r);
     if (turn !== vfix.turn) return;
     const to = Math.min(r.read.long, about.to == null ? r.read.long : about.to), words = about.words;

@@ -267,6 +267,15 @@ async function inPage() {
     }
     SCALE /= 1.01 ** 9; state.selected = -1; }
 
+  // A done icon's check mark goes with it: what is drawn over the icon hides both (a found gem's stood on the portrait that lay on
+  // the gem, 2026-12-25), and on what the icon is drawn over both show. (Here in the list's own order; the map's: test_voicering.js.)
+  { const was = PARTS, [square] = PARTS.PaMapIconCave_00.layers, plate = (w) => ({ ...PARTS.PaMapIconCave_00, layers: [{ ...square, name: 'P_Plate_00', x: 0, y: 0, w, h: w, color: [20, 40, 200, 255] }] });
+    PARTS = { ...PARTS, PaMapIconTower_00: plate(70), PaMapIconTargetTreasure_00: plate(20) }; specGen++; dpr = 1; go([0, 0]);
+    const kinds = { ...KINDS, plate: [{ type: 'tower' }], spot: [{ type: 'oldmap' }] }, still = () => { map(); map(); return map(); };
+    const mark = (i, ...list) => { state.markers = list.map((kind) => ({ ...kinds[kind][0], pos: [0, 0, 0] })); const plain = still(); state.markers[i].done = true; return most(plain, still()); };
+    out.marks = ['Korok', 'friend', 'gem', 'shield', 'spot'].map((kind) => [kind, mark(0, kind, 'plate'), mark(1, 'plate', kind)]);
+    PARTS = was; partLooks.clear(); specGen++; }
+
   // A picture made in the middle of a frame, between other things drawn: the frame must not notice.
   { const bar = (x, tint) => GLR.picture(GLR.pictureTexture(white), x, 10, 12, 60, { tint }), all = () => { bar(15, [0.6, 0.1, 0.1, 1]); drawMarkersGL(W, H, 0); bar(60, [0.1, 0.1, 0.7, 0.5]); };
     for (const kind in KINDS) {
@@ -331,6 +340,8 @@ async function inPage() {
   check('... and dragged on, another height every frame, each of four looks has its turn (frames behind)', r.behind === 3, r.behind);
   check('... the one that waits shows its last picture as large (levels on average, % of its light)', r.drag.off <= 8 && Math.abs(r.drag.light) <= 5, r.drag);
   check('... and pictures replaced leave the card, with all they were made of (of the old, of the new, more textures than before)', r.drag.card === '0,2,0', r.drag);
+  check('a done icon\'s check mark: on whatever the icon lies on', r.marks.length === 5 && r.marks.every(([, , on]) => on > 40), r.marks);
+  check('... and hidden with it by what lies on the icon', r.marks.every(([, under]) => under === 0), r.marks);
   check('a picture made in the middle of a frame leaves the frame as it was', r.midframe === 0, r.midframe);
   check('no icon\'s edge or glow is cut off at the border of its picture', r.cut === 0 && r.pictures >= 20, [r.cut, r.pictures]);
   // (a card that cannot draw into half floats does it in 8 bits: 8 levels off where 5 are, along the edges)
