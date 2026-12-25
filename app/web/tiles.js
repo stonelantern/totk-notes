@@ -15,6 +15,10 @@ const tileCache = new Map();
 const TILE_SCREENS = 3, TILE_MIN_BYTES = 100e6;      // (100 MB: the 40 largest tiles the earlier rule kept at least)
 let tileFrame = 0, tileBytes = 0, bytesInFrame = 0, bytesInLastFrame = 0;
 const DECODE_WAIT = 0.5;      // seconds a tile waits for its decode before it is drawn anyway (a bound, not a timing)
+// A tile that could not be had is asked for again after TILE_RETRY seconds, TILE_TRIES times in all, as a pinned entry's
+// picture is (compendium.js): one failed request left its square unsharp until the app was started again (2026-12-25).
+// Bounds, not timings.
+const TILE_RETRY = 1, TILE_TRIES = 3;
 
 function tileAt(key) {
   let t = tileCache.get(key);
@@ -30,8 +34,12 @@ function tileAt(key) {
       tileBytes += t.bytes;
       draw();
     });
-    const [path, v] = key.split('|');
-    t.img.src = `/tiles/${path}.png?v=${encodeURIComponent(v || '')}`;
+    const [path, v] = key.split('|'), src = `/tiles/${path}.png?v=${encodeURIComponent(v || '')}`;
+    let tries = 1;
+    t.img.onerror = () => {
+      if (tries++ < TILE_TRIES) setTimeout(() => { if (tileCache.get(key) === t) t.img.src = src; }, TILE_RETRY * 1000);
+    };
+    t.img.src = src;
     tileCache.set(key, t);
   }
   if (t.used !== tileFrame) bytesInFrame += t.bytes;
@@ -105,7 +113,7 @@ function evictTiles() {
   for (const [key, t] of old) {
     if (tileBytes <= budget) break;
     GLR.release(t.img);
-    t.img.onload = null;
+    t.img.onload = t.img.onerror = null;         // (an emptied address is an error to the browser too)
     t.img.src = '';
     tileCache.delete(key);
     tileBytes -= t.bytes;

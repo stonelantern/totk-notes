@@ -1289,6 +1289,26 @@ small squares of its compression: "The small squares of the closest map", below)
 only the variants a save needs are ever decoded. A build (`firstrun`) for another game folder
 or tile decoder clears the folder.
 
+**Two windows asking for one new tile** (2026-12-25). Both windows show the same map, so both ask for a tile that is not made
+yet, and each request makes its own copy. Windows refuses to open a file in the moment it is given its name, as the rename still
+holds it in a way the server's open does not share (it opened 0.08 ms later on the median, 18 at the most). A request that saw the
+file there already and opened it then failed, and as the page never asked again, that square kept its coarser picture until the
+app was started anew. The second copy, put in the first one's place (`os.replace`), made one more such moment, just as the first
+was being sent. Now nobody looks whether a picture is there while a name is given (`TileStore.there` and `keep`, one lock), a
+finished file is never touched again (`os.rename`, which Windows refuses where there is one; the second copy is thrown away), and
+the page asks again after a second, three times in all (`web/tiles.js` `TILE_TRIES`). The mask of a tower's region, which both
+windows ask for as it is revealed, is made the same way. Requests refused:
+
+| | `os.replace`, as it was | `os.rename` alone | and nobody looking meanwhile |
+|---|---|---|---|
+| six at the same moment for each new piece, each opening it | 3,331 of 23,274 | 5,842 of 49,350 | 0 of 109,230 |
+| two windows in step over HTTP, 240 requests a round | 379 of 14,400 | 1 of 26,640 | 0 of 221,760 |
+| the two real windows over the whole surface, none of its tiles made (35 places, 0.7 s each) | 20 of 1,889; 6 squares left without their picture | 0 of 1,911 | 0 of 1,888 (the sky 0 of 2,046, the Depths 0 of 2,002) |
+
+The lock costs nothing that shows: 30 cold tiles of level 3 asked for six at a time took 38.9 ms before and 37.9 after, one that is
+there 11 µs. On the real page, with the first request of every tile made to fail: all 80 squares in view were without their
+picture 5 s later before, none now. Letting the second request wait for the first copy was no faster, so it was not taken.
+
 Measured 2026-11-30 (the game running beside it): decoding is the small part of a cold tile, writing its PNG the large
 one (3000 px: decode 137 ms, PNG at zlib 6 448 ms; 840 px: 11 and 47 ms; 300 px: 2 and 9 ms), and every tile waited on
 one lock, so a view's tiles were made one after another. Now `tiles.write_png` builds its rows with numpy (3.5 against

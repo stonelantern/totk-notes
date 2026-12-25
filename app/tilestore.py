@@ -8,6 +8,7 @@ ground, its ground flag's; in the sky, the ground flag's and then the sky flag's
 through it), each _A once its flag is true (a Bool, or a BoolExp evaluated as the game does), else _B. That is the
 Zora sludge, the Wind Temple's storm and the Rito bridge, the Gerudo pyramid, Great Sky Island's waters and the
 storm over the Thunderhead Isles."""
+import contextlib
 import os
 import re
 import threading
@@ -50,6 +51,7 @@ class TileStore:
         self.decoded = {}                     # romfs path -> RGBA array, for cutting pieces (a few at a time)
         self.locks = {}                       # romfs path -> its own lock (path)
         self.decodes = threading.BoundedSemaphore(DECODES)
+        self.placing = threading.Lock()       # (held while a finished picture gets its name: there, keep)
 
     def choose(self, flag):
         """{layer: {'cc-rr': suffix}} for a save; flag(name) -> bool. None: every tower open, every part A."""
@@ -139,14 +141,38 @@ class TileStore:
         if pre not in ('G', 'S') or name not in self.r.files:
             return None
         out = os.path.join(OUT, f'openmask_{pre}_{n:02d}{ab if pre == "S" else ""}.png')
-        if not os.path.exists(out):
+        if not self.there(out):
             with self.lock:
-                if os.path.exists(out):          # (made while this one waited)
+                if self.there(out):          # (made while this one waited)
                     return out
                 os.makedirs(OUT, exist_ok=True)
-                w, h, px = tiles.decode_bntx(self.r.read(name))
-                tiles.write_png(out + '.tmp', w, h, px, alpha=True)
-                os.replace(out + '.tmp', out)
+                self.keep(out, *tiles.decode_bntx(self.r.read(name)), alpha=True)
+        return out
+
+    def there(self, out):
+        """Whether a picture is made, and can be opened to be sent (keep)."""
+        with self.placing:
+            return os.path.exists(out)
+
+    def keep(self, out, w, h, px, **how):
+        """Writes a picture (tiles.write_png) under a name of this thread's own, then gives it its own name, which nothing but a
+        whole one has. Both windows ask for a new tile at once and each request makes a copy; Windows refuses to open a file in
+        the moment it is given its name (0.08 ms on the median), so a request that saw it there already failed, and the square
+        stayed unsharp in that window. So nobody looks while a name is given (placing), and a finished picture is never touched
+        again: rename, which Windows refuses where there is one, and the second copy, the same picture, is thrown away. Of
+        24,000 requests, six at the same moment for each new piece, 3,300 were refused with os.replace, 2,900 with the rename
+        alone and none since (2026-12-25: docs/RESEARCH.md "Map tiles")."""
+        tmp = f'{out}.{threading.get_ident()}.tmp'
+        try:
+            tiles.write_png(tmp, w, h, px, **how)
+            with self.placing:
+                os.rename(tmp, out)
+        except OSError:
+            # (one is there already; or this one could not be written, on a full disk, and no part of it is left behind)
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
+            if not self.there(out):
+                raise
         return out
 
     def path(self, layer, zoom, col, row, suffix, piece=None):
@@ -162,7 +188,7 @@ class TileStore:
         src = self.files[(pre, col, row, zoom, suffix)]
         name = os.path.basename(src)[:-len('.bntx.zs')]
         out = os.path.join(OUT, name + (f'-{piece[0]}-{piece[1]}' if piece else '') + '.png')
-        if os.path.exists(out):
+        if self.there(out):
             return out
         # One lock per tile of the game's, not one for all: the browser asks for six tiles at once, and decoding (astc.dll)
         # and compressing (zlib) let other threads run, so different tiles are made side by side; a tile's pieces wait for
@@ -175,7 +201,7 @@ class TileStore:
         # (the lock only for the decode: a tile's 16 pieces are then compressed side by side, each into a file of its
         # own thread's before it takes its place, so that two asking for the same piece do not write one file)
         with lock:
-            if os.path.exists(out):
+            if self.there(out):
                 return out
             os.makedirs(OUT, exist_ok=True)
             with self.lock:
@@ -193,14 +219,4 @@ class TileStore:
             step = img.shape[1] // PIECES
             i, j = piece
             img = np.ascontiguousarray(img[j * step:(j + 1) * step, i * step:(i + 1) * step])
-        tmp = f'{out}.{threading.get_ident()}.tmp'
-        tiles.write_png(tmp, img.shape[1], img.shape[0], img.tobytes(), level=tiles.FAST)
-        try:
-            os.replace(tmp, out)
-        except OSError:
-            # Another request made the same file meanwhile and is sending it: Windows refuses to replace a file open
-            # for reading (audit 2026-11-30). That one is the same picture.
-            os.remove(tmp)
-            if not os.path.exists(out):
-                raise
-        return out
+        return self.keep(out, img.shape[1], img.shape[0], img.tobytes(), level=tiles.FAST)

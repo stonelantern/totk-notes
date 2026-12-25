@@ -43,6 +43,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
   asks for the game folder, you can also choose the folder it is in, such as the launcher's library. If there are several games in there, the
   app lists them and lets you choose; before, it took the first one without asking. If you choose the setup's folder by mistake, it says so.
 
+- **No more squares that stay blurry:** with the Compact window open beside the main one, a square of the map could now and then stay
+  blurry until you started the app again. Every square turns sharp by itself now.
 - **A map that stutters while you play:** when the game uses all of the graphics card, the map has to wait for it. A lower frame limit in
   the game, one it can hold, makes the map smooth again; the main recomp's Low Latency setting helps too. The Legend tab's Frame rate now
   says so when you point at it, and Copy report tells how evenly the map is drawn.

@@ -4,8 +4,10 @@ made-up game folder: a list of tile names, a table, and a decoder that makes pla
 
   test_tilestore.py          runs every check; exit code 1 if one fails
 """
+import errno
 import json
 import os
+import threading
 
 import numpy as np
 
@@ -38,7 +40,7 @@ NAMES = (
     # A tile whose zoom-0 names have fewer letters than its towers (G 11-06 in the game): the nearest is taken.
     [tile('G', '11-06', 0, s) for s in ('T', 'F')] +
     # Other zooms are not chosen by a save.
-    [tile('G', '05-03', 1, 'TT_A'), tile('G', '05-03', 2, 'TT_A'), 'UI/Map/MainField/readme.txt'] +
+    [tile('G', '05-03', 1, 'TT_A'), tile('G', '05-03', 2, 'TT_A'), 'UI/Map/MainField/readme.txt', 'UI/Map/MainFieldOpenMask/G_OpenMask_01.bntx.zs'] +
     # The tiles beside it: the one on the right shares a tower with it, the one below has only a tower of its own, the
     # one on the left the same ground part; the sky's on the right the same sky part.
     [tile('G', '06-03', 0, f'{a}{b}') for a in 'FT' for b in 'FT'] + [tile('G', '05-04', 0, s) for s in ('T', 'F')] +
@@ -163,7 +165,6 @@ def test_threads(ts, out):
     """The browser asks for six tiles at once (2026-11-30: a lock per game tile, not one for all): many threads asking
     for the 16 pieces of a tile, one piece twice, and another tile, decode each game tile once, leave every file whole
     and no temporary one, and compress side by side."""
-    import threading
     import time
     made, lock, now, most = [], threading.Lock(), [0], [0]
 
@@ -216,30 +217,117 @@ def test_png(out):
 
 
 def test_race(ts, out):
-    """Two requests for the same piece: while one is sending the file (open for reading), the other finishing its own
-    copy gets the file there, not an error (Windows refuses to replace a file open for reading; audit 2026-11-30)."""
+    """Two requests for the same piece, each making its own copy: the second finishing while the first one's file is being
+    sent (open for reading) gets that file, not an error (audit 2026-11-30); and a finished file is never replaced
+    (2026-12-25: test_naming)."""
+    copies = []
+
     def decode(raw, *place):
         return 8, 8, np.arange(8 * 8 * 4, dtype=np.uint8).tobytes()
 
     def write_png(path, w, h, px, alpha=False, level=6):
+        copies.append(path)
         with open(path, 'wb') as f:
-            f.write(bytes([w, h]) + bytes(px))
+            f.write(bytes([len(copies)]))          # (which copy it is)
 
-    with patched(tilestore.tiles, decode_clean=decode, write_png=write_png), patched(tilestore, OUT=out):
-        first = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
+    def second(first):
+        """What a request gets that saw no file at its checks, as one that started before the first finished."""
         real_exists, calls = os.path.exists, []
 
         def exists(p):
-            # (the second request saw no file at its checks, as one that started before the first finished)
             calls.append(p)
             return False if p == first and len(calls) <= 2 else real_exists(p)
-        with open(first, 'rb'), patched(tilestore.os.path, exists=exists):
+        with patched(tilestore.os.path, exists=exists):
             try:
-                again = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
+                return ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
             except OSError as ex:
-                again = ex
-        check('the same piece made twice while the first is being sent: its file, no error', again == first, again)
+                return ex
+
+    with patched(tilestore.tiles, decode_clean=decode, write_png=write_png), patched(tilestore, OUT=out):
+        first = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
+        with open(first, 'rb') as f:
+            again = second(first)
+            check('the same piece made twice while the first is being sent: its file, no error', again == first and f.read() == bytes([1]), again)
+        again = second(first)
+        with open(first, 'rb') as f:
+            there = f.read()
+        check('...a finished file is never replaced: the second copy is thrown away', again == first and len(copies) == 3 and there == bytes([1]),
+              (again, len(copies), there))
         check('...no temporary file left', not any(n.endswith('.tmp') for n in os.listdir(out)), os.listdir(out))
+
+        def held(p):
+            raise PermissionError(errno.EACCES, 'held by another program', p)
+        with patched(tilestore.os, remove=held):
+            again = second(first)
+        check('...a copy that cannot be thrown away is no reason to refuse the finished file', again == first and len(copies) == 4, (again, len(copies)))
+
+    def full(path, *a, **k):
+        with open(path, 'wb') as f:
+            f.write(b'half')
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    # A disk that is full, and then has room again.
+    out += '-full'
+    with patched(tilestore.tiles, decode_clean=decode, write_png=full), patched(tilestore, OUT=out):
+        try:
+            got = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
+        except OSError as ex:
+            got = ex.errno
+        check('a tile that cannot be written: said so, and no part of it is left', got == errno.ENOSPC and os.listdir(out) == [], (got, os.listdir(out)))
+    with patched(tilestore.tiles, decode_clean=decode, write_png=write_png), patched(tilestore, OUT=out):
+        got = ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))
+        check('...it is made when asked for again', os.listdir(out) == [os.path.basename(got)], (got, os.listdir(out)))
+
+
+def test_naming(ts, out):
+    """Windows refuses to open a file in the moment it is given its name, and one window's square of the map stayed unsharp by
+    that (2026-12-25). So nobody is told that a picture is there before it is over: not of a tile, nor of a tower's mask, which
+    both windows ask for as its region is revealed."""
+    def picture(raw, *place):
+        return 8, 8, np.arange(8 * 8 * 4, dtype=np.uint8).tobytes()
+
+    real = os.rename
+    for what, ask in (('a tile', lambda: ts.path('surface', 0, 5, 3, 'TT_B', piece=(0, 0))), ('a tower\'s mask', lambda: ts.open_mask('surface', 1, 'A'))):
+        named, over, got = threading.Event(), threading.Event(), []
+
+        def slow(a, b):
+            real(a, b)
+            named.set()
+            over.wait(5)
+        with patched(tilestore.tiles, decode_clean=picture, decode_bntx=picture), patched(tilestore, OUT=out), patched(tilestore.os, rename=slow):
+            both = [threading.Thread(target=lambda: got.append(ask())) for _ in range(2)]
+            both[0].start()
+            named.wait(5)
+            both[1].start()
+            both[1].join(0.2)
+            early = len(got)
+            over.set()
+            for th in both:
+                th.join(5)
+        check(f'{what} that is just getting its name: nobody is sent to it before it has', early == 0 and len(got) == 2 and got[0] == got[1] and os.path.exists(got[0]), (early, got))
+
+    # And on Windows itself: six requests for each new piece at the same moment, each opening what it gets as the server does.
+    # (With the rename alone one in eight was refused, with os.replace one in seven.)
+    start, opened, refused = threading.Barrier(6), [], []
+
+    def window():
+        for v in sorted(ts.variants[('S', 5, 3, 0)]):
+            for k in range(16):
+                start.wait(10)
+                p = ts.path('sky', 0, 5, 3, v, piece=divmod(k, 4))
+                try:
+                    with open(p, 'rb') as f:
+                        opened.append(f.read()[-8:-4] == b'IEND')
+                except PermissionError:
+                    refused.append(p)
+    with patched(tilestore.tiles, decode_clean=picture), patched(tilestore, OUT=out):
+        six = [threading.Thread(target=window) for _ in range(6)]
+        for th in six:
+            th.start()
+        for th in six:
+            th.join()
+    check('six at once for each of 256 new pieces: every one can open its own, whole', len(opened) == 6 * 256 and all(opened) and not refused, (len(opened), len(refused)))
+    check('...and no temporary file left', not any(n.endswith('.tmp') for n in os.listdir(out)))
 
 
 def main():
@@ -257,6 +345,7 @@ def main():
         test_threads(ts, os.path.join(tmp, 'vtiles2'))
         test_png(os.path.join(tmp, 'png'))
         test_race(ts, os.path.join(tmp, 'vtiles3'))
+        test_naming(ts, os.path.join(tmp, 'vtiles4'))
         with patched(tilestore, CACHE=os.path.join(tmp, 'none')):
             bare = tilestore.TileStore(FakeRomFS(NAMES))
         check('no table: every tile by its own letters, nothing fails', bare.rules == {} and bare.choose(lambda n: False)['surface']['05-03'] != '')
