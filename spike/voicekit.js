@@ -200,7 +200,7 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
     const listen = (kind, fn) => { (handlers[kind] = handlers[kind] || []).push(fn); };
     const mine = (fn, ms, every) => later(() => { if (w.up) fn(); }, ms, every);             // (of this window, while it is there)
     w.$('book').hidden = w.$('voicebar').hidden = true;            // (as index.html has them)
-    page = loadPage(['voice.js', 'voiceplay.js', 'voicemedia.js', 'voiceimport.js', 'voicefix.js'], {
+    page = loadPage(['voice.js', 'voiceplay.js', 'voicemedia.js', 'voicepic.js', 'voiceimport.js', 'voicefix.js'], {
       COMPACT: compact, $: w.$, document: { querySelector: () => null, querySelectorAll: () => [], addEventListener: listen, createElement: element, get visibilityState() { return w.hidden ? 'hidden' : 'visible'; } },
       addEventListener: listen, localStorage: storage(w), Audio: sound(w, mine), Intl, URLSearchParams, btoa, navigator: {}, Image: class { set src(url) { w.pictures.push(url); } }, File: class {},
       canvas: { addEventListener: (kind, fn) => listen(`map ${kind}`, fn) }, drag: null,

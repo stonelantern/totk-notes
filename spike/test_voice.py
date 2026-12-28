@@ -1,7 +1,7 @@
 """Checks the voice memories' places and what finds them (app/voicememories.py): the shipped list against the two lists it was
 made from, the sensor and the finds along made-up ways of Link's round made-up memories, the short cut that spares most
 readings a look at every place against a plain look each time, and the player's file (kept, reset, damaged, moved on).
-The distances are those measured on recordings of the official app (docs/RESEARCH.md "Voice memories"), not the module's.
+The distances are those measured (docs/RESEARCH.md "Voice memories"), not the module's.
 
   test_voice.py     runs every check; exit code 1 if one fails
 """
@@ -18,8 +18,9 @@ from testkit import ROOT, check, done, patched, scratch
 import appstate
 import voicememories as vm
 
-# Measured: found at 14.6 units, not at 15.0 or more (told apart to about half a unit); two pulses at 39, one at 47.
-FOUND_AT, NOT_AT, TWO_AT, ONE_AT = 14.6, 15.5, 39.0, 47.0
+# The player's word (2026-12-25): a thing one walks up to is found within 7 units. Measured on the official app: a wide place at 14.6 and not at
+# 15.0, two pulses at 39, one at 47.
+FOUND_AT, NOT_AT, TWO_AT, ONE_AT = 6.9, 7.1, 39.0, 47.0
 
 
 # ---- the shipped list
@@ -41,7 +42,7 @@ def check_places():
             r = line.rstrip('\n').split('\t')
             if not line.startswith('#') and r[0] != 'narrator':
                 raw[r[0], int(r[1])] = [(float(r[2]), float(r[3]), float(r[4])), (float(r[5]), float(r[6]), float(r[7]))]
-    # What a memory is about, where that is one thing in the game's files (voice_subjects.tsv): its place is that thing's middle.
+    # What each memory is about (voice_subjects.tsv): where that is one thing in the game's files, its place is that thing's middle.
     about, twice = {}, []
     with open(os.path.join(ROOT, 'spike', 'voice_subjects.tsv'), encoding='utf-8') as f:
         for line in f:
@@ -49,25 +50,41 @@ def check_places():
             if not line.startswith('#') and r[0] != 'narrator':
                 twice += [r[:2]] if (r[0], int(r[1])) in about else []
                 about[r[0], int(r[1])] = r[2:]
-    check('what a memory is about: each of them known, and once', not twice and set(about) <= set(raw) and len(about) > 100
-          and all(len(r) == 3 and r[0] in ('middle', 'origin', 'all', 'at', 'official') and r[2] for r in about.values()), (twice, set(about) - set(raw)))
-    # (a guide's coordinates must lead to it: in the reach measured on the official app from the middle of the two lists, and within 15 of
-    # either, straight)
-    lost, steps = [], {}
-    for who, no, (x, y, z), _ in rows:
-        if (who, no) in about:
-            a, b = raw[who, no]
-            if math.hypot(a[0] - b[0], a[1] - b[1]) > 15:          # (one of the two has a slip: the other)
-                a = b = min((a, b), key=lambda p: math.hypot(p[0] - x, p[1] + z))
-            off = math.dist((x, y - 105.5, -z), [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2, (a[1] + b[1]) / 2])
-            if off > FOUND_AT:
-                lost.append((who, no, round(off, 1)))
-            off = max(math.dist((x, y - 105.5, -z), (p[0], p[2], p[1])) for p in (a, b))
-            if off > 15:
-                steps[who, no] = round(off, 1)
-    check('who stands at the lists\' place finds each one that was moved', not lost, lost)
-    check('... and who stands where either has it, but for the statue on the Zora\'s plaza: two steps short of it', steps == {('Zelda', 102): 16.8}, steps)
-    at = {(who, no): pos for who, no, pos, _ in rows}
+    check('what each memory is about: all of them, and once', not twice and set(about) == set(raw)
+          and all(len(r) == 4 and r[0] in ('middle', 'origin', 'all', 'at', 'official', 'lists') and r[3] for r in about.values()), (twice, set(about) ^ set(raw)))
+    alone = {k for k, r in about.items() if r[0] == 'lists'}
+    # How near each is found: the fountain on touching its round wall, 8.5 from its middle; the hall of Lookout Landing on walking in at its door,
+    # 7.5 off; what one walks up to at 7; the wide places as on the official app: the pasture at 14.6, before a stable at 10.8 and not at 15.0.
+    near = {(r[0], r[1]): r[3] for r in rows}
+    check('how near each is found: as its row says, from 7 to 15', near == {k: int(r[2]) for k, r in about.items()} and set(near.values()) <= set(range(7, 16)), near)
+    want = {('Zelda', 14): (8.5, 9.5), ('Zelda', 69): (6.5, 7.5), ('Zelda', 120): (7, 8), ('Zelda', 95): (7, 8), ('Zelda', 114): (14.6, 15.0), ('Zelda', 128): (10.8, 15.0),
+            ('Zelda', 148): (13.3, 15.0), ('Kohga', 5): (12.5, 13.5)}
+    check('... the hall, the fountain, the goddess statue, the pasture', all(lo <= near[k] <= hi for k, (lo, hi) in want.items()), {k: near[k] for k in want})
+    # (a guide's coordinates must lead to it. One that stood on the thing itself, three units and more over the other: from below it)
+    lost = []
+    for who, no, icon, reach, _, *stand in rows:
+        a, b = raw[who, no]
+        if math.hypot(a[0] - b[0], a[1] - b[1]) > 15:              # (one of the two has a slip: the other)
+            a = b = min((a, b), key=lambda p: math.hypot(p[0] - icon[0], p[1] + icon[2]))
+        low = min(a[2], b[2]) + 3
+        off = max(min(math.dist((x, y - 105.5, -z), (p[0], min(p[2], low), p[1])) - r for (x, y, z), r in [(icon, reach), *((s, 7) for s in stand)]) for p in (a, b))
+        if off > 0:
+            lost.append((who, no, round(off, 1)))
+    check('who stands where either guide says finds it, but for one\'s Zora Statues: a step short', [r[:2] for r in lost if r[2] < 1.5] == [('Kohga', 31)]
+          and {r[:2] for r in lost} <= {('Kohga', 31), ('Rauru', 14), ('Zelda', 5)}, lost)
+    apart = {(r[0], r[1]): math.dist(r[2], r[5]) for r in rows if len(r) > 5}
+    m = vm.Memories()
+    m.load()
+    check('... and it is looked for at both spots, each with its own distance', m.spots == {f'{r[0].lower()}-{r[1]}': [(r[2], r[3]), *((s, 7) for s in r[5:])] for r in rows}, len(m.spots))
+    check('where one stands is kept for moved ones alone', not set(apart) & alone and 20 < len(apart) < 40
+          and all(2 < d <= 14.6 for d in apart.values()), sorted(apart.values())[::10])
+    at = {(who, no): pos for who, no, pos, *_ in rows}
+    # Where the two guides' heights differ, one of them stood on the thing: the floor beside it is the other's (read off the game's models there:
+    # the plaza round the fountain, the bridge before the castle's gate, the lookout's floor, the plaza of Mipha's statue).
+    floors = {('Zelda', 14): 127.9, ('Zelda', 1): 147.7, ('Zelda', 54): 189.7, ('Zelda', 107): 644.6, ('Zelda', 5): 172.5, ('Zelda', 69): 131.9, ('Zelda', 78): 500.6,
+              ('Zelda', 79): 492.2, ('Kohga', 19): -372.8}
+    off = {k: round(at[k][1] - y, 1) for k, y in floors.items()}
+    check('the height is that of the floor one stands on', max(abs(v) for v in off.values()) <= 1.1, off)
     told = [(k, r[1], at[k]) for k, r in about.items() if r[0] in ('at', 'official')]
     check('a place that is given is the one shipped', len(told) > 20 and all([float(v) for v in what.split()] == [p[0], p[2]] for _, what, p in told),
           [t for t in told if [float(v) for v in t[1].split()] != [t[2][0], t[2][2]]][:3])
@@ -78,9 +95,9 @@ def check_places():
     off = {k: round(math.hypot(at[k][0] - x, at[k][2] - z), 2) for k, (x, z) in things.items()}
     check('the fountain, the statues, the grave, Impa\'s house and the bell: each place at the thing itself', max(off.values()) < 1, off)
     far, high = [], []
-    for who, no, (x, y, z), _ in rows:
+    for who, no, (x, y, z), *_ in rows:
         off = [math.hypot(x - a[0], -z - a[1]) for a in raw[who, no]]
-        if max(off) > 8 and (who, no) not in about:
+        if max(off) > 8 and (who, no) in alone:
             far.append((who, no, round(min(off), 1)))
         # (the HUD's height is the ground's less about 105.5)
         if min(abs(y - 105.5 - a[2]) for a in raw[who, no]) > 8:
@@ -92,16 +109,17 @@ def check_places():
           and max(r[2][1] for r in rows if r[0] == 'Kohga') < 0)
     langs = len(d['languages'])
     check('a title in each of 15 languages', langs == 15 and d['languages'][0] == 'en'
-          and all(len(r[3]) == langs and all(s.strip() for s in r[3]) for r in rows))
+          and all(len(r[4]) == langs and all(s.strip() for s in r[4]) for r in rows))
     owner, shared = {}, []
-    for who, no, _, titles in rows:
+    for who, no, _, _, titles, *_ in rows:
         for s in set(titles):
             if owner.setdefault(s.casefold(), (who, no)) != (who, no):
                 shared.append(s)
     check('no title is that of two memories (a file is told by it)', not shared, shared[:5])
     # The repository is public and may have the places, never what is told there.
-    check('nothing but narrator, number, place, titles and areas', set(d) == {'about', 'languages', 'areas', 'memories'}
-          and all(len(r) == 4 for r in rows) and max(len(s) for r in rows for s in r[3]) < 60)
+    check('nothing but narrator, number, place, distance, titles and areas', set(d) == {'about', 'languages', 'areas', 'memories'}
+          and all([type(v) for v in r[:5]] == [str, int, list, int, list] and all([type(v) for v in s] == [float] * 3 for s in (r[2], *r[5:])) and len(r) < 7 for r in rows)
+          and max(len(s) for r in rows for s in r[4]) < 60)
 
 
 def check_areas():
@@ -187,8 +205,8 @@ def check_found():
 
     # Running past: neither reading is near, the way between them is.
     w = Walk()
-    w.at(*beside(B, -28, dz=10))
-    w.at(*beside(B, 27, dz=10))
+    w.at(*beside(B, -28, dz=5))
+    w.at(*beside(B, 27, dz=5))
     check('past it between two readings: found', w.found == ['zelda-3'], w.found)
     w = Walk()
     w.at(*beside(B, -28, dz=NOT_AT))
@@ -203,15 +221,15 @@ def check_found():
     w.at(*beside(B, 300))
     check('a jump over it (a fast travel): not', w.found == [], w.found)
     w = Walk()
-    w.at(*beside(B, -28, dz=10))
+    w.at(*beside(B, -28, dz=5))
     w.at(*beside(B, 27, dz=10), after=5.0)
     check('after 5 s without a reading the way is not known: not', w.found == [], w.found)
 
     w = Walk()
     check('a loading screen up: not, and the sensor is silent', w.at(*B, loading=True) == 0 and w.found == [], w.found)
-    w.at(*beside(B, -28, dz=10))
+    w.at(*beside(B, -28, dz=5))
     w.at(*beside(B, 0), loading=True)
-    w.at(*beside(B, 27, dz=10))
+    w.at(*beside(B, 27, dz=5))
     check('no way is drawn across a loading screen', w.found == [], w.found)
     check('inside a shrine, whose places are its own: not', w.at(*B, where='Dungeon042') == 0 and w.found == [], w.found)
     check('no position: silent', w.m.note(None, None, now=w.t + 1)[0] == 0)
@@ -221,14 +239,14 @@ def check_found():
     w = Walk()
     w.at(*beside(C, dz=-NOT_AT))
     none = w.found
-    w.at(*beside(D, dz=-10))
+    w.at(*beside(D, dz=-5))
     check('two passed in one step: both', none == [] and w.found == ['rauru-1', 'kohga-1'], (none, w.found))
     w = Walk()
-    w.at(*beside(B, -28, dz=10))
+    w.at(*beside(B, -28, dz=5))
     w.m.set_on(False)
     w.at(*B)
     w.m.set_on(True)
-    w.at(*beside(B, 27, dz=10))
+    w.at(*beside(B, 27, dz=5))
     check('passed while the sensor was off, on again before the next reading: not', w.found == [], w.found)
 
 
@@ -239,7 +257,7 @@ def check_sensor():
     check('one at 47', w.at(*beside(B, ONE_AT)) == 1)
     check('silent far from all', w.at(*beside(B, 900)) == 0)
     # (ours, the app's: no recording shows where the single pulse ends)
-    check('one pulse up to 200 units, silent beyond', Walk().at(*beside(B, 199)) == 1 and Walk().at(*beside(B, 201)) == 0)
+    check('one pulse up to 100 units, silent beyond', Walk().at(*beside(B, 99)) == 1 and Walk().at(*beside(B, 101)) == 0)
     w = Walk()
     w.at(*beside(B, 30))
     w.at(*beside(B, 30), loading=True)
@@ -261,12 +279,56 @@ def check_sensor():
     check('turned on where he stands: at once', w.at(*beside(A, 30)) == 2)
 
 
+def check_two_spots():
+    """A memory whose icon stands on the thing itself is found where the guides stand for it too."""
+    def two():
+        w = Walk()
+        w.m.reset()                                   # (what the one before found is in the file)
+        w.m.spots['zelda-3'] = [(B, 7), (beside(B, 12), 7)]
+        return w
+
+    w = two()
+    check('7.1 from where the guides stand: near, not found', w.at(*beside(B, 19.1)) == 2 and w.found == [], w.found)
+    check('... within 7 of it: found, 18.9 from its icon', w.at(*beside(B, 18.9)) == 0 and w.found == ['zelda-3'], w.found)
+    w = two()
+    check('... and at its icon as before', w.at(*beside(B, -FOUND_AT)) == 0 and w.found == ['zelda-3'], w.found)
+    w = two()
+    check('two pulses 39 from the guides\' spot, 51 from the icon; one at 99 and 111', w.at(*beside(B, 51)) == 2 and w.at(*beside(B, 111)) == 1 and w.found == [], w.found)
+
+
+def check_reach():
+    """Each memory has a distance of its own: one that is all round Link is found from farther than a thing he walks up to."""
+    def wide(**spots):
+        w = Walk()
+        w.m.reset()
+        w.m.spots.update({k.replace('_', '-'): v for k, v in spots.items()})
+        return w
+    w = wide(zelda_3=[(B, 15)])
+    check('one found at 15: not at 15.1', w.at(*beside(B, 15.1)) == 2 and w.found == [], w.found)
+    check('... but at 14.9', w.at(*beside(B, 14.9)) == 0 and w.found == ['zelda-3'], w.found)
+    w = wide(zelda_3=[(B, 15)], rauru_1=[(C, 7)])
+    w.at(*beside(C, 14.9))
+    check('... another beside it keeps its own 7', w.found == [], w.found)
+    w = wide(zelda_3=[(B, 15), (beside(B, 20), 7)])
+    check('... and where the guides stand for the wide one counts 7: not at 8 from there', w.at(*beside(B, 28)) == 2 and w.found == [], w.found)
+    w.at(*beside(B, 26.9))
+    check('... at 6.9 it does', w.found == ['zelda-3'], w.found)
+    # The nearest of them is not always the next to be found: 9 from one found at 7, and 15.5 from one found at 15, he may go half a unit.
+    w = wide(zelda_3=[(B, 7)], zelda_1=[(beside(B, -24.5), 15)])
+    w.at(*beside(B, -9))
+    none = list(w.found)
+    w.at(*beside(B, -9.6))
+    check('one found from farther, though another is nearer: at once', none == [] and w.found == ['zelda-1'], (none, w.found))
+
+
 def check_short_cut():
     """Between looks at every place Link goes as far as nothing can change: along random ways the answers are those of a
     plain look at every place at every reading, made here by the rule itself."""
     places = {f'{w.lower()}-{n}': p for w, n, p in MADE}
+    reach = {'zelda-1': 7, 'zelda-2': 13, 'zelda-3': 9, 'rauru-1': 15, 'kohga-1': 7}
     rng = random.Random(5)
     w, near = Walk(), 0
+    w.m.spots.update({i: [(p, reach[i])] for i, p in places.items()})
     left, state, was, wrong = dict(places), 0, None, []
     pos = [4900.0, 200.0, 1000.0]
     goal = B
@@ -286,10 +348,10 @@ def check_short_cut():
                 ab = [q - o for o, q in zip(a, pos)]
                 n = sum(c * c for c in ab)
                 s = 0 if n == 0 else max(0, min(1, sum((q - o) * c for q, o, c in zip(p, a, ab)) / n))
-                if math.dist(p, [o + s * c for o, c in zip(a, ab)]) <= 15.0:
+                if math.dist(p, [o + s * c for o, c in zip(a, ab)]) <= reach[i]:
                     del left[i]
             gap = min((math.dist(p, pos) for p in left.values()), default=math.inf)
-            state = 2 if gap <= (42 if state == 2 else 40) else 1 if gap <= (202 if state else 200) else 0
+            state = 2 if gap <= (42 if state == 2 else 40) else 1 if gap <= (102 if state else 100) else 0
             was = list(pos)
             near += state == 2
             if got != state or set(w.found) != set(places) - set(left):
@@ -497,8 +559,8 @@ with scratch() as tmp:
     made = os.path.join(tmp, 'places.json')
     with open(made, 'w', encoding='utf-8') as out:
         json.dump({'about': '', 'languages': ['en', 'de'], 'areas': {who: {'1': f'Area of {who}'} for who in ('Zelda', 'Rauru', 'Kohga')},
-                   'memories': [[who, no, list(p), [f'Title {who} {no}', f'Titel {who} {no}']] for who, no, p in MADE]}, out)
-    for part in (check_found, check_sensor, check_short_cut, check_file, check_chimes):
+                   'memories': [[who, no, list(p), 7, [f'Title {who} {no}', f'Titel {who} {no}']] for who, no, p in MADE]}, out)
+    for part in (check_found, check_sensor, check_two_spots, check_reach, check_short_cut, check_file, check_chimes):
         with patched(vm, PLACES=made), patched(appstate, VOICE_FILE=os.path.join(tmp, f'{part.__name__}.json')):
             if part in (check_found, check_sensor):
                 # (each Walk starts with nothing found: the file is written, but not where the next one reads)

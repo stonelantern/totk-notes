@@ -6,23 +6,38 @@ cell an area number whose name is in `Ecosystem/<layer>.ecocat` and `LocationMsg
 already gives the markers their regions). Looking a position up in it is exact and has no delay. It replaces the
 Link card's old guess, the nearest of the region label points (which the game does not use).
 
-Looked at beside the game's own live reading of it (2026-11-14, two flights of 8,000 and 12,000 units, docs/RESEARCH.md "The
-current place"): the base location the game's location manager keeps follows the areas but changes 40 to 295 seconds
-(about 500 to 900 units) after this grid does at most borders, and the game shows it nowhere, so the grid is what the
-map's areas are and the base is not used.
+The base location that the game's location manager keeps (places.py) is the same area: at all seven places where it changed on a flight
+(2026-11-14) this grid changes the same way within 1 to 10 units. It seemed to lag by 500 to 900 units until the grid was read at
+its right size on 2026-12-25 (areas.py X0; docs/RESEARCH.md "The area on an icon's card").
 
 The layer is told by height as the page does (web/view.js layerOf): under -150 the Depths, from 950 the sky islands.
-The grid is read from the running game's own files in a background thread (3 seconds, 7 MB); a game whose files
+The grid is read from the running game's own files in a background thread (0.6 seconds, 7 MB); a game whose files
 it cannot read is declared unsupported with the reason, and the card keeps the nearest label.
+
+The same grid names the areas of the icons the page makes as it runs (stamps, pins, medallions, quests: server.py get_areas,
+web/search.js nameAreas); those of the game's files got theirs when the data was built (importer.py).
 """
+import os
 import threading
 
 DEPTHS_BELOW, SKY_FROM = -150.0, 950.0
+_GRIDS, _GRIDS_LOCK = {}, threading.Lock()
 
 
 def layer_of(pos):
     """'depths', 'sky' or 'surface' by Link's height (as web/view.js layerOf)."""
     return 'depths' if pos[1] < DEPTHS_BELOW else 'sky' if pos[1] >= SKY_FROM else 'surface'
+
+
+def of(folder, again=False):
+    """The one grid of a game folder, read at its first use and kept. With `again` (a game just started) one that could not
+    be read is tried once more."""
+    key = folder and os.path.normcase(os.path.abspath(folder))
+    with _GRIDS_LOCK:
+        g = _GRIDS.get(key)
+        if g is None or (again and g.status == 'unsupported'):
+            g = _GRIDS[key] = AreaGrid(folder)
+        return g
 
 
 class AreaGrid:

@@ -645,7 +645,7 @@ class Live:
         self.frametime = frametime.FrameTime(proc, base)
         self.stamina_hist = []
         # and the map area he is in, from the game's own area grid (areagrid.py)
-        self.areagrid = areagrid.AreaGrid(self.folder)
+        self.areagrid = areagrid.of(self.folder, again=True)
         if self.folder and self.folder != appstate._LAST_GAME['folder']:
             # The game that ran last: its saves are shown while none runs.
             appstate._LAST_GAME['folder'] = self.folder

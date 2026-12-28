@@ -31,7 +31,8 @@ const TOUR = [
   { at: '#ptabs button[data-pane="l"]', also: 'label:has(#undiscovered)', pane: 'l', title: 'Legend',
     text: 'Show or hide each kind of icon. "Show undiscovered" shows everything, also what you have not found yet.' },
   { at: '#opencompact', title: 'Compact window',
-    text: 'A small window that follows Link and lists what is nearest. It can stay on top of the game.' },
+    text: 'A small window that follows Link and lists what is nearest. It stays on top of the game; "On top" in it turns ' +
+          'that off.' },
   { at: '#ptabs button[data-pane="s"]', pane: 's', title: 'When something does not work',
     text: 'The Status tab shows what works with your game. "Copy report" puts everything needed to find the cause into ' +
           'one text, to send when you ask for help.' },

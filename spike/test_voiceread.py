@@ -1,8 +1,9 @@
 """Checks how a voice memory's words are read off the pictures of a recording (app/voiceread.py), with a made-up text: the text
 found among what else a picture shows, what is read wrong at one size and right at others, the usual slips of Windows' text
 recognition, a long text put together from the pictures it was scrolled through, the code that tells the right reading from
-the likely ones, and what cannot be right as a part of it is never seen. Most of it with a stand-in for Windows' reading that
-slips where it is told to; then pictures drawn here are read by Windows itself (where it can: else that part is not checked).
+the likely ones, what cannot be right as a part of it is never seen, and where the official app's page stands in a picture. Most of it
+with a stand-in for Windows' reading that slips where it is told to; then pictures drawn here are read by Windows itself (where it can:
+else that part is not checked).
 
   test_voiceread.py     runs every check; exit code 1 if one fails
 """
@@ -201,6 +202,58 @@ def check_slips():
     vr.largest.cache_clear()
 
 
+# ---- where the page stands
+
+def crossed(at, half, wide, size=(720, 1280), light=235.0, ground=60.0):
+    """A picture with nothing but a cross on it: its middle, half its width and its strokes' width, drawn sixteen points to a pixel."""
+    y, x = (np.mgrid[:4 * size[0], :4 * size[1]].astype(np.float32) + 0.5) / 4
+    x, y = x - at[0] - 0.5, y - at[1] - 0.5
+    on = (np.minimum(abs(x - y), abs(x + y)) < wide / 2 * 2 ** 0.5) & (np.maximum(abs(x), abs(y)) <= half)
+    return (ground + (light - ground) * on.reshape(size[0], 4, size[1], 4).mean((1, 3))).astype(np.uint8)
+
+
+def check_page():
+    # As the official app's page stands in a film: the text from 313 on at 498, 37.25 from line to line; over it the player's line, the title in two
+    # lines, its area, and the cross. (Read as Windows does: a part of the picture gives what stands in it, by its own corner.)
+    P, first, left = 37.25, 313.0, 498.0
+    text = [vr.Line(f'line {k} of what is said', left + k % 2, first + k * P, left + 260, first + k * P + 19) for k in range(9)]
+    area, one, two = vr.Line('Hyrule', left + 1, 103, 570, 116), vr.Line('A Title in', left + 2, 125, 700, 149), vr.Line('Two Lines', left + 1, 153, 690, 177)
+    player = vr.Line('||||', left - 3, first - 1.8 * P, left + 250, first - 1.8 * P + 37)
+    pic = crossed((left, 14.5), 7.2, 2.5)
+    asked = []
+
+    def page(*there, pic=pic, small=()):
+        def lines(gray, tag, k=1.0):
+            asked.append(round(k, 2))
+            # (its part of the picture begins one line distance beside the text)
+            dx = int(left - P) if k != 1.0 else 0
+            return [t._replace(x0=t.x0 - dx, x1=t.x1 - dx) for t in there if t.y1 <= gray.shape[0] and (k != 1.0 or t not in small)]
+        with patched(vr, lines=lines):
+            return vr.page(pic, 'en-US')
+    at, said, over = page(area, one, two, player, *text, small=(area,))
+    check('the page: the text, its line distance and its first line', (at['left'], round(at['pitch'], 2), at['first']) == (left, P, first) and said == text, at)
+    check('... the area and the title over it, where they are in the whole picture, not the player\'s line; read in a part of their own, larger', [[round(v) for v in o] for o in at['over']] == [[round(v) for v in t[1:]] for t in (area, one, two)]
+          and [t.text for t in over] == ['Hyrule', 'A Title in', 'Two Lines'] and asked == [1.0, round(74 / P, 2)], (at['over'], asked))
+    x, y, like = at['cross']
+    check('... and the cross', abs(x - left) < 0.7 and abs(y - 14.5) < 0.7 and like > 0.85, at['cross'])
+    # A speck beside a line, read as its beginning: there the column of lines ends, and the longer half was taken for the text (six pages of 480).
+    odd = [t._replace(x0=left - 18) if k == 3 else t for k, t in enumerate(text)]
+    got = page(one, two, player, *odd)[0]['first'], page(one, two, player, *odd[:2], *odd[3:])[0]['first'], page(one, two, player, *(t for k, t in enumerate(odd) if k not in (1, 2)))[0]['first']
+    check('the text\'s first line, where one after it was read with a speck beside it; and one of them not at all', got[:2] == (first, first), got)
+    check('... two of them not: what stands over the gap is not taken for the text\'s', got[2] == first + 3 * P, got)
+    # (the player's line is a step above the text on some pages: it is taller than a line of it)
+    high = vr.Line('||||', left - 3, first - 2 * P, left + 250, first - 2 * P + 37)
+    check('... nor is the player\'s line, where it stands two lines above', page(one, two, high, *text)[0]['first'] == first, page(one, two, high, *text)[0]['first'])
+    check('no text in it: no page', page(area, one) is None and page() is None)
+
+    got = vr.cross(crossed((1000.5, 60), 14, 4.9, size=(1200, 1400)), 1000.0, 72.0, 620.0), vr.cross(crossed((205, 11), 4.2, 1.6, size=(400, 500)), 204.0, 21.0, 180.0)
+    check('a cross in a film twice as large, and in a small one', all(abs(g[0] - x) < 1.2 and abs(g[1] - y) < 1.2 and g[2] > 0.75 for g, (x, y) in zip(got, ((1000.5, 60), (205, 11)))), got)
+    ys, xs = np.mgrid[:720, :1280]
+    got = [vr.cross(p.astype(np.uint8), left, P, first) for p in (np.full((720, 1280), 60), 60 + 40 * np.sin(xs / 9) + 40 * np.sin(ys / 13), 200 * ((xs // 6) % 2))]
+    check('none there: none is said to be, but for something that is a little like one', got[0] is None and all(g is None or 0.4 <= g[2] < 0.5 for g in got), got)
+    check('... nor in a picture that has no room over the text', vr.cross(pic[:, :], left, P, 100.0) is None)
+
+
 # ---- pictures drawn here, read by Windows itself
 
 def drawn(lines, size=(1280, 720), px=26, at=(520, 230), font='Segoe UI', title='A Made-Up Title'):
@@ -267,5 +320,6 @@ with patched(voicematch, _file=lambda: CODES):
     check_put_together()
     check_scrolled()
     check_slips()
+    check_page()
     check_windows()
 done()

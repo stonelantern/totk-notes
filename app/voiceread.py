@@ -6,7 +6,8 @@ text is scrolled), and settles what they disagree on, by the memory's code where
 
   languages()                       what Windows can read here, as tags ('en-US'); empty where it cannot
   Words(id, tag, lang).add(gray)    one more picture of a memory (a grey one, numpy, rows first); finish() after the last
-  Words.text, .exact                what was read so far, and whether the memory's code says it is right"""
+  Words.text, .exact                what was read so far, and whether the memory's code says it is right
+  page(gray, tag)                   where the official app's page stands in a picture (for what a memory is about: web/voicepic.js)"""
 import collections
 import difflib
 import functools
@@ -107,20 +108,74 @@ def lines(gray, tag, k=1.0):
 
 def column(read):
     """The memory's text among the lines of a picture, (its lines, the distance from one to the next): the most letters in lines that
-    begin at one left edge and stand evenly under each other, as nothing else on the official app's screen does."""
+    begin at one left edge, are of one size and stand evenly under each other, as nothing else on the official app's screen does."""
     read, best, most, pitch = sorted(read, key=lambda x: x.y0), [], 0, 0
     for i, a in enumerate(read):
         tall = a.y1 - a.y0
-        for b in read[i + 1:]:
+        # (a line of low letters alone is two thirds as high as one with all kinds)
+        like = [x for x in read if abs(x.x0 - a.x0) <= 0.35 * tall and 0.6 * tall < x.y1 - x.y0 < 1.7 * tall]
+        for b in like:
             step = b.y0 - a.y0
-            if abs(b.x0 - a.x0) > 0.35 * tall or not 1.3 * tall < step < 3.2 * tall:
+            if not 1.3 * tall < step < 3.2 * tall:
                 continue
             run = [a, b]
-            while nxt := [x for x in read if abs(x.x0 - a.x0) <= 0.35 * tall and abs(x.y0 - run[-1].y0 - step) <= 0.16 * step]:
+            while nxt := [x for x in like if abs(x.y0 - run[-1].y0 - step) <= 0.16 * step]:
                 run.append(nxt[0])
             if (size := sum(len(x.text) for x in run)) > most:
                 best, most, pitch = run, size, (run[-1].y0 - a.y0) / (len(run) - 1)
     return best, pitch
+
+
+def _drawn():
+    """The cross that shuts the official app's page, 14 pixels across where a line of the text is 36 high: what `cross` looks for."""
+    y, x = np.mgrid[-10:11, -10:11].astype(float)
+    t = np.clip(1.75 - np.minimum(abs(x - y), abs(x + y)) / 2 ** 0.5, 0, 1) * (np.maximum(abs(x), abs(y)) <= 7)
+    t -= t.mean()
+    return t / np.sqrt((t * t).sum())
+
+
+CROSS = _drawn()
+
+
+def cross(gray, left, pitch, first):
+    """Where the page's cross is, at its top over the text's left edge: [x, y, how like one it is] of the likeliest place, or None. (Windows
+    reads it as a letter on one page in eight only. By its shape it was found on all of 480, but some at 0.41 only, where other things come to
+    0.64: which pages have one at the same place says it surely, and of one alone 0.65. What is less like one than any of these is none.)"""
+    k, x0 = 36 / pitch, max(0, int(left - 0.75 * pitch))
+    part = scaled(gray[:max(1, int(first - 4.5 * pitch)), x0:int(left + 0.75 * pitch)].astype(np.float32), k)
+    n = len(CROSS)
+    if min(part.shape) < n:
+        return None
+    w = np.lib.stride_tricks.sliding_window_view(part, (n, n))
+    said = (w * CROSS).sum((2, 3))
+    like = np.where(said > 60, said / np.sqrt(np.maximum(1e-3, (w * w).sum((2, 3)) - n * n * w.mean((2, 3)) ** 2)), 0)
+    y, x = np.unravel_index(like.argmax(), like.shape)
+    if like[y, x] < 0.4:
+        return None
+    return [float((x + n // 2) / k + x0), float((y + n // 2) / k), round(float(like[y, x]), 3)]
+
+
+def page(gray, tag):
+    """The official app's page in a picture of a memory being told, by what stands on it: {'left': its text's left edge, 'pitch': the distance from
+    one line to the next, 'first': the top of its first line; 'cross': as `cross` says it; 'over': where each line over the text stands, the area
+    and the title: [left, top, right, bottom]}, and the lines themselves (Line), of the text and over it. None where there is no text."""
+    read = lines(gray, tag)
+    text, pitch = column(read)
+    if len(text) < 2:
+        return None
+    left, right, first = min(t.x0 for t in text), max(t.x1 for t in text), text[0].y0
+    # (a speck beside a line is read as part of it, and there the column ends: what stands on the same steps over it is of the text too, one
+    # line at most not read between two)
+    at, tall = first, float(np.median([t.y1 - t.y0 for t in text]))
+    while first - (at := at - pitch) < 2.5 * pitch:
+        if on := [t.y0 for t in read if abs(t.y0 - at) < 0.15 * pitch and left - pitch < t.x0 < left + 0.35 * pitch and t.y1 - t.y0 < 1.4 * tall]:
+            at = first = on[0]
+    # (what stands over the text is read better by itself, as large as its own lines are)
+    x = max(0, int(left - pitch))
+    part = gray[:max(1, int(first - 0.1 * pitch)), x:int(right + 2 * pitch)]
+    over = [t._replace(x0=t.x0 + x, x1=t.x1 + x) for t in lines(part, tag, SIZES[2] / pitch)]
+    over = [t for t in over if abs(t.x0 - left) < pitch and t.x1 - t.x0 > 0.8 * pitch and t.y1 < first - 3.3 * pitch]
+    return {'left': left, 'pitch': pitch, 'first': first, 'cross': cross(gray, left, pitch, first), 'over': [[t.x0, t.y0, t.x1, t.y1] for t in over]}, text, over
 
 
 # ---- what is read, put right where it is known to slip

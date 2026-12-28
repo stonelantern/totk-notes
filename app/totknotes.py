@@ -126,13 +126,18 @@ def wait_for_windows():
         time.sleep(1)
 
 
-def set_topmost(on):
-    """Keeps the compact window above other windows (the game's included, unless it runs exclusive fullscreen)."""
-    hwnds = find_windows(COMPACT_TITLE, prefix=True)
+def set_topmost(on, hwnds=None):
+    """Keeps the compact window (the browser's with its title, or the windows given) above other windows (the game's
+    included, unless it runs exclusive fullscreen); with None for `on`, only says whether it is. True where it stands as asked:
+    Windows can refuse it to a program behind the one being typed in, and says it worked."""
+    if hwnds is None:
+        hwnds = find_windows(COMPACT_TITLE, prefix=True)
+    if on is None:
+        return any(ctypes.windll.user32.GetWindowLongW(hwnd, -20) & 0x8 for hwnd in hwnds)       # GWL_EXSTYLE, WS_EX_TOPMOST
     for hwnd in hwnds:
         # HWND_TOPMOST / HWND_NOTOPMOST; SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
         ctypes.windll.user32.SetWindowPos(hwnd, wt.HWND(-1 if on else -2), 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010)
-    return bool(hwnds)
+    return bool(hwnds) and set_topmost(None, hwnds) == on
 
 
 def compact_toggle(hwnds):
@@ -154,9 +159,14 @@ def compact_toggle(hwnds):
     return 'hidden' if showing else 'shown'
 
 
+def on_or_off(q):
+    """What POST /api/window/topmost asks for: ?on=1, ?on=0, or None without it (only how the window stands)."""
+    return q['on'][0] == '1' if q.get('on') else None
+
+
 def window_hooks(server):
     """The page's /api/window/... calls: keep the compact window on top."""
-    server.WINDOWS.update(topmost=lambda q: set_topmost(q.get('on', ['1'])[0] == '1'))
+    server.WINDOWS.update(topmost=lambda q: set_topmost(on_or_off(q)))
 
 
 def close_app_windows():
@@ -199,12 +209,14 @@ def webview_app(server):
             pass
 
     def open_compact(focus=True):
-        # By the hotkey (focus False): not made the active window, so that the game keeps the keyboard, and on top.
+        # On top of the game, unless its "On top" was turned off before (web/notes.js, kept with the page's settings).
+        # By the hotkey (focus False) on top in any case, and not made the active window, so that the game keeps the keyboard.
         # pywebview's own focus=False is not enough: its window is shown by WinForms' Show and its browser given the
         # focus once shown (winforms.py on_shown), which made it the active window (seen 2026-11-30). So it is made
         # hidden and shown here, without activation, once its page has loaded (once: not again on a reload).
+        on_top = not focus or server.prefs().get('totknotes.compacttop') != '0'
         w = webview.create_window(COMPACT_TITLE, server.entry_url(compact=1), width=420, height=560, background_color='#0a0d0c',
-                                  focus=focus, on_top=not focus, hidden=not focus)
+                                  focus=focus, on_top=on_top, hidden=not focus)
         w.events.closed += lambda: shown.pop('compact', None)
         w.events.shown += lambda: set_window_icon(COMPACT_TITLE, icon_path)
         if not focus:
@@ -214,27 +226,29 @@ def webview_app(server):
                 if first:
                     return
                 first.append(1)
-                compact_toggle(compact_hwnds())
+                # (pressed again before its page was there, it is shown already)
+                if not showing():
+                    compact_toggle(compact_hwnds())
                 set_window_icon(COMPACT_TITLE, icon_path)
                 on_top_said(w)
             w.events.loaded += loaded
         shown['compact'] = w
 
+    pressing = threading.Lock()              # (one press at a time, of the button or the hotkey: two quick ones would otherwise both open a window)
+
     def compact(q):
         """The compact window (the page's "Compact window" button): opened, or brought back if already open."""
-        w = shown.get('compact')
-        if w is not None:
-            w.restore()
-            w.show()
-            return True
-        open_compact()
+        with pressing:
+            w = shown.get('compact')
+            if w is None:
+                open_compact()
+            else:
+                w.restore()
+                w.show()
         return True
 
-    pressing = threading.Lock()
-
     def hotkey_pressed():
-        """The Compact window opened where there is none (without taking the keyboard), else shown or hidden. One
-        press at a time: two quick ones would otherwise both open a window."""
+        """The Compact window opened where there is none (without taking the keyboard), else shown or hidden."""
         with pressing:
             w = shown.get('compact')
             if w is None:
@@ -246,11 +260,14 @@ def webview_app(server):
     def compact_hwnds():
         return find_windows(COMPACT_TITLE, prefix=True, any_class=True, hidden=True, own=True)
 
+    def showing():
+        return any(ctypes.windll.user32.IsWindowVisible(h) for h in compact_hwnds())
+
     def main_closed():
         """The main window closed: a Compact window hidden by the hotkey goes with it (else the app would keep running
         with nothing on the screen); a shown one stays, as before, and the app ends when it is closed."""
         w = shown.get('compact')
-        if w is not None and not any(ctypes.windll.user32.IsWindowVisible(h) for h in compact_hwnds()):
+        if w is not None and not showing():
             w.destroy()
 
     keys = hotkey.Hotkey(hotkey_pressed)
@@ -277,11 +294,11 @@ def webview_app(server):
         server.HOTKEY.update(on=ok, error=error)
 
     def topmost(q):
-        w = shown.get('compact')
-        if w is None:
-            return False
-        w.on_top = q.get('on', ['1'])[0] == '1'
-        return True
+        """The compact page's Keep on top. Never by pywebview's `on_top` once the window is open: that sets the window's
+        property from this thread while it holds Python's lock, and waits there for the window's own thread, which waits
+        for the lock whenever the page asks for something: the whole app stood still for good (docs/RESEARCH.md "The
+        Compact window on top"). Windows' own call is made without the lock."""
+        return set_topmost(on_or_off(q), compact_hwnds())
 
     def software(q):
         """The page's "Draw without the graphics card" (web/core.js, where WebGL2 did not start): kept in config.json, used

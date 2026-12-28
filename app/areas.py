@@ -1,7 +1,7 @@
 """The game's map areas (the regions its Compendium names as common locations): which one a point lies in.
 
-Ecosystem/FieldMapArea/<layer>.beco is a grid over the whole map, 10000 columns across x -6000..6000 and 8000 rows
-down z -5000..5000, each row run-length coded: a 16-byte header (magic 0x00112233, row count, divisor, padding), one
+Ecosystem/FieldMapArea/<layer>.beco is a grid over the whole map, 10000 columns across x -5000..5000 and 8000 rows
+down z -4000..4000, each row run-length coded: a 16-byte header (magic 0x00112233, row count, divisor, padding), one
 u32 offset per row in 2-byte units from the end of the offsets, then (area number u16, run length u16) pairs. An area
 number is an entry of the layer's Ecosystem/<layer>.ecocat (in Pack/Bootup), whose Area names a location
 (MapArea_...), named in LocationMsg/Location.
@@ -19,7 +19,10 @@ sys.path.insert(0, HERE)
 import totkfmt as t      # noqa: E402
 
 FILES = {'surface': 'Ground', 'sky': 'Sky', 'depths': 'MinusField'}
-X0, Z0, WIDTH, HEIGHT = -6000.0, -5000.0, 12000.0, 10000.0
+# The grid is the field, one unit a cell, not the map's picture (which shows 12,000 x 10,000): 22 of the game's own 23 labels of
+# areas stand in their area then, and its live area changes where the grid does. Taken for the picture's size, as it was until
+# 2026-12-25, 9 did: away from the middle of the map everything had a neighbour's name (docs/RESEARCH.md "The area on an icon's card").
+X0, Z0, WIDTH, HEIGHT = -5000.0, -4000.0, 10000.0, 8000.0
 
 
 class Areas:

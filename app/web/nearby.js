@@ -188,9 +188,8 @@ renderChips();
 // door, a tower; server.py, places.py), else the map area he stands in (res.area: the game's own area grid at his
 // position, exact with no delay: server.py, areagrid.py; on the sky and the Depths layers with the game's own names,
 // 'Hyrule Ridge Sky', 'West Necluda Depths'), else, where that grid is not read, the region he stands in: the nearest
-// of the game's region labels on his layer (regionOf), an estimate near the borders between regions. (The game also
-// keeps a base location that follows him, but it changes 500 to 900 units after the grid's borders and is shown
-// nowhere: docs/RESEARCH.md 'The current place'.) placeSource says which it was, for the card's tooltip.
+// of the game's region labels on his layer (nearestRegion), an estimate near the borders between regions. (The game also
+// keeps a base location that follows him, the same area as the grid's: docs/RESEARCH.md 'The current place'.) placeSource says which it was, for the card's tooltip.
 let placeCache = { x: 0, z: 0, layer: '', text: '' };
 let placeSource = '';
 const PLACE_TITLES = {
@@ -210,7 +209,7 @@ function placeLine(res) {
   // (the region labels are the surface's and the sky's: below the ground the region above would be named as his place)
   if (layer === 'depths') return 'The Depths';
   if (placeCache.layer === layer && Math.hypot(x - placeCache.x, z - placeCache.z) < 25) return placeCache.text;
-  placeCache = { x, z, layer, text: regionOf({ layer, pos: res.pos }) };
+  placeCache = { x, z, layer, text: nearestRegion({ layer, pos: res.pos }) };
   return placeCache.text;
 }
 

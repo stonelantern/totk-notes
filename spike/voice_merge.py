@@ -1,14 +1,18 @@
 """Makes app/voice_memories.json, the 240 voice memories' places the app ships, from what two wikis list
-(spike/voice_places.tsv), what each memory is about (spike/voice_subjects.tsv: the middle of that thing in the game's own
-files, or the official app's own icon) and their titles in the game's languages; checks each place against the game's own ground.
+(spike/voice_places.tsv), what each memory is about and how near to it Link must come (spike/voice_subjects.tsv: the middle of
+that thing in the game's own files, or the official app's own icon) and their titles in the game's languages; checks each place
+against the game's own ground.
 
   voice_merge.py [-v] [TITLES.json]     TITLES: {'Zelda 1': {'en': ..., 'ja': ..., ...}, ...} (else the titles already in the
                                         shipped file are kept); -v: how far each place was taken, and to what
 
 A place is the middle of the two lists' (they agree within 15 units across, median 4.2), but for SLIPS below, or that of the
-memory's subject where it has one. Its height: the game's ground where that is within GROUND_NEAR of the listed height,
-else the listed one (places in caves, on buildings and on islands' upper floors: the map's ground is not what one stands on
-there). About 10 s: all the maps' files are read.
+memory's subject where it has one. Its height: the game's ground, where the two lists stood on it (the listed height is the ground's to
+within GROUND_NEAR where they say) and it is as high at the place itself; else the listed one (caves, buildings, floors: the
+map's ground is not what one stands on there), or for a group of animals or plants their own. Where the two listed heights are
+farther apart than HEIGHTS_NEAR, one of the two stood on the thing itself (a statue's pedestal, a roof): the lower one counts.
+Held against the floors of the game's own models (2026-12-28), the heights of the 83 places found at less than 15 units are good to
+about a unit. About 10 s: all the maps' files are read.
 """
 import json
 import math
@@ -35,6 +39,7 @@ SLIPS = {
     ('Rauru', 2): ('zw', 'north', -1650),       # -165 written: open sky; the other's stands by the Mining Cave, 2,299 up
     ('Zelda', 123): ('zw', 'north', -3545),     # -3445 written: over the island's chasm; the other's is Toronbo Beach
     ('Rauru', 14): ('zw', 'height', 961),       # 861 written: 100 under the ground both stand on
+    ('Zelda', 5): ('zw', 'height', 68),         # 60 written: 7 under the only floor of the guards' chamber
 }
 # What the official app writes under each one's title, from this number on: the area, and for Kohga the part of his story (read off a
 # recording of all 240; all but Zelda 135's, which lies among its like). The game's own map areas are finer (areas.py), and the
@@ -49,14 +54,14 @@ AREAS = {
     'Kohga': {1: 'Part One - The Fall', 20: 'Part Two - Research', 41: 'Part Three - Search for the Magnificent One'},
 }
 SEA = 105.5             # the HUD's height is the ground's less this (the median of both lists' places on open ground)
-GROUND_NEAR = 3.0
-# A memory is found within FOUND of its place, at REACH the farthest off (measured on the official app, docs/RESEARCH.md "Voice memories"):
-# no place is taken farther than that from the middle of the two lists, nor farther than FOUND from either, so that a guide's coordinates
-# still lead to it. STEPS: but for the statue on the plaza of Zora's Domain, in the middle of the official app's own picture and 16.8 from
-# where Zelda Wiki stands, two steps short. An object's own origin can be higher or lower than one stands (a statue on its pillar): up to
-# OTHER_HEIGHT.
-FOUND, REACH = 15.0, 14.6
-STEPS = {('Zelda', 102)}
+GROUND_NEAR, HEIGHTS_NEAR = 1.65, 3.0       # (at 1.65 a floor over the ground, and the ground, are told apart in all of the 83 above)
+# No place is taken farther than REACH from the middle of the two lists. Where either list's own coordinates would not find the memory at its
+# place (each has a distance of its own, `near` in voice_subjects.tsv; a step of 1 unit less, to be sure), the lists' middle is kept beside it:
+# one stands there for the memory in the official app, and it is found within FOUND of it too (voicememories.FOUND_NEAR). STEPS: but for Zelda
+# Wiki's of the Depths' Zora Statues, a step short of it (8.0). An object's own origin can be higher or lower than one stands (a statue on its
+# pillar): up to OTHER_HEIGHT.
+FOUND, FARTHEST, REACH, STEP = 7.0, 15.0, 14.6, 1.0
+STEPS = {('Kohga', 31)}
 OTHER_HEIGHT = 40.0
 ALL_WITHIN = 20.0
 
@@ -72,11 +77,12 @@ def listed():
 
 
 def subjects():
-    """{(narrator, number): (how, what)} of voice_subjects.tsv."""
+    """{(narrator, number): (how, what, near)} of voice_subjects.tsv."""
     with open(os.path.join(ROOT, 'spike', 'voice_subjects.tsv'), encoding='utf-8') as f:
         rows = [line.rstrip('\n').split('\t') for line in f if not line.startswith('#')]
-    out = {(r[0], int(r[1])): (r[2], r[3]) for r in rows[1:]}
+    out = {(r[0], int(r[1])): (r[2], r[3], float(r[4])) for r in rows[1:]}
     assert len(out) == len(rows) - 1, 'a memory stands there twice'
+    assert all(FOUND <= near <= FARTHEST for _, _, near in out.values()), 'a distance out of bounds'
     return out
 
 
@@ -121,20 +127,31 @@ def middle(thing, romfs, boxes={}):
 
 
 def subject(how, what, x, y, z, things, romfs):
-    """(x, z) of what a memory is about, near the lists' place (x, y, z)."""
+    """(x, the height of a group or None, z) of what a memory is about, near the lists' place (x, y, z)."""
+    if how == 'lists':
+        return x, None, z
     if how in ('at', 'official'):
-        return tuple(float(v) for v in what.split())
+        x, z = (float(v) for v in what.split())
+        return x, None, z
     found = []
     for thing in things:
         if re.fullmatch(what, thing[0]) and abs(thing[1][1] - y) <= OTHER_HEIGHT:
-            at = thing[1] if how == 'origin' else middle(thing, romfs)
-            found.append((math.hypot(at[0] - x, at[2] - z), at[0], at[2]))
+            # (an animal's or a plant's model is not made for its place: where it stands is enough for a group)
+            at = middle(thing, romfs) if how == 'middle' else thing[1]
+            found.append((math.hypot(at[0] - x, at[2] - z), at[0], thing[1][1], at[2]))
     if not found:
         raise SystemExit(f'no {what} stands near {x:.0f}, {z:.0f}')
     if how == 'all':
         near = [f for f in found if f[0] <= ALL_WITHIN]
-        return tuple(statistics.mean(f[k] for f in near) for k in (1, 2))
-    return min(found)[1:]
+        return tuple(statistics.mean(f[k] for f in near) for k in (1, 2, 3))
+    _, x, _, z = min(found)
+    return x, None, z
+
+
+def on_ground(layer, x, y, z, romfs, near=GROUND_NEAR):
+    """The height of the map's open ground there where it is about the one given, else that one; and whether it was."""
+    ground = mapmarks.map_height(layer, x, z, romfs)
+    return (ground, True) if ground is not None and abs(ground - y) <= near else (y, False)
 
 
 def main():
@@ -146,11 +163,11 @@ def main():
     elif os.path.exists(OUT):
         with open(OUT, encoding='utf-8') as f:
             old = json.load(f)
-        titles = {f'{m[0]} {m[1]}': dict(zip(old['languages'], m[3])) for m in old['memories']}
+        titles = {f'{m[0]} {m[1]}': dict(zip(old['languages'], m[4])) for m in old['memories']}
     langs = ['en'] + sorted({k for v in titles.values() for k in v} - {'en'})
     romfs, rows, apart, off, taken = t.RomFS(), [], [], 0, []
     about = subjects()
-    things = placed({what for how, what in about.values() if how not in ('at', 'official')}, romfs)
+    things = placed({what for how, what, _ in about.values() if how in ('middle', 'origin', 'all')}, romfs)
     for (who, no), p in sorted(listed().items(), key=lambda kv: (list(LAYER).index(kv[0][0]), kv[0][1])):
         if (who, no) in SLIPS:
             which, field, value = SLIPS[who, no]
@@ -161,32 +178,43 @@ def main():
         if d > 15 or abs(a['height'] - b['height']) > 10:
             print(f'{who} {no}: the lists are {d:.0f} apart, heights {a["height"]:.0f} and {b["height"]:.0f}')
         x, z = (a['x'] + b['x']) / 2, -(a['north'] + b['north']) / 2
-        y = (a['height'] + b['height']) / 2 + SEA
+        low, high = sorted((a['height'] + SEA, b['height'] + SEA))
+        y = (low + high) / 2 if high - low <= HEIGHTS_NEAR else low
         listed_at = x, y, z
-        if (who, no) in about:
-            how, what = about[who, no]
-            x, z = subject(how, what, x, y, z, things[FIELD[who]], romfs)
-        ground = mapmarks.map_height(LAYER[who], x, z, romfs)
-        if ground is not None and abs(ground - y) <= GROUND_NEAR:
-            y = ground
-        else:
-            off += 1
+        how, what, near = about[who, no]
+        x, own, z = subject(how, what, x, y, z, things[FIELD[who]], romfs)
+        below, open_ground = on_ground(LAYER[who], *listed_at, romfs)
+        if open_ground:
+            y, open_ground = on_ground(LAYER[who], x, y, z, romfs, HEIGHTS_NEAR)
+        if own is not None and not open_ground:
+            y, open_ground = on_ground(LAYER[who], x, own, z, romfs, HEIGHTS_NEAR)
+        off += not open_ground
+        spots, reach = [(x, y, z)], [near]
         names = titles[f'{who} {no}']
-        if (who, no) in about:
-            taken.append(math.dist((x, y, z), listed_at))
-            if '-v' in sys.argv:
-                print(f'{who} {no} {names["en"]}: {taken[-1]:.1f} ({x - listed_at[0]:+.1f}, {y - listed_at[1]:+.1f}, {z - listed_at[2]:+.1f}) '
-                      f'{how} {what}')
-            each = max(math.dist((x, y, z), (p['x'], p['height'] + SEA, -p['north'])) for p in (a, b))
-            if taken[-1] > REACH or (each > FOUND and (who, no) not in STEPS):
-                raise SystemExit(f'{who} {no}: {what} is {taken[-1]:.1f} units from where the lists have it, up to {each:.1f} from one of them')
-        rows.append([who, no, [round(x, 1), round(y, 1), round(z, 1)], [names.get(k, '') for k in langs]])
+
+        def short():
+            """How far beyond the memory's reach the worse of the two lists' own coordinates is (whoever follows one that stood on the
+            thing comes to it below)."""
+            return max(min(math.dist(s, (p['x'], min(p['height'] + SEA, low + HEIGHTS_NEAR), -p['north'])) - r for s, r in zip(spots, reach)) for p in (a, b))
+        moved = math.dist((x, y, z), listed_at)
+        if how != 'lists':
+            taken.append(moved)
+        if short() > -STEP:
+            spots.append((listed_at[0], below, listed_at[2]))
+            reach.append(FOUND)
+        if '-v' in sys.argv:
+            print(f'{who} {no} {names["en"]}: {moved:.1f} ({x - listed_at[0]:+.1f}, {y - listed_at[1]:+.1f}, {z - listed_at[2]:+.1f}) '
+                  f'{how} {what}, within {near:.0f}{", or where one stands for it" if spots[1:] else ""}')
+        if moved > REACH or (short() > 0 and (who, no) not in STEPS):
+            raise SystemExit(f'{who} {no}: {what} is {moved:.1f} units from where the lists have it, one of them {short():.1f} beyond its reach')
+        spots = [[round(v, 1) for v in s] for s in spots]
+        rows.append([who, no, spots[0], int(near), [names.get(k, '') for k in langs], *spots[1:]])
     print(f'{len(rows)} places; apart: median {statistics.median(apart):.1f}, most {max(apart):.1f}; '
           f'{off} not on the map\'s open ground; {len(taken)} at what they are about, median {statistics.median(taken):.1f} from '
-          f'the lists\' place, most {max(taken):.1f}')
+          f'the lists\' place, most {max(taken):.1f}; {sum(len(r) > 5 for r in rows)} with a second spot')
     with open(OUT, 'w', encoding='utf-8', newline='\r\n') as f:
-        f.write('{"about": "The voice memories of Zelda Notes: narrator, number, place [x, y, z] in the game\'s units, titles by '
-                'language; and the area each lies in, from that number on. Made by spike/voice_merge.py.",\n"languages": '
+        f.write('{"about": "The voice memories of Zelda Notes: narrator, number, place [x, y, z] in the game\'s units, how near to it Link must come, titles '
+                'by language, and where one stands for it if that is farther; and the area each lies in, from that number on. Made by spike/voice_merge.py.",\n"languages": '
                 + json.dumps(langs) + ',\n"areas": ' + json.dumps(AREAS) + ',\n"memories": [\n')
         f.write(',\n'.join(json.dumps(r, ensure_ascii=False) for r in rows))
         f.write('\n]}\n')

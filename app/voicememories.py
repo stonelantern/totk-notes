@@ -19,17 +19,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PLACES = os.path.join(HERE, 'voice_memories.json')
 LAYERS = {'Zelda': 'surface', 'Rauru': 'sky', 'Kohga': 'depths'}
 
-# How near Link must be, in the game's units: 15, measured on a recording of the official app whose map was laid over ours.
-# Of 11 finds on level ground the farthest was made at 14.6, and the nearest place he stood at one look earlier without a
-# find was 15.0 (each reading good to about a unit). Straight through the air, for the height counts: in the same recording
-# Zelda 4, 45 above Zelda 5, is not found with it, and Zelda 10, 130 above Zelda 9, only after an Ascend. Each reading:
-# docs/RESEARCH.md "Voice memories".
-FOUND_NEAR = 15.0
+# How near Link must be, in the game's units, is each memory's own (voice_memories.json, from spike/voice_subjects.tsv): 7 for a thing one
+# walks up to, as far as it reaches for a larger one (the fountain's round wall, a room's door), 15 for a place all round him (a wood, a
+# village, a view). Straight through the air, for the height counts: in a recording of the official app Zelda 4, 45 above Zelda 5, is not
+# found with it, and Zelda 10, 130 above Zelda 9, only after an Ascend. Where the guides stand for a memory out of its reach (up to 14
+# from it, with a building between), it is found within FOUND_NEAR of there too. docs/RESEARCH.md "Voice memories", "How near".
+FOUND_NEAR = 7.0
 # The sensor's two steps: one pulse a beat while a memory is in its reach, two once it is near. The step between them was
-# read off the same recordings as about 40 units (two pulses at 39, one at 47). Its outer reach is OURS, not measured: in the
-# recordings single pulses are still heard 140 units from any memory, and none shows where they end.
+# read off recordings of the official app as about 40 units (two pulses at 39, one at 47). Its outer reach is the player's
+# choice (2026-12-25; 200 before): no recording shows where the official one ends.
 SENSOR_NEAR = 40.0
-SENSOR_FAR = 200.0
+SENSOR_FAR = 100.0
 # A step already taken is kept until Link is this much farther, so that standing on the line does not make it flutter.
 SENSOR_HOLD = 2.0
 SILENT, FAR, NEAR = 0, 1, 2
@@ -66,6 +66,7 @@ class Memories:
     def __init__(self):
         self.lock = threading.RLock()
         self.all, self.titles, self.by_id, self.languages = [], {}, {}, []
+        self.spots = {}          # where each is found: {id: [(position, how near)]}, its own first
         self.data = {'v': 1, 'on': False, 'found': {}, 'sounds': {}}
         self.loaded = self.error = None
         self.unread = False      # voice.json is there and could not be read yet: nothing is changed until it is
@@ -92,10 +93,11 @@ class Memories:
                 with open(PLACES, encoding='utf-8') as f:
                     listed = json.load(f)
                 self.languages = listed['languages']
-                for who, no, pos, titles in listed['memories']:
+                for who, no, pos, near, titles, *stand in listed['memories']:
                     area = max((int(k), name) for k, name in listed['areas'][who].items() if int(k) <= no)[1]
                     m = {'id': ident(who, no), 'who': who, 'no': no, 'pos': pos, 'layer': LAYERS[who], 'title': titles[0], 'area': area}
                     self.all.append(m)
+                    self.spots[m['id']] = [(pos, near), *((p, FOUND_NEAR) for p in stand)]
                     self.by_id[m['id']] = m
                     self.titles[m['id']] = titles
             data = {'v': 1, 'on': False, 'found': {}, 'sounds': {}}
@@ -227,7 +229,7 @@ class Memories:
                 start = was[1]
             found = self.data['found']
             left = [m for m in self.all if m['id'] not in found]
-            near = [m for m in left if way_off(m['pos'], start, pos) <= FOUND_NEAR]
+            near = [m for m in left if any(way_off(p, start, pos) <= r for p, r in self.spots[m['id']])]
             if near:
                 when = int(time.time())
                 for m in near:
@@ -236,13 +238,14 @@ class Memories:
                 self.changed()
                 self.unsaved = True
                 self.catch_up()
-            gap = min((math.dist(m['pos'], pos) for m in left), default=math.inf)
+            to = [(math.dist(p, pos), r) for m in left for p, r in self.spots[m['id']]]
+            gap = min((d for d, _ in to), default=math.inf)
             edges = [SENSOR_NEAR + (SENSOR_HOLD if self.state == NEAR else 0),
                      SENSOR_FAR + (SENSOR_HOLD if self.state >= FAR else 0)]
             self.state = NEAR if gap <= edges[0] else FAR if gap <= edges[1] else SILENT
-            edges = [FOUND_NEAR, SENSOR_NEAR + (SENSOR_HOLD if self.state == NEAR else 0),
+            edges = [SENSOR_NEAR + (SENSOR_HOLD if self.state == NEAR else 0),
                      SENSOR_FAR + (SENSOR_HOLD if self.state >= FAR else 0)]
-            self.seen = (pos, min(abs(gap - e) for e in edges) if left else math.inf)
+            self.seen = (pos, min(*(abs(gap - e) for e in edges), *(d - r for d, r in to)) if left else math.inf)
             return [self.state, self.ver]
 
     # ---- what the page is sent
@@ -256,6 +259,8 @@ class Memories:
             return {'ver': self.ver, 'on': self.data['on'], 'held': self.unread, 'aside': self.asides(), 'memories': [
                 {**m, 'found': found.get(m['id'], 0), **({'sound': 1} if m['id'] in sounds else {}),
                  **({'words': 1} if sounds.get(m['id'], {}).get('text') else {}),
+                 # (its picture's own name: the page asks for another one by another address)
+                 **({'scene': sounds[m['id']]['scene']} if sounds.get(m['id'], {}).get('scene') else {}),
                  **({'exact': 1} if sounds.get(m['id'], {}).get('exact') else {}), **self.looks(sounds.get(m['id'], {}))} for m in self.all]}
 
     @staticmethod
@@ -278,7 +283,8 @@ class Memories:
         if self.unsaved:
             bad += '; what was found last is not in the file yet'
         return [f"voice memories: the sensor {'on' if d['on'] else 'off'}, {len(d['found'])} of {len(self.all)} found, "
-                f"{len(d['sounds'])} with a sound, {sum(1 for s in d['sounds'].values() if s.get('text'))} with words; "
+                f"{len(d['sounds'])} with a sound, {sum(1 for s in d['sounds'].values() if s.get('text'))} with words, "
+                f"{sum(1 for s in d['sounds'].values() if s.get('scene'))} with a picture; "
                 f"the last reading's state {self.state}{bad}"]
 
 

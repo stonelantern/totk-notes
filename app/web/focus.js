@@ -25,6 +25,7 @@ function saveFocus() {
 }
 
 function markerKey(m) {
+  if (m.vid) return `voice|${m.vid}`;              // (two voice memories are told at one place, in the throne room)
   return `${m.type}|${m.layer}|${Math.round(m.pos[0])}|${Math.round(m.pos[2])}`;
 }
 
@@ -138,8 +139,10 @@ function routeOrder(pts, start) {
 // frame only the first leg is drawn afresh from where Link is now; on foot it is searched again every 2 s once he has
 // moved 50 units. "Collected" is known to the app only from the game's saves (a pickup leaves the route when the game
 // saves), so a stop Link has stood within VISITED units of this session is dropped at once too (kept until the app is
-// restarted; the pin stays on the map).
+// restarted; the pin stays on the map). But for a voice memory: the app itself finds it, some within 7 units only, and it
+// leaves the route then (with the sensor off nothing finds it, and it goes as the others do).
 const OFF_ROUTE = 300, VISITED = 15;
+const routeStoodOn = (m, link) => !(m.type === 'voice' && voice.on) && Math.hypot(m.pos[0] - link[0], m.pos[2] - link[1]) < VISITED;
 const routePlan = { solveKey: '', start: null, order: [], keys: new Set(), full: [] };
 const routeAnchor = {};                // layer -> where Link last was on it (the start while he is elsewhere)
 const routeVisited = new Set();
@@ -214,7 +217,7 @@ function drawRoute() {
   for (const [m, done] of visibleMarkers()) {
     if (!isFocused(m, done) || otherLayer(m)) continue;          // (the stops on this layer only)
     const k = markerKey(m);
-    if (link && !done && Math.hypot(m.pos[0] - link[0], m.pos[2] - link[1]) < VISITED) routeVisited.add(k);
+    if (link && !done && routeStoodOn(m, link)) routeVisited.add(k);
     if (done || routeVisited.has(k)) doneN++; else marks.push(m);
   }
   const lab = document.querySelector('#focuschip label[data-route]');

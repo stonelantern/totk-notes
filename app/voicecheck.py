@@ -15,15 +15,16 @@ What can be wrong, each as [kind, at, long], in seconds of the sound:
   more          so long something else is heard: a chime, music, someone else
   other         it is not this memory, or hardly anything of it
 
-Measured 2026-12-24 with the 240 memories. Whole ones, each in seven kinds (as it is, very quiet, in a room with echo and hiss, in a
-far one, its loudness levelled out, with music 20 and 10 dB under the voice): of the 1,680 nothing is said of any. Of 120 made bad on
-purpose, each kind of damage at a place of its own: half a second to five missing at the start or the end, or a stop of half a second to
-two, told in 119 or 120; half a second or a second of silence in 118 and 119; as much skipped in 114 and 115, the others being a word from an
-end, where all up to it counts as missing; a chime of 1.5 s as loud as the voice in 107, twice as loud in all, one of 0.7 s in 36
-(over the voice it hardly changes how loud it is). All at their place, to a tenth of a second.
-`find`: 1,200 made bad in fifteen ways (a half or a third of one, seconds missing, skipped or silent, stops), eight in a recording: 1,178
-known surely, 12 perhaps, none taken for another. Of 160 minutes of speech that is no memory one place was taken for one surely, and
-three perhaps."""
+Measured with the 240 memories (2026-12-24, and again 2026-12-28 with a second recording, a phone's, that stutters). Nothing is said of any of
+the 480 in the two; nor of the first one's in seven kinds (as it is, very quiet, in a room with echo and hiss, in a far one, its loudness
+levelled out, with music 20 and 10 dB under the voice), 1,680. Of 120 made bad on purpose, each kind of damage at a place of its own: half
+a second to five missing at the start or the end, or a stop of half a second to two, told in 119 or 120; half a second or a second of
+silence in 118 and 119; as much skipped in 117 and 118, the others being a word from an end, where all up to it counts as missing; a chime
+of 1.5 s as loud as the voice in 103, twice as loud in all, one of 0.7 s in 33 (over the voice it hardly changes how loud it is). All
+at their place, to a tenth of a second.
+`find`: all 240 surely in either; 1,200 made bad in fifteen ways (a half or a third of one, seconds missing, skipped or silent, stops), eight
+in a recording: 1,170 known surely, 17 perhaps, none taken for another. Of 160 minutes of speech that is no memory one place was taken for
+one surely, and four perhaps."""
 import functools
 import re
 
@@ -109,6 +110,38 @@ def laid(line, want, deep):
         last = t
 
 
+# A phone's recording stutters: its sound stops for a moment in the middle of a word and is late by as much, and a pause after it is
+# shorter, so that it is right again. A real one of all 240 (2026-12-28) did so in most: 0.07 s late or early within a memory, 0.16 in
+# one of ten, 0.4 at most, for some seconds at a time. Nothing of the memory is missing there, and its steps are followed to where they
+# are: up to WANDER from their place, each change costing SLIP. (At 1.5, memories made to stutter five times as often gave 21 false alarms in
+# 240, at 1.0 seven; at 0.5 half a second of silence could be passed by for less: 44 of 120 told, against 118 from 0.75 on.)
+WANDER, SLIP = 20, 1.0            # levels (0.4 s); steps that are wholly off
+
+
+def followed(line, want, deep, k):
+    """Where in the line each of these steps is, the first being at k or near it: the cheapest way along the sound, in which they may run
+    late or early for a while."""
+    away = np.arange(-WANDER, WANDER + 1)
+    places = k + np.arange(len(want))[:, None] * PER + away
+    off = _off(line[np.clip(places, 0, len(line) - 1)], want[:, None], deep[:, None])
+    off[(places < 0) | (places >= len(line))] = 1
+    cost, came = off[0] + SLIP * (away != 0), np.zeros(off.shape, np.int8)
+    stay = np.arange(len(away))
+    for t in range(1, len(want)):
+        # (from any other place, but never back to what was heard already)
+        near = np.minimum.accumulate(cost)
+        at = np.maximum.accumulate(np.where(cost <= near, stay, 0))
+        since = np.minimum(stay + PER - 1, len(away) - 1)
+        moved = near[since] + SLIP
+        came[t] = np.where(moved < cost, at[since], stay)
+        cost = np.minimum(cost, moved) + off[t]
+    out, j = np.zeros(len(want), int), int(cost.argmin())
+    for t in range(len(want) - 1, -1, -1):
+        out[t] = np.clip(places[t, j], 0, len(line) - 1)
+        j = came[t, j]
+    return out
+
+
 WINDOW, FITS = 40, 0.8            # steps of a print, and how alike a place must be to them for the sound's loudness to be taken from it
 
 
@@ -165,8 +198,10 @@ def usual(steps, heard, bottom):
 # voice, 1.5 s long, gives 4.7 in the middle, and half a second of silence all of 12.
 MORE, GONE = (10, 3.5), (5, 6.5)
 SHOWN = 4                         # what strays less is not counted to such a stretch at its ends
+HEARD = 3, 20.0                   # something else is heard only where so many steps are louder than they should be, and no further than so under the voice:
+                                  # at the edges of a pause one or two are, by a few hundredths of a second
 SHORT = 3                         # steps missing at an end that are told: a word's half
-BREAK = 2.5                       # steps by which what is left out and what is passed over must differ to be a piece missing, or a stop
+BREAK = 3.5                       # steps by which what is left out and what is passed over must differ to be a piece missing, or a stop (a phone's stutter: 2.7 at most, WANDER)
 NEAR = 10                         # steps left out that are not taken for a silence yet, when it is asked whether an end is the memory's
 HARDLY = 0.25                     # less of the memory than this share: it is another
 MOST = 120.0                      # seconds that are looked at as they are (the longest memory has 35.7, and BESIDE is on both sides)
@@ -242,7 +277,7 @@ def compare(id_, levels, apart=0.0):
     at = np.concatenate([np.arange(count) + a for a, _, count in whole])
     if len(at) < HARDLY * len(p):
         return none
-    places = np.minimum(np.concatenate([k + np.arange(count) * PER for _, k, count in whole]), len(line) - 1)
+    places = np.concatenate([followed(line, want[a:a + count], p[a:a + count] <= FLOOR, k) for a, k, count in whole])
     heard, steps = line[places], p[at].astype(int)
     off = heard - usual(steps, heard, gain - 45 * slope)[steps]
     off = np.where((steps <= FLOOR) & (off < 0), 0, np.clip(off, -CAP, CAP))
@@ -263,7 +298,8 @@ def compare(id_, levels, apart=0.0):
     for k, extra, on in out:
         kind = 'skip' if extra < 0 else 'more' if np.percentile(line[k:max(k + 1, on)], 60) > voice - 15 else 'gap'
         wrong.append([kind, k * STEP, abs(extra) * PER * STEP])
-    for kind, some in ('more', stretches(off, *MORE)), ('gone', silent):
+    loud = (off >= SHOWN) & (heard >= voice - HEARD[1])
+    for kind, some in ('more', [(x, y) for x, y in stretches(off, *MORE) if loud[x:y].sum() >= HEARD[0]]), ('gone', silent):
         wrong += [[kind, places[x] * STEP, (y - x) * PER * STEP] for x, y in some]
     return sorted(([kind, round(float(x), 1), round(float(n), 1)] for kind, x, n in wrong), key=lambda w: w[1]), [round(first * STEP, 2), round(last * STEP, 2)]
 
@@ -277,7 +313,10 @@ HOP = 10
 TRY = 3.0                         # what saves less than this is not looked at any further
 BESIDE = 10                       # seconds beside where the whole one would be that may be its own too: it may stop for that long
 APART = 2.5                       # what a piece of it there must save to be taken for its own (compare)
-END, ENDS = 20, 5.0               # both ends of a whole one are there: so many steps, and how far off at most on the average, in decibels
+# Both ends of a whole one are there: so many steps, and how far off at most on the average, in decibels, a stutter counted as what it
+# costs (2026-12-28, two real recordings, one of them stuttering: under 3.0 in all of 466 whole ones; of 1,440 whose last or first two seconds
+# were made another voice that goes on at once, none was under 3.2, two under 3.4).
+END, ENDS = 20, 3.3
 ROWS = 2000                       # places looked at in one go
 # What a memory must save to be taken for it (KNOWN) or asked about (PERHAPS), and how much more than any other at that place (BEFORE).
 KNOWN, PERHAPS, BEFORE = 8.0, 6.5, 2.0
@@ -375,10 +414,16 @@ def _whole(line, f):
     begin = round(f['to'] / STEP) - len(p) * PER if f['from'] == 0 else round(f['from'] / STEP)
     if begin < 0 or begin + (len(p) - 1) * PER >= len(line):
         return False
-    heard, want = line[begin:begin + len(p) * PER:PER], voicematch.DECIBELS * (p - 15.0)
-    want = np.maximum(want + np.median((heard - want)[p >= VOICE]), np.percentile(heard, 5))
-    off = _off(heard, want, p <= FLOOR) * CAP
-    return max(off[:END].mean(), off[-END:].mean()) < ENDS
+    heard, loud, slope = line[begin:begin + len(p) * PER:PER], voicematch.DECIBELS * (p - 15.0), 1.0
+    for _ in range(2):                 # (and once more with as much between loud and soft as this sound has: `loudness`)
+        want = np.maximum(slope * loud + np.median((heard - slope * loud)[p >= VOICE]), np.percentile(heard, 5))
+        at = followed(line, want, p <= FLOOR, begin)
+        off = CAP * (_off(line[at], want, p <= FLOOR) + SLIP * (np.diff(at, prepend=begin - PER) != PER))
+        if max(off[:END].mean(), off[-END:].mean()) < ENDS:
+            return True
+        heard, spoken = line[at], p >= 5
+        slope = float(np.clip(np.polyfit(loud[spoken], heard[spoken], 1)[0], 0.35, 1.1))
+    return False
 
 
 def over(f, g):

@@ -6,6 +6,7 @@ the player's.
 
   test_http.py     runs every check; exit code 1 if one fails
 """
+import json
 import os
 import shutil
 import socket
@@ -22,6 +23,7 @@ sys.path.insert(0, HERE)
 from testkit import patched  # noqa: E402
 import server  # noqa: E402
 import appstate  # noqa: E402
+import areagrid  # noqa: E402
 
 FAILED = []
 
@@ -156,6 +158,32 @@ def main():
         for origin in ('http://attacker.example', 'null', f'http://127.0.0.1:{port + 1}'):
             check(f'Origin {origin}: refused even with the cookie', req('GET', '/core.js', {**jar, 'Origin': origin})[0] == 403)
         check('Origin of the page itself: answered', req('GET', '/core.js', {**jar, 'Origin': f'http://127.0.0.1:{port}'})[0] == 200)
+
+        # -- the areas of the icons the page makes as it runs (areagrid.py): a made-up grid, asked for as the page does
+        named = []
+
+        class Areas:
+            def at(self, layer, x, z):
+                named.append((layer, x, z))
+                float(int(x)), float(int(z))        # (as the real one, which cannot take what is not a number)
+                return None if x > 6000 else f'{layer} area'
+
+        grid = types.SimpleNamespace(status='ready', areas=Areas())
+        with patched(areagrid, of=lambda folder: grid):
+            st, _, body = req('GET', '/api/areas?at=surface,1200.5,-340.2;depths,-1,2.0;sky,9000,0', key)
+            check('the areas at three places, in their order', st == 200 and json.loads(body) == {'areas': ['surface area', 'depths area', None]}
+                  and named == [('surface', 1200.5, -340.2), ('depths', -1.0, 2.0), ('sky', 9000.0, 0.0)], (st, body, named))
+            # (Chrome sends the places as search.js writes them, but any window may write the separators in %XX)
+            check('...and escaped', json.loads(req('GET', '/api/areas?at=surface%2C1%2C2%3Bsky%2C3%2C4', key)[2]) == {'areas': ['surface area', 'sky area']})
+            for bad in ('', '?at=', '?at=surface,1', '?at=surface,1,2;', '?at=surface,x,2', '?at=surface,nan,2', '?at=surface,inf,2', '?at=surface,1,2,3'):
+                check(f'not a place: refused ({bad or "nothing"})', req('GET', '/api/areas' + bad, key)[0] == 400, req('GET', '/api/areas' + bad, key)[0])
+            many = ';'.join(['surface,-1234.5,-1234.5'] * 300)
+            check('300 places in one question, as many as the page asks at once', len(json.loads(req('GET', f'/api/areas?at={many}', key)[2])['areas']) == 300)
+            check('no key: refused', req('GET', '/api/areas?at=surface,1,2')[0] == 403)
+            grid.status = 'preparing'
+            check('while the grid is read: wait', json.loads(req('GET', '/api/areas?at=surface,1,2', key)[2]) == {'wait': True})
+            grid.status = 'unsupported'
+            check('a game whose grid cannot be read: nothing, and no wait', json.loads(req('GET', '/api/areas?at=surface,1,2', key)[2]) == {})
 
         # -- files: only under their folder, whatever the spelling
         sec = secret.replace('\\', '/')

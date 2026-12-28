@@ -326,14 +326,15 @@ each attack.
   older save goes back) and keeps a "Last session" summary when the game closes; from saves without the game.
 - Hovering a legend entry shows that kind alone on the map, at any zoom, even when it is switched off.
 - Regions (Notes): counts of every kind per region, per layer. The regions are the game's own map areas
-  (`Ecosystem/FieldMapArea/*.beco`, `app/areas.py`), stored with each marker as `region`.
+  (`Ecosystem/FieldMapArea/*.beco`, `app/areas.py`), stored with each marker as `region`; an icon's card and the search name them
+  too ("The area on an icon's card").
 - Follow Link is a mode: moving the map, picking a layer or jumping somewhere pauses it ("Follow Link" in the layer
   bar, which dims the other layers while following); it follows again once Link moves, at once if he stood still when
   the map was last touched, else 4 s after.
 - "Nearest to find": the closest things not yet done on Link's layer, with distance, height and an arrow from where
   the camera looks; click one to go to it.
-- "Compact window": a small window that follows Link with the nearest four, and "Keep on top" to float it over the
-  game (windowed or borderless; `totknotes.py` sets it topmost).
+- "Compact window": a small window that follows Link with the nearest four, over the game (windowed or borderless) from
+  the start since 2026-12-25 (the player); its button turns that off, which is kept ("The Compact window on top").
 - Compendium (all 509 entries from the game's own tables, `app/compendium.py`): registered or not from the save,
   your own photos where you took one, common locations and materials, and "Show where it is placed" to ring every
   placement on the map. Album: the photos in the save folder's `album/`. Achievements: milestones and a completion
@@ -2083,9 +2084,79 @@ for all its icons before the next one: both are done, so neither mark says anyth
 
 (asked 2026-11-14, not found in memory; the game's own areas looked at). The panel's Link card is to show the place he stands in. Looked for in the running game, with Link in the north-east (Akkala) and then in the Gerudo Desert (snapshots of every scalar GameData field, `snapdiff.py`): of 32 fields that changed, none is a region (counters, an angle, NPC flags). `MapRegion_*` and `MapArea_*` in the names are members of a struct of the map's data, not a current value. The names are in memory only in static tables: the paths `Work/Location/MapRegion_<name>.game__location__Location.gyml` in a table of strings (0x3412defab, 7 copies of the Gerudo one), pointed to by a table of pointers (0x149adf710 + 0x30 per region), pointed to in turn by a sorted array (0x149ae74b8): read-only data of the location table, nothing that says which is current. The game's own areas with shapes: the 160 grid files `Banc/MainField/<A-1>_Static|Dynamic.bcett.byml.zs` hold 635 `LocationArea` actors (Translate, Rotate, Scale, `Dynamic.Location` = the place's name, `RigidBodyShapeType` 0, 2 or 3 or none), all of places: 90 dungeons, 53 wells, about 190 caves by region, 25 Hyrule Castle rooms, the 15 towers, towns (Kakariko 14, Hateno 6, Rito 6, Gerudo 3 ...), spas, sky islands; the regions and map areas (`MapRegion_*`, `MapArea_*`, 16 + about 30) are only `LocationMarker` points (one each, no shape), like the `District` points of `MainField.locationarea.byml` the labels use. The area of a region is the game's own mask of its tower (`UI/Map/MainFieldOpenMask`, `G_OpenMask_NN`, see 'The map's tower regions' above; `tilestore.py open_masks`), 15 of them; whether a mask's tower gives the name the game shows on entering is not yet checked.
 
+#### The area on an icon's card
+
+(2026-12-25, the player's word on an offer of ours; `web/search.js` `regionOf`, `regionWords`, `nameAreas`, `server.py`
+`/api/areas`, `areagrid.of`, `spike/test_search.js`.) An icon's card and the search's rows name the game's own map area at its place, from
+the grid the Link card uses (`Ecosystem/FieldMapArea`), which every icon of the game's files has had as `region` since the Regions page.
+In the sky and the Depths the name ends as the game's own do there: all 21 of its sky areas in " Sky", all 21 of the Depths in " Depths".
+
+Until then they named the nearest of the 16 large names printed on the map, and such a name is a point, not an area. Of the 4,312 icons
+591 had a neighbour's (196 in West Necluda, 80 in the Akkala Highlands, whose stable's well said Eldin, 68 in Central Hyrule's sky and Depths, 67 in
+East Necluda, 55 in the Lanayru Wetlands, 40 in Hyrule Field, 39 in the Gerudo Highlands, 31 in Eldin Canyon ...), and 544 stand in the three
+areas that the game counts to no region (Tabantha Frontier 260, Great Hyrule Forest 147, Hyrule Ridge 137).
+
+**The grid's size was wrong until this day** (found by the review of this change). Its 10,000 x 8,000 cells are the field, one unit a cell: x
+-5000 to 5000, z -4000 to 4000. `areas.py` had stretched it over the map's picture, 12,000 x 10,000, so away from the middle of the map
+every place had the name of an area nearer the middle, on Link's card and the Regions page too, in every version up to 1.4.2. What shows the
+right size: (1) 22 of the game's 23 `MapArea_*` labels stand in their own area, where 9 did (Eldin Mountains' stands 20 units
+outside); (2) at all seven places where the location manager's live area changed on the logged flight ("The current place") the grid
+changes the same way within 1 to 10 units, where it was up to 589 off; (3) the official app's own areas of the voice memories fit: Eldin's 14
+stand in Eldin Canyon and the Eldin Mountains, Akkala's 11 in the Akkala Highlands and Deep Akkala. The checks had used a made-up grid with the same
+wrong size; `spike/test_areagrid.py` now makes one as the game's file is, and measures it from the middle.
+
+**Which area is in which region** is in the game's table of places (`RSDB/Location.Product.143.rstbl.byml.zs`): a region (`MapRegion_*`)
+and an area (`MapArea_*`) with the same Skyview Tower (`DependenceLocationHash`) belong together.
+
+| Region | Its areas |
+|---|---|
+| Eldin | Death Mountain, Eldin Canyon, Eldin Mountains |
+| Akkala | Akkala Highlands, Deep Akkala, Akkala Sea |
+| Lanayru | Lanayru Great Spring, Lanayru Sea |
+| Necluda | East Necluda |
+| Faron | Faron Grasslands, Lake Hylia, Faron Sea |
+| Gerudo | Gerudo Desert |
+| Hebra | Hebra Mountains |
+| Central Hyrule | none |
+| none | Hyrule Field; Gerudo Highlands; Great Hyrule Forest; Hyrule Ridge and Tabantha Frontier; Lanayru Wetlands and West Necluda; Mount Lanayru and Necluda Sea |
+
+**A search knows more names than the card shows:** the area, its region where the area's own name does not say it (`LARGE_REGION`: Death
+Mountain and Lake Hylia by the table; Hyrule Field, which the files call `MapArea_CentralHyrule`), and the large name nearest, which is what a
+player reads beside the icon on the map. By the table alone 364 icons would have been lost to "faron": the Popla Foothills tower, Lakeside
+Stable and Lake Floria stand beside that name and are in West Necluda. So nothing found before is lost, and more is found (icons
+found by such a name, their own names left out, before and now: faron 541 and 541, akkala 273 and 353, eldin 566 and 601, lanayru 473 and 533,
+necluda 474 and 743, central hyrule 840 and 948; death mountain none and 19, hyrule field none and 587). A word of an area's name can be
+in a kind's too ("sky" in Skyview Towers, "great" in Great Fairy Fountains): it finds either.
+
+**The icons the app makes as it runs** (stamps, pins, Travel Medallions, quests, pinned Compendium places) are in no file with an area: the
+page asks the server for theirs, each place once, 300 in a question (a Compendium entry of 592 places: named 15 ms after it was
+pinned). Not the horse's: it moves up to 30 times a second as it follows Link, which made 60 questions in 2 s, and it opens no card. A game whose grid cannot be read names none; the nearest large name stays the Link card's last resort (`nearestRegion`).
+
+#### The Compact window on top
+
+(2026-12-25, the player: on by default; `totknotes.py` `open_compact`, `topmost`, `web/notes.js`, `spike/test_compactwindow.js`,
+`spike/test_hotkey.py`.) The window is made on top unless its button was turned off before (kept with the page's settings, `totknotes.compacttop`);
+opened by the hotkey it is on top in any case. The app's window without WebView2 is a browser's, which is put on top once its page asks,
+again after 1 and 3 seconds as Windows may not have its title yet. A page in a tab of an ordinary browser window asks for nothing by itself: that
+would put all its other tabs over the game too (2026-12-28; the app's own window is told by WebView2's `chrome.webview`, the browser's popup by the name
+it was opened with). Where the button was turned off the page asks how its window stands, as the hotkey may have shown it on top.
+Whether it is on top is read from the window each time and never taken from Windows' answer: Windows says "done" and does nothing where the asking program has
+no right to come to the front (its documentation asks for that right; on 2026-12-24 `spike/test_hotkey.py` met it while the player typed elsewhere, and
+runs on a desktop of its own now). A press of the button, in the app's own window, and one of the hotkey give the app that right. A hotkey pressed again
+before the page is there leaves the window shown, and two presses of the button at once open one window.
+
+**pywebview's `window.on_top = ...` can stop the app for good.** It sets the window's property from the asking thread with Python's lock
+held, and Windows makes that thread wait for the window's own; the window's own thread waits for the lock whenever its page asks for a
+file or a reading (pywebview's `on_web_resource_request`). Both then wait for ever, as the threads' stacks show. Until now only a press of
+the button at such a moment met it; asked for by the page as it loads, it stopped 3 of 10 openings of the real
+window. Windows' own `SetWindowPos` through ctypes lets go of the lock first. Tried with 300 presses while the page asked for
+things without a pause: the old way stood still within the first half second, the new one did them all in 5.1 s. The windows' other
+calls (`show`, `restore`, `destroy`, `evaluate_js`) go through WinForms' `Invoke`, which lets go of the lock too. So a property of an open
+window is never set through pywebview from another thread.
+
 #### The current place
 
-(found and built 2026-11-14, `app/places.py`, `server.py` `place_now` / sample key `place` / status row `place`, `web/nearby.js` `placeLine`, `spike/test_places.py`). The game's own answer to "where is Link", read from its location manager. How it was found: the game has a sequence query `SeqQueryGetCurrentLocation` (name method 0x200961c in 1.4.3); its logic (0x2009568) gets the `LocationMgr` component and calls a getter (0x1fb7758) on it. `LocationMgr` is a component with the name 'LocationMgr' (name method 0x1fb7d44, vtable at main + 0x36d7cf8, its name method the 10th slot); its one instance lives on the heap (0x17d0b47b0 in the measured run). The earlier search of every GameData field found no region because the value is not in GameData but in this object. The object (offsets from its start; `places.py` docstring): a list of the places Link is inside now (head at +0x18, count at +0x28, a pool of 32 entries of 0x68 bytes from +0x44, each a string with its own characters at +0xC, a flag byte at +0x54 and its list node at +0x58), a flag at +0x2929 that the getter tests (set: skip entries whose own flag is 0), and a base location string at +0xD48. The getter returns the head of the list (or the first entry that is on when the flag is set), else the default string. What the list holds (logged five times a second while the player visited towns, caves, shrines, the sky and the Depths): the game's LocationArea shapes Link stands in, up to three at once: towns (`Kakariko`, `Goron`, `Gerudo`, `Hateno`), towers (`Tower06`), caves (`Cave_HateruWest_0008`), shrine doors (`Dungeon0nn`, also in the sky and at towns' edges), sky islands (`SkyIsland00nn`, `SkyIslands_*`), lightroots (`CheckPoint0nn`); empty on open ground. Names come from the game's own `LocationMsg/Location` messages (`places.names_of`, 1,401 entries, 0.5 s; every key seen has one: Kakariko Village, Marakuguc Shrine, Sahasra Slope Skyview Tower, Lindor's Brow Cave). The base location is a `MapArea_*` or `MapRegion_*` string (Depths ones too: `MapArea_WestHateru_Underground`, `MapRegion_HyrulePrairie_Underground`; sky ones: `MapArea_TabantaFrontier_Sky`) that the game sets on arrival after a load (empty during the load) AND updates while Link moves. A first walk of 280 units that stayed inside one area showed no change, and that was taken wrongly for 'it does not follow him'; a flight of 11 minutes and 8,300 units (2026-11-14, East Necluda to Hebra at 150 to 550 units up, position every second, the manager's memory ten times a second) showed that it follows: EastHateru, WestHateru (at 2252, 1330), LanayruWetlands (1191, 970), WestHateru (903, 806), CentralHyrule (815, 756), HyruleHill (-1556, -996), TabantaFrontier (-2218, -1615), HeburaMountains (-3064, -2459). It is a live value of the game's own, at the level of the 23 `MapArea_*` names (the map's area names: Hyrule Ridge, West Necluda ...), not of the 16 `MapRegion_*` regions of the old region labels. Its rule is not the area of the position in any grid or label the app has: against the flight, the game's own area grid (`app/areas.py`, FieldMapArea) agreed for 76% of the samples and the nearest `MapArea_` label point for 69% (the markers' heights are all 0 in the game's data, so a 3D distance is the same), and the base leads one and lags the other by up to about 70 seconds or 500 units (it said WestHateru at 278 s where the grid says CentralHyrule, HyruleHill 33 s before the grid and 73 s after the nearest label, HeburaMountains 49 s after the nearest label while the grid still says TabantaFrontier). Not found: what makes the game change it (the callers of its `SetBaseLocation` action, or the loading of the world's sections ahead of Link). Also changing in the manager's memory while flying, not understood: words at +0x2450 (almost every reading), +0x23f8 and +0x24a8. So the game does keep a live area in its location manager; whether it is what the game's own map or banner names has not been compared. The card shows: the shrine's name while Link is inside one (as before), else the first of the game's list, else the game's own map area at his position from its area grid (`app/areagrid.py`, `server.area_now`, sample key `area`, status row `area`, `spike/test_areagrid.py`; decided 2026-11-14 after the two flights below: exact, no delay, with the game's own names on the sky and Depths layers too), else, only where that grid cannot be read, the nearest region label (the old estimate). The grid is `Ecosystem/FieldMapArea/<layer>.beco` read from the running game's own files by `app/areas.py` (3 s in a background thread, 7 MB, 15 microseconds a lookup; the layer by height as the page does, under -150 the Depths, from 950 the sky); verified on the running 1.4.3 game (Lanayru Great Spring at 3321, 826, the API and the card's text and tooltip), 17 checks on a made-up grid. Not checked: other builds' files (the file names are 1.4.3's), the player's look at borders against the game's map. How it is found in any build (`places.Places`, in the background): the string 'LocationMgr' in the program's data, the function that loads it (ADRP + ADD + RET), the vtable slot that holds the function's address (a word in the program's data equal to its offset or its address), then a search of writable memory for words just below that slot (`memprobe.refs_to`, 3 to 4 s), and a hit counts only if what it points to has the structure above (a closed list, entries at the pool's places, every name inside its own entry; `places.parse`); every word in the program's data that holds the name method's address is tried (up to 8; on 1.4.3 there is one, 0x36d7d40); the object is read again with one 10 KB read at each poll, kept through up to two reads in a row that fail the structure (a read can land while the game changes the list), and searched for again if three in a row fail, every 10 s at first and less often after each search that finds nothing (up to a minute: a search reads all the game's writable memory). If the place names cannot be read the status row says so and the card keeps the estimate. Reviewed by an independent reader (2026-11-14): the torn-read, repeated-search, several-slot and race points above came from that review. A game whose class differs, or a port with 32-bit addresses (SkyboundTOTK's window), is declared unsupported with the reason in the report and the status row `Place Link is in` (shown, not counted as a problem), and the card keeps the estimate. Verified on the running 1.4.3 game: found in 4 s by signature at the measured address; the API said Kakariko Village in Kakariko and the card's text and tooltip followed; `test_places.py` (20 checks on made-up memory). Not checked: other builds (1.0.0, 1.2.1, UltraTears, Weeping, 1.1.0: whether the class and the name method's place match), the player's comparison with the game's banner at spots where two places overlap (the card shows the first of the list, as the game's getter does), and where the region itself comes from while walking (the game's area grid or the tower masks: not compared with the game's map at a spot where they differ). A second flight (2026-11-14, 19 minutes, 12,300 units, Hebra eastward, the player pressing F8 at each name banner and F9 with the map open, the game window copied to pictures at each press, 4 snapshots a second of the manager and every object within three pointers, a full snapshot before and after each change of the base): (1) the game showed no area-name banner at any of the 8 changes of the base location (the only banner seen was a quest notice, Marauders of Necluda / Monster Forces), and the map has no 'current area' caption (only Link's marker and its region labels), so the base is state the game keeps without showing it and there is nothing on screen to compare it with. (2) The three words that change at almost every reading (+0x23f8, +0x2450, +0x24a8, 0x58 apart) are not distances: they fall 30 a second whatever Link does, start at 9000.0 (300 s) and keep fixed offsets between them (621.7 and 3,045.9 frames), so they are countdown timers, most likely the banner cooldowns of the last three places shown (inferred, not proven); they are not the area rule. (3) No word in the manager's objects holds the area but its string: no value was a function of the area across the 8 changes. (4) Against the game's own area grid (FieldMapArea) on this flight the base was in the grid's area for 57% of the samples (76% on the first flight); at 5 of 7 changes on foot it changed 40 to 295 s (486 to 890 units) after the grid did, once 18 s (250 units) before it, once the grid never said it; so the base lags the area geometry mostly, with no simple rule found. Decision (the player, 2026-11-14): the Link card's region line uses the area grid, not the base location and not the nearest label. The scratch data of the two flights was kept until that was settled.
+(found and built 2026-11-14, `app/places.py`, `server.py` `place_now` / sample key `place` / status row `place`, `web/nearby.js` `placeLine`, `spike/test_places.py`). The game's own answer to "where is Link", read from its location manager. How it was found: the game has a sequence query `SeqQueryGetCurrentLocation` (name method 0x200961c in 1.4.3); its logic (0x2009568) gets the `LocationMgr` component and calls a getter (0x1fb7758) on it. `LocationMgr` is a component with the name 'LocationMgr' (name method 0x1fb7d44, vtable at main + 0x36d7cf8, its name method the 10th slot); its one instance lives on the heap (0x17d0b47b0 in the measured run). The earlier search of every GameData field found no region because the value is not in GameData but in this object. The object (offsets from its start; `places.py` docstring): a list of the places Link is inside now (head at +0x18, count at +0x28, a pool of 32 entries of 0x68 bytes from +0x44, each a string with its own characters at +0xC, a flag byte at +0x54 and its list node at +0x58), a flag at +0x2929 that the getter tests (set: skip entries whose own flag is 0), and a base location string at +0xD48. The getter returns the head of the list (or the first entry that is on when the flag is set), else the default string. What the list holds (logged five times a second while the player visited towns, caves, shrines, the sky and the Depths): the game's LocationArea shapes Link stands in, up to three at once: towns (`Kakariko`, `Goron`, `Gerudo`, `Hateno`), towers (`Tower06`), caves (`Cave_HateruWest_0008`), shrine doors (`Dungeon0nn`, also in the sky and at towns' edges), sky islands (`SkyIsland00nn`, `SkyIslands_*`), lightroots (`CheckPoint0nn`); empty on open ground. Names come from the game's own `LocationMsg/Location` messages (`places.names_of`, 1,401 entries, 0.5 s; every key seen has one: Kakariko Village, Marakuguc Shrine, Sahasra Slope Skyview Tower, Lindor's Brow Cave). The base location is a `MapArea_*` or `MapRegion_*` string (Depths ones too: `MapArea_WestHateru_Underground`, `MapRegion_HyrulePrairie_Underground`; sky ones: `MapArea_TabantaFrontier_Sky`) that the game sets on arrival after a load (empty during the load) AND updates while Link moves. A first walk of 280 units that stayed inside one area showed no change, and that was taken wrongly for 'it does not follow him'; a flight of 11 minutes and 8,300 units (2026-11-14, East Necluda to Hebra at 150 to 550 units up, position every second, the manager's memory ten times a second) showed that it follows: EastHateru, WestHateru (at 2252, 1330), LanayruWetlands (1191, 970), WestHateru (903, 806), CentralHyrule (815, 756), HyruleHill (-1556, -996), TabantaFrontier (-2218, -1615), HeburaMountains (-3064, -2459). It is a live value of the game's own, at the level of the 23 `MapArea_*` names (the map's area names: Hyrule Ridge, West Necluda ...), not of the 16 `MapRegion_*` regions of the old region labels. Its rule is the area of the position in the game's own area grid (`app/areas.py`, FieldMapArea): at all seven of these changes the grid changes the same way within 1 to 10 units (worked out again on 2026-12-25; until then the grid was read at a wrong size, by which the base seemed to lead it or lag behind it, "The area on an icon's card"). Also changing in the manager's memory while flying, not understood: words at +0x2450 (almost every reading), +0x23f8 and +0x24a8. So the game does keep a live area in its location manager; whether it is what the game's own map or banner names has not been compared. The card shows: the shrine's name while Link is inside one (as before), else the first of the game's list, else the game's own map area at his position from its area grid (`app/areagrid.py`, `server.area_now`, sample key `area`, status row `area`, `spike/test_areagrid.py`; decided 2026-11-14 after the two flights below: exact, no delay, with the game's own names on the sky and Depths layers too), else, only where that grid cannot be read, the nearest region label (the old estimate). The grid is `Ecosystem/FieldMapArea/<layer>.beco` read from the running game's own files by `app/areas.py` (3 s in a background thread, 7 MB, 15 microseconds a lookup; the layer by height as the page does, under -150 the Depths, from 950 the sky); verified on the running 1.4.3 game (Lanayru Great Spring at 3321, 826, the API and the card's text and tooltip), 17 checks on a made-up grid. Not checked: other builds' files (the file names are 1.4.3's), the player's look at borders against the game's map. How it is found in any build (`places.Places`, in the background): the string 'LocationMgr' in the program's data, the function that loads it (ADRP + ADD + RET), the vtable slot that holds the function's address (a word in the program's data equal to its offset or its address), then a search of writable memory for words just below that slot (`memprobe.refs_to`, 3 to 4 s), and a hit counts only if what it points to has the structure above (a closed list, entries at the pool's places, every name inside its own entry; `places.parse`); every word in the program's data that holds the name method's address is tried (up to 8; on 1.4.3 there is one, 0x36d7d40); the object is read again with one 10 KB read at each poll, kept through up to two reads in a row that fail the structure (a read can land while the game changes the list), and searched for again if three in a row fail, every 10 s at first and less often after each search that finds nothing (up to a minute: a search reads all the game's writable memory). If the place names cannot be read the status row says so and the card keeps the estimate. Reviewed by an independent reader (2026-11-14): the torn-read, repeated-search, several-slot and race points above came from that review. A game whose class differs, or a port with 32-bit addresses (SkyboundTOTK's window), is declared unsupported with the reason in the report and the status row `Place Link is in` (shown, not counted as a problem), and the card keeps the estimate. Verified on the running 1.4.3 game: found in 4 s by signature at the measured address; the API said Kakariko Village in Kakariko and the card's text and tooltip followed; `test_places.py` (20 checks on made-up memory). Not checked: other builds (1.0.0, 1.2.1, UltraTears, Weeping, 1.1.0: whether the class and the name method's place match), the player's comparison with the game's banner at spots where two places overlap (the card shows the first of the list, as the game's getter does), and where the region itself comes from while walking (the game's area grid or the tower masks: not compared with the game's map at a spot where they differ). A second flight (2026-11-14, 19 minutes, 12,300 units, Hebra eastward, the player pressing F8 at each name banner and F9 with the map open, the game window copied to pictures at each press, 4 snapshots a second of the manager and every object within three pointers, a full snapshot before and after each change of the base): (1) the game showed no area-name banner at any of the 8 changes of the base location (the only banner seen was a quest notice, Marauders of Necluda / Monster Forces), and the map has no 'current area' caption (only Link's marker and its region labels), so the base is state the game keeps without showing it and there is nothing on screen to compare it with. (2) The three words that change at almost every reading (+0x23f8, +0x2450, +0x24a8, 0x58 apart) are not distances: they fall 30 a second whatever Link does, start at 9000.0 (300 s) and keep fixed offsets between them (621.7 and 3,045.9 frames), so they are countdown timers, most likely the banner cooldowns of the last three places shown (inferred, not proven); they are not the area rule. (3) No word in the manager's objects holds the area but its string: no value was a function of the area across the 8 changes. (4) Against the grid at the wrong size of then, the base was in the grid's area for 57% of the samples (76% on the first flight) and seemed to lag behind it; at the right size the first flight's changes agree with it, and this one's positions were not kept. Decision (the player, 2026-11-14): the Link card's region line uses the area grid, not the base location and not the nearest label. The scratch data of the two flights was kept until that was settled.
 
 #### The camera's direction
 
@@ -4337,7 +4408,7 @@ Switch 2 here, so all that is said of the official app below was read off player
 browser; no sound or picture of them was kept. What the player decided and each way the feature departs from the official
 app: PLANNED.md "Voice memories".
 
-### How near: 15 units, straight through the air
+### How near: 7 units from a thing, up to 15 in a wide place
 
 From a recording of 110 finds with the phone beside the game (a player's, public). Forty of its map views were laid over
 the app's own map tiles (normalised cross-correlation, 0.85 to 0.98 for most), which gives each view's scale and the memory
@@ -4355,10 +4426,24 @@ fits every one. So the radius of each find lies between how far Link was at the 
 |   117 |         11.7 |            27.1 |     |   148 |         13.3 |            26.2 |
 |   125 |          8.1 |            22.6 |     |       |              |                 |
 
-The farthest find was made at 14.6 and the nearest look without one at 15.0, each good to about a unit: 15. (This replaces
-the "10 to 22" of the first two memories read off a stream.) Finds that fit less well have their reason in the picture: 34
-and 78 while diving, 12 and 124 while climbing, 16 while the map was being zoomed, and those with the map just opened, whose
-sheet comes 1.5 to 5.7 s later. One has none: Zelda 120, within 15 for about 7 s before it was found.
+The farthest find was made at 14.6 and the nearest look without one at 15.0, each good to about a unit. (This replaces the "10 to 22" of the
+first two memories read off a stream.) Finds that fit less well have their reason in the picture: 34 and 78 while diving, 12 and 124
+while climbing, 16 while the map was being zoomed, and those with the map just opened, whose sheet comes 1.5 to 5.7 s later. One has
+none: Zelda 120, within 15 for about 7 s before it was found.
+
+**Each memory has its own distance** (2026-12-28, the player's idea). Until 2026-12-25 the app took 15 for all of them, then 7, by what the player
+had seen in videos of the official app: the survey team's memory (Zelda 69) is found on walking in at the hall's door, the fountain's (14)
+on touching its round wall. Both are right, each for its kind. Ten of the eleven above are told at a wide place with nothing in it to walk up
+to: before a stable, an oasis, a wood, a shore, a ruin, graves in the water. The eleventh is a statue and was found at 7.2 (132), and a
+statue is what the odd one out, 120, is about. On the game's own models, cut at 0.5, 1.2 and 2 units over the floor and looked at in 72 directions from
+the memory's place, the hall's door stands 7.5 from its middle and the fountain's round wall 7.0 to 8.5. So a memory is found where one
+has reached what it is about (`near` in `spike/voice_subjects.tsv`; `spike/voice_merge.py` takes it into `voice_memories.json`):
+- within 7 for a thing one walks up to: a statue, a device, a grave, a small house or a room (59 of them);
+- for a larger one as far as it reaches round its middle, measured in the same way (24, from 8 to 13: the fountain 9, with Link's own width;
+  the Depths' storehouses 13);
+- within 15 for a place that is all round Link: a view, a wood, a village, an island, and whatever reaches as far (157).
+
+The rule is ours. It fits these finds and the player's two; no recording shows the official distance of each memory.
 
 **Height counts.** In the same recording Zelda 4, 45 above Zelda 5, is not found with it; Zelda 10, 130 above Zelda 9, is found
 only after an Ascend; and both dives find theirs near the ground. So the distance is the one through the air.
@@ -4374,11 +4459,15 @@ On the page "The sensor below will react when you get close to a voice memory", 
 to 0.33 s apart near. The step between them is at about 40 units (one pulse at 47 and 49, two at 33 to 39). Players'
 "stronger and more frequent" is that second pulse; the beat does not change. The page says "Searching for voice memory..." in
 both states and "Voice memory detected nearby." for the last 0.3 to 1.1 s before some finds. Single pulses are still heard 140
-units from any memory, and no recording shows a silent sensor that is on, so the reach of 200 units is the app's own choice.
+units from any memory, and no recording shows a silent sensor that is on, so the reach is the app's own choice.
 Looked for again on 2026-12-25 (Nintendo's support page, both wikis, reviews): no number is published. To choose by: of the
 9,000 x 7,800 units the land lies in, seen from above, 100 units round every memory of Zelda's are 5%, 120 are 7%, 150 are
-10%, 200 are 17%; half of her 150 have another one within 190. Under 140 the sensor would be deafer than the official one was
-heard to be. The player says before the release which distances it gets.
+10%, 200 are 17%; half of her 150 have another one within 190. Under 140 the sensor is deafer than the official one was
+heard to be. The player tried them on the map and chose 40 and 100 (2026-12-25; 40 and 200 before): `voicememories.py SENSOR_NEAR`,
+`SENSOR_FAR`. A memory stands in the middle of its thing, up to 14.1 from the lists' place, so that whoever follows a guide could
+stand just out of its reach. For 31 memories, where one of the two lists' own spots is out of it or within a step of that, `voice_memories.json`
+keeps the lists' place too: the memory is found within 7 of it (`FOUND_NEAR`), and the sensor goes by the nearer of the two. One
+guide's spot is left a step short (Kohga 31, 8.0).
 
 The official pulse, near 2,320 Hz, is in no file here. In its place stand the game's own Shrine Sensor sounds, from the
 player's copy (`Sound/Resource/Stream/Sys_Item_PuruaSensor_Low`, `_Mid`, `_High`): Low for one pulse, High for two, Mid when
@@ -4539,27 +4628,32 @@ it. Snow is the palest the surface gets: a thousandth of its tiles' pixels are l
 ### The places
 
 Zelda Wiki and Zelda Dungeon each list all 240 with the coordinates of the game's HUD (`spike/voice_places.tsv`); written down
-apart, they agree within 14.3 units across, median 4.2, but for three slips (Rauru 2 and 14, Zelda 123), each settled by the
-other list and the ground (`spike/voice_merge.py SLIPS`). A place is the middle of the two, or since 2026-12-25 that of what the
-memory is about (below). Its height is the listed one plus 105.5 (the HUD's zero; the median against the game's ground is
-105.5, 105.3 and 104.0 for Rauru, Zelda and Kohga), or the ground's own where the two are within 3 units; for 80 the map's
-ground is not what one stands on (caves, buildings, an island's upper floor). Of the 35 the recording above shows on its map,
+apart, they agree within 14.3 units across, median 4.2, but for four slips (Rauru 2 and 14, Zelda 5 and 123), each settled by the
+other list and what the game has there (`spike/voice_merge.py SLIPS`). A place is the middle of the two, or since 2026-12-25 that of what
+the memory is about (below). Its height is the listed one plus 105.5 (the HUD's zero; the median against the game's ground is
+105.5, 105.3 and 104.0 for Rauru, Zelda and Kohga), or the ground's own where the lists stood on it (within 1.65 units) and it is
+as high at the place itself (within 3); for 106 the map's ground is not what one stands on (caves, buildings, an island's upper floor). At 16 the
+two lists' heights are more than 3 apart, as one of them stood on the thing itself (a pedestal, a roof): there the lower one counts. Since each
+memory has its own distance a wrong height would cost finds, so on 2026-12-28 the 83 found at less than 15 were held against the floors of
+all the models that stand there: good to about a unit (before, Castle Town's fountain had been 4.1 too high, the castle's gates 4.5). Of
+the 35 the recording above shows on its map,
 the official icons stand within about 6 units of the lists' places, on the whole 0.4 east and 3 south. The titles are in the
 game's 15 languages: 2,876 different ones (compared without accents, signs and spaces), none shared by two memories.
 
 **What a memory is about** (2026-12-25; the player saw that Castle Town's fountain had its icon beside it, 3.8 units off). For all
 240 the title, the official app's picture of the place and what the game's files put round it (553,845 objects in
-`Banc/MainField` and `MinusField`, names from the game's own texts) were looked at for the one thing meant. 114 have one, and
+`Banc/MainField` and `MinusField`, names from the game's own texts) were looked at for the one thing meant. 121 have one, and
 their place is its middle (`spike/voice_subjects.tsv` names each; `spike/voice_merge.py` works them out in 10 s): for 62 the middle
-of the box round the object's model as it stands in the world; for 25 the object's own origin, where the model reaches far to
-one side (a rock with its room in it, a camp) or it has none; for Mellie's Plum Garden the middle of its trees; for Revali's
+of the box round the object's model as it stands in the world; for 27 the object's own origin, where the model reaches far to
+one side (a rock with its room in it, a camp) or it has none; for 6 the middle of a group (the trees of Mellie's Plum Garden, the carp of a
+pond, the balloons Kohga came down with, his poes, puffshrooms and fireflies); for Revali's
 Landing the great crest on its deck, found among the pieces of the landing's model; for 25 the official icon (below). They
-moved by 0.2 to 14.1 units, median 3.2. None may move farther than 14.6 from the lists' middle, the farthest off a find was seen, nor
-stand farther than 15 from either list's own coordinates, so that these still lead to it (`spike/test_voice.py check_places`). One
-does: Mipha's statue (Zelda 102) stands in the middle of its plaza, as in the official app's picture, 8.8 from Zelda Dungeon's
-coordinates and 16.8 from Zelda Wiki's, where the sensor pulses twice and two steps are missing. All 114 were looked at on the map's closest tiles, old place and
+moved by 0.2 to 14.1 units, median 3.2. None may move farther than 14.6 from the lists' middle, the farthest off a find was seen, and
+whoever stands at either list's own coordinates must find it, there or by the second spot ("The sensor", above; `spike/test_voice.py
+check_places`). The first 114 were looked at on the map's closest tiles, old place and
 new: the new ones stand in the middle of the fountain, the plaza's statue, the heart-shaped pond, the king's grave, Impa's house,
-the castle's rooms, the Depths' storehouses, mines and lightroots.
+the castle's rooms, the Depths' storehouses, mines and lightroots. The other seven came with the distances of 2026-12-28: at 7 units the
+middle of a few animals or plants matters (Zelda 48 and 131, Kohga 1, 3, 7, 11 and 30).
 
 **Where the official app has its icons.** Ten of those things also have an icon measured on the recording's map (Zelda 12, 33,
 78, 95, 107, 120, 132, 136, 138, 146; an even shift of 2.7 units, which all 35 share, taken off): 0.4 to 4.8 units from the
@@ -4568,7 +4662,7 @@ its icon on it, while before stables, large houses, schools and labs it stands i
 35 are of that kind, or have no one thing to take the middle of (a peak, an oasis, a wood, the castle's library): theirs is the
 official place as measured, good to about 1.5 units.
 
-**126 keep the lists' place.** Views, woods, water, skies, and ways have no one thing in the middle. Others are too large or too far
+**119 keep the lists' place.** Views, woods, water, skies, and ways have no one thing in the middle. Others are too large or too far
 from where both lists stand: the castle's gates (Zelda 1, 15 off), the skeletons of 22 and 55, a cherry tree 34 off (39), a
 well 28 off (43), a tower's axis 19 off (68), a signboard 19 off (86), two labs (92, 142: 22 and 17 to 20 off), a goddess statue 45
 off (93: the memory is at the town's entrance), a workshop 34 off (97), a ship-shaped house 21 off (119). 54 and 103 stood right
@@ -4578,6 +4672,7 @@ already (the lookout's platform, the throne room; its king is 12 off), 118's wom
 Rauru 1 to 13, and for Kohga the part of his story (`voice_merge.py AREAS`, 36 runs of numbers, read off the recording of
 all 240; Zelda 135's is not in it and lies among its like). Until then the page named the nearest of the map's region labels,
 another one for 51 of the 185 of Zelda and Rauru: the king's grave on the Great Plateau was in Faron, the Master Sword in Eldin.
+The map's other icons have the game's own areas since the same day ("The area on an icon's card").
 
 ### Checked on the running game
 
@@ -4585,10 +4680,10 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
 - **The map's name** (`Live.map_name`) is `MainField` on the surface, in the sky and in the Depths; inside a shrine it is the
   shrine's own (`Dungeon005`), whose coordinates are its own too, and there the sensor is silent.
 - **The sensor:** 666 readings of a tour through the three layers all agree with the distances worked out from the places. Walking
-  up to Kohga 1: one pulse at 44.3 and 40.9 units, two from 36.3, found inside 15.
+  up to Kohga 1: one pulse at 44.3 and 40.9 units, two from 36.3, found inside 15 (the distances of that day: "The sensor", above).
 - **22 places gone to** (7 of Zelda's, 8 of Rauru's, 7 of Kohga's), by fast travel and then on foot: all found. For 17 of them the
   distance at the find was read off: 10.5 to 14.9 units. At 15 of those 17 Link then stood within 1.4 units of the listed
-  height. Zelda 14 is 4 above the ground beside it (the fountain of Castle Town). Zelda 67 is 9 below the ground of Lookout
+  height. Zelda 14 was 4 above the ground beside it (the fountain of Castle Town; right since 2026-12-28). Zelda 67 is 9 below the ground of Lookout
   Landing, likely in the shelter there, and was found from above. Zelda 149 is up on the Great Deku Tree: 16 below it the
   sensor says near, and an Ascend from there leads to it; the game's own files have a start position for Link 1.2 units
   from it (`StartPos` in `F-2_Dynamic`, 430.0, 268.2, -2146.7).
@@ -4646,7 +4741,10 @@ whether a text is right), `voiceread.py` (the words off a picture), `web/voiceme
 has for each a **print**, how loud its English recording is ten times a second in 16 steps of 3 dB, and a **code** of its whole text
 (scrypt, a tenth of a second and 32 MB a try, 64 bits kept): one for the whole, never one for a line or a word, as those could
 be tried one by one. The texts the codes were made of were read off the recording's pictures, and each compared with them by eye;
-one memory, where the picture does not settle which of two ways of writing is meant, has two codes.
+one memory, where the picture does not settle which of two ways of writing is meant, has two codes. Two prints, Rauru 1 and Kohga 1, first
+carried half a second of a sound effect that the recording has where the narrator changes, right up to the first word; a second recording,
+without it, showed that, and that the other 238 begin and end alike in both (2026-12-28; `voice_prints.py` takes readings of some
+memories alone, so only these two were made anew).
 
 **A memory by its sound.** The levels of a file (in the band under 4 kHz, whatever its kind) are laid along every print, and the
 likeness is the correlation of the two. Of the 240: their own print 0.98 at least, another's at the same place 0.70 at most; made bad on
@@ -4658,6 +4756,18 @@ prints: 1.3 s.
 **A piece missing.** A recording begun too late or ended too early, or a memory stopped while it was told, can still sound like itself:
 with its first second gone 93 of the 240 are at 0.8 or more, with its last second gone 132, with its first two 19. What is missing or
 wrong is told by laying the print along the sound piece by piece ("What is wrong with a sound, and where" below).
+
+**Nothing else goes with a memory** (`voiceimport.js voiceAlone`, 2026-12-28). A memory is cut out with 0.25 s before its first word and 0.5
+after its last, as far as the recording is silent there. In the second recording a phone's click lies 0.1 s before the first word of one in
+nine, and in the first one that effect before two of them. So where something is heard in that margin, the cut goes to the quietest moment
+between it and the voice; where there is none for 0.3 s, it goes to the voice's own first moment, as nothing of the memory lasts that long
+before its place (0.13 s at most, a stutter). Of the 482 cuts in the two recordings 29 are changed by it, none by more than a click or that
+effect, and none goes into a word. The page where a memory is put right by hand offers the same cut for one that is in the app already.
+
+Heard is what is less than 25 dB under the memory's loudest moment, or else less than 9.5 dB over its own quietest twentieth, which is as loud as the recording
+itself where nobody speaks (`voiceQuiet`; never less than 14 dB under the loudest, for a memory without a pause). Without the second a recording with a
+hiss lost every margin (the review of 2026-12-28): with a noise 24 dB under the voice laid over the two, 158 and 175 of the 241 cuts of each were narrower,
+with one 20 dB under it all; now 2 and 8, and 2 and 3. As they are, the two recordings are cut as before.
 
 **The words off a picture.** Windows' own text recognition (`Windows.Media.Ocr`, through the `winrt` packages; offline) reads the
 picture; the memory's text is the lines that begin at one left edge and stand evenly under each other. That part is read again at
@@ -4706,6 +4816,53 @@ then (2 of 3,392, and once 4 of 1,600; each after a second, the server never hea
 making 16,800 never saw it). So the import's requests are asked again, up to three times, and asking twice changes nothing. A file's own
 length and bytes are asked for again as well: before that, one of many files could be called one that cannot be played.
 
+### The picture of what a memory is about
+
+The official app shows one over each memory's text, with the title across its foot. Nintendo's pictures are in no file here and not in this app;
+the player's own film has them. So since 2026-12-28 the import takes each one out of the film, takes off what is written on it, and keeps it
+beside the sound, in the player's own folder (`web/voicepic.js`, `voiceread.page`, `voicefiles.Import.page` and `add_scene`). Measured on two
+recordings of all 240 at 720 lines, whose pages are 325 and 343 pixels wide, in line distances P of the text (37.25 and 36 pixels):
+
+- **The page.** Its left edge is 0.56 P left of the text, its right one 8.17 or 8.98 P to the right, within 0.05 on every page. The picture stands
+  still on it, from its top edge on; the title and the text scroll over it, and a page stays where it is all through its telling (12 of them,
+  ten moments each). 1.3 s into the memory 234 of 240 are not scrolled in one recording, 81 in the other, whose others are up to 3.57 P up.
+- **The picture's foot** fades into the page's ground: whole down to 4.9 P above the first line of a text that is not scrolled, half at 4.4, gone at
+  3.75. Taken down to 4.6.
+- **The title's** one line stands 4.35 to 3.65 P above the first line, each further one 0.71 higher, the area's small line 0.51 above them and up to
+  7.6 P long.
+- **Scrolled up**, the whole picture goes paler: it gives 0.2287 of itself to the ground for each P (214 memories, one recording's against the
+  other's). That is taken out again; with more than 0.7 of it gone (3.06 P) no picture is made.
+
+**Where the page stands** is told by its text, read as for the words: its left edge, its line distance and its first line, which is right on all
+480 pages, held against a reading at twice the size. What helped: the lines of one text are of one size, and a line on the same steps above
+the first one read belongs to it. That it is the official app's page is told by the cross at its top left corner, looked for by its shape
+(`voiceread.cross`): found on all 480, at least 0.41 alike, 5% of them under 0.68, half over 0.85, while 2,880 looks elsewhere came to 0.64 at most.
+One picture alone is not sure, so the pages of a film must have it at one place: at least three of them and half of all, and 0.6 alike or more in the
+middle one of these; what is under 0.4 is no cross. (Until the review of 2026-12-28 any sign that three pages had at one place would do. The
+two recordings' own pages, taken three at a time, are refused once in a thousand by this, four or more never.) Windows reads it as a letter on 59 of the 480
+only. The title was read on 223 and 227 of 240 pages and the area's line not on 79 and 31: where they are not, the measured places above are taken.
+
+**What is looked at.** One moment of each memory, 1.3 s into it, and up to three others where no page is seen there. But only a page that is not scrolled
+yet says how far the film's others are, and in a film of a few memories there may be none among those: so a film of fewer than ten is looked at at all four
+moments, and each picture is taken from the least scrolled page at least a second into its memory (before that a film may still blend in from
+the memory before). Where all of them are scrolled at every moment, the page's width says how far: a text that is not scrolled begins 0.907 and 0.917 of
+that width under the cross in the two recordings, whose pages are 9.5 and 8.7 P wide (`VPAGE.tall`, 0.912: 0.05 P off in both; taken only for pages 8.3
+to 10 P wide, as nothing is known of others). Tried with pieces cut out of both recordings with one, two or three memories in them: their 14 pictures are of the
+same size as those the whole recordings gave, to two pixels. A film that has shown no page in a dozen memories is of another kind and is left: one of all 240 cost 960 looks. The app's log
+gets one line of all this, with the first error (`voicefiles.seen_line`), so that a player's report tells why there are no pictures.
+
+**What is written on it** is near white and thin: in the title's strip and the area's, whatever is lighter than the picture without its light parts
+narrower than 0.17 P (a morphological opening), with a rim of 0.09 P for what a film leaves round its letters; and the cross with its
+shadow. Those pixels are made anew of the clear ones round them, each counted by 1 / its distance to the fourth. Where the text stands elsewhere in the other recording, that one
+shows what was under the letters (147 pages): there the new pixels are 15.1 of 255 off on the average, the untouched ones 12.0, which is what the
+two films differ by themselves. Masks grown from sure strokes, and smoothed or straight fills, were no better (15.2 to 15.3). It takes 0.04 s for a page
+326 pixels wide, 0.15 s for one of 489 (a film of 1,080 lines) and 0.28 at most, as a picture is made 600 wide at most.
+
+**What comes of it:** 240 pictures of 240 from one recording and 238 from the other, where two pages are scrolled 3.15 and 3.57 P up
+(Zelda 20 and 31). For all of them it takes 18 s to look and 22 s to cut (70 s in all with two imports at once), and they are about 9 KB
+each. A film whose pages do not look like this gives none, and its sounds and words come in as ever. `spike/test_voicepic.js` draws such
+pages round a made-up picture in a hidden browser and compares what comes out with that picture.
+
 ### What is wrong with a sound, and where
 
 The player asked (2026-12-24) that the app shows what is wrong with a recording, sound or words, so that it is easy to put right by hand.
@@ -4713,18 +4870,27 @@ The player asked (2026-12-24) that the app shows what is wrong with a recording,
 is silent where the memory speaks, something else is heard, or it is another memory. The print is laid along the sound step by step by
 the cheapest way (dynamic programming): each step costs how far its loudness is off, a step left out costs less than one that does
 not fit, and every break costs as much as thirteen steps left out, so that only a real one is made. Then every step is compared with how loud
-this very sound usually is at that step: echo, hiss and music under all of it are its usual. It takes 12 to 54 ms a memory.
+this very sound usually is at that step: echo, hiss and music under all of it are its usual. It takes about 30 ms a memory, 90 at most.
 
-Measured on the recording of all 240, each made bad on purpose at a place chosen by a fixed seed (2026-12-24):
+**A stutter is no fault** (2026-12-28). A second recording of all 240, a phone's, stops now and then in the middle of a word, for 0.05 to 0.16 s
+(54 such holes in 45 memories; the first recording has 6 in 5), is late by as much, and right again after the next pause, which is shorter. Within
+a memory it is so 0.07 s late or early (median), 0.16 in one of ten, 0.4 at most. Every word is there; but each step of the print was looked
+for at its exact place, and the app said of 43 of the 240 that something was wrong. Now the steps are followed to where they are
+(`voicecheck.followed`: up to 0.4 s from their place, each change of lateness at a cost of its own), a piece that is missing or passed over counts
+from 0.35 s on, and something else is heard only where three steps in a second are louder than they should be. So nothing is said of any of
+the 480 in the two, and half a second of silence is still told in 118 of 120. What that cost should be was measured: at 1.5, memories made
+to stutter five times as often gave 21 false alarms in 240, at 1.0 seven, at 0.5 only 44 of those 120 silences were told.
+
+Measured on the first recording, each memory made bad on purpose at a place chosen by a fixed seed (2026-12-24; these numbers 2026-12-28):
 
 | What was done | Told, of 120 |
 |:--|--:|
-| the start missing for 0.5, 1, 2, 5 s | 120, 120, 120, 119 |
+| the start missing for 0.5, 1, 2, 5 s | 120, 120, 120, 120 |
 | the end missing for as long | 120, 120, 120, 120 |
-| stopped for 0.5, 1, 2 s, then going on | 120, 120, 120 |
-| silent for 0.5, 1, 2 s while it goes on | 118, 119, 108 |
-| 0.5, 1, 2 s skipped | 114, 115, 105 |
-| a tone over it as loud as the voice, 0.7 and 1.5 s | 36, 107 |
+| stopped for 0.5, 1, 2 s, then going on | 119, 120, 120 |
+| silent for 0.5, 1, 2 s while it goes on | 118, 119, 110 |
+| 0.5, 1, 2 s skipped | 117, 118, 107 |
+| a tone over it as loud as the voice, 0.7 and 1.5 s | 33, 103 |
 | a tone twice as loud, 1.5 s | 120 |
 
 Most of those not told as what they are lie a word or two from an end: all up to that end is then said to be missing. Places and lengths are
@@ -4735,11 +4901,14 @@ loudness levelled out; music 20 and 10 dB under the voice): nothing is said of a
 recording made for a trial it knew four and did not speak of the others. So where no whole one is, windows of 4 s of every print are
 looked for, and the print goes on from there both ways as long as that saves something. 1,200 memories spoilt in fifteen ways (cut to a
 half or a third, 2 or 5 s missing at the start, 3 at the end, stopped for 1.5 or 6 s, 2 or 5 s skipped, 2 s silent; halves in a room, a far
-one, with music, levelled out), eight to a recording and 1.5 s apart: 1,178 known surely, 12 perhaps, 10 not, none taken for another. Where they begin
-and end is right to 1.5 s in 1,092 of the 1,178; the others keep what lies past a long silence out, or a little of the next one in, and can be moved by
+one, with music, levelled out), eight to a recording and 1.5 s apart: 1,170 known surely, 17 perhaps, 13 not, none taken for another. Where they begin
+and end is right to 1.5 s in 1,070 of the 1,170; the others keep what lies past a long silence out, or a little of the next one in, and can be moved by
 hand. Speech that is no memory (the recording backwards, and its breaths shuffled, 40 minutes each; the first in a far room; the second
-levelled out): nothing in the first two, one place taken for a memory in the third, three perhaps in the fourth. The whole recording takes 1.2 s
-against all 240 instead of 1.1.
+levelled out): nothing in the first two, one place taken for a memory in the third, four perhaps in the fourth.
+
+One that is known by its whole course is taken for whole only where both its ends are its own (`voicecheck._whole`): its first and its last two
+seconds, followed as above and each change of lateness counted, may be 3.3 decibels off on the average. The 466 whole ones of the two
+recordings are under 3.0; of 1,440 whose first or last two seconds were made another memory's, none was under 3.2.
 
 **The words.** The code says only whether a whole text is right (one code for each memory, slow to try: the player's rule). What helps to find
 the mistake comes from elsewhere: every word of a memory's text that the game's own English texts never use is shown, those first and
@@ -4762,9 +4931,9 @@ nothing said of the two whole ones; kept, listed, opened, their ends dragged wit
 **Another memory's sound under this one's name** (the player's file, or ends dragged onto the neighbour). Laid along a sound that is not its own a print still
 fits here and there, and `compare` alone then speaks of missing pieces: in 23 of 720 pairs of the recording's memories. So where something is
 wrong, the page's comparison (`voicefiles.heard`) also asks `find` which memory lies there: all 720 are then named as the one they are.
-Where the recording holds both, one after the other, the neighbour's stretch is named in 238 of 238, and the place of the wanted one is right in 237. The other
-way round, none of 1,600 spoilt memories is said to be another one, and of the 240 whole ones nothing is said. It takes 86 ms on the
-average, 350 at most.
+Where the recording holds both, one after the other, the neighbour's stretch is named each time (238), and the place of the wanted one is right each time
+(236: two are not beside each other there). The other way round, none of 1,600 spoilt memories is said to be another one, and of the 240 whole ones nothing
+is said. It takes about 0.13 s.
 
 ### The subtitles, as the game writes the voice in the temples
 

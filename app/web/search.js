@@ -10,16 +10,73 @@
 // that one and shows it; Enter pins all, Escape clears. Searched: the icons the map
 // draws (the places with an icon of their own, not the place names, whose shrines would come twice) and the
 // Compendium's entries placed in the world (all their places pinned, as from their cards). An icon's region is the
-// nearest of the game's 16 region names on its layer (the Depths take the surface's above them): the location table
-// ties places only to their Skyview Tower's area and most icons to nothing, so near a border it can be the
-// neighbour's. Hide completed and Show undiscovered apply as on the map (markers.js togglesShow): with Show
-// undiscovered off, what the game's map would not show yet is not found either.
+// game's own map area (regionOf) and, for the search alone, the large name printed nearest to it (regionWords). Hide
+// completed and Show undiscovered apply as on the map (markers.js togglesShow): with Show undiscovered off, what the
+// game's map would not show yet is not found either.
 const SEARCH_ROWS = 8;
 const searchText = new WeakMap();      // marker -> its words, lower case
 let regionLabels = null;
 
+// The area an icon is in, as the game names it ("Death Mountain", "Gerudo Desert Sky", "West Necluda Depths"): its own grid
+// of map areas (Ecosystem/FieldMapArea) at the icon's place, as on Link's card. importer.py looked it up for every icon of
+// the game's files (m.region, without the word that ends its name in the sky and in the Depths, as the book's Regions page
+// counts by it), nameAreas does for the icons the app makes as it runs, and a voice memory has the official app's (m.area).
+// Until 2026-12-25 it was the nearest of the region names the map prints, a neighbour's for 591 of the 4,312 icons: the well
+// at South Akkala Stable said Eldin.
+const AREA_ENDS = { sky: ' Sky', depths: ' Depths' };
 function regionOf(m) {
-  if (m.area) return m.area;                 // (a voice memory's is known: the official app's, voice_memories.json)
+  if (m.area) return m.area;
+  return m.region ? m.region + (AREA_ENDS[m.layer] || '') : '';
+}
+
+// The icons the app makes as it runs (your stamps, pins and medallions, where a quest's step points, a pinned Compendium
+// entry's places: notes.js updateQuestMarkers) come with no area: the server looks theirs up in the same grid (GET
+// /api/areas, areagrid.py), each place once, and an open card is filled again with it. Not the horse's: it moves up to 30
+// times a second as it follows Link, and opens no card.
+const AREAS_ASKED = 300;               // places in one question: 7 KB of address, where the server takes 64
+const areaAt = new Map();              // 'sky,1200.5,-340.2' -> the area there, as m.region; '' where the game names none
+const areaKey = (m) => `${m.layer},${m.pos[0].toFixed(1)},${m.pos[2].toFixed(1)}`;
+let areasAsking = false, areasLater = 0, areasNot = 0;
+async function nameAreas() {
+  const bare = new Set();
+  for (const m of state.markers) {
+    if (m.region || m.area || m.type === 'horse') continue;
+    const key = areaKey(m), a = areaAt.get(key);
+    if (a) { m.region = a; searchText.delete(m); } else if (a == null) bare.add(key);
+  }
+  if (!bare.size || areasAsking || Date.now() < areasNot) return;
+  const want = [...bare].slice(0, AREAS_ASKED);
+  areasAsking = true;
+  const res = await getJSON(`/api/areas?at=${want.join(';')}`).catch(() => null);
+  areasAsking = false;
+  if (!res) return;                    // (the server is going: asked again when the icons next change)
+  if (res.wait) {                      // (it is still reading the grid)
+    clearTimeout(areasLater);
+    areasLater = setTimeout(nameAreas, 1000);
+    return;
+  }
+  if (!res.areas) {                    // (it could not be read: read again when a game starts, so not asked for a minute)
+    areasNot = Date.now() + 60000;
+    return;
+  }
+  want.forEach((k, i) => areaAt.set(k, (res.areas[i] || '').replace(/ (Sky|Depths)$/, '')));
+  nameAreas();
+  if (typeof refreshCard === 'function') refreshCard();
+}
+
+// What a search finds an icon's place by: its area, and the large name printed nearest to it on the map. The two do not share
+// their borders (Lake Floria and Lakeside Stable stand beside the name Faron, in West Necluda; South Akkala Stable's well
+// stands beside the name Eldin), and a player asks for what the map says there: "faron shrine". Most areas have their large region
+// in their own name. Of these three it is the game's: in its table of places (RSDB/Location) Death Mountain hangs on the same
+// Skyview Tower as Eldin's name and Lake Hylia on the one of Faron's, and Hyrule Field is its MapArea_CentralHyrule.
+const LARGE_REGION = { 'Death Mountain': 'Eldin', 'Lake Hylia': 'Faron', 'Hyrule Field': 'Central Hyrule' };
+function regionWords(m) {
+  return m.area || `${regionOf(m)} ${LARGE_REGION[m.region] || ''} ${nearestRegion(m)}`;
+}
+
+// The nearest of the game's 16 region names on a layer (the Depths take the surface's above them): for the search, and an
+// estimate for Link's card where the grid is not read (nearby.js placeLine).
+function nearestRegion(m) {
   if (!regionLabels) {
     regionLabels = { sky: [], surface: [] };
     for (const r of state.markers) {
@@ -50,7 +107,8 @@ function searchable(m) {
 function searchWords(m, s, i) {
   let t = searchText.get(m);
   if (t === undefined) {
-    t = { all: `${s.name} ${m.who ? m.detail : ''} ${TYPES[s.kind].label} ${regionOf(m)}`.toLowerCase(), kind: TYPES[s.kind].label.toLowerCase() };
+    const kind = TYPES[s.kind].label, where = regionWords(m);
+    t = { all: `${s.name} ${m.who ? m.detail : ''} ${kind} ${where}`.toLowerCase(), kind: `${kind} ${where}`.toLowerCase() };
     searchText.set(m, t);
   }
   // (what a chest holds is not kept: it changes with the save, markers.js lootOf)
@@ -63,7 +121,8 @@ function runSearch() {
   const box = $('searchres'), q = $('search').value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   // A word naming a kind ("shrine", "cave", "bubbul") asks for that kind, not for names with it in (the chests in
-  // shrines, the Bubbul Frogs' caves).
+  // shrines, the Bubbul Frogs' caves); or for an area with that word in its name, as "sky" is in Skyview Towers and "great"
+  // in Great Fairy Fountains (searchWords: t.kind holds the area's words too).
   const kindWord = words.map((w) => Object.values(TYPES).some((t) => !t.text && t.legend !== false && t.label.toLowerCase().includes(w)));
   if (!words.length) { box.hidden = true; search.markers = []; search.entries = []; return; }
   // The Compendium comes in on the first search (then searched again, once it is in).

@@ -60,7 +60,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
     Patch a name where it lives: `testkit.patched` refuses a name its object does not have.
 - `app/totknotes.py`: the launcher (pywebview windows: main + compact `?compact=1`). `app/hotkey.py`: the Compact
   window's hotkey (RegisterHotKey in a thread of its own; `totknotes.compact_toggle` shows the window without taking the
-  focus; config.json "compact_hotkey"; `spike/test_hotkey.py`).
+  focus; config.json "compact_hotkey"; `spike/test_hotkey.py`). The window opens on top of the game unless its button was turned off
+  (`totknotes.compacttop`; by the hotkey always on top; `web/notes.js`, `spike/test_compactwindow.js`). An open window's property is never
+  set through pywebview from another thread: `w.on_top = ...` could stop the whole app (docs/RESEARCH.md "The Compact window on top").
 - `app/updates.py`: the update in one click (2026-11-24) from the GitHub releases of `stonelantern/totk-notes`, and
   `RELEASE`, the version's only number (build.py writes it into version.txt; README.md "Making a release"). Its
   docstring's contract between versions (the asset `TotK-Notes.zip` with its `.sha256`, `--finish-update <pid>
@@ -144,23 +146,30 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   travel changes it at the map change's black (`dungeonArrive`); `spike/test_dungeonmaps.py`, `spike/test_dungeon.js`.
 - `app/places.py`: the places Link is inside, read from the game's own `LocationMgr` list (docs/RESEARCH.md "The current place"):
   found in any build by the string 'LocationMgr', its name method and vtable slot, validated by the object's structure
-  (`places.parse`); `spike/test_places.py`. It also holds a live base location (a `MapArea_*` string that follows Link but changes 500 to
-  900 units after the area grid's borders and is shown nowhere: docs/RESEARCH.md), not used. `app/areagrid.py`: the card's
-  region line, the game's own map area at Link's position from `Ecosystem/FieldMapArea` (app/areas.py); the
-  nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`.
+  (`places.parse`); `spike/test_places.py`. It also holds a live base location (a `MapArea_*` string that follows Link and changes where
+  the area grid does: docs/RESEARCH.md), not used. `app/areagrid.py`: the card's
+  region line, the game's own map area at Link's position from `Ecosystem/FieldMapArea` (app/areas.py; the grid is the field, one unit a
+  cell, x -5000 to 5000 and z -4000 to 4000, not the map picture's 12,000 x 10,000); the
+  nearest region label is only the fallback where that grid is not read; `spike/test_areagrid.py`. Every icon's card and the search name
+  that area too (`web/search.js regionOf`: the marker's `region`, or for the icons the page makes itself what `/api/areas` says, `nameAreas`);
+  the search alone also knows the large name nearest and the region (`regionWords`; docs/RESEARCH.md "The area on an icon's card").
 - Voice memories (1.5.0; docs/RESEARCH.md "Voice memories", and PLANNED.md "Voice memories" names each departure from the
   official app): `app/voicememories.py` (the 240 places of `voice_memories.json`, what is found, the sensor;
-  `MEMORIES.note` runs at every live reading; the places are made by `spike/voice_merge.py`, for 114 of them by what the memory is about,
-  `spike/voice_subjects.tsv`: the middle of that thing in the game's files, or for 25 the official app's own icon), `app/voicefiles.py` (the import of the player's recording or sound files, copied
+  `MEMORIES.note` runs at every live reading; the places, and how near each is found, are made by `spike/voice_merge.py` from what each memory is
+  about, `spike/voice_subjects.tsv`: for 121 the middle of that thing in the game's files, for 25 of these the official app's own icon), `app/voicefiles.py` (the
+  import of the player's recording or sound files, copied with their pictures
   into `voices/` and named in `voice.json`, both the player's own: no build of the data may touch them), `app/voicematch.py` (which
   memory a sound is, by its loudness, and whether a text is right to the letter: `voice_prints.json`, made by
   `spike/voice_prints.py`), `app/voicecheck.py` (what is wrong with a sound and where, one of which only a part is there, words perhaps
   misread), `app/voiceread.py` (the words read off a film's picture with Windows' text recognition, through
-  `winrt`), `app/bwav.py` (the game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the
+  `winrt`, and where the official app's page stands in it), `app/bwav.py` (the game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the
   line of the game's noise meter that the voice moves round its icon, the book's page), `voiceplay.js` (the player, one record both
   windows share through localStorage; how loud it is told at any moment, `voiceLoud`; the found sheet, the journey, the
   subtitles), `voicemedia.js` (sound and pictures out of a film or a long recording, in pieces, with `mediabunny.min.mjs`, MPL-2.0,
-  as published), `voiceimport.js` (the import's steps and its list), `voicefix.js` (a memory put right by hand). The repository carries narrators, numbers, titles, places, areas, and
+  as published), `voicepic.js` (the picture of what a memory is about, cut out of the player's film and freed of its letters: docs/RESEARCH.md "The picture
+  of what a memory is about"), `voiceimport.js` (the import's steps and its list) and `voicefix.js` (a memory put right by hand). How near a memory is found
+  is its own: 7 units from a thing, as far as a larger one reaches, 15 in a wide place; for 31 also within 7 (`FOUND_NEAR`) of where the guides stand for it. The
+  sensor's two distances are the player's (40 and 100: `voicememories.SENSOR_NEAR`, `SENSOR_FAR`). The repository carries narrators, numbers, titles, places, areas, and
   of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound, pictures or words (nor codes of
   lines or words, which could be tried one by one); tests use made-up texts, and neither notes nor the app's wording say where
   recordings can be had, nor name a video something was measured from (the player, 2026-12-24). A minimised WebView2 window holds
@@ -201,7 +210,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `search.js`, `nearby.js` (Find), `notes.js` (compact window, notes, the book's opening and state), `stamps.js`,
   `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), `card.js`
   (an icon's card on a left click; `toFront`: of the windows that float over the map the one pressed last is in front, which holds only
-  for those outside `#map`, a fixed layer of its own; `spike/test_card.js`), `voice.js`, `voiceplay.js`, `voicemedia.js`, `voiceimport.js` and `voicefix.js` (voice memories), and
+  for those outside `#map`, a fixed layer of its own; `spike/test_card.js`), `voice.js`, `voiceplay.js`, `voicemedia.js`, `voicepic.js`, `voiceimport.js` and `voicefix.js` (voice memories), and
   `tour.js` last (the first-start tour; a renamed or moved element it points at fails `spike/test_tour.py`). The side
   panel is tabbed (Find / Notes / Legend / Status under the Link card).
 - `app/` also holds everything the app ships that reads the game (moved from `spike/` 2026-11-23, audit step 9): the
@@ -210,7 +219,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `live_sigs.json`. The build takes only `app/` (`build.py --paths`).
 - `spike/`: research only, nothing of it ships: `xref.py` (offline disassembly of `cache/work/main.bin`), `gamerun.py`,
   `gamectl.py`, `snapdiff.py`, the `*_cli.py` research commands of memprobe, gamecode (`make`/`locate` the signatures) and dragonscan,
-  and the tests. A research script that imports the app's modules puts `app/` on its path itself.
+  `owndesktop.py` (test windows out of the player's way) and the tests. A research script that imports the app's modules puts `app/` on its path itself.
 - Documents: `README.md` (the front page, for contributors), `CHANGELOG.md`, `docs/RESEARCH.md` (the research
   record, dated; code comments cite its sections), `PLANNED.md` (the backlog). `.gitignore`
   keeps `cache/` (built from Nintendo's files: never publish it), `build/` and `dist/` out of the repository, and
@@ -258,6 +267,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   SECONDS. The player's saves, settings and log stay as they are. Its docstring has the script's format and how a test server is
   pointed at the copy. Say in the chat when such a run begins and when the last one is over: the player cannot start the game
   meanwhile.
+- Tests with real windows (the app's own, the packaged program): `spike/owndesktop.py SECONDS OUTPUT_FILE PROGRAM [ARGS...]` runs them on a
+  Windows desktop of their own, never seen and never in front of the player's game; a window that is only made hidden takes the focus for an
+  instant (2026-12-25).
 - After changes: rebuild with `build/venv/Scripts/python.exe build.py > build/last_build.log` (about 30 s) and tell
   the user to restart the app.
 - Saves: `profile/save/<uid>/slot_0N/progress.sav` (+ `footprint.sav`, `caption.jpg`) in the game's folder (since the recomp's
@@ -301,7 +313,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   before its load-time calls. A server reply can arrive between two scripts loading; a callback reaching a name from
   a later file throws, and a `.catch(() => {})` hides it (the book's views had landed in heropath.js after their
   users: moved to book.js, 2026-11-24). The final review compared the split against the pre-split copy, file by file.
-  `main()` runs as main.js loads, with 16 scripts still to come: since 2026-12-22 it waits for them (`await
+  `main()` runs as main.js loads, with some twenty scripts still to come: since 2026-12-22 it waits for them (`await
   pageReady()`, a minute at most, then the card) before its work, as a slow script left the page stopped on "COMPACT is
   not defined"; a frame can still be
   drawn before they come (a picture arriving calls `draw()`), so what a frame reaches in a later file is behind `typeof`.
@@ -342,12 +354,13 @@ build) before and after the user's in-game action, diff, and look the hashes up 
 Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
 `spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
 
-## Where things stand (2026-12-25)
+## Where things stand (2026-12-28)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
-  sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab) and 1.4.2 (2026-12-24, on top of 1.4.1:
-  the recomp 0.5.4, Travel from inside a shrine). What is open, next and
-  waiting on the player: `PLANNED.md` "Release roadmap" (next: 1.5.0, voice memories, built on main and checked on the game, which waits for the end of the player's test, begun 2026-12-25 with their own recording, and for the three distances of the sensor, which are theirs to say; Travel on game 1.2.1, 1.1.0 and 1.0.0 goes out with the next release, done and checked, on their word; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
+  sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab), 1.4.2 (2026-12-24, on top of 1.4.1:
+  the recomp 0.5.4, Travel from inside a shrine) and 1.5.0 (2026-12-28, voice memories, Travel in UltraTears and on game 1.2.1, 1.1.0 and
+  1.0.0). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: the last of the player's own test of the voice
+  memories; 1.6.0; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
   done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds
@@ -463,6 +476,10 @@ For simple tasks, skip unnecessary delegation and reviews.
   be; the user, 2026-12-07); a change with something left unverified or broken waits for the user's say, and the
   report says what was pushed. Never commit `cache/`, `build/`, `dist/` or `CLAUDE.local.md` (.gitignore). Several chats may work at
   once: commit only the files of your own change (`git add <files>`), never `git add -A` over another chat's work.
+- What is made only to try something out (a test slider, a circle drawn to judge a distance, a test button) stays on this PC: never
+  committed, never pushed (the player, 2026-12-28). The public repository holds what is meant for the public: the app, finished or in
+  progress, and the tools and tests that help others build on it. While such a thing is being tried its code stays uncommitted; look
+  through `git diff --cached` for it before every commit. Where it is not clear, ask in one short question, rarely.
 - Do not make changes to the game's code without user approval.
 - Releases (the user, 2026-11-30): Claude decides when to release and makes the releases it is confident in on its
   own; one that needs the user to test something first says so and waits. The roadmap, the checks before every tag

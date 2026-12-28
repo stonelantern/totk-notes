@@ -43,6 +43,7 @@ TEXTS = ('.srt', '.vtt', '.lrc', '.txt')         # the first there is of these i
 MOST_FILES = 5000                 # an import of more (sounds, or texts) is a folder chosen by mistake (a whole drive)
 MOST_BYTES = 8 << 30              # in all, unpacked: 240 memories are some 100 MB as MP3, 1.5 GB as WAV
 MOST_TEXT = 2 << 20
+SCENE, MOST_SCENE = '.jpg', 4 << 20             # the picture of what a memory is about, as the page sends it: some 10 KB
 
 # How the narrators are written: the game's own names for them in its languages (Mals, ActorMsg/Npc and PictureBook,
 # 1.4.3; the Russian Zelda and Kohga from its other texts, as those two hold them by grammar tags only).
@@ -262,6 +263,7 @@ class Import:
     def __init__(self, n):
         self.n, self.items, self.texts, self.said, self.other = n, [], {}, {}, 0
         self.parts = {}              # memory -> its sound cut out of one of the items (add_part)
+        self.scenes = {}             # memory -> the picture of what it is about, cut out of a film (add_scene)
         self.levels = {}             # item -> how loud it is all along (match)
         self.reads = {}              # memory -> what was read of its words off a film's pictures (voiceread.Words)
         self.hand = {}               # memory -> its words as the player put them right
@@ -269,6 +271,7 @@ class Import:
         self.english = set()         # the memories known by their sound, whose prints are of the English recordings, or read in English
         self.lang = None             # the language of the title seen in a picture last
         self.matcher = None          # what the names and titles mean (look)
+        self.refused = set()         # what the page has sent that was refused: the log has the first of each kind (server.py post_voice_bytes)
         self.kept = None             # what keep came to: the same answer where the page asks again, its first one lost on the way
         self.tmp = os.path.join(appstate.VOICE_DIR, 'incoming')
         self.bytes = self.files = 0
@@ -392,6 +395,16 @@ class Import:
         if id_ not in voicememories.MEMORIES.load().by_id or ending not in SOUNDS:
             raise ValueError(f'not a memory\'s sound: {id_!r}, {ending!r}')
         self.parts[id_] = self._taken(id_, ending, read, size)
+
+    def add_scene(self, id_, read, size):
+        """The picture of what a memory is about, cut out of a film's by the page (web/voicepic.js): a JPEG."""
+        if id_ not in voicememories.MEMORIES.load().by_id or not 0 < size <= MOST_SCENE:
+            raise ValueError(f'not a memory\'s picture: {id_!r}, {size}')
+        path = self._taken(id_, SCENE, read, size)
+        with open(path, 'rb') as f:
+            if f.read(3) != b'\xff\xd8\xff':
+                raise ValueError(f'not a picture: {id_!r}')
+        self.scenes[id_] = path
 
     def text_for(self, item):
         """The words' file for a sound: of the same name beside it (Zelda 1.srt, Zelda 1.mp3.srt, Zelda 1.en.srt)."""
@@ -546,6 +559,25 @@ class Import:
         return {'text': w.text, 'exact': w.exact, 'coded': w.coded, 'more': len(w.rows) > before, 'box': w.box,
                 **({'doubts': voicecheck.doubts(w.text)} if last and w.coded and not w.exact else {})}
 
+    def page(self, id_, gray, lang='en'):
+        """Where the official app's page stands in a picture taken while this memory is told (voiceread.page, {'page': ... or None}), and
+        'titled': whether its title is seen there. None where the picture shows another memory's words, or two at once, as where a film blends
+        one page into the next: its text is compared with what is known of the memory's."""
+        self.here()
+        mem, tag = voicememories.MEMORIES.load(), self.tag(lang)
+        got = voiceread.page(gray, tag) if tag and id_ in mem.by_id else None
+        if got is None:
+            return {'page': None}
+        at, text, over = got
+        title = Titles.of(mem).seen([*over, *text], lang)
+        told, seen = self.best(id_), [tight(x.text) for x in text]
+        own = tight(said_in(*told[:2])) if told else ''
+        # (a line of the text's own is there for its better half: a letter or two are read wrong)
+        there = sum(len(s) for s in seen if 2 * difflib.SequenceMatcher(None, s, own, autojunk=False).find_longest_match().size >= len(s))
+        if title and title[0] != id_ or (2 * there < sum(map(len, seen)) if own else not title):
+            return {'page': None}
+        return {'page': {**at, 'titled': bool(title)}}
+
     def correct(self, id_, text):
         """The words of a memory as the player put them right: whether they are its own now."""
         self.here()
@@ -682,7 +714,7 @@ class Import:
         os.makedirs(appstate.VOICE_DIR, exist_ok=True)
         # Each copy goes under a name not in use, then voice.json names it, then what nothing names any more is removed: at
         # no moment does voice.json name a file that is not whole.
-        new, texts = {}, self.texts_of([(i, id_, span and span[:2]) for i, id_, span, *_ in todo])
+        new, pictures, texts = {}, set(), self.texts_of([(i, id_, span and span[:2]) for i, id_, span, *_ in todo])
         self.judge(texts)                    # (what the page has not asked about)
 
         def words_of(id_, begins):
@@ -692,7 +724,16 @@ class Import:
         for i, id_, span, path, read in todo:
             self.here()
             place = {'from': round(span[2], 3), 'to': round(span[2] + span[1] - span[0], 3)} if span else {}
-            new[id_] = {'name': self.items[i]['name'].rpartition('/')[2], **read, **place, 'file': _copy(path, id_), **words_of(id_, place.get('from', 0.0))}
+            # (a sound that brings no picture leaves the one there is; and so does a picture that cannot be written, as while something else holds the file)
+            scene = mem.data['sounds'].get(id_, {}).get('scene')
+            if id_ in self.scenes:
+                try:
+                    scene = _scene(self.scenes[id_], id_)
+                    pictures.add(id_)
+                except OSError as e:
+                    print(f'voice memories: a picture was not kept ({type(e).__name__} {e.winerror or e.errno})')
+            new[id_] = {'name': self.items[i]['name'].rpartition('/')[2], **read, **place, 'file': _copy(path, id_), **words_of(id_, place.get('from', 0.0)),
+                        **({'scene': scene} if scene else {})}
         with mem.lock:
             before = mem.data['sounds']
             sounds = mem.data['sounds'] = {**before, **new}
@@ -709,7 +750,8 @@ class Import:
         clear_unused()
         clear_incoming()
         have = [sounds[i] for i in {*new, *told}]
-        return {'ok': True, 'kept': len(new), 'words': sum(1 for s in have if s.get('text')), 'exact': sum(1 for s in have if s.get('exact'))}
+        return {'ok': True, 'kept': len(new), 'words': sum(1 for s in have if s.get('text')), 'exact': sum(1 for s in have if s.get('exact')),
+                'scenes': len(pictures)}
 
 
 # The languages of the titles in voice_memories.json, as Windows names them; those whose letters are not Latin need Windows' text
@@ -829,6 +871,22 @@ def log_line(req):
     return said
 
 
+def seen_line(req):
+    """The log's line for the pictures of what the memories are about (web/voicepic.js voiceScenes): how many of them were looked for, seen, found to
+    stand as the official app's page does, cut out and taken. Only numbers, and the first error's kind and plain words."""
+    def n(key):
+        v = req.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 1 << 40 else 0
+    said = (f"voice memories: pictures for {n('memories')} memories out of {n('films')} films: {n('looks')} looks, a page for {n('pages')}, "
+            f"{n('laid')} of them as the official app has it, {n('cut')} cut out, {n('sent')} taken")
+    error, why = req.get('error'), req.get('why')
+    if isinstance(error, str) and re.fullmatch(r'[A-Za-z]{1,40}', error):
+        # (nothing in it that could be a file's name or its folder's)
+        plain = isinstance(why, str) and re.fullmatch(r"""[A-Za-z0-9 ,()'"-]{1,100}""", why)
+        said += f'; the first error: {error} ({why})' if plain else f'; the first error: {error}'
+    return said
+
+
 def reading(row):
     """The page's reading of a sound, as it is kept: only what is of the right kind and size."""
     out, long = {}, float(row.get('long') or 0)
@@ -916,7 +974,22 @@ def _copy(src, stem):
     return name
 
 
-OURS = re.compile(r'(?:zelda|rauru|kohga)-\d+(?:\.\d+)?(\.[a-z0-9]+)(?:\.part)?')
+def _scene(src, id_):
+    """Copies a memory's picture into VOICE_DIR; its name there, which another picture of the same memory does not have (the window keeps one
+    it has loaded for good)."""
+    with open(src, 'rb') as f:
+        b = f.read()
+    name = f'{id_}.{zlib.crc32(b):08x}{SCENE}'
+    dst = os.path.join(appstate.VOICE_DIR, name)
+    if not os.path.exists(dst):
+        with open(dst + '.part', 'wb') as f:
+            f.write(b)
+        os.replace(dst + '.part', dst)
+    return name
+
+
+# (a second one's number, or a picture's sum: an ending like .aac is made of the same letters)
+OURS = re.compile(r'(?:zelda|rauru|kohga)-\d+(?:\.(?:\d+|[0-9a-f]{8}))?(\.[a-z0-9]+)(?:\.part)?')
 
 
 def clear_unused():
@@ -924,14 +997,14 @@ def clear_unused():
     not be read stands set aside: which ones it named cannot be told, and the player may have no others."""
     if voicememories.MEMORIES.asides():
         return
-    used = {s[k] for s in voicememories.MEMORIES.data['sounds'].values() for k in ('file', 'text') if s.get(k)}
+    used = {s[k] for s in voicememories.MEMORIES.data['sounds'].values() for k in ('file', 'text', 'scene') if s.get(k)}
     try:
         names = os.listdir(appstate.VOICE_DIR)
     except OSError:
         return
     for n in names:
         m = OURS.fullmatch(n)
-        if n not in used and m and (m[1] in SOUNDS or m[1] in TEXTS):
+        if n not in used and m and (m[1] in SOUNDS or m[1] in TEXTS or m[1] == SCENE):
             try:
                 os.remove(os.path.join(appstate.VOICE_DIR, n))
             except OSError:
@@ -997,6 +1070,12 @@ def sound(id_):
     if not s or not OURS.fullmatch(s['file']):
         return None, None
     return os.path.join(appstate.VOICE_DIR, s['file']), s
+
+
+def scene(id_):
+    """The full path of the picture of what a memory is about, or None."""
+    name = voicememories.MEMORIES.load().data['sounds'].get(id_, {}).get('scene') or ''
+    return os.path.join(appstate.VOICE_DIR, name) if OURS.fullmatch(name) and name.endswith(SCENE) else None
 
 
 def said(id_):

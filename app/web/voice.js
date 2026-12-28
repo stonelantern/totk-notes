@@ -18,6 +18,8 @@ const VOICE_WHO = {
 };
 const voiceOfLayer = (layer) => Object.keys(VOICE_WHO).find((who) => VOICE_WHO[who].layer === layer);
 const voicePic = (who, kind) => `/assets/profiles/${VOICE_WHO[who].pic}_${kind}.png`;
+// The picture of what a memory is about, out of the player's own film (voicepic.js): another one has another address. '' where there is none.
+const voiceSceneUrl = (v) => (v.scene ? `/api/voice/scene?id=${v.id}&v=${v.scene.split('.')[1]}` : '');
 const voiceNo = (v) => `${VOICE_WHO[v.who].name} ${String(v.no).padStart(3, '0')}`;       // (three digits, as the official list)
 
 const voice = {
@@ -160,8 +162,8 @@ function voiceIconUrl(who) {
   return voiceIconUrls.get(who);
 }
 
-// The game's map round a memory as a CSS background, w x h pixels: where the official app shows a photo of the place, which
-// is Nintendo's. From the map's own tiles of one zoom level (core.js LEVELS), in the state this save gives them.
+// The game's map round a memory as a CSS background, w x h pixels: for one there is no picture of (voiceSceneUrl). From the map's own
+// tiles of one zoom level (core.js LEVELS), in the state this save gives them.
 function voiceMapCss(v, w, h, level) {
   const side = SECTION * LEVELS[level], tiles = [];
   const left = (v.pos[0] - X0) * LEVELS[level] - w / 2, top = (v.pos[2] - Z0) * LEVELS[level] - h / 2;
@@ -553,7 +555,7 @@ function voiceRow(v) {
   if (!voiceOpen(v)) return `<div class="vmrow shut"${voice.mend ? ` data-vmid="${v.id}"` : ''}><span class="vmpic"></span><span class="vmno">${no}</span><span class="vmname">${voice.mend ? `Not found yet<small class="vwarn">${what}</small>` : '???'}</span>${voice.mend ? fix : ''}</div>`;
   const when = v.found ? `Found ${new Date(v.found * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not found yet';
   return `<div class="vmrow${v.found ? '' : ' todo'}" data-vmid="${v.id}" title="${when}">
-    <button class="vmpic" data-vm="show" title="Show it on the map" style="${voiceMapCss(v, 96, 54, 2)}"></button>
+    <button class="vmpic" data-vm="show" title="Show it on the map"${v.scene ? `><img src="${voiceSceneUrl(v)}" alt="" loading="lazy">` : ` style="${voiceMapCss(v, 96, 54, 2)}">`}</button>
     <span class="vmno">${no}</span>
     <span class="vmname">${escapeHtml(v.title)}${voice.mend ? `<small class="vwarn">${what}</small>` : `<small>${escapeHtml(regionOf(v))}${v.found ? '' : ' · not found yet'}</small>`}</span>
     ${v.sound ? `<span class="vmacts">${fix}<button class="vpb" data-vm="play" title="Play"><i></i></button></span>` : '<button class="vmadd" data-vm="add" title="It has no sound file yet: choose one">No sound</button>'}</div>`;

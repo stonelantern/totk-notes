@@ -2,7 +2,8 @@
 // nowhere with "Show undiscovered" off (not on the map, in Quick search, in Find, in the book or on the import page: no title
 // gives it away), all of them with it on; one found is on the map and can be played either way, also with Hide completed on.
 // And their markers and done flags, which go after the importer's in the same order; the news of one found; the picture of
-// its place cut from the map's tiles; what the sensor says; and which of the two windows is to sound. And the ring of the memory that
+// its place cut from the map's tiles, and the picture of what it is about in place of it where the player's film gave one; what the
+// sensor says; and which of the two windows is to sound. And the ring of the memory that
 // has the word: when it opens, where on the map, and on the canvas behind the sensor's icon.
 //
 //   node spike/test_voicepage.js        (spike/run_tests.py runs it with the others)
@@ -44,7 +45,7 @@ async function onTheMap() {
   // Quick search and Find, which ask the same (togglesShow).
   const el = { search: { value: 'secret' }, searchres: { hidden: true, innerHTML: '', querySelectorAll: () => [] } };
   const S = loadParts(['search.js'], ['searchable', 'searchWords', 'search', 'SEARCH_ROWS', 'searchText', 'runSearch'],
-    { state, TYPES, $: (id) => el[id], togglesShow: map.togglesShow, regionOf: () => '', lootShown: () => false, lootOf: () => '', lootItems: () => [], escapeHtml: (s) => s, compendiumByActor: new Map(),
+    { state, TYPES, $: (id) => el[id], togglesShow: map.togglesShow, regionOf: () => '', regionWords: () => '', lootShown: () => false, lootOf: () => '', lootItems: () => [], escapeHtml: (s) => s, compendiumByActor: new Map(),
       book: { entries: [] }, layerOf: () => 'surface', smallIcon: () => '', voiceIconUrl: () => '', voiceNo: w('voiceNo'), pinSearch: () => 0 });
   const found = () => { S.runSearch(); return S.search.markers.map((e) => e.m.vid).join(); };
   check('Quick search, on: by its title', found() === 'zelda-1,zelda-2,zelda-3,rauru-1,kohga-1', found());
@@ -54,11 +55,13 @@ async function onTheMap() {
   state.showUndiscovered = false;
   check('... off: only what was found, and no title of another', found() === 'zelda-1,rauru-1' && !/Secret (Zelda [23]|Kohga)/.test(el.searchres.innerHTML), [found(), el.searchres.innerHTML]);
 
-  // The area under a title is the official app's, not that of the nearest of the map's region labels.
-  const region = loadParts(['search.js'], ['regionLabels', 'regionOf'], { placeName: (r) => r.name, state: { markers: [{ type: 'location', cat: 'Region', layer: 'surface', name: 'Faron', pos: [0, 0, 0] }] } }).regionOf;
+  // The area under a title, and what a search finds it by, is the official app's, not the game's map area as for the other icons.
+  const { regionOf: region, regionWords: words } = loadParts(['search.js'], ['regionLabels', 'AREA_ENDS', 'regionOf', 'LARGE_REGION', 'regionWords', 'nearestRegion'],
+    { placeName: (r) => r.name, state: { markers: [{ type: 'location', cat: 'Region', layer: 'surface', name: 'Faron', pos: [0, 0, 0] }] } });
   const grave = desk({ memories: [M('Zelda', 62, [1, 0, 0], { area: 'Central Hyrule' })], feed: 0 }).open();
-  check('a memory\'s area is its own; another marker\'s is that of the nearest label', region(grave('voice.list[0]')) === 'Central Hyrule' && region(grave('voiceMarkers()')[0]) === 'Central Hyrule'
-        && region({ layer: 'surface', pos: [1, 0, 0] }) === 'Faron', [region(grave('voice.list[0]')), region(grave('voiceMarkers()')[0])]);
+  check('a memory\'s area is its own; another icon\'s is the game\'s', region(grave('voice.list[0]')) === 'Central Hyrule' && region(grave('voiceMarkers()')[0]) === 'Central Hyrule'
+        && words(grave('voiceMarkers()')[0]) === 'Central Hyrule' && region({ layer: 'surface', pos: [1, 0, 0], region: 'Lake Hylia' }) === 'Lake Hylia',
+        [region(grave('voice.list[0]')), region(grave('voiceMarkers()')[0]), words(grave('voiceMarkers()')[0])]);
 
   // The news: one found. The page's start is none.
   said.length = 0;
@@ -397,6 +400,36 @@ function picture() {
   check('... at the map\'s corner: no tile there is none of', !/\/(-\d|1[2-9]-|\d\d-1\d)/.test(edge) && edge.includes('/tiles/surface/1/00-00.png'), edge);
 }
 
+// The picture of what a memory is about, where the player's film gave one: on the card of its icon, on the sheet of one just found and in
+// the book's list; the narrator's portrait or the piece of the map where there is none.
+async function whatItIsAbout() {
+  const memories = [M('Zelda', 1, [100, 200, 0], { found: 1700000000, sound: 1, scene: 'zelda-1.0a1b2c3d.jpg' }), M('Zelda', 2, [200, 200, 0], { sound: 1, scene: 'zelda-2.99887766.jpg' }), M('Zelda', 3, [300, 200, 0], { found: 1700000001, sound: 1 })];
+  const mine = '/api/voice/scene?id=zelda-1&v=0a1b2c3d', pc = desk({ memories, feed: 0 }), w = pc.open(), small = pc.open({ COMPACT: true }), said = (x) => x('voiceCardHtml')({ vid: 'zelda-1' });
+  check('the card: the picture, with the narrator\'s face and the number on it', [w, small].every((x) => said(x).includes(`<img src="${mine}"`) && said(x).includes(x('voiceFaceHtml')('Zelda')) && said(x).includes('<span>Zelda 001</span>') && said(x).includes('data-vpid="zelda-1"')), said(w));
+  const none = w('voiceCardHtml')({ vid: 'zelda-3' });
+  check('... without one: the portrait, as before', !none.includes('scene') && none.includes(`<img src="${w('voicePic')('Zelda', 'Icon')}"`) && none.includes('<span>Zelda 003</span>'), none);
+
+  const list = () => { w('voice').who = 'Zelda'; w('voiceRender')(w.$('bookbody')); return Object.fromEntries(w.$('bookbody').innerHTML.split('<div class="vmrow').slice(1).map((s, k) => [k + 1, s])); };
+  let rows = list();
+  check('the list: the picture, asked for once it is seen; without one the piece of the map', rows[1].includes(`<img src="${mine}" alt="" loading="lazy">`) && !rows[1].includes('/tiles/') && rows[3].includes('/tiles/surface/') && !rows[3].includes('scene'), [rows[1], rows[3]]);
+  check('... of one not found yet: none, as it would give it away', !rows[2].includes('scene') && !w.$('bookbody').innerHTML.includes('zelda-2.') && rows[2].includes('???'), rows[2]);
+  w('state').showUndiscovered = true;
+  rows = list();
+  check('... but with Show undiscovered on', rows[2].includes('/api/voice/scene?id=zelda-2&v=99887766'), rows[2]);
+
+  // Just found: the sheet, in the app's window; the Compact window has no room for it.
+  const sheet = async (x, id) => { x('voicePrefs').auto = false; x('voiceFound')([id]); await pc.run(100); const html = x.$('voicebar').innerHTML; x('voiceClose')(); await pc.run(100); return html; };
+  const got = [await sheet(w, 'zelda-1'), await sheet(w, 'zelda-3'), await sheet(small, 'zelda-1')];
+  check('the sheet of one just found: the picture; without one the piece of the map with its icon', got[0].includes(`<div class="vbpic vscene"><img src="${mine}"`) && !got[0].includes('/tiles/') && got[1].includes('class="vbpic" style="width:390px;height:116px;') && !got[1].includes('scene') && got[0].includes('Voice memory located.'), got);
+  check('... not in the Compact window', got[2].includes('Voice memory located.') && !got[2].includes('vbpic'), got[2]);
+  w('voiceFound')(['zelda-3']);
+  await pc.run(100);
+  Object.assign(pc.memories[2], { scene: 'zelda-3.12345678.jpg' });
+  w('takeVoice')(pc.public());
+  w('voiceBar')();
+  check('... one that comes meanwhile: shown', w.$('voicebar').innerHTML.includes('/api/voice/scene?id=zelda-3&v=12345678'), w.$('voicebar').innerHTML.slice(0, 300));
+}
+
 async function whoSounds() {
   for (const lag of [0, 1, 3, 50]) {
     const pc = desk({ memories: made(), feed: 0 }), a = pc.open(), b = pc.open({ compact: true }), got = [];
@@ -425,6 +458,6 @@ async function whoSounds() {
 (async () => {
   picture();
   newInTheLegend();
-  for (const part of [onTheMap, inTheBook, around, rings, whoSounds]) await part();
+  for (const part of [onTheMap, inTheBook, around, whatItIsAbout, rings, whoSounds]) await part();
   done();
 })();

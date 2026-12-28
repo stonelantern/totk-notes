@@ -3,19 +3,21 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased
+## 1.5.0 (2026-12-28)
 
 - **Voice memories, with your own recording:** the 240 places of Nintendo's Zelda Notes where Zelda (the surface), Rauru
   (the sky) or Master Kohga (the Depths) has something to tell, in the book's new Voice Memories page. Turn the sensor on
-  there: with the game running it chimes once every 2.5 seconds when a memory is in reach and twice when it is near, each
-  time with a green ring round Link on the map, and a memory is found within 15 meters of its place, as in the official
-  app; running past one counts too. A found memory is told at once, and round its icon on the map a violet line moves with
+  there: with the game running it chimes once every 2.5 seconds within 100 meters of a memory and twice within 40, each
+  time with a green ring round Link on the map. A memory is found when you reach what it is about: within 7 meters of a
+  statue, at the door of a house, within 15 meters in a wide place such as a wood; running past one counts too. A found memory
+  is told at once, and round its icon on the map a violet line moves with
   the voice, like the game's own sound meter. It stays on the map and plays again whenever you like, for all your saves.
   Finding them works without any sound.
   - The sounds and the words are Nintendo's and are not in the app: add your own recording. One video of the official app's
     screen is enough, with all of the memories or with those you have. The app knows each memory by its sound, cuts it out as
     it is, reads its words off the picture and checks them letter by letter; where something is not right, it shows the
-    picture beside the words for you to put right. Nothing leaves your computer.
+    picture beside the words for you to put right. It also takes the picture of what each memory is about, without the letters on it:
+    that is on the memory's card with the narrator's face, and in the list. Nothing leaves your computer.
   - Sound files work too, in any order and under any name: one long recording, or one for each memory; a folder or a zip. A text
     file beside a sound (.srt, .vtt, .lrc, .txt) gives its words, and they are checked as well.
   - When something is wrong with a recording, the app says what and where: a missing start or end, a stop, a silence, a skipped
@@ -48,6 +50,14 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Windows on the map can be brought to the front:** when an icon's card lies over another one, such as the bar of Hero's Path, click the
   one underneath and it comes to the front, so you can always reach its buttons and its x. A new card also opens beside that bar
   instead of over it where there is room.
+- **Every icon tells you the area it is really in:** an icon's card and the search now name the game's own area. Before, they took the
+  nearest large name on the map: the well at South Akkala Stable said Eldin, and now says Akkala Highlands. You can search by these
+  names too ("gerudo highlands cave", "hyrule ridge shrine"); the large ones still work.
+- **The area under Link is right everywhere:** away from the middle of the map his card often named the area next to the one he was in,
+  and the Regions page counted icons for the wrong one.
+- **The Compact window is on top of your game from the start:** you no longer have to press "Keep on top" each time you open it. If you
+  turn that off, the button opens the window without it from then on. The hotkey always shows it on top.
+- **A freeze is gone:** pressing "Keep on top" while the Compact window was still busy could freeze the whole app.
 - **Check marks stay with their icon:** where icons of different kinds overlap, the check mark of the one underneath no longer
   shows on top of the other.
 - **A map that stutters while you play:** when the game uses all of the graphics card, the map has to wait for it. A lower frame limit in

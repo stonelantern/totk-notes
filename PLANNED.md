@@ -308,11 +308,10 @@ player adds fixes and features.
    0.5.4"). Travel works from inside a shrine, as on the game's map (the player, 2026-12-24): DONE, checked on the game but for a
    Proving Grounds shrine not done yet, where the game gives Link's own gear back just as when he walks out (the player,
    2026-12-24; docs/RESEARCH.md "Travel from inside a shrine").
-8. **1.5.0:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
-   issue 1). BUILT 2026-12-23, reviewed and checked on the running game; the same day the import of one recording that brings the
-   sound and the exact words; on 2026-12-24 what is wrong with a recording, shown and put right by hand. Not released: it waits for the
-   player's own test. What was decided, where it departs from the official app and what to test: "Voice memories" below.
-   On main with it, done and checked, for 1.5.0 or for a release before it should one be wanted:
+8. **1.5.0, released 2026-12-28:** voice memories, as Zelda Notes has them, with sound files the player supplies (the player, 2026-12-22; GitHub
+   issue 1). RELEASED at the player's word, before the last of their own test ("Voice memories", "Left"). The sensor's two distances are theirs
+   (two pulses within 40 units, one within 100), and so are the two ideas built last: a distance of its own for each memory, and the picture of
+   what it is about. With it, all done:
    a. Travel on every recomp of game 1.4.3, tried on UltraTears, and on game 1.2.1, 1.1.0 and 1.0.0, tried on each (the last points of
       "Fast travel from the app's map" below). The player's word for these three (2026-12-24): into the next release once 1.1.0 is tested,
       which it is. With them game 1.1.0 is known at once, by a measured row, where the app worked it out before.
@@ -347,11 +346,7 @@ release's list). Code signing is parked (the player, 2026-12-17: no free way the
 app is promoted: PyInstaller's loader built from source and the program checked on VirusTotal again (2026-12-18:
 Microsoft's machine learning flags the 1.2.0 program, 3 of 69; item 4 of the first release's list); should Microsoft
 still flag the build to be promoted, the player sends it to Microsoft as a false positive (Microsoft's file
-submission page; it clears only that build, as each build has its own fingerprint). To be
-understood when it shows again: `spike/test_hotkey.py`'s "...on top of the others" failed for some minutes on 2026-12-24, with 1.4.1's
-code as with the new, and passes since (36 of 36): Windows answered SetWindowPos with success and left the test's window under the
-others, while a window of a bare script beside it went on top. Not known: what on the desktop does it, and whether a press of the real
-hotkey can meet it (it gives the app the right to come to the front, which the test has not). Open, in no
+submission page; it clears only that build, as each build has its own fingerprint). Open, in no
 release yet (the stack review of 2026-12-17 below): a native sampler for the readings made at every reading (the
 review's rule, met: the reader is 7.2% of a core after its rework of 2026-12-18, 4.3 of it that set; in C, as
 `armwatch.dll`, that set about 1%, the reader about 3% with Link standing still and 5% with him moving, as the rest
@@ -432,6 +427,10 @@ move, the Daily Bonus.
   (db160ed8...264a), `astc.dll` (e3719738...968e, unchanged since 1.4.0) and `mc_decode.exe` (6a15479f...a99d) never seen; `armwatch.dll`
   (14e9f789...fe62, unchanged since 1.3.0) 1 of 68 (Cynet), as before. The packaging is unchanged since 1.3.0 (build.py,
   requirements.txt), so no upload is due for this release.
+- 1.5.0 (2026-12-28), from main at the tag v1.5.0, at the player's word: voice memories, and item 8's others. Checked before the tag by
+  run_tests.py (101 of 101), pyflakes, 155 planted faults in what was new in the last days (each found), the reviewer on both halves of
+  that (its findings fixed), both recordings of all 240 brought in through the page (240 of 240 sounds each, the words of 239 right to the
+  letter, 240 and 238 pictures) and pieces of them with one to three memories, and the app's real windows on a desktop of their own.
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 
@@ -440,14 +439,18 @@ reaches their places. None of it is in the game's files (1.4.3 looked through 20
 script of them: the player supplies the sound files. How the official app behaves, and where every number comes from:
 docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch 2 here).
 
-**Where it stands** (2026-12-25): BUILT, not released: it waits for the end of the player's test ("Left" below). The places, the sensor and
+**Where it stands** (2026-12-28): RELEASED in 1.5.0; what is left of the player's own test is under "Left" below. The places, the sensor and
 the finds are in `app/voicememories.py`, the player's files in `app/voicefiles.py`, what is known of a memory's sound and words in
 `app/voicematch.py`, what is wrong with either in `app/voicecheck.py`, the reading of its words in `app/voiceread.py`, the page in
-`web/voice.js`, `voiceplay.js`, `voicemedia.js`, `voiceimport.js` and `voicefix.js`. Checked twice with the packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with
+`web/voice.js`, `voiceplay.js`, `voicemedia.js`, `voicepic.js`, `voiceimport.js` and `voicefix.js`. Checked twice with the packaged program beside game 1.4.3: 22 places in the three layers gone to and found, with
 the window in view, behind the game and minimised, and with both windows open (docs/RESEARCH.md "Checked on the running game");
-Windows' own file window. Since then, asked for by the player on 2026-12-25: 114 places stand on what the memory is about (89 in the
+Windows' own file window. Since then, asked for by the player on 2026-12-25: 121 places stand on what the memory is about (96 in the
 middle of that thing as the game's files have it, 25 where the official app has its icon), each has the area the official app writes under
-its title, and of the windows over the map the one opened or pressed last is in front (docs/RESEARCH.md "The places"; `web/card.js toFront`).
+its title, and of the windows over the map the one opened or pressed last is in front (docs/RESEARCH.md "The places"; `web/card.js toFront`);
+and built on 2026-12-28 from two ideas of theirs:
+- **A distance for each memory** (5 below): they had seen that Castle Town's fountain is found on touching its round wall, and the
+  survey team's memory on walking in at the hall's door, while our own reading of a recording had finds up to 14.6 away.
+- **The picture of what it is about**, with the narrator's face on it, as the official app shows both (3 below).
 
 **Decided by the player** (2026-12-22):
 - The rule for the whole feature: as close to the official experience as possible, better where the official app is limited, and
@@ -468,7 +471,10 @@ its title, and of the windows over the map the one opened or pressed last is in 
 1. Link's whole way is looked at, so running past a place finds it. The official app looks once every 2.5 s and can miss one.
 2. The sounds and the words come from the player's own recording or files. A memory without one is found all the same, and says it
    has no sound.
-3. The game's own map of the place stands where the official app has a photo of it; the portraits are the game's Character
+3. The official app's picture of what a memory is about is not in this app either: it is cut out of the player's own film, its title and
+   letters taken off, and kept with their sounds (docs/RESEARCH.md "The picture of what a memory is about"). It is on the icon's card with
+   the narrator's face in its corner, on the sheet of one just found, and in the list. Where there is none (sound files) the narrator's
+   portrait stands on the card and the game's own map of the place on the sheet and in the list. The portraits are the game's Character
    Profiles'. One inside a temple or Hyrule Castle is on that one's own map, on its floor, as every marker here.
 4. The sensor's sounds are the game's Shrine Sensor's (Low far, High near, Mid when one is found); the official one is in no
    file here. It is off until turned on, and nothing is found while it is off; then it works whatever page is open, and
@@ -478,8 +484,11 @@ its title, and of the windows over the map the one opened or pressed last is in 
    told its voice is seen: the violet line of the game's own noise meter, which rises and falls with it until it is told or paused
    (the player, the same day, in place of a gold ring that was too like a pinned icon's; docs/RESEARCH.md "The noise meter, and
    the ring of a memory being told"). The portraits lie under the map's other icons (the player, the same day).
-5. The sensor is silent more than 200 units from any memory. No recording shows where the official one ends, and no number of it is
-   published. The player finds 200 a bit large and says before the release which distances it gets.
+5. A memory is found on reaching what it is about: within 7 units of a thing, as far as a larger one reaches (the fountain 9, at the door of
+   a hall), within 15 in a wide place (docs/RESEARCH.md "How near"). The rule is ours: it fits what the player saw in videos of the
+   official app and our own reading of one recording, but no recording shows the official distance of each. For 31 memories the spot
+   where the guides stand counts too. The sensor's distances are the player's (2026-12-25): two pulses within 40, as measured, and silent more than
+   100 units from any memory, where no recording shows an end.
 6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
    ones stay on it with "Hide completed" on, as they are there to be played again.
 7. Pin and Route in Find take the place of the official voice guidance.
@@ -529,15 +538,19 @@ docs/RESEARCH.md "What is wrong with a sound, and where". Of the English recordi
 of the same day are fixed, each with a check that a planted fault makes fail.
 
 **Left:**
-- By the player, before the release: the rest of their test, begun on 2026-12-25. Bringing their recording in is DONE (all 240, the words of
+- By the player: the rest of their test, begun on 2026-12-25. Bringing their recording in is DONE (all 240, the words of
   each right to the letter), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer, a
   ring that moves with the voice, the portraits under the other icons, a found icon's check mark that stays with it, places in the middle
-  of what they are about, and a player that comes over an icon's card. To come from them: the three distances (5 above). Not heard of
-  yet: putting one right on its page, and how the sound, the chimes and the subtitles are in the app's two windows (the checklist's "Voice
+  of what they are about, and a player that comes over an icon's card. The sensor's two distances are theirs (5 above). Not heard of
+  yet: the distances of each memory and the pictures (their recording was brought in before these: it has to be added once more), putting
+  one right on its page, and how the sound, the chimes and the subtitles are in the app's two windows (the checklist's "Voice
   memories"). Claude's own checks ran without sound, or at 3% volume.
-- Offered to the player (2026-12-25), not built: the region on every other icon's card is still that of the nearest label, for one in
-  five another than most of its area has (all of Death Mountain says Akkala); the game's own area is in the data (`m.region`), as the
-  Link card has it.
+- DONE 2026-12-25, both asked for by the player: every icon's card and the search name the game's own area, where they named the nearest
+  large name on the map (a neighbour's for 591 of 4,312; docs/RESEARCH.md "The area on an icon's card"), and that area is the right one now: the
+  game's grid had been read at a wrong size since 1.0.0, so that Link's card and the Regions page, too, were wrong away from the middle
+  of the map; and the Compact window opens on top, unless its button was turned off (the hotkey shows it on top all the same). On the
+  way a freeze of the whole app was found and mended that had been possible since 1.0.0, at a press of that button (docs/RESEARCH.md
+  "The Compact window on top"). Checked on the real page and the real windows.
 - Not tried, as there is none here: a recording in another language, one by somebody else, a phone's own screen recording (films of a
   phone's tall shape were made from the one here, and read), a PC without text recognition for English.
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
@@ -804,7 +817,7 @@ Still to do, in this order:
   the window takes no focus, as the test windows must not).
   DONE 2026-11-30: `app/hotkey.py` (Windows' RegisterHotKey in a thread of its own; a key alone only for F13-F24,
   Pause, Scroll Lock), `totknotes.py compact_toggle` (shown with SW_SHOWNOACTIVATE and topmost, hidden, a minimised one
-  restored; the page's Keep on top button told), the gear's Compact window card (`web/main.js`), kept in config.json
+  restored; the page's Keep on top button told; opened with its button the window is on top too since 2026-12-25), the gear's Compact window card (`web/main.js`), kept in config.json
   "compact_hotkey"; only in the app's own window (WebView2). Checked: `spike/test_hotkey.py` (a real registration, a
   taken key, a press, the window on and off without the focus moving) and the launcher's window code against a test
   server (the window opened, hidden and shown by three presses, the focus never moved, three runs). pywebview's own
@@ -1355,8 +1368,8 @@ already looks (a tab, a card) instead of adding to the map or its legend.
 - **Quick search** (built 2026-11-06): the field at the top of the panel; every word must be in an icon's name, kind
   or region (a word naming a kind, "shrine", "cave", asks for that kind, so the chests in shrines do not come); Pin
   all / Pin N not done, a row pins that one, Enter pins all, Escape clears; Compendium entries are found too (pinned
-  by their row, or by Enter when nothing else is found). The region is the nearest of the 16 region names on the
-  icon's layer, approximate near borders (the location table ties places only to their tower's area). 0.5 ms a search.
+  by their row, or by Enter when nothing else is found). The region was the nearest of the 16 region names on the
+  icon's layer; since 2026-12-25 it is the game's own area, and that name is still found too. 0.5 ms a search.
 - The pins' rings were made again for every pinned icon each frame and drawn off the screen too: 580 pinned icons took
   a frame from about 3 ms to 16, all Koroks pinned 19 ms; now made once per frame and size and skipped off the screen,
   about 6 and 5 ms. Still more than a frame without pins (about 1 ms) when hundreds are on the screen at once.
@@ -1383,7 +1396,8 @@ already looks (a tab, a card) instead of adding to the map or its legend.
   walks; it is made again only when a stop is added, the layer or the stamina changes, or Link is more than 300 units
   from every leg (a warp). A stop taken away just leaves the plan. Each frame only the first leg is drawn from Link; on
   foot it is searched again every 2 s after he moves 50 units. Collected stops are known only from the game's saves
-  (`state.done`), so a stop Link has stood within 15 units of this session is dropped at once too (session only).
+  (`state.done`), so a stop Link has stood within 15 units of this session is dropped at once too (session only). A voice memory
+  is not (2026-12-28): it leaves the route when it is found, and 83 of them are found only nearer than that; with the sensor off it is a stop like any other.
   Off the layer shown, the start is where Link last was on it. Tested with a faked live position: a 400-unit walk made 1
   full search and 4 first-leg ones with the order unchanged; a 3 km warp re-planned and re-searched. Wanted next: live
   Korok / chest done flags from the game's memory (as `live_seen` reads dispensers), which would also drive the
@@ -1740,9 +1754,9 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
     warps in again"); the travel on its timers waits for the game's "formed" word; a vertical teleport (shrine to the light
     root below it) now starts a travel (3D jump). Checklist live42, live43. Skybound reads the counters (not timers).
   - done 2026-11-13 (night): official (the main recomp's 1.4.3) and experimental versions, with the steps in the status panel and a kept record per build (docs/RESEARCH.md "Official and experimental versions", checklist live44). Not built: a step for the other recomps' own differences (a shrine map name where the layout has no SHRINE places: the map step was confirmed on the main recomp even so), a prompt that opens the list by itself on the first run of a new version.
-  - done 2026-11-14: the tabbed panel (Find / Notes / Legend / Status, the Link card, the game setup in the panel's place with Saves > Change..., legend presets, Hide completed for collectibles only, Nearest chips, Copy report only in Status; docs/RESEARCH.md 'The tabbed side panel', checklist pn1-pn8). Open: the place line is the nearest region label (an estimate), and the checks the player has not made yet (every pn row, the Korok legend, the icons).
+  - done 2026-11-14: the tabbed panel (Find / Notes / Legend / Status, the Link card, the game setup in the panel's place with Saves > Change..., legend presets, Hide completed for collectibles only, Nearest chips, Copy report only in Status; docs/RESEARCH.md 'The tabbed side panel', checklist pn1-pn8). The place line is the game's own area since 2026-11-14 (live46). Open: the checks the player has not made yet (every pn row, the Korok legend, the icons).
   - done 2026-11-14: **the place Link is inside, from the game** (`app/places.py`, docs/RESEARCH.md 'The current place', checklist live45): the Link card shows the first place of the game's own list (town, cave, shrine door, tower, sky island, lightroot) and falls back to the region estimate below. Open: the player's check against the game's banner, other builds, and the region itself while walking (below).
-  - open 2026-11-14: **the current region** for the Link card. No stored value found in memory, and the game's own LocationArea shapes are for places only (docs/RESEARCH.md 'The current region'). Next: the place Link stands in when he is inside one of those shapes (towns, caves, wells, dungeons, castle rooms: exact, from the game's grid files), else the region by the game's own tower masks (`MainFieldOpenMask`), checked against the nearest region label (`search.js regionOf`). MEASURED 2026-11-14 (live on 1.4.3, three logged sessions with the player visiting towns, caves, shrines, the sky, the Depths and fast travelling to ten places; nothing is built into the app yet). The game's `LocationMgr` (name method 0x1fb7d44; its vtable is at main + 0x36d7cf8, taken from the destructor 0x1fb70f4; one instance, here at 0x17d0b47b0, held by a manager object; a scan for the vtable pointer finds it in 3.7 s) has two readings. (1) The places Link is inside now: a list whose head is at root + 0x18 (next, prev, count at + 0x28); a pool of 32 entries of 0x68 bytes from root + 0x44, the entry's string object (pointer to its characters) first and the list node at entry + 0x58 (so the entry is node - 0x58); the byte at node - 4 (entry + 0x54) and the flag at root + 0x2929 are what the game's own getter (0x1fb7758, used by `SeqQueryGetCurrentLocation`) tests. It lists the game's LocationArea shapes Link stands in (Kakariko, Goron, Gerudo, Hateno, Tower06, Cave_HateruWest_0008, Dungeon0nn at a shrine's door, SkyIsland00nn, SkyIslands_*, CheckPoint0nn in the Depths) up to three at once, empty on open ground; the getter returns the head, or the default string below when the list is empty. This is exact and live. (2) The base location: a string at root + 0xd48 (pointer; 0x40-byte buffer): `MapArea_*` or `MapRegion_*` (Depths and sky ones too), set when a load puts Link somewhere and UPDATED WHILE HE MOVES (a flight of 8,300 units, 2026-11-14: EastHateru, WestHateru, LanayruWetlands, WestHateru, CentralHyrule, HyruleHill, TabantaFrontier, HeburaMountains, docs/RESEARCH.md 'The current place'; an earlier 280-unit walk inside one area had wrongly suggested it does not follow). Its rule is not the grid (76% of the flight's samples) nor the nearest `MapArea_` label (69%): it leads one and lags the other by up to about 70 s. A live area of the game's own at the level of the 23 `MapArea_*` names, not the 16 regions; the rule that sets it is not found. The place line is exact for places (reading 1, built: checklist live45); the app's nearest region label is not the game's rule. The base location is the game's own live area at the MapArea level but it changes 40 to 295 s (500 to 900 units) after the area grid's borders at most changes, and the game shows it nowhere (second flight, docs/RESEARCH.md 'The current place'). DECIDED 2026-11-14 (the player): the Link card's region line uses the game's area grid (`app/areagrid.py`, checklist live46), exact with no delay; the nearest label stays only as the fallback.
+  - DONE 2026-11-14 (by the game's own area grid: the end of this entry): **the current region** for the Link card. No stored value found in memory, and the game's own LocationArea shapes are for places only (docs/RESEARCH.md 'The current region'). Next: the place Link stands in when he is inside one of those shapes (towns, caves, wells, dungeons, castle rooms: exact, from the game's grid files), else the region by the game's own tower masks (`MainFieldOpenMask`), checked against the nearest region label (`search.js regionOf`). MEASURED 2026-11-14 (live on 1.4.3, three logged sessions with the player visiting towns, caves, shrines, the sky, the Depths and fast travelling to ten places; nothing is built into the app yet). The game's `LocationMgr` (name method 0x1fb7d44; its vtable is at main + 0x36d7cf8, taken from the destructor 0x1fb70f4; one instance, here at 0x17d0b47b0, held by a manager object; a scan for the vtable pointer finds it in 3.7 s) has two readings. (1) The places Link is inside now: a list whose head is at root + 0x18 (next, prev, count at + 0x28); a pool of 32 entries of 0x68 bytes from root + 0x44, the entry's string object (pointer to its characters) first and the list node at entry + 0x58 (so the entry is node - 0x58); the byte at node - 4 (entry + 0x54) and the flag at root + 0x2929 are what the game's own getter (0x1fb7758, used by `SeqQueryGetCurrentLocation`) tests. It lists the game's LocationArea shapes Link stands in (Kakariko, Goron, Gerudo, Hateno, Tower06, Cave_HateruWest_0008, Dungeon0nn at a shrine's door, SkyIsland00nn, SkyIslands_*, CheckPoint0nn in the Depths) up to three at once, empty on open ground; the getter returns the head, or the default string below when the list is empty. This is exact and live. (2) The base location: a string at root + 0xd48 (pointer; 0x40-byte buffer): `MapArea_*` or `MapRegion_*` (Depths and sky ones too), set when a load puts Link somewhere and UPDATED WHILE HE MOVES (a flight of 8,300 units, 2026-11-14: EastHateru, WestHateru, LanayruWetlands, WestHateru, CentralHyrule, HyruleHill, TabantaFrontier, HeburaMountains, docs/RESEARCH.md 'The current place'; an earlier 280-unit walk inside one area had wrongly suggested it does not follow). Its rule is not the grid (76% of the flight's samples) nor the nearest `MapArea_` label (69%): it leads one and lags the other by up to about 70 s. A live area of the game's own at the level of the 23 `MapArea_*` names, not the 16 regions; the rule that sets it is not found. The place line is exact for places (reading 1, built: checklist live45); the app's nearest region label is not the game's rule. The base location is the game's own live area at the MapArea level but it changes 40 to 295 s (500 to 900 units) after the area grid's borders at most changes, and the game shows it nowhere (second flight, docs/RESEARCH.md 'The current place'). DECIDED 2026-11-14 (the player): the Link card's region line uses the game's area grid (`app/areagrid.py`, checklist live46), exact with no delay; the nearest label stays only as the fallback.
   - done 2026-11-14: `is_official` also asks for the recomp's installer beside totk.exe (not its release number; `test_guide.py`). The Korok friend's legend icon is the plain Korok with an x2 badge (the map is as before).
   - CONFIRMED by the user 2026-11-13 (night): every checklist item of the day passed (live17/18, live35, live38 to live43,
     map44, map45) on the builds he has.

@@ -189,12 +189,15 @@ function voiceFixMove(end, at, still = false) {
   if (!still) vfixLater = setTimeout(() => { if (!voiceFixing()) return; if (!vfix.timed) voiceFixLines(); voiceFixLinesDraw(); voiceFixAsk(); }, 400);
 }
 // Where the memory begins and ends in this sound, {from, to, more}, with the short silence round its words that all have: where some of it is
-// not in the stretch (more), or the stretch has a good deal that is not of it.
+// not in the stretch (more), or the stretch has a good deal that is not of it, or something else is heard in it before or after (voiceAlone).
 function voiceFixPlace() {
   const at = vfix.look && vfix.look.place;
   if (!at) return null;
-  const from = Math.max(0, at[0] - VOICE_SIDE[0]), to = Math.min(vfix.r.read.long, at[1] + VOICE_SIDE[1]), before = vfix.from - from, after = to - vfix.to, more = before > 0.3 || after > 0.6;
-  return more || before < -1.5 || after < -3 ? { from, to, more } : null;
+  const { levels, long } = vfix.r.read, step = (secs) => Math.round(secs / VOICE_STEP), most = (a, b) => levels.slice(step(a), step(b)).reduce((x, y) => Math.max(x, y), 0);
+  const { from, to } = voiceAlone(levels, at[0], at[1], Math.max(0, at[0] - VOICE_SIDE[0]), Math.min(long, at[1] + VOICE_SIDE[1]));
+  const before = vfix.from - from, after = to - vfix.to, more = before > 0.3 || after > 0.6, loud = voiceQuiet(levels, ...at.map(step));
+  const other = (before < -0.1 && most(vfix.from, from) > loud) || (after < -0.1 && most(to, vfix.to) > loud);
+  return more || other || before < -1.5 || after < -3 ? { from, to, more } : null;
 }
 
 // ---- hearing it

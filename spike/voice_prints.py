@@ -4,7 +4,12 @@ text (app/voicematch.py says what the two are). Neither the sound nor the text g
   python spike/voice_prints.py READINGS.json
 
 READINGS.json: {memory: {"levels": [the level (root mean square) of each 0.02 s, read at 8 kHz as the page reads a file
-(web/voicemedia.js), from its first word to its last], "text": its text, or [texts], any of which is right}}. Every memory must be there."""
+(web/voicemedia.js), from its first word to its last], "text": its text, or [texts], any of which is right}}. What is not in it, a memory
+or one of the two, stays as it is in the file.
+
+Anything else that sounds in a recording goes into the print: two of the first 240, Rauru 1 and Kohga 1, began with half a second of an
+effect that recording has between two narrators, and a clean sound of them was told to be damaged. A second recording showed it
+(2026-12-28): the two were made anew from the first word on, and all others are the same in both."""
 import json
 import os
 import sys
@@ -24,12 +29,19 @@ ABOUT = ('Each voice memory\'s print (how loud its English recording is, ten tim
 def main(path):
     with open(path, encoding='utf-8') as f:
         read = json.load(f)
-    rows, mem = [], voicememories.Memories().load()
-    for m in mem.all:
-        got = read[m['id']]
-        levels = np.clip(np.round(-40 * np.log10(np.maximum(got['levels'], 1e-7))), 0, 255).astype(np.uint8).tobytes()
-        texts = got['text'] if isinstance(got['text'], list) else [got['text']]
-        rows.append(json.dumps([m['who'], m['no'], ''.join(f'{int(x):x}' for x in voicematch.printed(levels)), ' '.join(voicematch.code(m['id'], t) for t in texts)]))
+    with open(voicematch.PRINTS, encoding='utf-8') as f:
+        rows, had = [], {voicememories.ident(who, no): (loud, code) for who, no, loud, code in json.load(f)['memories']}
+    for m in voicememories.Memories().load().all:
+        got, (loud, code) = read.get(m['id'], {}), had.get(m['id'], (None, None))
+        if 'levels' in got:
+            levels = np.clip(np.round(-40 * np.log10(np.maximum(got['levels'], 1e-7))), 0, 255).astype(np.uint8).tobytes()
+            loud = ''.join(f'{int(x):x}' for x in voicematch.printed(levels))
+        if 'text' in got:
+            texts = got['text'] if isinstance(got['text'], list) else [got['text']]
+            code = ' '.join(voicematch.code(m['id'], t) for t in texts)
+        if loud is None or code is None:
+            sys.exit(f"{m['id']}: neither read nor in the file")
+        rows.append(json.dumps([m['who'], m['no'], loud, code]))
     with open(voicematch.PRINTS, 'w', encoding='utf-8', newline='\n') as f:
         f.write('{"about": ' + json.dumps(ABOUT) + ',\n "memories": [\n' + ',\n'.join(rows) + ']}\n')
     print(f'{len(rows)} memories, {os.path.getsize(voicematch.PRINTS):,} bytes')

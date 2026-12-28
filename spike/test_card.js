@@ -128,6 +128,19 @@ check('a stamp from the save alone (no slot): nothing to remove', !acts({ type: 
 check('a quest: no note', acts({ type: 'quest', layer: 'surface', pos: [0, 0, 0] }) === 'pin,route');
 check('a Compendium place: neither pin nor note (unpinned from its card)', acts({ type: 'entrypin', layer: 'surface', pos: [0, 0, 0] }) === '');
 
+// ---- the line under its name: its kind and the area it is in, as the game names it (search.js regionOf)
+{
+  const R = loadParts(['card.js', 'search.js'], ['CARD_KIND', 'cardRows', 'AREA_ENDS', 'regionOf'], {
+    TYPES: { chest: { label: 'Treasure Chests' }, stamp: { label: 'Stamps' } }, kindOf: (m) => m.type, placeName: (m) => m.name, cardState: () => null, escapeHtml: (s) => String(s),
+    lootShown: () => false, noteAllowed: () => false, gameCoords: () => '', cardActions: () => [], PIN_NOTE_MAX: 100,
+  });
+  const under = (m) => /<div class="csub">(.*?)<\/div>/.exec(R.cardRows({ name: 'x', pos: [0, 0, 0], ...m }, false, 0, 0))[1];
+  const chest = under({ type: 'chest', layer: 'surface', region: 'Death Mountain' }), kind = chest.split(' · ')[0];
+  check('a card says the area its icon is in', chest === `${kind} · Death Mountain` && kind.length > 3, chest);
+  check('...with its layer, as the game does', under({ type: 'chest', layer: 'depths', region: 'Death Mountain' }) === `${kind} · Death Mountain Depths`, under({ type: 'chest', layer: 'depths', region: 'Death Mountain' }));
+  check('...and leaves it out while it is not known (your stamp, placed this moment)', !under({ type: 'stamp', layer: 'surface' }).includes('·') && under({ type: 'stamp', layer: 'surface' }) !== '', under({ type: 'stamp', layer: 'surface' }));
+}
+
 // ---- which icons get a card
 for (const t of ['rip', 'lastloc', 'horse']) {
   state.markers = [{ type: t, layer: 'surface', pos: [0, 0, 0] }];

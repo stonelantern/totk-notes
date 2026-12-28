@@ -542,12 +542,39 @@ async function voiceImportWordsOf(turn, m, { r, id, p, own }) {
 const VOICE_LISTEN = 20;               // sounds asked about at once: half a second's work
 const voiceOff = (x) => !!(x.wrong && x.wrong.length), voiceLacks = (x) => voiceOff(x) && x.wrong.some(([kind]) => ['start', 'end', 'skip', 'other'].includes(kind));
 // Where its beginning or its end is missing, what is heard there instead is someone else's: the part begins and ends with what there is of it.
-// place: where that is in the part, [from, to].
-function voiceNarrow(p, own, place) {
-  const has = (kind) => own.wrong.some((w) => w[0] === kind), from = has('start') ? Math.max(0, place[0] - VOICE_SIDE[0]) : 0;
-  if (has('end')) p.to = Math.min(p.to, p.from + place[1] + VOICE_SIDE[1]);
-  p.from += from;
-  own.wrong = own.wrong.map(([kind, at, long]) => [kind, Math.max(0, at - from), long]);
+// place: where that is in the part, [from, to]. Nor does anything else go with it that is heard right beside it (voiceAlone).
+function voiceNarrow(p, own, place, levels) {
+  const has = (kind) => own.wrong.some((w) => w[0] === kind), a = p.from + place[0], b = p.from + place[1], was = p.from;
+  Object.assign(p, voiceAlone(levels, a, b, has('start') ? Math.max(was, a - VOICE_SIDE[0]) : was, has('end') ? Math.min(p.to, b + VOICE_SIDE[1]) : p.to));
+  own.wrong = own.wrong.map(([kind, at, long]) => [kind, Math.max(0, at - (p.from - was)), long]);
+}
+// A little silence goes with a memory (VOICE_SIDE), but no other sound in it: a phone's own click as the telling begins, 0.1 s before the first
+// word, in one of nine in a real recording; an effect between two narrators, half a second long and right up to the word, in another
+// (2026-12-28; the game's own voices begin and end in utter silence). The stretch from..to round the memory, a to b, is cut where it is
+// quietest beside it. What has no quiet moment next to the memory may be its own first or last word, which a stutter has moved (0.13 s at
+// most there), unless it goes on for much longer than that; and where the memory's own first moment is not heard, its place is not that exact.
+// quiet, heard: shares of its loudest moment (25 and 36 dB under it), over: times the quiet moment; near, far, own: levels, 0.12, 0.3 and 0.1 s.
+const VOICE_BESIDE = { quiet: 0.056, noisy: 0.2, heard: 0.016, over: 3, near: 6, far: 15, own: 5 };
+// How loud a quiet moment is at most beside the memory in these levels, first to last. A recording's own steady noise is no other sound: it is in the
+// memory's pauses too, whose quietest twentieth is under 0.3 % of its loudest moment in two clean recordings. (noisy: at most so much of that, 14 dB
+// under it, for one told without a pause.)
+function voiceQuiet(levels, first, last) {
+  const own = levels.slice(first, last).sort((x, y) => x - y), top = own.at(-1) || 0, { quiet, noisy, over } = VOICE_BESIDE;
+  return Math.max(top * quiet, Math.min(top * noisy, (own[Math.floor(own.length / 20)] || 0) * over));
+}
+function voiceAlone(levels, a, b, from, to) {
+  const at = (secs) => Math.round(secs / VOICE_STEP), first = at(a), last = at(b), level = (k) => levels[k] || 0, { near, far, own, over } = VOICE_BESIDE;
+  const quiet = voiceQuiet(levels, first, last), heard = levels.slice(first, last).reduce((x, y) => Math.max(x, y), 0) * VOICE_BESIDE.heard;
+  const edge = (k, by, end) => {             // (k: the first level beside the memory, going by -1 or 1 to the part's end)
+    const out = Array.from({ length: far }, (_, n) => level(k + by * n)), inside = Array.from({ length: own }, (_, n) => level(k - by * (n + 1)));
+    if (Math.max(...inside) <= quiet) return null;
+    const n = out.slice(0, near).reduce((least, x, j) => (x < out[least] ? j : least), 0);
+    if (out[n] > quiet) return out.every((x) => x > quiet) ? k : null;
+    for (let i = k + by * n; by * (end - i) >= 0; i += by) if (level(i) >= Math.max(heard, over * out[n])) return k + by * n;
+    return null;
+  };
+  const x = edge(first - 1, -1, at(from)), y = edge(last, 1, at(to) - 1);
+  return { from: x === null ? from : Math.max(from, (x + 1) * VOICE_STEP), to: y === null ? to : Math.min(to, y * VOICE_STEP) };
 }
 async function voiceImportListen(turn, rows = vimp.rows) {
   const all = [], lots = [];
@@ -555,7 +582,7 @@ async function voiceImportListen(turn, rows = vimp.rows) {
     const c = vimp.cuts.get(r.i), sure = voiceSure(c), heard = sure.filter((p) => !p.by).length, english = heard > 0 && heard >= sure.filter((p) => p.by === 'picture').length;
     for (const own of (c ? c.by !== 'pauses' && c.parts || [] : [r]).filter((x) => x.id && x.sure)) {
       const p = c ? own : r.part || { from: 0, to: r.read.long };
-      if (english || r.found.some((f) => f.id === own.id && f.to > p.from && f.from < p.to)) all.push({ own, p, part: !!c || !!r.part, row: { i: r.i, id: own.id, from: p.from, to: p.to } });
+      if (english || r.found.some((f) => f.id === own.id && f.to > p.from && f.from < p.to)) all.push({ own, p, r, part: !!c || !!r.part, row: { i: r.i, id: own.id, from: p.from, to: p.to } });
     }
   }
   if (!all.length) return;
@@ -564,9 +591,9 @@ async function voiceImportListen(turn, rows = vimp.rows) {
   await voiceEach(turn, lots, async (lot) => {
     const got = await voicePost('listen', { n: vimp.n, rows: lot.map((x) => x.row) });
     if (!got.ok) throw new Error(got.error);
-    lot.forEach(({ own, p, part }, k) => {
+    lot.forEach(({ own, p, r, part }, k) => {
       own.wrong = got.wrong[k];
-      if (got.places[k] && part && !own.hand) voiceNarrow(p, own, got.places[k]);
+      if (got.places[k] && part && !own.hand) voiceNarrow(p, own, got.places[k], r.read.levels);
       if (voiceLacks(own) && !own.hand && voice.byId.get(own.id).sound) own.take = false;
     });
   }, 1);
@@ -595,9 +622,12 @@ const voiceImportTake = () => [...voiceImportTaken()].map(([id, { r, p }]) => {
 // at any time (voicefix.js), without the recording.
 const VOICE_SPARE = 4;
 async function voiceImportKeep() {
-  const turn = ++vimp.turn, back = vimp.step === 'review' ? 'review' : 'choose', cut = [...voiceImportTaken()].filter(([, { p }]) => p).map(([id, { r, p }]) => ({ id, r, p }));
+  const turn = ++vimp.turn, back = vimp.step === 'review' ? 'review' : 'choose', all = [...voiceImportTaken()].map(([id, { r, p }]) => ({ id, r, p }));
+  const cut = all.filter((x) => x.p);
+  // (all of a file is no part of it to voiceScenes: said before its sound is cut, which moves the part's ends)
+  const films = vimp.look.reads ? all.filter((x) => x.r.read.film).map((x) => (x.p && x.p.from === 0 && x.p.to === x.r.read.long ? { ...x, p: null } : x)) : [];
   vimpAudio.pause();
-  voiceImportStep(cut.length ? 'Cutting them out and copying them into the app' : 'Copying them into the app', cut.length > 1 ? cut.length : 0);
+  voiceImportStep(cut.length ? 'Cutting them out' : 'Copying them into the app', cut.length);
   let res;
   try {
     // (words the player has put right, and not had checked)
@@ -608,6 +638,9 @@ async function voiceImportKeep() {
       p.lead = p.from - got.from;
       if (!said.ok) throw new Error(said.error);
     }, 3);
+    // (a memory whose picture cannot be had is added all the same)
+    if (films.length) await voiceScenes(turn, films).catch((e) => { if (turn !== vimp.turn) throw e; });
+    voiceImportStep('Copying them into the app');
     res = await voicePost('keep', { n: vimp.n, take: voiceImportTake() });
   } catch (e) { res = { ok: false, error: e instanceof TypeError ? 'the app could not reach its server' : String(e.message || e) }; }
   if (turn !== vimp.turn) return;
@@ -615,7 +648,8 @@ async function voiceImportKeep() {
   await loadVoice();
   if (turn !== vimp.turn) return;
   const words = !res.words ? '' : res.exact === res.words ? `words for ${res.words}, right to the letter` : res.exact ? `words for ${res.words} (${res.exact} of them right to the letter)` : `words for ${res.words}`;
-  const said = [res.kept ? `${res.kept} sound${res.kept > 1 ? 's' : ''} added` : '', words].filter(Boolean).join(', '), look = voiceToMend().length;
+  const pictures = !res.scenes ? '' : res.scenes === 1 ? 'one picture' : `${res.scenes} pictures`;
+  const said = [res.kept ? `${res.kept} sound${res.kept > 1 ? 's' : ''} added` : '', words, pictures].filter(Boolean).join(', '), look = voiceToMend().length;
   voiceImportClose(said ? `${voiceSentence(said)}.${look ? ` ${look === 1 ? 'One has' : `${look} have`} something to put right: “${voiceMendWord(look)}”, below, shows ${look === 1 ? 'it' : 'them'}.` : ''}` : 'Nothing was added.');
 }
 

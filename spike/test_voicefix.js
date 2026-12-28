@@ -139,9 +139,28 @@ async function kept() {
 
   p = await opened({ server: { look: () => ({ ok: true, wrong: null, place: null, other: null }) }, about: { exact: undefined, words: { timed: false, text: 'Il pleuvait. Puis plus rien.' } } });
   check('one in another language: said that only the ear can tell, and its words stand as they came', p.say().includes('only your ear can tell') && p.part('.vfchecked').innerHTML.includes('The app can check English words only') && p.html().includes('worked out from the pauses in the sound'), [p.say(), p.part('.vfchecked').innerHTML]);
+  // Something else that was cut out with it: an effect right up to its first word, a click before it.
+  const noisy = (...bits) => { const f = [...FILE]; for (const [a, b, loud] of bits) f.fill(loud, Math.round(a * 50), Math.round(b * 50)); return f; }, WHOLE = { look: () => ({ ok: true, wrong: [], place: [4.25, 19.5], other: null }) };
+  p = await opened({ file: noisy([3.6, 4.25, 0.1]), server: WHOLE });
+  check('something else right before its first word: it can be left out', p.say().includes('Its sound is whole, from its first word to its last.') && p.say().includes('There is more here than the memory. <button class="btn" data-vf="place">'), p.say());
+  await p.click({ vf: 'place' }, {}, 100);
+  check('... done: it begins with its first word, and ends as it did', near(p.v().from, 4.25, 0.021) && p.v().to === 20 && p.saves(), [p.v().from, p.v().to]);
+  p = await opened({ file: noisy([4.05, 4.09, 0.02]), server: WHOLE });
+  await p.click({ vf: 'place' }, {}, 100);
+  check('... a click: it begins between the two', p.v().from >= 4.08 && p.v().from <= 4.261 && p.v().to === 20, [p.v().from, p.v().to]);
+  p = await opened({ file: noisy([19.8, 24, 0.3]), server: WHOLE });
+  await p.click({ vf: 'place' }, {}, 100);
+  check('... the next one after it: it ends between the two', p.v().from === 4 && p.v().to >= 19.5 && p.v().to <= 19.81, [p.v().from, p.v().to]);
+  p = await opened({ file: noisy([3, 3.9, 0.3], [20.1, 24, 0.3]), server: WHOLE });
+  check('... only beyond what was cut out: nothing to do', !p.say().includes('data-vf="place"'), p.say());
+  p = await opened({ about: { from: 3.2, to: 21.5 }, server: WHOLE });
+  check('... a second more of silence on both sides: nor then', !p.say().includes('data-vf="place"'), p.say());
+  p = await opened({ file: FILE.map((x) => Math.max(x, 0.03)), about: { from: 3.2, to: 21.5 }, server: WHOLE });
+  check('... nor where that is a hiss, 20 dB under the voice, which is in its pauses too', !p.say().includes('data-vf="place"'), p.say());
+
   p = await opened({ server: { look: () => ({ ok: true, wrong: [['other', 0, 16]], place: null, other: 'rauru-1' }) } });
   check('another memory: said which', p.say().includes('This sounds like Rauru 001, not like this memory.') && !p.say().includes('data-vf="place"'), p.say());
-  p = await opened({ server: { look: () => ({ ok: true, wrong: [['other', 0, 16]], place: [20.5, 23.5], other: 'rauru-1' }) } });
+  p = await opened({ file: noisy([20.5, 23.5, 0.3]), server: { look: () => ({ ok: true, wrong: [['other', 0, 16]], place: [20.5, 23.5], other: 'rauru-1' }) } });
   check('... and where this one is, if it is there too', p.say().includes('not like this memory.') && p.say().includes('This memory is elsewhere in the recording. <button class="btn" data-vf="place">'), p.say());
   await p.click({ vf: 'place' }, {}, 100);
   check('... pressed: there', near(p.v().from, 20.25, 0.001) && near(p.v().to, 24, 0.001), [p.v().from, p.v().to]);
@@ -225,7 +244,7 @@ async function ends() {
   check('an answer that comes late, of where it began before: not taken', n === 3 && now.includes('Its sound is whole') && p.say() === now && p.v().look.from === 4.1, [n, now, p.say()]);
 
   // Far into a long file only what lies round it is sent; where the memory is is told in the file's own time.
-  p = await opened({ file: [...flat([[100, 0]]), ...FILE], about: { from: 104, to: 120 }, server: { look: ({ from, to }) => ({ ok: true, wrong: [['end', 12, 3]], place: [from - 5, to - 2], other: null }) } });
+  p = await opened({ file: flat([[99, 0], [19, 0.3], [6, 0]]), about: { from: 104, to: 120 }, server: { look: ({ from, to }) => ({ ok: true, wrong: [['end', 12, 3]], place: [from - 5, to - 2], other: null }) } });
   const [far] = p.of('look');
   check('far into a long file: only half a minute round it is sent', near(far.from, 30, 0.001) && near(far.to, 46, 0.001) && near(Buffer.from(far.levels, 'base64').length, (30 + 16 + 4) * 50, 1), [far.from, far.to, Buffer.from(far.levels, 'base64').length]);
   await p.click({ vf: 'place' }, {}, 100);

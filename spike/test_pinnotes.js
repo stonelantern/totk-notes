@@ -16,7 +16,7 @@ const localStorage = { getItem: (k) => (k in stored ? stored[k] : null), setItem
 stored['totknotes.pinnotes'] = JSON.stringify({ 'horse|surface|5|5': 'left over' });
 let changed = 0, drawn = 0;
 const focus = { icons: new Set() };
-const TYPES = { shrine: {}, chest: {}, horse: {}, stamp: {}, pin: { pin: true }, medallion: {}, quest: {}, entrypin: {},
+const TYPES = { shrine: {}, chest: {}, voice: {}, horse: {}, stamp: {}, pin: { pin: true }, medallion: {}, quest: {}, entrypin: {},
                 dragon: { live: true }, heropath: { path: true } };
 const F = loadParts(['focus.js'], ['markerKey', 'PIN_NOTE_MAX', 'NOTE_NOT_KINDS', 'noteKey', 'pinNotes', 'noteAllowed', 'pinNote',
                                    'setPinNote', 'saveNotes', 'pinNotesShown', 'MARK_KINDS', 'marksBefore', 'markKeys',
@@ -39,6 +39,11 @@ check('written trimmed, its spaces made one', F.pinNote(shrine) === 'come back w
 check('...kept in totknotes.pinnotes by the icon\'s key', kept()[key] === 'come back with a fire weapon', stored['totknotes.pinnotes']);
 check('...and the icon not pinned', !focus.icons.has(key) && changed === 0, [...focus.icons]);
 check('the same note found by the key given (nearby.js keyOf)', F.pinNote(shrine, key) === 'come back with a fire weapon');
+
+const nine = { type: 'voice', vid: 'zelda-9', layer: 'surface', pos: [-254, 180, -1062] }, ten = { ...nine, vid: 'zelda-10', pos: [-254.2, 310, -1062.3] };
+F.setPinNote(nine, 'by the throne');
+check('two voice memories told at one place, one above the other: a note is the one\'s it was written on', F.pinNote(nine) === 'by the throne' && F.pinNote(ten) === '', kept());
+F.setPinNote(nine, '');
 
 F.setPinNote(shrine, 'x'.repeat(500));
 check('at most 200 characters', F.pinNote(shrine).length === 200, F.pinNote(shrine).length);

@@ -869,6 +869,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .vmrow:not(.shut):hover { background: rgba(255, 255, 255, .05); }
 .vmrow.on { background: rgba(233, 207, 122, .12); }
 .vmpic { display: block; width: 96px; height: 54px; padding: 0; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.vmpic img { display: block; width: 100%; height: 100%; border-radius: 3px; object-fit: cover; }
 .vmrow.todo .vmpic { filter: saturate(.35) brightness(.7); }
 .vmrow.shut .vmpic { cursor: default; border-style: dashed; background: rgba(255, 255, 255, .02); }
 .vmno { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
@@ -957,6 +958,16 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 #card .vcard img { position: absolute; left: 0; top: 0; height: 100%; }
 #card .vcard .vedit { position: absolute; right: 10px; top: 6px; font-size: 11px; text-shadow: 0 1px 3px #000; }
 #card .vcard span { position: absolute; right: 10px; bottom: 6px; font-size: 12px; font-weight: 700; color: rgb(229, 222, 172); text-shadow: 0 1px 3px #000; }
+/* What it is about, where the player's film showed it (voicepic.js), with who tells it at its foot, as the official app's page has the two.
+   (Its shape is that page's: the card is as high before the picture has come. The face, not the whole portrait: that is cut off flat at its
+   top, and hides a third of the picture.) */
+#card .vscene { height: auto; aspect-ratio: 9 / 4; background: rgba(0, 0, 0, .35); }
+#card .vscene img { width: 100%; object-fit: cover; object-position: 50% 0; }
+#card .vscene::after { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgba(14, 17, 15, .8)); }
+#card .vscene > :is(.vface, span, .vedit) { z-index: 1; }
+#card .vscene .vface { position: absolute; left: 8px; bottom: 7px; }
+#card .vscene span { left: 57px; right: auto; bottom: 18px; }
+#card .vscene .vedit { right: 6px; padding: 1px 7px 2px; border-radius: 5px; background: rgba(14, 17, 15, .75); }
 
 /* What plays, over the map's foot; with the picture of the place while it was only just found. */
 #voicebar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; width: min(420px, calc(100% - 32px)); padding: 10px 14px 11px;
@@ -972,6 +983,8 @@ body:not(.compact) #voicebar.found .vbx { right: 17px; top: 14px; padding: 1px 6
 .vbhead b { position: relative; }           /* (over the ring's glow) */
 /* (its icon where it is: in the middle of the picture as voiceBar has it made) */
 .vbpic img { position: absolute; left: 195px; top: 58px; width: 36px; height: 36px; margin: -18px; }
+.vbpic.vscene { aspect-ratio: 9 / 4; background: rgba(0, 0, 0, .35); overflow: hidden; }
+.vbpic.vscene img { position: static; display: block; width: 100%; height: 100%; margin: 0; object-fit: cover; object-position: 50% 0; }
 .vbacts { display: flex; align-items: center; gap: 8px; margin-top: 9px; color: var(--muted); font-size: 12px; }
 .vbacts:empty { display: none; }
 .vbacts button { font: inherit; color: var(--text); background: rgba(233, 207, 122, .12); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }

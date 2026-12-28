@@ -13,6 +13,7 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
   GET /api/dragons            {"dragons": [{"kind": "Light" | "Fire" | "Electric" | "Ice", "pos": [x, y, z]}]}
   GET /api/dragons/rails      the rails they fly along, from the game's files
   GET /api/compendium         the Compendium's entries (progress's "compendium": one state digit per entry)
+  GET /api/areas?at=sky,X,Z;...  the game's own map area at each of these places, for the icons the page makes itself
   GET /api/album              the album's photos; /save/album/<file>, /save/picturebook/<file> the pictures
   GET /api/heropath?slot=     Hero's Path: where Link has been, from the slot's footprint.sav: {points: [x, z,
                               layer | flags << 2, ...] (layer 0 sky, 1 surface, 2 Depths; flags 1 death, 2 warp),
@@ -29,8 +30,8 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               now (HOTKEY)
   GET /api/voice              the voice memories (voicememories.py): places, titles, which are found and have a sound;
                               /api/voice/sound?id=zelda-67 the player's file (in parts: Range), /api/voice/about?id= its
-                              length, shape and words, /api/voice/chime?k=low|mid|high the sensor's sounds, from the
-                              player's game
+                              length, shape and words, /api/voice/scene?id= the picture of what it is about, out of the
+                              player's film, /api/voice/chime?k=low|mid|high the sensor's sounds, from the player's game
   POST /api/voice/on {"on"}, /reset, /remove {"ids"}  the sensor's switch, all not found again, sounds taken away
   POST /api/voice/import/...  bringing the player's sound files and films in (voicefiles.py): pick {"from": "files" |
                               "folder"} (Windows' dialog), or start, then file?n=&name= for each dropped one (its bytes
@@ -38,7 +39,9 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               look {"n"}: what each is by its name; match {"n", "levels"}: by its sound; title?n=&w=&h= and
                               picture?n=&w=&h=&id=: what a film's picture says (grey, a byte a pixel); check {"n",
                               "rows"} and correct {"n", "id", "text"}: whether words are the memory's own; part?n=&id=&end=
-                              a memory's sound, cut out by the page; heard: what came of it, for the log; keep {"n",
+                              a memory's sound, cut out by the page; page?n=&w=&h=&id=: where the official app's page
+                              stands in a picture, and scene?n=&id= what the page cut out of it (a JPEG): what the
+                              memory is about; heard: what came of it, for the log; keep {"n",
                               "take"} copies what was agreed to; cancel. While it runs GET /api/voice/import/sound?n=&i=
                               gives one of its files
   GET /tiles/<layer>/<zoom>/<col>-<row>.png?v=<variant>, /tiles/<layer>/0s/<col>-<row>-<i>-<j>.png?v=<variant>
@@ -72,6 +75,7 @@ import totkfmt as t        # noqa: E402
 from tilestore import TileStore     # noqa: E402
 import firstrun                     # noqa: E402
 import appstate  # noqa: E402
+import areagrid  # noqa: E402
 import gameassets  # noqa: E402
 import gamereport  # noqa: E402
 import health  # noqa: E402
@@ -464,7 +468,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/autobuild/put': 'post_autobuild_put',
         '/api/prefs': 'post_prefs',
         '/api/pagelog': 'post_pagelog',
-        **{f'/api/voice/import/{k}': 'post_voice_bytes' for k in ('file', 'part', 'title', 'picture')},
+        **{f'/api/voice/import/{k}': 'post_voice_bytes' for k in ('file', 'part', 'title', 'picture', 'page', 'scene')},
         **{f'/api/game/{k}': 'post_game' for k in ('choose', 'forget', 'program', 'saves', 'saves/reset', 'hardware')},
     }
     POST_PREFIXES = (('/api/window/', 'post_window'), ('/api/update/', 'post_update'), ('/api/voice/', 'post_voice'))
@@ -605,10 +609,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(take, list) or not all(isinstance(row, dict) for row in take):
                     raise ValueError('nothing was chosen')
                 got = voicefiles.current(req.get('n')).keep(take)
-                print(f"voice memories: {got['kept']} sounds added, {got['words']} with words, {got['exact']} of them exact")
+                print(f"voice memories: {got['kept']} sounds added, {got['words']} with words, {got['exact']} of them exact, {got['scenes']} with a picture")
                 return self.send_json(got)
             elif what == 'import/heard':
                 print(voicefiles.log_line(req))
+            elif what == 'import/seen':
+                print(voicefiles.seen_line(req))
             elif what == 'fix/look':
                 if not isinstance(req.get('levels'), str):
                     raise ValueError('no sound was sent')
@@ -667,20 +673,21 @@ class Handler(BaseHTTPRequestHandler):
     MOST_PIXELS = 1 << 24              # of a film's picture: the page sends none larger than 2560 by 2560
 
     def post_voice_bytes(self, q, p):
-        """POST /api/voice/import/<file, part, title or picture>?n=<import>&...: a file dropped on the page (name), a memory's
-        sound (id, end: its ending) or a film's picture (w, h, and for its words id, lang, last), its bytes as the body, sent
-        as application/octet-stream (as with JSON, a page on another site cannot send that without asking first)."""
+        """POST /api/voice/import/<file, part, scene, title, picture or page>?n=<import>&...: a file dropped on the page (name), a
+        memory's sound (id, end: its ending), the picture of what it is about (id) or a film's picture (w, h, and for its words and
+        where the page stands in it id, lang, last), its bytes as the body, sent as application/octet-stream (as with JSON, a page on
+        another site cannot send that without asking first)."""
         if self.headers.get('Content-Type', '').split(';')[0].strip().lower() != 'application/octet-stream':
             raise BadRequest(415, 'bytes only')
         what, one = p.rpartition('/')[2], {k: v[0] for k, v in q.items()}
         try:
             size, n = int(self.headers.get('Content-Length', '')), int(one.get('n', ''))
-            w, h = (int(one.get(k, '')) for k in 'wh') if what in ('title', 'picture') else (0, 0)
+            w, h = (int(one.get(k, '')) for k in 'wh') if what in ('title', 'picture', 'page') else (0, 0)
         except ValueError:
             raise BadRequest(400, 'bad request')
         if not 0 <= size <= (self.MOST_PIXELS if w else voicefiles.MOST_BYTES):
             raise BadRequest(413, 'too large')
-        left, out = size, {}
+        left, out, imp = size, {}, None
 
         def read(most):
             nonlocal left
@@ -693,12 +700,18 @@ class Handler(BaseHTTPRequestHandler):
                 imp.add_upload(one.get('name', 'file'), read, size)
             elif what == 'part':
                 imp.add_part(one.get('id'), one.get('end'), read, size)
+            elif what == 'scene':
+                imp.add_scene(one.get('id'), read, size)
             else:
                 if min(w, h) < 1 or w * h != size:
                     raise ValueError('that is no picture')
                 gray = voiceread.grey(read(size), w, h)
-                out = imp.title(gray) if what == 'title' else imp.picture(one.get('id'), gray, one.get('lang', 'en'), 'last' in one)
+                out = (imp.title(gray) if what == 'title' else imp.page(one.get('id'), gray, one.get('lang', 'en')) if what == 'page'
+                       else imp.picture(one.get('id'), gray, one.get('lang', 'en'), 'last' in one))
         except (ValueError, OSError) as e:
+            if imp and what not in imp.refused:          # (in the log once for each kind, and without what it says, which can name the player's files)
+                imp.refused.add(what)
+                print(f'voice memories: import/{what} came to nothing ({type(e).__name__})')
             # (the rest of it is taken in and dropped: the window does not hear an answer that comes while it still sends,
             # and this one says why, as a full disk)
             while left:
@@ -737,6 +750,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/dragons/rails': 'get_dragon_rails',
         '/api/live/stream': 'get_live_stream',
         '/api/compendium': 'get_compendium',
+        '/api/areas': 'get_areas',
         '/api/autobuild': 'get_autobuild',
         '/api/autobuild/picturesize': 'get_picture_size',
         '/api/autobuild/pic': 'get_build_picture',
@@ -752,6 +766,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/voice': 'get_voice',
         '/api/voice/sound': 'get_voice_sound',
         '/api/voice/about': 'get_voice_about',
+        '/api/voice/scene': 'get_voice_scene',
         '/api/voice/chime': 'get_voice_chime',
         '/api/voice/import/sound': 'get_voice_import_sound',
     }
@@ -913,6 +928,19 @@ class Handler(BaseHTTPRequestHandler):
         """GET /api/live/stream"""
         return self.stream_live()
 
+    def get_areas(self, q, p):
+        """GET /api/areas?at=surface,1200.5,-340.2;sky,... : the game's own map area at each of these places (areagrid.py),
+        for the icons the page makes as it runs (the others have theirs in the markers), null outside the map.
+        {"wait": true} while the grid is being read, {} where it cannot be."""
+        grid = areagrid.of(t.RECOMP)       # (of the game the map was built from, whichever runs)
+        if grid.status != 'ready':
+            return self.send_json({'wait': True} if grid.status == 'preparing' else {})
+        try:
+            at = [(layer, float(x), float(z)) for layer, x, z in (s.split(',') for s in q.get('at', [''])[0].split(';'))]
+            return self.send_json({'areas': [grid.areas.at(*place) for place in at]})
+        except (ValueError, OverflowError):
+            raise BadRequest(400, 'not a place')
+
     def get_compendium(self, q, p):
         """GET /api/compendium"""
         return self.send_json({'entries': appstate.STATE.compendium})
@@ -1022,6 +1050,10 @@ class Handler(BaseHTTPRequestHandler):
         """GET /api/voice/about"""
         got = voicefiles.about(q.get('id', [''])[0])
         return self.send_json(got) if got else self.send_error(404)
+
+    def get_voice_scene(self, q, p):
+        """GET /api/voice/scene"""
+        return self.send_file(voicefiles.scene(q.get('id', [''])[0]))
 
     def get_voice_import_sound(self, q, p):
         """GET /api/voice/import/sound"""

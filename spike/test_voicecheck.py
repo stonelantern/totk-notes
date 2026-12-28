@@ -56,6 +56,28 @@ def loudest(line, secs):
     return at[len(at) // 2] if at else None
 
 
+def stuttered(line, seed, often=(2, 5)):
+    """A sound as a phone records it when it cannot keep up: every so many seconds it stops in the middle of a word, for 0.06 to 0.2 s, is late by
+    as much, and is right again after the next pause, which is shorter by that. (The real one that was measured stopped once in a memory, or
+    twice.) Given: the sound, how often it stops, the longest stop in levels."""
+    r, out, late, k, stops = np.random.default_rng(seed), [], 0, 0, []
+    least, soon = np.max(line) - 27, int(r.uniform(0.6, 1.5) * S)
+    while k < len(line):
+        silent = next((n for n, x in enumerate(line[k:]) if x > -60), len(line) - k)
+        if silent:
+            left = min(late, max(0, silent - 3)) if stops and k + silent < len(line) else 0
+            out.append(line[k:k + silent - left])
+            late, k = late - left, k + silent
+        elif len(out) and soon <= 0 and not late and np.min(line[k - 3:k + 4]) > least:
+            stops.append(int(r.choice([3, 4, 5, 7, 8, 10])))
+            late, soon = stops[-1], int(r.uniform(*often) * S)
+            out.append(np.full(late, -99.0))
+        else:
+            out.append(line[k:k + 1])
+            k, soon = k + 1, soon - 1
+    return floor(np.concatenate(out), -90), len(stops), max(stops, default=0)
+
+
 def check_whole():
     kinds = {'as it is': {}, 'very quiet': {'loud': -45.0, 'hiss': -99.0}, 'with a hiss under it': {'hiss': -45.0}, 'levelled out': {'slope': 0.5}, 'less like it': {'more': 1.5},
              # (with what else is off here as much as in real ones: of 1,680 the furthest over a second were 3.1 dB louder, 3.3 softer)
@@ -66,6 +88,56 @@ def check_whole():
     line = said('zelda-4')
     place = vc.compare('zelda-4', levels(line))[1]
     check('where in the sound the memory is', abs(place[0] - 0.5) < 0.25 and abs(place[1] - (len(line) / S - 0.5)) < 0.25, (place, len(line) / S))
+    # A phone's recording that stutters: every word is there, and a hole of a quarter of a second in one is nothing to put right.
+    bad, stops, off = [], 0, []
+    for k, i in enumerate(vm.ids()[::6] + IDS):
+        line, n, most = stuttered(said(i), k)
+        got, place = vc.compare(i, levels(line))
+        stops += n
+        if got:
+            bad.append((i, n, most, got))
+        if abs(place[0] - 0.5) > 0.2 or abs(place[1] - (len(line) / S - 0.5)) > 0.2:
+            off.append((i, place, len(line) / S))
+    check('one that stutters, as a phone\'s recording does: nothing to say', stops > 150 and bad == [], (stops, len(bad), bad[:4]))
+    check('... and where it begins and ends', off == [], off[:4])
+    # (a hole of 0.28 s, and all that comes after it late by as much: as far as the real one went, but for one memory of its 240)
+    bad = []
+    for i in IDS:
+        line = said(i)
+        if (k := loudest(line, 1.0)) is not None and (got := told(i, np.concatenate([line[:k], floor(QUIET[:14], -90), line[k:]]))):
+            bad.append((i, k / S, got))
+    check('one that stops for a quarter of a second and never catches up: nor there', bad == [], bad)
+
+
+def check_ends():
+    """Whether both ends of a memory that was found by its whole course are its own (voicecheck._whole)."""
+    def whole(line, i, at=25):
+        return vc._whole(vm.course(levels(line)), {'id': i, 'from': at / S, 'to': at / S + len(vm.steps(i)) / 10})
+    kinds = {'as it is': {}, 'levelled out': {'slope': 0.45}, 'less like it': {'more': 1.5}, 'with a hiss under it': {'hiss': -45.0}}
+    ids = vm.ids()[::6] + IDS
+    for name, how in kinds.items():
+        lost = [i for i in ids if not whole(said(i, **how), i)]
+        check(f'both ends of a whole one, {name}: its own', lost == [], lost)
+    # One that is 0.12 s late in its first and its last second and a half, as after a stutter there.
+    lost = []
+    for i in ids:
+        line = said(i)
+        a, b = 25 + 5, len(line) - 25 - 60
+        if not whole(np.concatenate([line[:a], floor(QUIET[:6], -90), line[a:a + 60], line[a + 66:b], floor(QUIET[:6], -90), line[b:-6]]), i):
+            lost.append(i)
+    check('... that stutters at both: so too', lost == [], lost)
+    first, last = [], []
+    for i, other in zip(ids, ids[7:] + ids[:7]):
+        line, voice = said(i), said(other)[25 + 150:-25]
+        if len(voice) < 100:
+            continue
+        if whole(np.concatenate([voice[:100], line[25 + 100:]]), i, 0):
+            first.append((i, other))
+        if whole(np.concatenate([line[:-25 - 100], voice]), i):
+            last.append((i, other))
+    # (now and then one happens to go up and down as the memory does: of 720 real ones each, none did)
+    check('another voice in its first two seconds: they are not', len(first) <= 1, first)
+    check('... in its last: nor they', len(last) <= 1, last)
 
 
 def check_faults():
@@ -87,6 +159,22 @@ def check_faults():
                                 ('more', np.concatenate([line[:k], np.maximum(line[k:k + 75], np.max(line) + 6), line[k + 75:]]), 1.5)):
             if not near(got := told(i, spoilt), [[kind, at, n]], 0.6):
                 bad[kind].append((i, at, n, got))
+    # Half a second of it missing, stopped or silent is told, though a stutter of half as much is not.
+    half = {'skip': [], 'gap': [], 'gone': []}
+    for i in IDS:
+        line = said(i)
+        if (k := loudest(line, 1.0)) is None:
+            continue
+        for kind, spoilt in ('skip', np.concatenate([line[:k], line[k + 25:]])), ('gap', np.concatenate([line[:k], floor(QUIET[:25], -75), line[k:]])), ('gone', np.concatenate([line[:k], floor(QUIET[:25], -75), line[k + 25:]])):
+            if not near(got := told(i, spoilt), [[kind, k / S, 0.5]], 0.3):
+                half[kind].append((i, k / S, got))
+    check('half a second left out, stopped or silent: told, and where', all(len(x) <= 1 for x in half.values()), half)
+    short = []
+    for i in IDS:
+        line = said(i)
+        if (k := loudest(line, 1.0)) is not None and not near(got := told(i, np.concatenate([line[:k], np.maximum(line[k:k + 40], np.max(line) + 9), line[k + 40:]])), [['more', k / S, 0.8]], 0.4):
+            short.append((i, k / S, got))
+    check('something much louder for less than a second: told, and where', short == [], short)
     names = {'start': 'its first seconds cut off', 'end': 'its last seconds cut off', 'skip': 'two seconds left out', 'gap': 'stopped for a second and a half', 'gone': 'silent for so long while it goes on',
              'more': 'something louder heard over it'}
     for kind, name in names.items():
@@ -153,12 +241,17 @@ def check_find():
     check('... where what there is of it begins and ends', off == [], off)
     like = {g['id']: g['like'] for g in got}
     check('... those that are whole are the most like their print', min(like['zelda-1'], like['kohga-30']) >= 0.9 and all(like[i] <= vm.ALIKE for i in ('zelda-4', 'zelda-17', 'zelda-103', 'rauru-1', 'rauru-20')), like)
+    # A recording that stutters from its first memory to its last.
+    ids = vm.ids()[::10]
+    line = np.concatenate([x for k, i in enumerate(ids) for x in (stuttered(said(i), 100 + k, (6, 12))[0], floor(QUIET, -90))])
+    got = vc.find([levels(line)])[0]
+    check('a recording that stutters: every memory of it is known for sure', [g['id'] for g in got] == ids and all(g['sure'] for g in got), [(g['id'], g['like'], g['sure']) for g in got if not g['sure']] or (len(got), len(ids)))
     twice = np.concatenate([whole['zelda-4'][:-3 * S], floor(QUIET, -75), whole['zelda-4']])
     got = vc.find([levels(twice)])[0]
     check('one that broke off and was begun again: both, the whole one before the other', [(g['id'], g['again']) for g in got] == [('zelda-4', True), ('zelda-4', False)], got)
     # Two seconds of its end are missing and someone else talks on at once: laid down whole, it seems to run on into that.
     off = []
-    for i in 'zelda-60', 'rauru-1', 'kohga-30':
+    for i in 'zelda-60', 'rauru-20', 'kohga-30':
         cut = whole[i][:-int(2.5 * S)]
         got = [(g['sure'], round(g['to'] - 7.5 - len(cut) / S, 1)) for g in vc.find([levels(np.concatenate([talk(6, 77), floor(QUIET, -75), cut, talk(12, 78)]))])[0] if g['id'] == i]
         if len(got) != 1 or not got[0][0] or abs(got[0][1]) > 0.5:
@@ -195,6 +288,6 @@ def check_words():
         check('... another game\'s too', len(noted) == 2, noted)
 
 
-for part in (check_whole, check_faults, check_other, check_find, check_words):
+for part in (check_whole, check_ends, check_faults, check_other, check_find, check_words):
     part()
 done()

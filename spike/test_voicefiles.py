@@ -1,10 +1,11 @@
 """Checks the bringing in of the player's own voice memory files (app/voicefiles.py): which memory a file's name means (by
 narrator and number, by title in every language of the game, in albums, folders and sets without names), two files for one
 memory, the words beside a sound and those of many in one text, zips and folders, the copies kept and what is removed,
-the memories cut out of a film or a long recording, the titles in a film's pictures, which words are taken and whether they are
-right (the memories' own are made up here), a memory's own place in a file that holds more than it, what the player puts right by hand
-later, several requests at once, and that nothing outside the app's own copies is ever touched. No sound is needed for any of it: the
-files are a few made-up bytes (what is heard in one: test_voicecheck.py).
+the memories cut out of a film or a long recording, the titles in a film's pictures, the pictures of what the memories are about and
+whether a film's page is a memory's own, which words are taken and whether they are right (the memories' own are made up here), a
+memory's own place in a file that holds more than it, what the player puts right by hand later, several requests at once, and that
+nothing outside the app's own copies is ever touched. No sound is needed for any of it: the files are a few made-up bytes (what is heard
+in one: test_voicecheck.py).
 
   test_voicefiles.py     runs every check; exit code 1 if one fails
 """
@@ -272,7 +273,7 @@ def check_keep():
         imp.look()
         got = imp.keep(take(imp, ('Zelda 1.mp3', 'zelda-1', {'long': 12.3456, 'shape': '0123', 'talk': [[0.111, 2.5]]}), ('Zelda 2.MP3', 'zelda-9', {'long': float('nan'), 'shape': '<b>', 'talk': 'x'})))
         s = kept()
-        check('kept: a copy named for its memory, with its words and the page\'s reading of it', got == {'ok': True, 'kept': 2, 'words': 1, 'exact': 0}
+        check('kept: a copy named for its memory, with its words and the page\'s reading of it', got == {'ok': True, 'kept': 2, 'words': 1, 'exact': 0, 'scenes': 0}
               and s['zelda-1'] == {'name': 'Zelda 1.mp3', 'long': 12.346, 'shape': '0123', 'talk': [[0.11, 2.5]], 'file': 'zelda-1.mp3', 'text': 'zelda-1.srt'}
               and body('zelda-1.mp3') == b'first', s.get('zelda-1'))
         check('... for the memory the player said, and no reading that is none', s['zelda-9'] == {'name': 'Zelda 2.MP3', 'file': 'zelda-9.mp3'} and body('zelda-9.mp3') == b'second', s.get('zelda-9'))
@@ -286,6 +287,9 @@ def check_keep():
         # The same memory again: its new sound takes the place of the old one, whose copy goes; the words went with the old.
         stranger = put(appstate.VOICE_DIR, 'my own note.txt', b'mine')
         half = put(appstate.VOICE_DIR, 'zelda-44.mp3.part', b'left by a crash')
+        # (its ending is made of the letters a picture's sum is made of)
+        for n in ('zelda-44.aac.part', 'zelda-44.2.aac.part', 'rauru-3.0a1b2c3d.jpg.part'):
+            put(appstate.VOICE_DIR, n, b'so was this')
         key = about['key']
         imp = vf.start()
         imp.add_paths([put(mine, 'again/Zelda 1.ogg', b'better')])
@@ -539,6 +543,123 @@ def check_parts():
         check('... a clock never says 60 seconds', '00:01:00.000 --> 01:01:01.500' in got[0], got)
 
 
+def check_scenes():
+    """The pictures of what the memories are about, which the page cuts out of a film."""
+    def jpeg(s):
+        return b'\xff\xd8\xff\xe0' + s
+
+    def there():
+        return sorted(n for n in os.listdir(appstate.VOICE_DIR) if n != 'incoming')
+
+    def bring(mine, *names, scenes=()):
+        """An import of these sounds, with these pictures ({memory: bytes})."""
+        imp = vf.start()
+        imp.add_paths([put(mine, f'{n}.mp3', n.encode()) for n in names])
+        imp.look()
+        for id_, b in dict(scenes).items():
+            imp.add_scene(id_, io.BytesIO(b).read, len(b))
+        return imp, [{'i': it['i'], 'id': it['id']} for it in imp.items]
+    one, two = jpeg(b'the gate'), jpeg(b'the gate, by night' * 9)
+    with fresh() as mine:
+        imp, rows = bring(mine, 'Zelda 1', 'Zelda 2')
+        big = vf.MOST_SCENE + 1
+        no = [says(lambda: imp.add_scene(i, io.BytesIO(b).read, n)) for i, b, n in
+              (('zelda-999', one, len(one)), ('../x', one, len(one)), ('zelda-1', b'', 0), ('zelda-1', jpeg(b' ' * big), big), ('zelda-1', b'\x89PNG....', 8), ('zelda-1', b'<svg onload="x()">', 18), ('zelda-1', one, len(one) + 1))]
+        check('a picture of no memory, none, one far too large, one that is no JPEG, or not whole: refused', None not in no and imp.scenes == {}, no)
+        for id_, b in {'zelda-1': one, 'zelda-3': two}.items():
+            imp.add_scene(id_, io.BytesIO(b).read, len(b))
+        got, s = imp.keep(rows), kept()
+        name = s['zelda-1'].get('scene')
+        check('kept beside its sound, those very bytes; one of a memory whose sound was not taken: not', got['scenes'] == 1 and body(name) == one and there() == sorted(['zelda-1.mp3', 'zelda-2.mp3', name]) and 'scene' not in s['zelda-2'], (got, s, there()))
+        marks = {m['id']: m.get('scene') for m in vm.MEMORIES.public()['memories']}
+        check('... and the pages are told of it by its name', marks['zelda-1'] == name and [i for i, n in marks.items() if n] == ['zelda-1'], name)
+        check('... the file itself, for the server', vf.scene('zelda-1') == os.path.join(appstate.VOICE_DIR, name) and [vf.scene(i) for i in ('zelda-2', 'zelda-3', 'nonsense')] == [None] * 3)
+        check('... and the report counts them', ', 1 with a picture;' in vm.MEMORIES.report()[0], vm.MEMORIES.report())
+
+        imp, rows = bring(mine, 'Zelda 1')
+        got = imp.keep(rows)
+        check('its sound again, without a picture: the one there was stays', got['scenes'] == 0 and kept()['zelda-1']['scene'] == name and body(name) == one, got)
+        vf.mend('zelda-1', {'from': 0.5, 'to': 2.0, 'long': 1.5, 'text': 'x'})
+        check('... and put right by hand', kept()['zelda-1']['scene'] == name and body(name) == one)
+        imp, rows = bring(mine, 'Zelda 1', scenes={'zelda-1': one})
+        imp.keep(rows)
+        check('the same picture again: the same file', kept()['zelda-1']['scene'] == name and [n for n in there() if n.endswith('.jpg')] == [name], there())
+        # A window keeps a picture it has loaded for good: another picture is another name.
+        imp, rows = bring(mine, 'Zelda 1', scenes={'zelda-1': two})
+        imp.keep(rows)
+        new = kept()['zelda-1']['scene']
+        check('another picture: under another name, and the old one goes', new != name and body(new) == two and [n for n in there() if n.endswith('.jpg')] == [new], (name, there()))
+
+        # Something else holds the picture's file for a moment (a virus scanner): the sounds are added, and the picture there was stays.
+        def held(src, id_):
+            if id_ != 'zelda-3':
+                raise PermissionError(13, 'Access is denied', src)
+            return written(src, id_)
+        written = vf._scene
+        imp, rows = bring(mine, 'Zelda 1', 'Zelda 2', 'Zelda 3', scenes={'zelda-1': one, 'zelda-2': one, 'zelda-3': one})
+        with patched(vf, _scene=held), contextlib.redirect_stdout(io.StringIO()) as log:
+            got = imp.keep(rows)
+        s = kept()
+        check('a picture that cannot be written: its sound is added all the same, and what picture it had stays', got['ok'] and got['kept'] == 3 and got['scenes'] == 1 and s['zelda-1']['scene'] == new and body(new) == two
+              and 'scene' not in s['zelda-2'] and body(s['zelda-3']['scene']) == one, (got, s))
+        check('... which the log has, without its name', log.getvalue().splitlines() == ['voice memories: a picture was not kept (PermissionError 13)'] * 2, log.getvalue())
+        vf.remove(['zelda-3'])
+
+        def full(*a, **kw):
+            raise ValueError('the disk is full')
+        imp, rows = bring(mine, 'Zelda 1', 'Zelda 2', scenes={'zelda-1': one, 'zelda-2': one})
+        with patched(vm.Memories, keep=full):
+            no = says(lambda: imp.keep(rows))
+        check('one that fails on its way: the picture there was, and none of the new', 'full' in (no or '') and kept()['zelda-1']['scene'] == vm.MEMORIES.data['sounds']['zelda-1']['scene'] == new
+              and [n for n in there() if n.endswith('.jpg')] == [new], (no, there()))
+        vm.MEMORIES.data['sounds']['zelda-2']['scene'] = '../voice.json'
+        check('a name that is not one of ours, in a voice.json changed by hand: no file', vf.scene('zelda-2') is None)
+        vm.MEMORIES.data['sounds']['zelda-2']['scene'] = 'zelda-1.mp3'
+        check('... nor a sound', vf.scene('zelda-2') is None)
+        del vm.MEMORIES.data['sounds']['zelda-2']['scene']
+        vf.remove(['zelda-1'])
+        check('its sound removed: the picture too', there() == [kept()['zelda-2']['file']] and vf.scene('zelda-1') is None, there())
+
+
+def check_seen_line():
+    said = vf.seen_line({'memories': 240, 'films': 1, 'looks': 252, 'pages': 238, 'laid': 238, 'cut': 236, 'sent': 235, 'error': 'TypeError', 'why': "Cannot read properties of undefined (reading 'x')"})
+    check('the log\'s line for the pictures', said == 'voice memories: pictures for 240 memories out of 1 films: 252 looks, a page for 238, 238 of them as the official app has it, 236 cut out, 235 taken; '
+          "the first error: TypeError (Cannot read properties of undefined (reading 'x'))", said)
+    odd = [vf.seen_line(x) for x in ({}, {'memories': 'C:/x', 'looks': True, 'error': ''}, {'error': 'Error', 'why': 'C:/Users/me/My film.mp4'}, {'error': 'My film.mp4', 'why': 'x'}, {'error': 'Error\nvoice', 'why': 5}, {'error': 'Error', 'why': 'x' * 101})]
+    none = 'voice memories: pictures for 0 memories out of 0 films: 0 looks, a page for 0, 0 of them as the official app has it, 0 cut out, 0 taken'
+    check('... only numbers and plain words are taken from what it is told', odd == [none, none, none + '; the first error: Error', none, none, none + '; the first error: Error'], odd)
+
+
+def check_page():
+    """Whether the page that stands in a film's picture is this memory's own."""
+    L, at = voiceread.Line, {'left': 30.0, 'pitch': 36.0, 'first': 300.0, 'cross': [30.0, 14.0, 0.9], 'over': []}
+    title = {}
+
+    def shown(text, over=''):
+        """voiceread.page's answer for a page with this text and this title over it."""
+        def rows(s, y):
+            return [L(x, 30, y + 36 * k, 300, y + 20 + 36 * k) for k, x in enumerate(s.split('\n') if s else [])]
+        return at, rows(text, 300), rows(over, 200)
+    with fresh(), ours():
+        mem = vm.MEMORIES.load()
+        title.update({i: ts[0] for i, ts in mem.titles.items()})
+
+        def page(what, id_='zelda-1', tags=('en-US',), hand=None):
+            imp = vf.start()
+            if hand is not None:
+                imp.correct(id_, hand)
+            with patched(voiceread, languages=lambda: list(tags), page=lambda gray, tag: what):
+                return imp.page(id_, np.zeros((9, 9), np.uint8))['page']
+        own, others = 'It was raining,\nand I was\nat home.', 'The sun was out...\nand so was I.'
+        words = RIGHT['zelda-1']
+        check('its own words: the page, and whether its title is seen', page(shown(own), hand=words) == {**at, 'titled': False} and page(shown(own, title['zelda-1']), hand=words) == {**at, 'titled': True})
+        check('... read with a letter wrong in every line, and one line not of it', page(shown('It was rainlng,\nand I wos\nat bome.\n00:12'), hand=words) is not None)
+        check('another\'s words; its own words under another\'s title: not its page', page(shown(others), hand=words) is None and page(shown(own, title['zelda-2']), hand=words) is None)
+        check('two pages at once, as where a film blends one into the next: most of it another\'s: not', page(shown('at home.\nThe sun was out...\nand so was I.'), hand=words) is None)
+        check('no words of it are known: by its title alone', page(shown(own, title['zelda-1'])) == {**at, 'titled': True} and page(shown(own)) is None)
+        check('no page in the picture, no such memory, or no text recognition in this Windows: none', page(None, hand=words) is page(shown(own), 'zelda-999') is page(shown(own, title['zelda-1']), tags=()) is None)
+
+
 def check_at_once():
     """The page sends several at once: each request is in a thread of its own."""
     def slow(name):
@@ -618,7 +739,7 @@ def check_checked():
         check('... of no memory: refused', says(lambda: imp.correct('zelda-999', 'x')) is not None)
         res = imp.keep([{'i': it['i'], 'id': it['id']} for it in imp.items])
         s = kept()
-        check('kept so: the right ones, how many they are, and what is known of each', res == {'ok': True, 'kept': 5, 'words': 4, 'exact': 3} and [s[f'zelda-{k}'].get('exact') for k in range(1, 6)] == [True, True, True, None, None]
+        check('kept so: the right ones, how many they are, and what is known of each', res == {'ok': True, 'kept': 5, 'words': 4, 'exact': 3, 'scenes': 0} and [s[f'zelda-{k}'].get('exact') for k in range(1, 6)] == [True, True, True, None, None]
               and vf.said('zelda-2') == {'timed': False, 'text': RIGHT['zelda-2']} and vf.said('zelda-1')['timed'] and 'text' not in s['zelda-5'], (res, s))
         check('... and the pages are told', [vf.about(f'zelda-{k}')['exact'] for k in (1, 4, 5)] == [True, None, None]
               and [m.get('exact') for m in vm.MEMORIES.public()['memories'] if m['id'] in ('zelda-1', 'zelda-4')] == [1, None])
@@ -1087,6 +1208,6 @@ def check_upload():
     check('... none', gamesetup.picked('') == [])
 
 
-for part in (check_names, check_look, check_words, check_zip, check_keep, check_undone, check_parts, check_at_once, check_checked, check_beside, check_best, check_listen, check_place, check_mend, check_heard, check_pictures, check_upload):
+for part in (check_names, check_look, check_words, check_zip, check_keep, check_undone, check_parts, check_scenes, check_seen_line, check_page, check_at_once, check_checked, check_beside, check_best, check_listen, check_place, check_mend, check_heard, check_pictures, check_upload):
     part()
 done()

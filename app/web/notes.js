@@ -3,7 +3,8 @@
 // ---- compact window
 
 // ?compact=1: the map alone, following Link closer in, with the nearest things to find over it; "Keep on top" keeps
-// the window above the game (totknotes.py sets it topmost; a borderless or windowed game, not exclusive fullscreen).
+// the window above the game (totknotes.py sets it topmost; a borderless or windowed game, not exclusive fullscreen). It is
+// on from the start (the player, 2026-12-25); once turned off here, the window opens without it but for the hotkey, which always has it on top.
 const COMPACT = new URLSearchParams(location.search).has('compact');
 
 if (COMPACT) {
@@ -13,20 +14,41 @@ if (COMPACT) {
   $('compactbar').hidden = false;
   setFollow(true);
   state.scale = 0.9;
-  let pinned = false;
+  const ON_TOP = 'totknotes.compacttop';                 // '0': turned off here (totknotes.py open_compact reads it too)
+  let pinned = false, pressed = false;
   // The Compact window's hotkey shows the window on top (totknotes.py hotkey_pressed): the button says so.
   window.compactOnTop = (on) => {
     pinned = !!on;
     $('pin').classList.toggle('on', pinned);
     $('pin').textContent = pinned ? 'On top' : 'Keep on top';
   };
+  const keepOnTop = (on) => postJSON(`/api/window/topmost?on=${on ? 1 : 0}`).catch(() => ({ ok: false }));
+  const isOnTop = () => postJSON('/api/window/topmost').catch(() => ({ ok: false }));
   $('pin').onclick = async () => {
-    pinned = !pinned;
-    const res = await postJSON(`/api/window/topmost?on=${pinned ? 1 : 0}`).catch(() => ({ ok: false }));
-    if (!res.ok) pinned = false;
-    $('pin').classList.toggle('on', pinned);
-    $('pin').textContent = res.ok ? (pinned ? 'On top' : 'Keep on top') : 'Not available here';
+    const on = !pinned;
+    pressed = true;
+    window.compactOnTop(on);
+    if (!(await keepOnTop(on)).ok) {
+      window.compactOnTop(false);
+      $('pin').textContent = 'Not available here';
+      return;
+    }
+    try { localStorage.setItem(ON_TOP, on ? '1' : '0'); } catch (e) { /* not kept */ }
   };
+  // The app's own window opens on top already; asked for here as well, since the answer says whether this window can be (a
+  // browser's own is found by this page's title, which it takes a moment after the page does: hence the later tries). Turned off,
+  // it can be on top all the same, where the hotkey showed it and the page was loaded again since: then the button says what is.
+  // In a tab of an ordinary browser window nothing is done unasked, as that would put all its other tabs over the game too: only in the
+  // app's own window (WebView2) or the popup below.
+  const mine = !!(window.chrome && window.chrome.webview) || window.name === 'totknotes-compact';
+  (async () => {
+    const want = loadFlag(ON_TOP, true);
+    for (const wait of !mine ? [] : want ? [0, 1000, 3000] : [0]) {
+      await new Promise((ok) => setTimeout(ok, wait));
+      if (pressed || pinned) return;
+      if ((await (want ? keepOnTop(true) : isOnTop())).ok && !pressed) window.compactOnTop(true);
+    }
+  })();
   // (The Compass mode that was here, an arrow and a distance only, was taken out 2026-11-09: the player did not find
   // it useful.) Rows skipped with a right click come back with this button, as with the link in the main window.
   $('compactskip').onclick = () => { nearSkipped.clear(); saveNearSkipped(); };
@@ -241,4 +263,5 @@ function updateQuestMarkers() {
     for (const p of places) add.push({ type: 'entrypin', name: e.name, layer: p[3], pos: [p[0], p[1], p[2]], actor });
   }
   state.markers = keep.concat(add);
+  nameAreas();                                  // (the area each of them is in: search.js)
 }

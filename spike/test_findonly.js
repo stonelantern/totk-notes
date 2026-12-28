@@ -40,7 +40,8 @@ check('a pinned pot shows, Show undiscovered off', !!M.markerShown(1) && M.marke
 const el = { search: { value: '' }, searchres: { hidden: true, innerHTML: '', querySelectorAll: () => [] } };
 const S = loadParts(['markers.js', 'search.js'],
                     ['HIDE_DONE_KINDS', 'discovered', 'togglesShow', 'LOOT_UNKNOWN', 'lootNow', 'lootOf', 'lootItems', 'lootShown', 'lootIconUrl',
-                     'SEARCH_ROWS', 'searchText', 'regionLabels', 'regionOf', 'searchable', 'searchWords', 'search', 'runSearch'],
+                     'SEARCH_ROWS', 'searchText', 'regionLabels', 'AREA_ENDS', 'regionOf', 'LARGE_REGION', 'regionWords', 'nearestRegion',
+                     'searchable', 'searchWords', 'search', 'runSearch'],
                     { state, escapeHtml: (s) => String(s), $: (id) => el[id], placeName: (m) => m.name,
                       // (the Bargainer statue as the place icon kind it is shown under)
                       PARTS: {}, placeIcon: (m) => (m.name === 'Bargainer Statue' ? { group: 'bargainer' } : null),

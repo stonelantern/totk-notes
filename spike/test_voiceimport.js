@@ -3,7 +3,8 @@
 // and films, and a made-up server: where someone speaks in a sound and how loud it is along the way; a long recording cut into its
 // memories at the pauses between them, by how long these are or by the silence in them, one that is there twice taken once, or not cut
 // where they do not stand out; which memory a file is, by its sound, by the titles in a film's pictures or by its name; the words read
-// off the pictures, no more of these than it takes, and put right by hand; what is wrong in a sound; the list the player agrees to, what is sent to be kept, a
+// off the pictures, no more of these than it takes, and put right by hand; what is wrong in a sound; the pictures of what the memories are about,
+// looked for only when the list is agreed to (how one is cut out: test_voicepic.js); the list the player agrees to, what is sent to be kept, a
 // connection that comes to nothing, an import given up at any moment, and that no title of a memory not found yet is given away.
 //
 //   node spike/test_voiceimport.js        (spike/run_tests.py runs it with the others)
@@ -143,12 +144,16 @@ const ROWS = (items) => items.map((it, i) => ({ i, size: 1000, id: null, sure: f
 // The import's page on a made-up server. items: the files as the server lists them; files: {name: {levels, found, shows, film: the kind of its
 // pictures, blind: that kind cannot be seen here, broken, damaged: (moment) => whether that picture is, late: (moment) => how much longer (ms) a part
 // from there takes to cut, packet: a part begins and ends at whole ones of these seconds, lost: so many times a connection for it comes to
-// nothing, for its length as for its bytes, keys: how far apart its key frames are, 5 s}}, a sound of 5 s where not said. server: answers
-// of the test's own. slow: how long each answer takes (ms). r.asked: [what, what with, the bytes] of each request; r.open: the films open now, and in all.
+// nothing, for its length as for its bytes, keys: how far apart its key frames are, 5 s, page: (memory, moment) => what the server says of the
+// official app's page in that picture, null for none}}, a sound of 5 s where not said. server: answers of the test's own. slow: how long
+// each answer takes (ms). r.asked: [what, what with, the bytes] of each request; r.open: the films open now, and in all; r.cuts: the
+// pictures of what the memories are about that were cut out, [the page, its layout].
 const PLAIN = { levels: flat([[0.5, 0], [4, 0.2], [0.5, 0]]) };
+// The official app's page, as the server says where it stands (voicefiles.Import.page).
+const PAGE = { left: 30, pitch: 36, first: 331, cross: [30, 14, 0.88], over: [], titled: true };
 function world({ memories = MEM, items = [], files = {}, look = {}, server = {}, sounds = {}, one = null, slow = 0, state = {}, ...more } = {}) {
   const pc = desk({ memories, sounds, feed: 0 }), rows = ROWS(items), looked = { ok: true, n: 3, items: rows, order: null, words: [], other: 0, texts_left: 0, reads: true, ...look };
-  const asked = [], drawn = [], open = { now: 0, all: 0 }, had = new Map(), blobs = [], film = (i) => files[rows[i].name] || PLAIN, lost = {};
+  const asked = [], drawn = [], open = { now: 0, all: 0 }, had = new Map(), blobs = [], cuts = [], film = (i) => files[rows[i].name] || PLAIN, lost = {};
   const gone = (what, i) => { lost[what + i] = (lost[what + i] || 0) + 1; return lost[what + i] <= (film(i).lost || 0); };
   let w = null, html = '', looks = [];
   const wait = (x) => (slow ? new Promise((ok) => { w('setTimeout')(() => ok(x), slow); }) : Promise.resolve(x));
@@ -170,8 +175,10 @@ function world({ memories = MEM, items = [], files = {}, look = {}, server = {},
     check: ({ rows: list }) => ({ ok: true, words: Object.fromEntries(list.map(({ id }) => [id, { text: `words of ${id}`, exact: true }])) }),
     correct: ({ text }) => ({ ok: true, text: text.trim(), exact: text.trim() === 'right' }),
     // (what is wrong with a sound: as the file has it, by the memory)
+    page: ({ id }, b) => { const f = film(b[0]), [s, t] = shown(b); return { ok: true, page: f.page ? f.page(id, t) : s && s.id === id && f.film ? { ...PAGE } : null }; },
+    scene: () => ({ ok: true }), seen: () => ({ ok: true }),
     listen: ({ rows: list }) => ({ ok: true, wrong: list.map(({ i, id }) => ((film(i).wrong || {})[id] || [])), places: list.map(({ i, id, from, to }) => ((film(i).places || {})[id] || [0, to - from])) }),
-    keep: ({ take }) => ({ ok: true, kept: take.length, words: 0, exact: 0 }), ...server };
+    keep: ({ take }) => ({ ok: true, kept: take.length, words: 0, exact: 0, scenes: new Set(asked.filter(([k]) => k === 'scene').map(([, p]) => p.id)).size }), ...server };
   const doc = { addEventListener() {}, visibilityState: 'visible', activeElement: null, querySelector: () => null,
     createElement: () => { const c = { getContext: () => ({ drawImage: (pic, ...at) => Object.assign(c, { of: pic, at }) }) }; return c; },
     // (the memories whose words are to be looked at, as the page drawn last has them)
@@ -210,13 +217,15 @@ function world({ memories = MEM, items = [], files = {}, look = {}, server = {},
                moments: async (a, b, most = 8) => { const K = f.keys || 5; let t = []; for (let k = Math.ceil(a / K) * K; k < b; k += K) t.push(k); if (t.length < 2) t = [0.1, 0.3, 0.5, 0.7].map((x) => a + (b - a) * x); return whole([...(t.length > most ? [...Array(most).keys()].map((k) => t[Math.round(k * (t.length - 1) / (most - 1))]) : t), b - 0.35]); },
                picture: async (t) => { await wait(); if (f.damaged && f.damaged(t)) throw new Error('damaged'); return whole(canvas(i, t)); },
                close() { if (!shut) { shut = true; open.now--; } } };
-    } };
-  w('voiceLasts = made.lasts; voiceDecode = made.decode; voiceMediaOpen = made.open');
+    },
+    ground: () => ({ ground: [90, 70, 50], edge: [10, 336] }),
+    scene: (pic, p, l) => { cuts.push([p, l]); return p.none ? null : { toBlob: (ok, type, how) => w('setTimeout')(() => ok({ of: [pic.i, pic.t], type, how }), 1) }; } };
+  w('voiceLasts = made.lasts; voiceDecode = made.decode; voiceMediaOpen = made.open; voiceGround = made.ground; voiceScene = made.scene');
   w('book').view = 'voice';
   w.$('book').hidden = false;
   Object.assign(w('vimp'), { open: true, one });
   const body = w.$('bookbody'), settle = (ms = 50) => pc.run(ms);
-  return { pc, w, asked, drawn, open, blobs, looked, body, html: () => body.innerHTML, looks: () => doc.querySelectorAll('[data-vilook]'), doc,
+  return { pc, w, asked, drawn, open, blobs, cuts, looked, body, html: () => body.innerHTML, looks: () => doc.querySelectorAll('[data-vilook]'), doc,
            of: (...what) => asked.filter(([k]) => what.includes(k)), take: () => w('voiceImportTake()'), words: () => Object.fromEntries(w('vimp').words),
            click: async (data, up) => { body.fire('click', pc.on_(data, {}, up)); await settle(); },
            change: async (data, more_, up) => { body.fire('change', pc.on_(data, more_, up)); await settle(); },
@@ -607,6 +616,96 @@ async function film() {
   check('a film without sound: said as it is', r.html().includes('There is no sound in it.') && !r.take().length && r.open.now === 0, r.html().slice(0, 500));
 }
 
+// ---- the pictures of what the memories are about: cut out of the films once the list is agreed to
+
+async function scenes() {
+  const three = [{ id: 'zelda-1', secs: 20 }, { id: 'rauru-1', secs: 10 }, { id: 'kohga-1', secs: 30 }], items = [{ name: 'My video.mp4', film: true }];
+  // (ten memories: where a film has so many, one look at each is enough)
+  const ten = three.concat(['zelda-2', 'zelda-3', 'zelda-4', 'zelda-5', 'zelda-6', 'rauru-2', 'kohga-2'].map((id) => ({ id, secs: 6 }))), memories = MEM.concat(M('Kohga', 2));
+  const run = async (more = {}, o = {}, list = ten) => { const r = await review({ items, memories, files: { 'My video.mp4': { ...told(list), film: 'avc', ...more } }, ...o }), before = r.of('page', 'scene', 'seen').length; await r.click({ vi: 'keep' }); await r.pc.run(3000); return Object.assign(r, { before }); };
+  // (what was asked of the first three, told from 2, 25 and 38 s on, and taken from a quarter second before that)
+  const at = (r, what) => r.of(what).filter(([, p]) => three.some((x) => x.id === p.id)).map(([, p, b]) => [p.id, what === 'page' ? ((b[1] << 24) + (b[2] << 16) + (b[3] << 8) + b[4]) / 100 : b.of && b.of[1]].join(' '));
+  const seen = (r) => r.of('seen').map(([, x]) => x);
+  let r = await run();
+  check('a film\'s pictures: one of each memory, 1.3 s into it, and only once the list is agreed to', r.before === 0 && r.of('page').length === 10 && same(at(r, 'page').sort(), ['kohga-1 39.05', 'rauru-1 26.05', 'zelda-1 3.05']) && r.of('page').every(([, p]) => p.n === '3' && p.w === '5' && p.h === '1' && p.lang === 'en'), [r.before, r.of('page')]);
+  check('... each cut out of the picture its page was seen in, a JPEG, sent before what is agreed to is kept', r.of('scene').length === 10 && same(at(r, 'scene').sort(), ['kohga-1 39.05', 'rauru-1 26.05', 'zelda-1 3.05']) && r.of('scene').every(([, p, b]) => p.n === '3' && b.type === 'image/jpeg' && b.how > 0.8)
+    && r.asked.findLastIndex(([k]) => k === 'scene') < r.asked.findIndex(([k]) => k === 'keep') && r.asked.findLastIndex(([k]) => k === 'part') < r.asked.findIndex(([k]) => k === 'page'), r.asked.map(([k]) => k).join(' '));
+  check('... and said, with everything shut again', r.html().includes('10 sounds added, 10 pictures.') && r.open.now === 0 && !r.w('vimp').open, [r.html().slice(0, 300), r.open]);
+  check('... by the layout its film\'s pages have in common', r.cuts.length === 10 && r.cuts.every(([p, l]) => l.first === 331 && l.pitch === 36 && same(l.edge, [10, 336]) && same(p.edge, [10, 336])), r.cuts[0]);
+  check('... and the log is told what came of it', same(seen(r), [{ memories: 10, films: 1, looks: 10, pages: 10, laid: 10, cut: 10, sent: 10, error: '', why: '' }]), seen(r));
+
+  // Rauru's page is only there from two seconds on; Kohga's never.
+  r = await run({ page: (id, t) => (id === 'kohga-1' || (id === 'rauru-1' && t < 27) ? null : { ...PAGE }) });
+  // (55: where its words were read)
+  check('one whose page is not there yet: looked for a little later; one that never shows it: added without', same(at(r, 'page').filter((x) => x.startsWith('rauru')), ['rauru-1 26.05', 'rauru-1 27.15']) && same(at(r, 'page').filter((x) => x.startsWith('kohga')), ['kohga-1 39.05', 'kohga-1 40.15', 'kohga-1 38.25', 'kohga-1 42.25', 'kohga-1 55'])
+    && same(at(r, 'scene').sort(), ['rauru-1 27.15', 'zelda-1 3.05']) && said(r.of('keep')[0][1].take).startsWith('0:zelda-1 0:rauru-1 0:kohga-1 0:zelda-2') && r.html().includes('10 sounds added, 9 pictures.') && seen(r)[0].pages === 9 && seen(r)[0].looks === 15, [at(r, 'page'), at(r, 'scene'), r.html().slice(0, 300), seen(r)]);
+  r = await run({ page: () => null });
+  check('a film of another kind: no picture, and nothing is said of any', r.of('page').length === 50 && !r.of('scene').length && r.of('keep').length === 1 && r.html().includes('10 sounds added.') && seen(r)[0].pages === 0, [r.of('page').length, r.html().slice(0, 300)]);
+  const twenty = Array.from({ length: 20 }, (_, k) => M('Zelda', k + 1)), long = twenty.map((v) => ({ id: v.id, secs: 6 })), who = (x) => new Set(x.of('page').map(([, p]) => p.id));
+  r = await run({ page: () => null }, { memories: twenty }, long);
+  check('... a longer one: left after a dozen of its memories (four are under way at once), and all are added', who(r).size >= 12 && who(r).size <= 15 && r.html().includes('20 sounds added.'), [...who(r)]);
+  r = await run({ page: (id) => (['zelda-1', 'zelda-20'].includes(id) ? { ...PAGE } : null) }, { memories: twenty }, long);
+  check('... not one in which a page was seen, however many show none', who(r).size === 20 && r.of('scene').length === 2, [who(r).size, r.of('scene').length]);
+  // (a part of two seconds, as where a recording breaks off: not looked for in what comes after it)
+  r = await run({ ...told([{ id: 'zelda-1', secs: 2 }, ...three.slice(1)]), page: () => null });
+  const when = at(r, 'page').filter((x) => x.startsWith('zelda')).map((x) => +x.split(' ')[1]);
+  check('... nowhere past a memory\'s own end', when.length >= 2 && when.every((t) => t < 4.6) && r.of('page').length > 8, at(r, 'page'));
+  r = await run({ page: (id) => ({ ...PAGE, none: id === 'zelda-1' }) });
+  check('... one scrolled too far over it: without', same(at(r, 'scene').sort(), ['kohga-1 39.05', 'rauru-1 26.05']) && r.of('keep').length === 1 && seen(r)[0].laid === 10 && seen(r)[0].cut === 9, [at(r, 'scene'), seen(r)]);
+
+  // What goes wrong with one is that one's.
+  r = await run({ damaged: (t) => t > 25 && t < 26.5 });
+  check('a picture that is damaged there: another moment of it; the others as ever', same(at(r, 'scene').sort(), ['kohga-1 39.05', 'rauru-1 27.15', 'zelda-1 3.05']) && r.of('keep').length === 1 && seen(r)[0].error === 'Error' && seen(r)[0].why === 'damaged', [at(r, 'scene'), seen(r)]);
+  r = await run({}, { server: { page: ({ id }) => (id === 'rauru-1' ? { ok: false, error: 'why' } : { ok: true, page: { ...PAGE } }), scene: ({ id }) => ({ ok: id !== 'kohga-1', error: 'the disk is full' }) } });
+  check('... an answer that says no: so too', at(r, 'scene').length === 2 && r.of('keep').length === 1 && r.html().includes('10 sounds added') && seen(r)[0].cut === 9 && seen(r)[0].sent === 8, [at(r, 'scene'), r.html().slice(0, 300), seen(r)]);
+  // (four of the ten are under way, and each asks four times)
+  let asks = 0;
+  r = await review({ items, memories, files: { 'My video.mp4': { ...told(ten), film: 'avc' } }, server: { page: () => { asks++; throw new (r.w('TypeError'))('Failed to fetch'); } } });
+  r.body.fire('click', r.pc.on_({ vi: 'keep' }));
+  await r.pc.run(9000);
+  check('... the server gone for that: none is looked for any more, and the sounds are kept all the same', asks === 16 && !r.of('scene').length && r.of('keep').length === 1 && r.open.now === 0 && seen(r)[0].error === 'TypeError', [asks, r.of('keep').length, r.open, seen(r)]);
+
+  // Given up while they are looked for: nothing is kept.
+  r = await review({ items, files: { 'My video.mp4': { ...told(three), film: 'avc' } }, slow: 200, ms: 6000 });
+  const going = r.click({ vi: 'keep' });
+  for (let k = 0; k < 60 && !r.of('page').length; k++) await r.pc.run(50);
+  await r.click({ vi: 'back' });
+  await r.pc.run(3000);
+  await going;
+  check('given up meanwhile: nothing is kept, and the film is shut', r.of('page').length > 0 && !r.of('scene', 'keep', 'seen').length && r.of('cancel').length > 0 && r.open.now === 0, [r.asked.map(([k]) => k).slice(-8), r.open]);
+
+  // No film, or none whose pictures can be read: none is asked for.
+  r = await review({ items: [named('zelda-1')] });
+  await r.click({ vi: 'keep' });
+  const none = [r.of('page', 'seen').length];
+  r = await run({}, { look: { reads: false } });
+  none.push(r.of('page', 'seen').length);
+  r = await run({ blind: true });
+  none.push(r.of('page', 'seen').length);
+  check('sounds without pictures, a kind that cannot be seen here, or no text recognition in this Windows: none is looked for', same(none, [0, 0, 0]) && r.of('keep').length === 1, none);
+
+  // A film of a few memories: where all of them are scrolled a little by then, only an earlier look says how far. The pictures are not taken from there:
+  // a film may still blend in from the memory before.
+  const began = { 'zelda-1': 1.75, 'rauru-1': 24.75, 'kohga-1': 37.75 }, up = (id, t) => (t - began[id] < 1 ? (id === 'kohga-1' ? 0.3 : 0) : 0.5);
+  r = await run({ page: (id, t) => ({ ...PAGE, first: 331 - 36 * up(id, t) }) }, {}, three);
+  check('a film of three: each looked at at all four moments, and what is not scrolled yet at the earliest of them says how far the others are', r.of('page').length >= 12 && r.cuts.length === 3 && r.cuts.every(([p, l]) => l.first === 331 && p.first === 313), [at(r, 'page'), r.cuts]);
+  check('... each picture from after its first second', same(at(r, 'scene').sort(), ['kohga-1 39.05', 'rauru-1 26.05', 'zelda-1 3.05']), at(r, 'scene'));
+  r = await run({ page: (id, t) => ({ ...PAGE, first: 331 - 36 * (id === 'zelda-1' && t < 4 ? 0.9 : 0) }) }, {}, three);
+  check('... and of those the least scrolled one', at(r, 'scene').includes('zelda-1 4.15') && at(r, 'scene').includes('rauru-1 26.05'), at(r, 'scene'));
+
+  // A film for each memory: one alone does not say either how far its page is scrolled.
+  const single = (id, up_) => ({ levels: flat([[3, 0], [12, 0.3], [2, 0]]), film: 'avc', found: [{ id, from: 3, to: 15, like: 0.95, sure: true, again: false }], shows: [{ id, lang: 'en', from: 0, to: 17, texts: [`words of ${id}`], right: true }], page: (i, t) => ({ ...PAGE, first: 331 - 36 * up_(t) }) });
+  r = await review({ items: [{ name: 'a.mp4', film: true }], files: { 'a.mp4': single('zelda-1', (t) => (t < 4 ? 0 : 1.5)) } });
+  await r.click({ vi: 'keep' });
+  await r.pc.run(3000);
+  check('a film of one memory: looked at at each of the four moments, and the earliest says how far it is scrolled in the others', r.of('page').length >= 4 && r.cuts.length === 1 && r.cuts[0][0].first === 277 && r.cuts[0][1].first === 331 && near(r.of('scene')[0][2].of[1], 4.05, 0.3) && r.html().includes('1 sound added, one picture.'), [at(r, 'page'), r.cuts, at(r, 'scene'), r.html().slice(0, 200)]);
+  // One known by its name alone, whose title cannot be read, all of the film its own, in which nobody speaks for nine seconds (its page comes with the voice).
+  r = await review({ items: [{ ...named('zelda-1'), name: 'Zelda 1.mp4', film: true }], files: { 'Zelda 1.mp4': { levels: flat([[9, 0], [12, 0.3], [2, 0]]), film: 'avc', found: [], shows: [{ id: 'zelda-1', lang: 'fr', from: 8.9, to: 22, texts: ['x'], title: false }], page: (i, t) => (t < 8.9 ? null : { ...PAGE }) } } });
+  await r.click({ vi: 'keep' });
+  await r.pc.run(3000);
+  check('... known by its name alone: from where someone first speaks in it', near(+at(r, 'page')[0].split(' ')[1], 10.3, 0.05) && r.of('scene').length === 1, [at(r, 'page'), at(r, 'scene')]);
+}
+
 // ---- the titles in the pictures: films in another language, and films of one memory
 
 async function titles() {
@@ -915,7 +1014,7 @@ async function keeping() {
       r = await review({ ...o, server: { [what]: () => { if (n++ < fails) throw new (r.w('TypeError'))('Failed to fetch'); return { ok: true, kept: 4, words: 0, exact: 0 }; } } });
       r.body.fire('click', r.pc.on_({ vi: 'keep' }));
       await r.pc.run(20000);
-      check(`a connection that comes to nothing (${what}, ${fails === 2 ? 'twice' : 'always'}): ${fails === 2 ? 'asked again, and kept' : 'said'}`, fails === 2 ? r.html().includes('4 sounds added.') : r.html().includes('Not added: the app could not reach its server') && r.w('vimp').step === 'review', r.html().slice(0, 300));
+      check(`a connection that comes to nothing (${what}, ${fails === 2 ? 'twice' : 'always'}): ${fails === 2 ? 'asked again, and kept' : 'said'}`, fails === 2 ? r.html().includes('4 sounds added') : r.html().includes('Not added: the app could not reach its server') && r.w('vimp').step === 'review', r.html().slice(0, 300));
     }
   }
   // Chosen in Windows' window: that is said while it is up; closed without a choice; and one that goes wrong on the way.
@@ -975,18 +1074,63 @@ async function wrongs() {
 
   // Where its start or its end is missing, what is heard there is its neighbour's: it begins and ends with what there is of it.
   const full = (await review(film_(list_, {}))).take(), pair = (x) => [x.from, x.to], off = (x, k) => pair(x).map((v, j) => +(v - pair(full[k])[j]).toFixed(3)), long = full[1].to - full[1].from;
-  const cut = async (wrong, place, more = {}, hand = false) => {
-    const f = film_(list_, { 'zelda-2': wrong }, more); f.files['a.mp4'].places = { 'zelda-2': place }; r = await review(f);
+  // (bits: [from, to, how loud] of what is heard at some moments of its part instead of its voice, from the part's beginning on)
+  const cut = async (wrong, place, bits = []) => {
+    const f = film_(list_, { 'zelda-2': wrong }), film = f.files['a.mp4']; film.places = { 'zelda-2': place };
+    for (const [a, b, loud] of bits) film.levels.fill(loud, Math.round((full[1].from + a) * 50), Math.round((full[1].from + b) * 50));
+    r = await review(f);
     return r.take()[1];
-  };
-  let one_ = await cut([['start', 3, 5], ['gap', 9, 1]], [3, long]);
+  }, HUSH = 0.0003, told_ = (x) => x.wrong.map(([kind, at, secs]) => [kind, +at.toFixed(1), secs]);
+  let one_ = await cut([['start', 3, 5], ['gap', 9, 1]], [3, long], [[1, 3, HUSH]]);
   check('one whose first seconds are missing: it begins a little before what there is of it, and what is wrong is told from there', same(off(one_, 1), [2.75, 0]) && near(one_.long, long - 2.75, 0.001) && same(one_.wrong.map(([k, a, n]) => [k, +a.toFixed(3), n]), [['start', 0.25, 5], ['gap', 6.25, 1]]), [off(one_, 1), one_]);
-  one_ = await cut([['end', 15, 5]], [0.2, 15]);
-  check('... whose last are: it ends a little after', same(off(one_, 1).map(Math.round), [0, Math.round(15.5 - long)]) && near(one_.to - one_.from, 15.5, 0.001) && same(one_.wrong, [['end', 15, 5]]), [off(one_, 1), one_]);
-  one_ = await cut([['start', 3, 2], ['end', 15, 2]], [3, 15]);
+  one_ = await cut([['start', 3, 5], ['gap', 9, 1]], [3, long]);
+  check('... another voice right up to it: with its own first moment', near(off(one_, 1)[0], 3, 0.021) && off(one_, 1)[1] === 0 && same(told_(one_), [['start', 0, 5], ['gap', 6, 1]]), [off(one_, 1), one_]);
+  one_ = await cut([['end', 15, 5]], [0.25, 15], [[15, 17, HUSH]]);
+  check('... whose last are: it ends a little after', off(one_, 1)[0] === 0 && near(one_.to - one_.from, 15.5, 0.001) && same(one_.wrong, [['end', 15, 5]]), [off(one_, 1), one_]);
+  one_ = await cut([['end', 15, 5]], [0.25, 15]);
+  check('... another voice right after it: with its own last moment', off(one_, 1)[0] === 0 && near(one_.to - one_.from, 15, 0.021), [off(one_, 1), one_]);
+  one_ = await cut([['start', 3, 2], ['end', 15, 2]], [3, 15], [[1, 3, HUSH], [15, 17, HUSH]]);
   check('... both', near(one_.to - one_.from, 12.75, 0.001) && same(one_.wrong.map((w) => +w[1].toFixed(3)), [0.25, 12.25]), one_);
-  one_ = await cut([['gap', 9, 1]], [3, 15]);
+  one_ = await cut([['gap', 9, 1]], [3, 15], [[0, 3, HUSH], [15, long, HUSH]]);
   check('... something else wrong in it: it stays as long as it was', same(off(one_, 1), [0, 0]) && same(one_.wrong, [['gap', 9, 1]]), [off(one_, 1), one_]);
+
+  // Nor does what else is heard right beside a memory go with it, whole or not: an effect between two narrators, a click as a phone begins to
+  // tell. The first word of this one is 0.25 s after its part begins, its last ends half a second before the part does.
+  one_ = await cut([], [0.25, long - 0.5], [[-0.25, 0.25, 0.1]]);
+  check('an effect right up to its first word stays out of it', near(off(one_, 1)[0], 0.25, 0.021) && off(one_, 1)[1] === 0 && same(one_.wrong, []), [off(one_, 1), one_]);
+  one_ = await cut([], [0.25, long - 0.5], [[0.1, 0.14, 0.02], [long - 0.3, long, 0.3]]);
+  check('... so do a click before it and the next one\'s first word after it', off(one_, 1)[0] >= 0.13 && off(one_, 1)[0] <= 0.25 && off(one_, 1)[1] <= -0.3 && off(one_, 1)[1] >= -0.5, [off(one_, 1), one_]);
+  one_ = await cut([], null, [[-0.25, 0.25, 0.1]]);
+  check('... where it is not known where the memory is: nothing is cut', same(off(one_, 1), [0, 0]), [off(one_, 1), one_]);
+  // The same moment by moment: a memory from 2 s to 5 s, its part from 1.75 to 5.5.
+  const alone = (bits, floor = HUSH) => {
+    const l = flat([[2, floor], [3, 0.3], [2, floor]]);
+    for (const [a, b, loud] of bits) l.fill(loud, Math.round(a * 50), Math.round(b * 50));
+    const { from, to } = r.w('voiceAlone')(l, 2, 5, 1.75, 5.5);
+    return [+from.toFixed(2), +to.toFixed(2)];
+  }, among = ([from, to], a, b) => from >= a[0] && from <= a[1] && to >= b[0] && to <= b[1], [BEGIN, ENDING] = [[1.75, 1.75], [5.5, 5.5]];
+  for (const [what, bits, a, b, floor] of [
+    ['only silence beside it: all of the part', [], BEGIN, ENDING],
+    ['a hiss, 30 dB under its voice: all of the part', [], BEGIN, ENDING, 0.0095],
+    ['a hiss that swells a little: all of the part', [[1.75, 1.85, 0.013], [5.2, 5.4, 0.013]], BEGIN, ENDING, 0.007],
+    // (a microphone before a loudspeaker: what is heard beside the memory is in its own pauses too)
+    ['a hiss only 20 dB under it, in its pauses too: all of the part', [[3, 3.3, 0.03], [4, 4.3, 0.03]], BEGIN, ENDING, 0.03],
+    ['... and the first word of another after it: to between the two', [[3, 3.3, 0.03], [4, 4.3, 0.03], [5.24, 7, 0.3]], BEGIN, [5, 5.24], 0.03],
+    ['something as loud as that right up to it, and silence in its pauses: its own first moment', [[1.44, 2, 0.03], [3, 3.3, HUSH], [4, 4.3, HUSH]], [2, 2], ENDING],
+    ['a rustle 45 dB under it, hardly to be heard: all of the part', [[1.86, 1.9, 0.0017], [5.1, 5.14, 0.0017]], BEGIN, ENDING],
+    ['a click before it: from between the two', [[1.86, 1.9, 0.02]], [1.9, 2], ENDING],
+    ['a click before it, and its first word a little before its place: from between the two', [[1.86, 1.9, 0.02], [1.96, 2, 0.1]], [1.9, 1.96], ENDING],
+    ['a click after it: to between the two', [[5.1, 5.14, 0.02]], BEGIN, [5, 5.1]],
+    ['the last word of another before it, a pause between: from the pause', [[1.5, 1.84, 0.3]], [1.84, 2], ENDING],
+    ['the first word of another after it: to the pause', [[5.24, 7, 0.3]], BEGIN, [5, 5.24]],
+    ['an effect right up to it: its own first moment', [[1.44, 2, 0.1]], [2, 2], ENDING],
+    ['... right after it: its own last', [[5, 5.56, 0.1]], BEGIN, [5, 5]],
+    // (a stutter has moved its first or its last word: 0.13 s at most in the recording that was measured)
+    ['its first word begins a little before its place: nothing is cut', [[1.86, 2, 0.2]], BEGIN, ENDING],
+    ['its last word ends a little after: nor there', [[5, 5.14, 0.2]], BEGIN, ENDING],
+    ['silence where its first moment should be: its place is not that exact, nothing is cut', [[1.44, 2, 0.1], [2, 2.14, HUSH]], BEGIN, ENDING],
+    ['... where its last should', [[4.86, 5, HUSH], [5, 5.56, 0.1]], BEGIN, ENDING],
+  ]) check(`beside a memory, ${what}`, among(alone(bits, floor), a, b), alone(bits, floor));
   one_ = await cut([['other', 0, 20]], null);
   check('... it is not there at all: so too, and it is said', same(off(one_, 1), [0, 0]) && r.html().includes('This is not the memory, or hardly anything of it.'), [off(one_, 1), r.html().slice(0, 900)]);
 
@@ -1156,6 +1300,6 @@ async function meanwhile() {
   reading();
   cutting();
   silences();
-  for (const part of [small, list, which, long, film, titles, words, hearing, dropping, keeping, wrongs, single, meanwhile]) await part();
+  for (const part of [small, list, which, long, film, scenes, titles, words, hearing, dropping, keeping, wrongs, single, meanwhile]) await part();
   done();
 })();
