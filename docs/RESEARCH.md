@@ -4693,6 +4693,21 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
 - **What leaves the speakers**, read off Windows' output meter with the app's volume at 3%: chimes 0.0038 (Low), 0.0034 (Mid) and
   0.0028 (High), a memory 0.026, the same with the window minimised.
 
+**Each memory's own distance, walked** (2026-12-28: the code of 1.5.0 beside game 1.4.3, which played by itself from a script on a copy of the
+saves, `spike/gamerun.py`). Eleven memories, found 20 times in six runs; every find, and each of 12,032 readings of the sensor, is what
+`voice_memories.json` gives when worked out apart from the app.
+- **On foot** a memory is found in the first reading inside its distance: at 6.93 to 7.00 of 7 (Zelda 150; Rauru 2 and 21 and Kohga 13 where the
+  guides stand, 12 to 14 from the thing's middle), 8.94 to 8.98 of 9 (Zelda 14), 14.99 of 15 (Kohga 47). The reading 0.04 s before was
+  still 0.12 to 0.37 outside.
+- **After a travel** (Zelda 68 and 142, Kohga 2 and 9) it is found in the reading in which the loading screen ends. Zelda 67 is found from the ground over its
+  shelter (14.2 of 15). Zelda 143, 21.6 over the place one lands at, and Kohga 47 from 17 off are not.
+- **The fountain from four sides** (Zelda 14). Its round wall stops Link's body 7.7 to 8.3 from the middle. From the north, the north-west and the
+  south-west it was found at 9.0, 0.7 to 1.3 before that: on touching it, as the player had seen in the official app. From the north-east,
+  where the Kyononis Shrine is, at 10.7, 2.4 before the wall: there the second spot counts, the lists' place, 3.8 from the middle. Both lists'
+  own coordinates lie within the 9 (8.2 and 4.7 from the middle); the spot is there only because one of them is less than a step (`STEP`) inside. So it
+  is for Rauru 2 and Zelda 31, 50, 83, 115 and 124 (what is to become of these: PLANNED.md "Voice memories").
+- **Not walked:** the hall's room (Zelda 69), up a stair and behind a door. The ground under it is 7.4 to 9.4 below the memory, so it is not found from there.
+
 ### The player's sound files
 
 - **Which memory a file is** (`voicefiles.Matcher`): by the narrator and number in its name or its folders', or by its title in

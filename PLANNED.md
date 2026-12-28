@@ -565,8 +565,13 @@ of the same day are fixed, each with a check that a planted fault makes fail.
   of the map; and the Compact window opens on top, unless its button was turned off (the hotkey shows it on top all the same). On the
   way a freeze of the whole app was found and mended that had been possible since 1.0.0, at a press of that button (docs/RESEARCH.md
   "The Compact window on top"). Checked on the real page and the real windows.
-- Not walked in the game yet: the distances of each memory (2026-12-28: the player was in the game; the app read their running game with
-  them, no more).
+- DONE 2026-12-28: the distances of each memory walked in the game, which played by itself (docs/RESEARCH.md "Each memory's own distance, walked"):
+  eleven memories, the fountain from four sides, every one found where the rules say. The hall's room (Zelda 69, up a stair and behind a door)
+  is left out for now, as the player wished.
+- Open, the player's to say (asked 2026-12-28): who comes to the fountain from the Kyononis Shrine finds it 2.4 units before its wall, as the spot where
+  the guides stand counts too, though both guides' own coordinates lie within its 9. With `STEP` at 0 in `spike/voice_merge.py` such a spot
+  stays only where it is needed: 24 in place of 31 (Rauru 2 and Zelda 14, 31, 50, 83, 115 and 124 lose theirs). Tried in a copy: nothing else
+  changes, `spike/test_voice.py` passes, and the walk replayed finds the fountain 0.5 before its wall on that side too.
 - Tried on 2026-12-28 with a second recording of all 240, a phone's: each known, and what was found on the way mended (docs/RESEARCH.md "A stutter is
   no fault", "The picture of what a memory is about"). Not tried, as there is none here: a recording in another language, a phone's in its own tall
   shape (films of that shape were made from the ones here, and read), a PC without text recognition for English.

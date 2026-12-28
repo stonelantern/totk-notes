@@ -23,6 +23,11 @@ The newest save is loaded by an A every 90 frames from 480 to 930: the world run
 loading screen is gone 6 s after that (a button before then does nothing). Into a shrine: a travel to it lands Link with his
 back to its gate, 2 m from it, so LSTICK 0 -32767 for 2200 walks him in, without a button (the player's tip). He can be moved
 17 s after a travel is asked for, and 12 s after he walks into a shrine.
+To walk him somewhere (2026-12-28): a stick's direction goes by the camera, and a travel lands him at the same place every time, the camera
+looking where he does. A turn, 20 s after the travel was asked for or later: the stick towards the new heading for 300 ms (x = 32767 sin a,
+y = 32767 cos a, a the angle from the camera's), then ZL for 30 frames, twice, which puts the camera behind him (held for 10 it was not taken 7
+times of 26); then the stick straight up, 5.54 units a second. Eight such turns in a row each ended within 3 units of the place meant.
+A run saves into its copy: to begin at the same place again, copy the saves anew.
 
 An app under test reads the copy once its own config.json says so (never the player's):
   "saves": {"<game folder>": {"save": "<FOLDER>\\\\profile\\\\save", "users": null}}
