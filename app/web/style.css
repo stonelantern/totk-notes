@@ -28,6 +28,7 @@ html, body {
   font: 500 13px/1.45 Rodin, "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
   letter-spacing: .01em;
+  scrollbar-color: var(--line) transparent;            /* (inherited: without it a part that scrolls has a white bar) */
 }
 
 /* Black under the map: the loading screen's P_BG_00, which the map fades over when it changes places (app.js mapChange). */

@@ -3,6 +3,11 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## Unreleased
+
+- **Fixed:** the scroll bar of the update's popup, and of the boxes where a voice memory's words are typed, was bright white. It is
+  now the thin dark one of the rest of the app.
+
 ## 1.5.0 (2026-12-28)
 
 - **Voice memories, with your own recording:** the 240 places of Nintendo's Zelda Notes where Zelda (the surface), Rauru

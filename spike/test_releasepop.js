@@ -75,6 +75,11 @@ async function inPage() {
   start(); await fresh({ latest: latest('9.9.9', `${TEXT}\n${'- **One more:** a line of it.\n'.repeat(200)}`) });
   const c = $('rncard').getBoundingClientRect(), b = $('rnupdate').getBoundingClientRect();
   out.long = c.top >= 0 && c.bottom <= innerHeight && b.bottom <= c.bottom && $('rncard').querySelector('.rn-body').scrollHeight > 3000;
+  // Its bar, and that of everything else that scrolls, beside the panel's own (a tab's).
+  const more = Object.assign(document.createElement('div'), { innerHTML: '<div class="pane"></div><div id="tourcard"></div><div class="viwords"><textarea></textarea></div><div class="vfwords"><textarea></textarea></div>' });
+  document.body.append(more);
+  const bar = (what) => getComputedStyle(document.querySelector(what)).scrollbarColor;
+  out.bars = ['.pane', '#rncard .rn-body', '#tourcard', '.viwords textarea', '.vfwords textarea'].map(bar);
   return out;
 }
 
@@ -103,5 +108,7 @@ async function inPage() {
   is('"What\'s new?" of the version that runs', got.asked, { head: 'What\'s new in TotK Notes 1.4.2', items: 2, buttons: ['Got it'] });
   is('"What\'s new?" after an update that did not work: it can be tried again', got.retry && got.retry.buttons, ['Update to 9.9.9', 'Later']);
   check('a long text scrolls inside it, its buttons in view', got.long);
+  // (a white bar beside a dark text, in every version up to 1.5.0: seen in the real update of 2026-12-28)
+  check('its bar and that of all that scrolls are the panel\'s own, no white one', got.bars[0] === 'rgba(234, 226, 200, 0.22) rgba(0, 0, 0, 0)' && got.bars.every((x) => x === got.bars[0]), got.bars);
   done();
 })();

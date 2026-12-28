@@ -430,7 +430,21 @@ move, the Daily Bonus.
 - 1.5.0 (2026-12-28), from main at the tag v1.5.0, at the player's word: voice memories, and item 8's others. Checked before the tag by
   run_tests.py (101 of 101), pyflakes, 155 planted faults in what was new in the last days (each found), the reviewer on both halves of
   that (its findings fixed), both recordings of all 240 brought in through the page (240 of 240 sounds each, the words of 239 right to the
-  letter, 240 and 238 pictures) and pieces of them with one to three memories, and the app's real windows on a desktop of their own.
+  letter, 240 and 238 pictures) and pieces of them with one to three memories, the app's real windows on a desktop of their own,
+  update_e2e.py from a 1.4.2 build (built from its tag; every check), and the packaged program on 1.4.2's data (the icons built again in
+  38 s, three memories out of a film brought in and shown on a card with their picture). updates.py and totknotes.py had changed since 1.4.2,
+  so onwards too, before it was published: 1.5.0 to a made-up 9.9.1 (every check), and to one made to hang (the old one back after 90 s). The GitHub Actions build
+  of the tag made the draft. Its zip, downloaded once: its SHA-256 (00c516e8...85c0) equal to its .sha256 and to GitHub's digest, every
+  entry's CRC good (430 entries), its version.txt 1.5.0, its `armwatch.dll` and `astc.dll` equal to the committed ones, its page files equal
+  to the tag's; update_e2e.py with that very zip (every check) and that very program's first start on 1.4.2's data, as above, before it was
+  published. After publishing: `releases/latest` answering 1.5.0, and a real 1.4.2 (built from its tag, on a desktop of its own, on a copy
+  of the data) showing its popup by itself 8 s after its window with the whole text, updating itself from the real GitHub, building the icons again and
+  then saying "TotK Notes was updated to 1.5.0" with what is new, once.
+  The first start after the update builds the icons again (markers 7), under a minute. VirusTotal by SHA-256 only (2026-12-28): the zip, the program
+  (c2949586...e69b) and `mc_decode.exe` (4dce25bd...b9a3) never seen; the two DLLs are those of the releases before. Windows Defender
+  (signatures 1.469.7.0) finds nothing in the zip or in its files unpacked. What is packed changed for the first time since 1.3.0: PyInstaller and
+  its loader are the same, but Windows' text recognition came in with the voice memories (the `winrt` packages), so an upload to VirusTotal,
+  the player's to make, is due. Seen in the real update: the popup's scroll bar was white, as ever; dark on main since (`style.css`).
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 
@@ -551,8 +565,11 @@ of the same day are fixed, each with a check that a planted fault makes fail.
   of the map; and the Compact window opens on top, unless its button was turned off (the hotkey shows it on top all the same). On the
   way a freeze of the whole app was found and mended that had been possible since 1.0.0, at a press of that button (docs/RESEARCH.md
   "The Compact window on top"). Checked on the real page and the real windows.
-- Not tried, as there is none here: a recording in another language, one by somebody else, a phone's own screen recording (films of a
-  phone's tall shape were made from the one here, and read), a PC without text recognition for English.
+- Not walked in the game yet: the distances of each memory (2026-12-28: the player was in the game; the app read their running game with
+  them, no more).
+- Tried on 2026-12-28 with a second recording of all 240, a phone's: each known, and what was found on the way mended (docs/RESEARCH.md "A stutter is
+  no fault", "The picture of what a memory is about"). Not tried, as there is none here: a recording in another language, a phone's in its own tall
+  shape (films of that shape were made from the ones here, and read), a PC without text recognition for English.
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).
