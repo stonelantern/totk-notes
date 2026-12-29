@@ -500,8 +500,8 @@ and built on 2026-12-28 from two ideas of theirs:
    the ring of a memory being told"). The portraits lie under the map's other icons (the player, the same day).
 5. A memory is found on reaching what it is about: within 7 units of a thing, as far as a larger one reaches (the fountain 9, at the door of
    a hall), within 15 in a wide place (docs/RESEARCH.md "How near"). The rule is ours: it fits what the player saw in videos of the
-   official app and our own reading of one recording, but no recording shows the official distance of each. For 31 memories the spot
-   where the guides stand counts too. The sensor's distances are the player's (2026-12-25): two pulses within 40, as measured, and silent more than
+   official app and our own reading of one recording, but no recording shows the official distance of each. For 24 memories, which a guide's
+   own coordinates would miss, the spot where the guides stand counts too. The sensor's distances are the player's (2026-12-25): two pulses within 40, as measured, and silent more than
    100 units from any memory, where no recording shows an end.
 6. The official map shows each one not found as "???". Here "Show undiscovered" decides, as for everything on this map. Found
    ones stay on it with "Hide completed" on, as they are there to be played again.
@@ -568,10 +568,10 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 - DONE 2026-12-28: the distances of each memory walked in the game, which played by itself (docs/RESEARCH.md "Each memory's own distance, walked"):
   eleven memories, the fountain from four sides, every one found where the rules say. The hall's room (Zelda 69, up a stair and behind a door)
   is left out for now, as the player wished.
-- Open, the player's to say (asked 2026-12-28): who comes to the fountain from the Kyononis Shrine finds it 2.4 units before its wall, as the spot where
-  the guides stand counts too, though both guides' own coordinates lie within its 9. With `STEP` at 0 in `spike/voice_merge.py` such a spot
-  stays only where it is needed: 24 in place of 31 (Rauru 2 and Zelda 14, 31, 50, 83, 115 and 124 lose theirs). Tried in a copy: nothing else
-  changes, `spike/test_voice.py` passes, and the walk replayed finds the fountain 0.5 before its wall on that side too.
+- DONE 2026-12-28, at the player's word: who came to the fountain from the Kyononis Shrine found it 2.4 units before its wall, as the spot where the
+  guides stand counted too, though both guides' own coordinates lie within its 9. Such a spot is kept only where it is needed now: 24 in place
+  of 31 (Rauru 2 and Zelda 14, 31, 50, 83, 115 and 124 lost theirs). The walk replayed finds the fountain 0.5 before its wall on that side too;
+  not walked in the game anew.
 - Tried on 2026-12-28 with a second recording of all 240, a phone's: each known, and what was found on the way mended (docs/RESEARCH.md "A stutter is
   no fault", "The picture of what a memory is about"). Not tried, as there is none here: a recording in another language, a phone's in its own tall
   shape (films of that shape were made from the ones here, and read), a PC without text recognition for English.

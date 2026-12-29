@@ -4465,9 +4465,10 @@ Looked for again on 2026-12-25 (Nintendo's support page, both wikis, reviews): n
 10%, 200 are 17%; half of her 150 have another one within 190. Under 140 the sensor is deafer than the official one was
 heard to be. The player tried them on the map and chose 40 and 100 (2026-12-25; 40 and 200 before): `voicememories.py SENSOR_NEAR`,
 `SENSOR_FAR`. A memory stands in the middle of its thing, up to 14.1 from the lists' place, so that whoever follows a guide could
-stand just out of its reach. For 31 memories, where one of the two lists' own spots is out of it or within a step of that, `voice_memories.json`
+stand just out of its reach. For 24 memories, where one of the two lists' own spots is out of it, `voice_memories.json`
 keeps the lists' place too: the memory is found within 7 of it (`FOUND_NEAR`), and the sensor goes by the nearer of the two. One
-guide's spot is left a step short (Kohga 31, 8.0).
+guide's spot is left a step short (Kohga 31, 8.0). (The first list of 2026-12-28, that of 1.5.0, kept it for 31, wherever a list's own spot was less than
+a step inside: "Each memory's own distance, walked", below, has why no more.)
 
 The official pulse, near 2,320 Hz, is in no file here. In its place stand the game's own Shrine Sensor sounds, from the
 player's copy (`Sound/Resource/Stream/Sys_Item_PuruaSensor_Low`, `_Mid`, `_High`): Low for one pulse, High for two, Mid when
@@ -4697,15 +4698,17 @@ With the packaged program beside game 1.4.3 (2026-12-23, driven by a script):
 saves, `spike/gamerun.py`). Eleven memories, found 20 times in six runs; every find, and each of 12,032 readings of the sensor, is what
 `voice_memories.json` gives when worked out apart from the app.
 - **On foot** a memory is found in the first reading inside its distance: at 6.93 to 7.00 of 7 (Zelda 150; Rauru 2 and 21 and Kohga 13 where the
-  guides stand, 12 to 14 from the thing's middle), 8.94 to 8.98 of 9 (Zelda 14), 14.99 of 15 (Kohga 47). The reading 0.04 s before was
+  guides stand, 12 to 14 from the thing's middle; Rauru 2 has no such spot any more, below), 8.94 to 8.98 of 9 (Zelda 14), 14.99 of 15 (Kohga 47). The reading 0.04 s before was
   still 0.12 to 0.37 outside.
 - **After a travel** (Zelda 68 and 142, Kohga 2 and 9) it is found in the reading in which the loading screen ends. Zelda 67 is found from the ground over its
   shelter (14.2 of 15). Zelda 143, 21.6 over the place one lands at, and Kohga 47 from 17 off are not.
 - **The fountain from four sides** (Zelda 14). Its round wall stops Link's body 7.7 to 8.3 from the middle. From the north, the north-west and the
   south-west it was found at 9.0, 0.7 to 1.3 before that: on touching it, as the player had seen in the official app. From the north-east,
-  where the Kyononis Shrine is, at 10.7, 2.4 before the wall: there the second spot counts, the lists' place, 3.8 from the middle. Both lists'
-  own coordinates lie within the 9 (8.2 and 4.7 from the middle); the spot is there only because one of them is less than a step (`STEP`) inside. So it
-  is for Rauru 2 and Zelda 31, 50, 83, 115 and 124 (what is to become of these: PLANNED.md "Voice memories").
+  where the Kyononis Shrine is, at 10.7, 2.4 before the wall: there a second spot counted, the lists' place, 3.8 from the middle, which it had
+  only because one list's own coordinates (8.2 and 4.7 from the middle) were less than a step inside its 9. The same day such a spot was taken
+  from it and from Rauru 2 and Zelda 31, 50, 83, 115 and 124, whose guides' coordinates all lie within their own distance (the closest calls:
+  8.8 of 9, Rauru 2, and 14.7 of 15, Zelda 31 and 115; the HUD's numbers are whole, so a last step may be wanted there). The same walk replayed finds the
+  fountain at 8.8, 0.5 before the wall, from the north-east too, and as before from the other three (`spike/test_voice.py check_fountain`, from 24 sides).
 - **Not walked:** the hall's room (Zelda 69), up a stair and behind a door. The ground under it is 7.4 to 9.4 below the memory, so it is not found from there.
 
 ### The player's sound files

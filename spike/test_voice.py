@@ -61,17 +61,21 @@ def check_places():
             ('Zelda', 148): (13.3, 15.0), ('Kohga', 5): (12.5, 13.5)}
     check('... the hall, the fountain, the goddess statue, the pasture', all(lo <= near[k] <= hi for k, (lo, hi) in want.items()), {k: near[k] for k in want})
     # (a guide's coordinates must lead to it. One that stood on the thing itself, three units and more over the other: from below it)
-    lost = []
+    lost, idle = [], []
     for who, no, icon, reach, _, *stand in rows:
         a, b = raw[who, no]
         if math.hypot(a[0] - b[0], a[1] - b[1]) > 15:              # (one of the two has a slip: the other)
             a = b = min((a, b), key=lambda p: math.hypot(p[0] - icon[0], p[1] + icon[2]))
         low = min(a[2], b[2]) + 3
-        off = max(min(math.dist((x, y - 105.5, -z), (p[0], min(p[2], low), p[1])) - r for (x, y, z), r in [(icon, reach), *((s, 7) for s in stand)]) for p in (a, b))
+        guides = [(p[0], min(p[2], low) + 105.5, -p[1]) for p in (a, b)]
+        off = max(min(math.dist(s, p) - r for s, r in [(icon, reach), *((s, 7) for s in stand)]) for p in guides)
         if off > 0:
             lost.append((who, no, round(off, 1)))
+        if stand and all(math.dist(icon, p) <= reach for p in guides):
+            idle.append((who, no))
     check('who stands where either guide says finds it, but for one\'s Zora Statues: a step short', [r[:2] for r in lost if r[2] < 1.5] == [('Kohga', 31)]
           and {r[:2] for r in lost} <= {('Kohga', 31), ('Rauru', 14), ('Zelda', 5)}, lost)
+    check('... and a second spot is there only where one of them is out of the memory\'s own reach', idle == [], idle)
     apart = {(r[0], r[1]): math.dist(r[2], r[5]) for r in rows if len(r) > 5}
     m = vm.Memories()
     m.load()
@@ -120,6 +124,23 @@ def check_places():
     check('nothing but narrator, number, place, distance, titles and areas', set(d) == {'about', 'languages', 'areas', 'memories'}
           and all([type(v) for v in r[:5]] == [str, int, list, int, list] and all([type(v) for v in s] == [float] * 3 for s in (r[2], *r[5:])) and len(r) < 7 for r in rows)
           and max(len(s) for r in rows for s in r[4]) < 60)
+
+
+def check_fountain():
+    """Castle Town's fountain, as shipped, from every side. Its round wall stops Link's body 7.7 to 8.3 from the middle (walked in the game on
+    2026-12-28); on the way from the Kyononis Shrine, north-east of it, it was found at 10.7 then, by a second spot it did not need."""
+    middle, at = (-254.0, 127.95, -426.0), {}
+    for side in range(0, 360, 15):
+        w = Walk()
+        w.m.reset()
+        x, z = math.sin(math.radians(side)), -math.cos(math.radians(side))
+        for k in range(100):                              # (at a run, a reading every 0.04 s, up to where he is stopped)
+            off = 30 - 0.22 * k
+            w.at(*beside(middle, x * off, dz=z * off), after=0.04)
+            if 'zelda-14' in w.found:
+                at[side] = round(off, 1)
+                break
+    check('the fountain is found at its wall, from whichever side he comes', len(at) == 24 and 8.3 <= min(at.values()) and max(at.values()) <= 9.3, at)
 
 
 def check_areas():
@@ -556,6 +577,8 @@ check_places()
 with scratch() as tmp:
     with patched(appstate, VOICE_FILE=os.path.join(tmp, 'none.json')):
         check_areas()
+    with patched(appstate, VOICE_FILE=os.path.join(tmp, 'fountain.json')):
+        check_fountain()
     made = os.path.join(tmp, 'places.json')
     with open(made, 'w', encoding='utf-8') as out:
         json.dump({'about': '', 'languages': ['en', 'de'], 'areas': {who: {'1': f'Area of {who}'} for who in ('Zelda', 'Rauru', 'Kohga')},

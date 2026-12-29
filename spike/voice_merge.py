@@ -56,11 +56,12 @@ AREAS = {
 SEA = 105.5             # the HUD's height is the ground's less this (the median of both lists' places on open ground)
 GROUND_NEAR, HEIGHTS_NEAR = 1.65, 3.0       # (at 1.65 a floor over the ground, and the ground, are told apart in all of the 83 above)
 # No place is taken farther than REACH from the middle of the two lists. Where either list's own coordinates would not find the memory at its
-# place (each has a distance of its own, `near` in voice_subjects.tsv; a step of 1 unit less, to be sure), the lists' middle is kept beside it:
-# one stands there for the memory in the official app, and it is found within FOUND of it too (voicememories.FOUND_NEAR). STEPS: but for Zelda
-# Wiki's of the Depths' Zora Statues, a step short of it (8.0). An object's own origin can be higher or lower than one stands (a statue on its
-# pillar): up to OTHER_HEIGHT.
-FOUND, FARTHEST, REACH, STEP = 7.0, 15.0, 14.6, 1.0
+# place (each has a distance of its own, `near` in voice_subjects.tsv), the lists' middle is kept beside it: one stands there for the memory in
+# the official app, and it is found within FOUND of it too (voicememories.FOUND_NEAR). Only there, as a second spot has the memory found
+# earlier on its side: until 2026-12-28 a step of 1 unit to spare was asked for, seven more had one without need, and the fountain was found
+# 2.4 before its wall on the way from the Kyononis Shrine. STEPS: but for Zelda Wiki's of the Depths' Zora Statues, a step short of it (8.0).
+# An object's own origin can be higher or lower than one stands (a statue on its pillar): up to OTHER_HEIGHT.
+FOUND, FARTHEST, REACH = 7.0, 15.0, 14.6
 STEPS = {('Kohga', 31)}
 OTHER_HEIGHT = 40.0
 ALL_WITHIN = 20.0
@@ -199,7 +200,7 @@ def main():
         moved = math.dist((x, y, z), listed_at)
         if how != 'lists':
             taken.append(moved)
-        if short() > -STEP:
+        if short() > 0:
             spots.append((listed_at[0], below, listed_at[2]))
             reach.append(FOUND)
         if '-v' in sys.argv:

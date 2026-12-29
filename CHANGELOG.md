@@ -5,6 +5,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 
 ## Unreleased
 
+- **Fixed:** the voice memory of Castle Town's fountain is found when you reach its wall, from whichever side you come. If you came from
+  the Kyononis Shrine, it was found a few steps too early. The same goes for six others: Fading Legacy, Revali's Landing, Memories of
+  the Sand Seals, Yunobo Is Making the World Better, A Wish Realized and Dueling Peaks Memorial.
 - **Fixed:** the scroll bar of the update's popup, and of the boxes where a voice memory's words are typed, was bright white. It is
   now the thin dark one of the rest of the app.
 
