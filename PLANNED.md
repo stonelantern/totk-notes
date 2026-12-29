@@ -339,10 +339,10 @@ player adds fixes and features.
       frame limit uses all of the graphics card, and Windows lets the program in front go first (docs/RESEARCH.md "The map waits for
       the graphics card when the game fills it"). Nothing tried in the app gets round it; a limit the game can hold does (90 here), and
       its Low Latency setting helps. The Frame rate's hint says so, and the report now tells how evenly the map is drawn.
-   **1.5.1, next** (the player, 2026-12-28: all of this in it, and 1.6.0 after it), CHANGELOG "Unreleased": the dark scroll bar of the update's popup,
+   **1.5.1, released 2026-12-28** (the player, the same day: all of this in it, and 1.6.0 after it): the dark scroll bar of the update's popup,
    the fountain's voice memory at its wall from every side, the nine told in a house inside it alone, the tour of the Voice Memories page, and the
-   button for a Windows that reads no English. With it goes the front page made anew for players, with pictures (README.md, `docs/pictures/`),
-   which the player has seen and let go out (2026-12-28). The houses they take as working for now (the same day): Claude walks them in the game before the release.
+   button for a Windows that reads no English. With it went the front page made anew for players, with pictures (README.md, `docs/pictures/`),
+   which the player had seen. The houses they took as working; Claude had the game set Link down in all eight, and each was found.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0); a tour for the Autobuild page, as the Voice
    Memories page has one. To look at on the way: the app's put-in marks each build a favorite, also past the eight the game's menu
@@ -458,6 +458,12 @@ move, the Daily Bonus.
   (signatures 1.469.7.0) finds nothing in the zip or in its files unpacked. What is packed changed for the first time since 1.3.0: PyInstaller and
   its loader are the same, but Windows' text recognition came in with the voice memories (the `winrt` packages), so an upload to VirusTotal,
   the player's to make, is due. Seen in the real update: the popup's scroll bar was white, as ever; dark on main since (`style.css`).
+- 1.5.1 (2026-12-28), from main at the tag v1.5.1, at the player's word: item 8's last paragraph. Checked before the tag by run_tests.py (103 of
+  103), pyflakes, 126 planted faults in the tour, the button and their corrections (each found), the reviewer on all of it (no blocker; its ten
+  small findings fixed), the eight houses in the game, the packaged program as a new player starts it (both tours, one after the other, once
+  each) and with a piece of a real film (three memories, their words and pictures), and update_e2e.py from a 1.5.0 build (built from its tag;
+  every check, 13 s). updates.py and the update half of totknotes.py are those of 1.5.0. Not tried: the real adding of the text recognition by
+  Windows, as this PC has it.
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 
@@ -570,8 +576,8 @@ of the same day are fixed, each with a check that a planted fault makes fail.
   each right to the letter; once more on 2026-12-28 for the pictures, which 238 of them have now: they asked whether these could be sharper, the
   idea below), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer, a
   ring that moves with the voice, the portraits under the other icons, a found icon's check mark that stays with it, places in the middle
-  of what they are about, and a player that comes over an icon's card. The sensor's two distances are theirs (5 above). Not heard of
-  yet: the houses (1.5.1 waits for these) and the distances of the other memories, putting one right on its page, and how the sound, the
+  of what they are about, and a player that comes over an icon's card. The sensor's two distances are theirs (5 above), and the houses they take
+  as working (2026-12-28). Not heard of yet: the distances of the other memories, putting one right on its page, and how the sound, the
   chimes and the subtitles are in the app's two windows (the checklist's "Voice memories"). Claude's own checks ran without sound, or at 3% volume.
 - DONE 2026-12-25, both asked for by the player: every icon's card and the search name the game's own area, where they named the nearest
   large name on the map (a neighbour's for 591 of 4,312; docs/RESEARCH.md "The area on an icon's card"), and that area is the right one now: the
@@ -588,7 +594,8 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 - DONE 2026-12-28, at the player's word: the other memories told in a house count inside it alone too (docs/RESEARCH.md "The houses count inside"): Zelda
   63 (The Hut's Owner), 78 (A Familiar Visage), 80 (Blacksmith on Retainer), 104 (A Maiden's Prayer), 105 (Seabed Inn), 138 (The Rumored
   Fashionista), 143 (Anti-Aging Secrets) and 147 (Zelda's Home). Left as they were: the dye shop (139, Splash of Inspiration), since both guides stood in
-  front of it, and Impa's house (130), as one of them stood before its door. Proven on the game's models, not walked in the game: the player tries them.
+  front of it, and Impa's house (130), as one of them stood before its door. Proven on the game's models, and in the game the same day: Link set
+  down in each room found its memory, and beside the hut and the smithy, close outside, he did not.
 - DONE 2026-12-28, at the player's word: who came to the fountain from the Kyononis Shrine found it 2.4 units before its wall, as the spot where the
   guides stand counted too, though both guides' own coordinates lie within its 9. Such a spot is kept only where it is needed now: 24 in place
   of 31 (Rauru 2 and Zelda 14, 31, 50, 83, 115 and 124 lost theirs). The walk replayed finds the fountain 0.5 before its wall on that side too;

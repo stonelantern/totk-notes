@@ -4463,7 +4463,9 @@ files place within 20 units), cut from 0.6 to 1.5 over the floor: the inner face
 its faces, and the line across an open doorway (78, 80, 104, 105 have no door). Proof, on a grid of 0.1 with the doors shut: where a body 0.3
 round can come to from outside is nowhere in the outline, and where it can come to from the middle is all in it. The lowest roof over the rooms is 2.3 to 6.1
 over their floors. Not so: the dye shop (139), in front of which both guides stood, and Impa's house (130), one of them before its door; the open huts and
-stalls (32, 33, 79) and the room in a well (146), whose walls let nobody near from outside. Walked in the game: the hall alone.
+stalls (32, 33, 79) and the room in a well (146), whose walls let nobody near from outside. In the game: the hall, walked into; and the eight the same
+day, Link set down in each room by a travel to a place of the test's own: each was found as he came to stand there. Set down 1.7 outside the hut (63) and
+0.2 outside the smithy's open side (80), both within 7 of the place, he did not find them.
 
 **Height counts.** In the same recording Zelda 4, 45 above Zelda 5, is not found with it; Zelda 10, 130 above Zelda 9, is found
 only after an Ascend; and both dives find theirs near the ground. So the distance is the one through the air.

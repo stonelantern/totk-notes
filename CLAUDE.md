@@ -362,10 +362,11 @@ Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
   sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab), 1.4.2 (2026-12-24, on top of 1.4.1:
-  the recomp 0.5.4, Travel from inside a shrine) and 1.5.0 (2026-12-28, voice memories, Travel in UltraTears and on game 1.2.1, 1.1.0 and
-  1.0.0). What is open, next and waiting on the player: `PLANNED.md` "Release roadmap" (next: the last of the player's own test of the voice
-  memories; 1.6.0; 2.0.0, the map on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT 2026-11-17.md`) is
-  done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
+  the recomp 0.5.4, Travel from inside a shrine), 1.5.0 (2026-12-28, voice memories, Travel in UltraTears and on game 1.2.1, 1.1.0 and
+  1.0.0) and 1.5.1 (2026-12-28, a tour of the Voice Memories page, the memories told in a house found inside it alone). What is open, next and
+  waiting on the player: `PLANNED.md` "Release roadmap" (next: the last of the player's own test of the voice memories; 1.6.0; 2.0.0, the map
+  on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT
+  2026-11-17.md`) is done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.
 - Settings are kept by the server (`prefs.json`, `web/prefs.js`), not only in the window's storage; a test server keeps
   its own (`--scratch`). A change to what one build step writes bumps that step in `firstrun.STEP_VERSIONS`: the next start builds
   only it and the steps that read it (`STEP_NEEDS`; `spike/test_rebuildplan.py`); `firstrun.VERSION` rebuilds all

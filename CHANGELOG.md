@@ -3,7 +3,7 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
-## Unreleased
+## 1.5.1 (2026-12-28)
 
 - **New:** the Voice Memories page has a short tour of its own. It opens by itself the first time you open the page: what the memories are,
   how the sensor leads you to them, and how you add your recording. Skip it whenever you like; the ? at the top of the page shows it again.
