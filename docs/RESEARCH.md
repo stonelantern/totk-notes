@@ -4929,6 +4929,36 @@ two films differ by themselves. Masks grown from sure strokes, and smoothed or s
 each. A film whose pages do not look like this gives none, and its sounds and words come in as ever. `spike/test_voicepic.js` draws such
 pages round a made-up picture in a hidden browser and compares what comes out with that picture.
 
+### A picture the game takes itself
+
+A trial of 2026-12-28 on the main recomp (game 1.4.3), nothing of it in the app: the player asked for the memories' pictures without having to bring any. The
+official ones are pictures of the game itself at each place. Of the 238 looked at, about 25 show a person, an animal or something that moves, the others a place or
+a thing that always stands there. So the game can take them again, once its camera stands where theirs stood. It played by itself for this
+(`spike/gamerun.py`: in the background, on a copy of the saves), and all of what follows was done from another process, with no change to its code.
+
+- **The camera put anywhere.** The game's camera component takes an eye and a target of its own for one frame: three doubles each at +0x180 and +0x198, which its
+  update uses in place of its pose and clears (the recomp's `runtime/freecam.c` names the fields, for its free camera). Written once a
+  millisecond, the view stands still where it is told, in play and in the Purah Pad's camera. The component is found by its shape: eye (+0xe8) and target
+  (+0x110) as doubles near Link, a level up vector (+0x128), then 0.1, 25,000, 0.8727 (a view of 50 degrees) and 1.7778 as floats: two of them, in 4 to 6 s over
+  2.4 GB. The same pose stands once more 0x78 before each: taken for a component too, the writes spoil the real one's near plane.
+- **The photo.** The camera is on the ability wheel, one to the right of the top: L held, the right stick there. A takes the photo, A again keeps
+  it: under a second later it is in the save's `album/`, 1280 x 720 whatever the window's size, without the HUD and without Link.
+- **The time of day** is in the save's UInt64 0xEF10B80F, whose lower half is a float, the seconds since midnight (83,874.43 = 23:17:54). The hour (Int
+  0x449B3BA6), the minute (Int 0x2106FA19) and the second (Float 0x878AEE40) are copies of it: right in all six slots, but changing them alone does nothing. With all
+  four changed in the copy the game began at noon.
+- **What stood in the picture**: the sages' avatars, gone with `PlayerStatus.Companion.<Wind, Fire, Water, Electric, Soul>.IsSummon` at 0 in the copy; and the
+  Travel Medallion's ring where Link was set down, so he is set down behind the camera.
+- **Where the official camera stood**, looked for in the running game: its window's picture (340 pixels wide) against the official one by their edges in eight
+  directions, each place measured against those round it, so that another light costs 1% while a wrong view is 0.27 to 0.68 alike. 61 views
+  at random round the place, then small moves from the best four, whose changes tell the next one: 217 views in 51 s, 0.80 alike at the end, where a made-up
+  game came to 0.97. A new view shows in the window after 77 to 105 ms with the
+  game's limit at 120 frames a second (84 to 183 with 60): read sooner, the picture is still the one before, which spoiled the first search.
+
+One place was tried, Castle Town's fountain (Zelda 14). The search came to the eye -252.5, 136.8, -401.3, looking 5.0 degrees west of north and 11.4 down, 1.2 times
+enlarged: the same picture at a glance, though not the very spot (the castle's gate behind stands a little higher in the official one). Left, should the player
+want it: a better last step (points of the two pictures matched, rather than their edges as a whole), the other places, dark ones and rooms among them, and other
+versions of the game.
+
 ### What is wrong with a sound, and where
 
 The player asked (2026-12-24) that the app shows what is wrong with a recording, sound or words, so that it is easy to put right by hand.

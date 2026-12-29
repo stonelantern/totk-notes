@@ -606,14 +606,18 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 - DONE 2026-12-28, at the player's word (the simplest way for who has it): a PC whose Windows cannot read English text says so on the import's first
   page, with a button that has Windows add it (`app/voiceocr.py`; docs/RESEARCH.md "A Windows that reads no English"). Checked on a made-up Windows; the
   real adding was not tried, as this PC has English and trying it would change its Windows.
-- An idea, the player's to decide (they asked on 2026-12-28 whether the pictures could be sharper than their film, made in the game instead): a memory's
-  picture from the player's own album. The film's are as good as the film: 340 x 158 pixels from 720 lines, about 490 across from 1,080, 600 at most
-  (`voicepic.js`), while the card and the found sheet show them 408 and 588 screen pixels wide at Windows' 150%. A photo taken with the game's own
-  camera is 1280 x 720, without the HUD (`album/` in the save's folder, which the app reads already): taken beside a memory that is found, the app
-  could offer it for that memory's card. It would be the player's own, stay on their PC and need no recording. Not taken: pictures made here and
-  shipped (the app ships nothing of the game's), a picture of the running game's window (the HUD and Link are in it), and drawing the places
-  from the game's files (no light, grass, water or sky as the game's). The game's files themselves hold no pictures of these places
-  (`UI/Tex`: items, the Compendium's, the profiles', 18 of the Adventure Log).
+- The player's to decide: **the memories' pictures without any from the player** (2026-12-28: "as close as possible" to the official ones, "but also want the
+  app to do it for the user"; they had asked before whether the pictures could be sharper than their film, whose own are 340 x 158 while the card and the
+  found sheet show them up to 588 screen pixels wide). Proposed, and tried on one place, the fountain (docs/RESEARCH.md "A picture the game takes itself"):
+  **the player's own game takes them.** The app starts it small, silent and in the background on a copy of the saves, as `spike/gamerun.py` does,
+  sets Link down behind the view, puts the game's camera where the official picture was taken from and takes a photo with the Purah Pad's camera:
+  1280 x 720, no HUD, no Link. About 18 seconds each by what the trials took (13 the travel, 5 the camera): an hour and a quarter for all 240, once, or
+  only those found. The app would bring 240 places and directions for the camera, numbers alone, worked out here by a search against the official pictures.
+  Open in it: the search is close but not exact yet; about 25 of the 238 pictures show a person, an animal or something that moves; the player cannot play
+  meanwhile; their save must have the Purah Pad's camera; only game 1.4.3 was tried.
+  A lighter form of it: the running game's view goes there for a moment when a memory is found, and the picture is taken then (Link and the HUD may be in it).
+  Not taken: pictures made here and shipped (the easiest for the player, but the app ships nothing of the game's); the places drawn from the game's files (no light,
+  grass, water or sky as the game's); the game's own pictures in its files (two of the 240 have one); the player's own photos (they want the app to do it).
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).
