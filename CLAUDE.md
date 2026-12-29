@@ -211,7 +211,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   `heropath.js`, `autobuild.js` (+ QR), `compendium.js`; then `route.js`, `focus.js` (pinning, pin auto-zoom), `card.js`
   (an icon's card on a left click; `toFront`: of the windows that float over the map the one pressed last is in front, which holds only
   for those outside `#map`, a fixed layer of its own; `spike/test_card.js`), `voice.js`, `voiceplay.js`, `voicemedia.js`, `voicepic.js`, `voiceimport.js` and `voicefix.js` (voice memories), and
-  `tour.js` last (the first-start tour; a renamed or moved element it points at fails `spike/test_tour.py`). The side
+  `tour.js` last (the first-start tour, and the tours of the book's pages, which open with their page the first time and again by its ?:
+  so far the Voice Memories'; a big new feature with a page of its own gets one, a list in its `TOURS` (the player, 2026-12-28); a renamed or
+  moved element they point at fails `spike/test_tour.py` or `spike/test_pagetour.js`). The side
   panel is tabbed (Find / Notes / Legend / Status under the Link card).
 - `app/` also holds everything the app ships that reads the game (moved from `spike/` 2026-11-23, audit step 9): the
   save reader `save.py`, `totkfmt.py` (romfs, zstd, SARC, config), `memprobe.py`, `gamecode.py`, `tiles.py` (+

@@ -5,6 +5,8 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 
 ## Unreleased
 
+- **New:** the Voice Memories page has a short tour of its own. It opens by itself the first time you open the page: what the memories are,
+  how the sensor leads you to them, and how you add your recording. Skip it whenever you like; the ? at the top of the page shows it again.
 - **New:** on a PC whose Windows cannot read English text, the page where you add your recording of the voice memories says so, and has a button that
   adds it to Windows. Until now the words and pictures were missing there, and the page did not always say why.
 - **Fixed:** the voice memory of Castle Town's fountain is found when you reach its wall, from whichever side you come. If you came from

@@ -41,6 +41,9 @@ important first:
    shown once (kept in prefs), and opened again from the panel's gear.
    DONE 2026-11-24: `app/web/tour.js`, 10 tips with a ring round each target; the gear's "Show the tour";
    `spike/test_tour.py` checks every target is still in the page. To check: the player's checklist row ui4.
+   A page of the book can have one of its own since 2026-12-28 (the player: a tour for big new features, opening with their page the first
+   time, to skip or take again): the Voice Memories', 5 tips, in the same file (`TOURS`); the ? beside the book's x shows it again;
+   `spike/test_pagetour.js`, checklist row voice27. Next that could use one: Autobuild, with its share card (1.6.0).
 3. **A "not affiliated with Nintendo" notice** in README.txt and the gear's About, with the note that everything the
    map shows is built from the player's own game files (the zip ships none: checked 2026-11-23, 341 files, no game
    pictures, models or fonts).

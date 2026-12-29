@@ -107,6 +107,7 @@ function closeBook() {
   $('book').hidden = true;
   book.view = null;
   if (typeof voiceShow === 'function') voiceShow();     // (what plays goes on in the bar over the map)
+  if (typeof tourDrawn === 'function') tourDrawn();
 }
 
 // What this session found, kind by kind (markers done now that were not), plus the quests completed, Compendium

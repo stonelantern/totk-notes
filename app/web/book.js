@@ -76,6 +76,10 @@ $('bookbody').addEventListener('error', (e) => {
 }, true);
 
 function renderBook() {
+  bookDraw();
+  if (typeof tourDrawn === 'function') tourDrawn();        // (tour.js is loaded last)
+}
+function bookDraw() {
   const body = $('bookbody');
   if (book.view === 'regions') body.innerHTML = regionsHtml();
   else if (book.view === 'compendium') body.innerHTML = compendiumHtml();

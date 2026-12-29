@@ -1,13 +1,15 @@
-// The first-start tour (PLANNED.md "Before release", 2): a few short tips shown once, over the real panel and map,
-// each pointing at the thing it is about (a ring round it, the rest dimmed). Skippable at any step; shown once (the
-// setting totknotes.tourdone, kept by the server like every setting: prefs.js) and opened again from the gear's
-// "Show the tour". Not in the compact window. Loaded last: it uses the panel's functions (setPane, setSetup).
+// The tours: a few short tips over the real page, each pointing at the thing it is about (a ring round it, the rest dimmed).
+// The first-start one (PLANNED.md "Before release", 2) goes over the panel and the map. A page of the book with much to it has one
+// of its own, which opens the first time that page does (the player, 2026-12-28): so far the Voice Memories. Each is skippable at any step,
+// comes by itself once (its setting `seen`, kept by the server like every other: prefs.js) and can be taken again: the first from the
+// gear's "Show the tour", a page's with the ? beside the book's x. Not in the compact window. Loaded last: they use the panel's and the
+// book's functions (setPane, setSetup, book).
+// A tour for another page is one more list here under the page's name (its button's data-view), pointing at what that page draws.
 'use strict';
 
-const TOUR_DONE = 'totknotes.tourdone';
 // Each tip: what it points at (a selector; none: the middle of the map), the panel tab to open first, its title and
 // its words.
-const TOUR = [
+const TOURS = { start: { seen: 'totknotes.tourdone', steps: [
   { title: 'Welcome to TotK Notes',
     text: 'Your map of Hyrule, built from your own game and saves: what you have found and what is left. While the game ' +
           'runs, it follows Link live. Here is a quick look around.' },
@@ -22,7 +24,8 @@ const TOUR = [
           'the map shows a walking route to what you pinned.' },
   { at: '#ptabs button[data-pane="n"]', also: '.pane[data-pane="n"] .books', pane: 'n', title: 'Notes',
     text: 'Your progress, and the game\'s own books from your save: each region, the Hyrule Compendium, your album, the ' +
-          'Adventure Log, the character profiles and your achievements. Click a book to open it over the map.' },
+          'Adventure Log, the character profiles and your achievements. The Voice Memories are here too. Click a book to open it ' +
+          'over the map.' },
   { at: '.pane[data-pane="n"] [data-view="autobuild"]', pane: 'n', title: 'Autobuild',
     text: 'Your builds as the game keeps them: favorites, schematics and history. "Copy code" or "QR" gives a code for ' +
           'a build that anyone with TotK Notes can use. Paste a code someone shared, or open their QR picture, then ' +
@@ -38,16 +41,35 @@ const TOUR = [
           'one text, to send when you ask for help.' },
   { at: '#gearbtn', pane: 'f', title: 'The gear',
     text: 'Your game folder, your saves, and updates. You can take this tour again from there.' },
-];
+] }, voice: { seen: 'totknotes.tourdone.voice', steps: [
+  { at: '.vmwhos', title: 'Voice Memories',
+    text: 'The 240 places of Nintendo\'s own app where Zelda (on the surface), Rauru (in the sky) or Master Kohga (in the Depths) has ' +
+          'something to tell. You find them by going there in the game. Press a name for their list.' },
+  { at: '.vsensor', title: 'The sensor',
+    text: 'Turn it on and play. It chimes once when a memory is within 100 meters and twice when it is within 40, and a ring round Link ' +
+          'on the map shows each chime. When you reach what the memory is about, it is found, and its voice plays if you have added it.' },
+  { at: '.vmlist .vmrow', title: 'What you have found',
+    text: 'A memory you find gets its title here, stays on the map and plays again whenever you like, in all your saves. ??? is one you ' +
+          'have not found yet. To see all of them, turn on "Show undiscovered" in the Legend.' },
+  { at: '[data-vm="files"]', title: 'The voices',
+    text: 'The recordings are Nintendo\'s, so they are not in the app: you add your own. One video of the official app\'s screen is ' +
+          'enough. The app finds each memory in it, with its sound, its words and its picture. Finding the places works without it.' },
+  { at: '[data-vm="journey"]', title: 'Listen in order',
+    text: 'Plays the ones you have found one after another, while the map goes to each place. To see this tour again, press the ? at ' +
+          'the top of this page.' },
+] } };
 
-const tour = { step: -1, pane: null, el: null };
+const tour = { id: 'start', step: -1, pane: null, el: null };
 
-function tourStart() {
+function tourStart(id = 'start') {
   if (COMPACT || tour.el) return;
   closeReleasePop();
-  if (!$('gamesetup').hidden) setSetup(false);
-  $('panel').classList.remove('hidden');
-  tour.pane = document.querySelector('#ptabs button.on')?.dataset.pane || 'f';
+  tour.id = id;
+  if (id === 'start') {
+    if (!$('gamesetup').hidden) setSetup(false);
+    $('panel').classList.remove('hidden');
+    tour.pane = document.querySelector('#ptabs button.on')?.dataset.pane || 'f';
+  }
   const el = document.createElement('div');
   el.id = 'tour';
   el.innerHTML = '<div id="tourring"></div><div id="tourcard" role="dialog" aria-live="polite">' +
@@ -58,7 +80,7 @@ function tourStart() {
   tour.el = el;
   el.querySelector('.tc-skip').onclick = () => tourEnd();
   el.querySelector('.tc-back').onclick = () => tourShow(tour.step - 1);
-  el.querySelector('.tc-next').onclick = () => (tour.step === TOUR.length - 1 ? tourEnd() : tourShow(tour.step + 1));
+  el.querySelector('.tc-next').onclick = () => (tour.step === TOURS[id].steps.length - 1 ? tourEnd() : tourShow(tour.step + 1));
   // The tour's layer covers the map and the panel: a click there does nothing (and takes no focus), so that a stray
   // click cannot change the tab or the map under a tip. The tour ends with one click on Skip or Done, or Esc.
   el.addEventListener('pointerdown', (e) => { if (!e.target.closest('#tourcard')) e.preventDefault(); });
@@ -66,26 +88,38 @@ function tourStart() {
 }
 
 function tourShow(i) {
-  if (i < 0 || i >= TOUR.length) return;
+  const steps = TOURS[tour.id].steps, s = steps[i], el = tour.el;
+  if (!s) return;
   tour.step = i;
-  const s = TOUR[i], el = tour.el;
   if (s.pane) setPane(s.pane, false);
-  // (what goes with the target may be further down the panel than a small window shows)
-  if (s.also) document.querySelector(s.also)?.scrollIntoView({ block: 'nearest' });
-  el.querySelector('.tc-n').textContent = `${i + 1} of ${TOUR.length}`;
+  // (the target, or what goes with it, may be further down than a small window shows)
+  if (s.also || tour.id !== 'start') document.querySelector(s.also || s.at)?.scrollIntoView({ block: 'nearest' });
+  el.querySelector('.tc-n').textContent = `${i + 1} of ${steps.length}`;
   el.querySelector('.tc-t').textContent = s.title;
   el.querySelector('.tc-x').textContent = s.text;
   el.querySelector('.tc-back').hidden = i === 0;
-  el.querySelector('.tc-next').textContent = i === TOUR.length - 1 ? 'Done' : 'Next';
+  el.querySelector('.tc-next').textContent = i === steps.length - 1 ? 'Done' : 'Next';
   tourPlace();
   el.querySelector('.tc-next').focus();
 }
 
+// Where the tip's card goes beside its target (r), in a window of W x H: right of it, else below it, above it or left of it, where it has
+// room; where none has (a small window), at the top or the bottom, whichever hides less of it.
+function tourSpot(r, cw, ch, W, H) {
+  const edge = 12, x = Math.max(edge, Math.min(W - cw - edge, r.left)), y = Math.max(edge, Math.min(H - ch - edge, r.top));
+  if (r.right + 19 + cw <= W - edge) return [r.right + 19, y];
+  if (r.bottom + 17 + ch <= H - edge) return [x, r.bottom + 17];
+  if (r.top - 17 - ch >= edge) return [x, r.top - 17 - ch];
+  if (r.left - 19 - cw >= edge) return [r.left - 19 - cw, y];
+  const low = Math.max(edge, H - ch - edge), over = (top) => Math.min(top + ch, r.bottom) - Math.max(top, r.top);
+  return [x, over(edge) < over(low) ? edge : low];
+}
+
 // The ring round the step's target (and what goes with it: the open tab's list, the Show undiscovered switch), and
-// the card beside it: right of the panel, or below the layer bar; in the middle of the map where it points at nothing.
+// the card beside it; in the middle of the map where it points at nothing.
 function tourPlace() {
   if (!tour.el) return;
-  const s = TOUR[tour.step], ring = $('tourring'), card = $('tourcard');
+  const s = TOURS[tour.id].steps[tour.step], ring = $('tourring'), card = $('tourcard');
   const box = (sel) => {
     const e = sel && document.querySelector(sel);
     const r = e && e.getBoundingClientRect();
@@ -107,22 +141,39 @@ function tourPlace() {
   const pad = 5;
   Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`,
                               width: `${r.right - r.left + 2 * pad}px`, height: `${r.bottom - r.top + 2 * pad}px` });
-  const ch = card.offsetHeight;
-  let x = r.right + pad + 14, y = r.top;
-  if (x + cw > W - 12) { x = Math.max(12, Math.min(W - cw - 12, r.left)); y = r.bottom + pad + 12; }
+  const [x, y] = tourSpot(r, cw, card.offsetHeight, W, H);
   card.style.left = `${Math.round(x)}px`;
-  card.style.top = `${Math.round(Math.max(12, Math.min(H - ch - 12, y)))}px`;
+  card.style.top = `${Math.round(y)}px`;
 }
 
-function tourEnd() {
+// (seen: false where the page went away under its tour, which then comes again)
+function tourEnd(seen = true) {
   if (!tour.el) return;
   tour.el.remove();
   tour.el = null;
-  setPane(tour.pane || 'f', false);
-  try { localStorage.setItem(TOUR_DONE, '1'); } catch (e) { /* (not kept: shown again next time) */ }
+  if (tour.id === 'start') setPane(tour.pane || 'f', false);
+  if (!seen) return;
+  try { localStorage.setItem(TOURS[tour.id].seen, '1'); } catch (e) { /* (not kept: shown again next time) */ }
+}
+// Whether a tour has been shown already. (No storage: none comes by itself.)
+function tourSeen(id) {
+  try { return localStorage.getItem(TOURS[id].seen) === '1'; } catch (e) { return true; }
+}
+
+// The book's page was drawn, or drawn anew (book.js renderBook), or the book was closed: the ring goes to where its things are now, and a
+// page whose tour was never shown begins it once all it points at is there: not while the page is loading, nor on a page within it, as where
+// a recording is added.
+function tourDrawn() {
+  const t = TOURS[book.view], there = !!t && !$('book').hidden && t.steps.every((s) => document.querySelector(s.at));
+  $('booktour').hidden = !there;
+  if (tour.el && tour.id !== 'start' && (!there || tour.id !== book.view)) tourEnd(false);
+  else if (tour.el) tourPlace();
+  else if (there && !$('rnpop') && !tourSeen(book.view)) tourStart(book.view);
 }
 
 addEventListener('resize', tourPlace);
+addEventListener('scroll', tourPlace, true);              // (of anything: what the ring is round may have moved)
+// (before any other key handler of the page: Esc ends the tour, and not the book under it)
 addEventListener('keydown', (e) => {
   if (!tour.el) return;
   if (e.target.closest && e.target.closest('input, textarea')) return;     // (keys typed in a field are the field's)
@@ -131,21 +182,21 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') tourShow(tour.step - 1);
   else return;
   e.preventDefault();
-});
+  e.stopPropagation();
+}, true);
 $('tourbtn').onclick = (e) => { e.preventDefault(); tourStart(); };
+$('booktour').onclick = () => tourStart(book.view);
 
 // The first start: once the map is drawn (its icons in), a moment after, so that the panel has filled. Not where the
 // map cannot be drawn (no WebGL2: the page says so instead), and not if the icons have not come in 2 minutes (the
 // page then shows its own error); the gear's link still opens it.
 (function tourFirst() {
-  let seen = '1';
-  try { seen = localStorage.getItem(TOUR_DONE); } catch (e) { /* (no storage: never shown by itself) */ }
-  if (seen === '1' || COMPACT || !GL_ON) return;
+  if (tourSeen('start') || COMPACT || !GL_ON) return;
   const until = Date.now() + 120000;
   const wait = setInterval(() => {
     if (Date.now() > until) clearInterval(wait);
-    if (!state.markers.length) return;      // (an empty list until /api/markers has answered)
+    if (!state.markers.length || tour.el) return;      // (an empty list until /api/markers has answered; a page's tour, or the player's own press)
     clearInterval(wait);
-    setTimeout(tourStart, 1500);
+    setTimeout(() => tourStart(), 1500);
   }, 500);
 })();

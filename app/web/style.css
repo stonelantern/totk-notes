@@ -785,7 +785,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .gc .gsw.off { opacity: .45; }
 .gc .gabout { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 
-/* The first-start tour (tour.js): a ring round what a tip is about, the rest dimmed by the ring's own shadow, and the
+/* The tours (tour.js: the first start's, and a page's own): a ring round what a tip is about, the rest dimmed by the ring's own shadow, and the
    tip's card beside it. #tour covers the page and takes the clicks meant for the map and panel under it (they do
    nothing while a tip shows): the tour ends by its own buttons, or Esc. */
 #tour { position: fixed; inset: 0; z-index: 50; }
@@ -892,6 +892,7 @@ body.compact #focuschip { top: 50px; font-size: 12px; max-width: calc(100vw - 16
 .vedit { color: var(--muted); cursor: pointer; }
 .vedit:hover { color: var(--glow); }
 .vmfoot { position: sticky; bottom: -20px; margin: 12px -16px -20px; padding: 10px 16px 12px; background: rgba(14, 17, 15, .97); border-top: 1px solid var(--line); z-index: 2; }
+.vmbar, .vmrow { scroll-margin-bottom: 150px; }      /* (brought into view, as by a tip of the page's tour, they are clear of the foot) */
 .vsensor { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .vswords { flex: 1; min-width: 230px; }
 .vswords b { display: block; }
