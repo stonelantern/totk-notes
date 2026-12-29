@@ -4438,29 +4438,40 @@ to: before a stable, an oasis, a wood, a shore, a ruin, graves in the water. The
 statue is what the odd one out, 120, is about. On the game's own models, cut at 0.5, 1.2 and 2 units over the floor and looked at in 72 directions from
 the memory's place, the hall's door stands 7.5 from its middle and the fountain's round wall 7.0 to 8.5. So a memory is found where one
 has reached what it is about (`near` in `spike/voice_subjects.tsv`; `spike/voice_merge.py` takes it into `voice_memories.json`):
-- within 7 for a thing one walks up to: a statue, a device, a grave, a small house or a room (59 of them);
-- for a larger one as far as it reaches round its middle, measured in the same way (24, from 8 to 13: the fountain 9, with Link's own width;
+- within 7 for a thing one walks up to: a statue, a device, a grave, a small thing or an open hut (53 of them);
+- for a larger one as far as it reaches round its middle, measured in the same way (21, from 8 to 13: the fountain 9, with Link's own width;
   the Depths' storehouses 13);
-- within 15 for a place that is all round Link: a view, a wood, a village, an island, and whatever reaches as far (157).
+- within 15 for a place that is all round Link: a view, a wood, a village, an island, and whatever reaches as far (157);
+- inside its room alone for what is told in a house with walls (9, below).
 
 The rule is ours. It fits these finds and the player's two; no recording shows the official distance of each memory.
 
-**The hall counts inside its room alone** (Zelda 69; the player, 2026-12-28: only when going inside the room). Within 7 of its middle lie not only the
+**The houses count inside** (the player, 2026-12-28, of the hall of Lookout Landing, Zelda 69: only when going inside the room; then of the others).
+Within 7 of its middle lie not only the
 room but also, behind a wall, two ledges that run along the house outside at the height of its floor, from 6.0 off the middle on, on the north and the
 south side, and the outer walls for one who climbs them; and in the game it was found from both ledges (below). So it has no
-distance but a room, told by two corners (`voicememories.beyond`): x -238.0 to -224.8, z -156.3 to -145.5, the inner faces of the walls in the
+distance but a room, told by its heights and its outline on the map (`voicememories.beyond`): x -238.0 to -224.8, z -156.3 to -145.5, the inner faces of the walls in the
 models `TwnObj_BaseCampObservatory_A_01` and `_A_04` (rays from the middle, 0.7 to 3 over the floor at seven places along each wall; the outer faces are 0.2 to
 1.3 farther out, and before the closed door his middle is 0.7 short of the room), and 131.0 to 139.5 high: from under its floor (which is 131.3 to 131.9) to where
 its roof is lowest (139.7, at the corners), so that nobody on the roof is in it. In a room where he stands counts, not his way: between two readings a way can
 cross a corner of the house from outside.
+
+Eight more are told in a house with walls in which both guides stood, and were found through them: Zelda 63 (the hut), 78 (the Goron house), 80 (the
+smithy), 104 and 105 (the smith's room and the inn of Zora's Domain), 138 (the tailor's shop), 143 (the Hateno lab's upper room, also from the room below it)
+and 147 (Zelda's house). They stand askew or are round, so a room is an outline of any shape. It was taken from the models of each house (all that the game's
+files place within 20 units), cut from 0.6 to 1.5 over the floor: the inner face of a straight wall by rays along it, for a crooked one the middle between
+its faces, and the line across an open doorway (78, 80, 104, 105 have no door). Proof, on a grid of 0.1 with the doors shut: where a body 0.3
+round can come to from outside is nowhere in the outline, and where it can come to from the middle is all in it. The lowest roof over the rooms is 2.3 to 6.1
+over their floors. Not so: the dye shop (139), in front of which both guides stood, and Impa's house (130), one of them before its door; the open huts and
+stalls (32, 33, 79) and the room in a well (146), whose walls let nobody near from outside. Walked in the game: the hall alone.
 
 **Height counts.** In the same recording Zelda 4, 45 above Zelda 5, is not found with it; Zelda 10, 130 above Zelda 9, is found
 only after an Ascend; and both dives find theirs near the ground. So the distance is the one through the air.
 
 **The app looks at Link's whole way.** The official app looks once a beat and can miss a place he runs past. The live readings
 come 4 to 13 ms apart, and between two of them the straight way is looked at (`voicememories.way_off`; not for a room, above), unless it is longer
-than 60 units or a second (a travel, a load) or a loading screen is up. A look at every place takes 0.13 ms (240
-memories, 2026-12-28); `Memories.seen` holds how far Link may go before anything can change, so a reading costs 0.7 us on average as he walks
+than 60 units or a second (a travel, a load) or a loading screen is up. A look at every place takes 0.11 ms (240
+memories, 2026-12-28; 0.24 while the walls of far houses were looked at too: `ROOM_REACH`); `Memories.seen` holds how far Link may go before anything can change, so a reading costs 0.7 us on average as he walks
 about Lookout Landing.
 
 ### The sensor: a beat of 2.5 s, one pulse or two

@@ -9,8 +9,10 @@
 #      lists     the middle of what the two lists say (voice_places.tsv): there is no one thing, or it stands farther off than 14.6 units
 # near: 7 for a thing one walks up to; a larger one, a room or a house as far as it reaches round its middle, so that it is found on touching it
 #       or on walking in; 15 for a place that is all round Link (a view, a wood, a village, an island) and for whatever reaches as far.
-#       in x y z x y z: a room with a door, its lowest and its highest corner: found inside it alone, not through its walls (their inner faces in
-#       the game's model of it; from under its floor up to where its roof is lowest, so that nobody on the roof is in it).
+#       in low high x,z x,z x,z ...: a room, its heights and the corners of its outline on the map, one after the other: found inside it alone, not
+#       through its walls. For what is told in a house with walls in which both guides stood (voice_places.tsv). The outline is the walls' inner
+#       faces in the game's model of the house (between the two faces where a wall is crooked), and the line across an open doorway; the heights,
+#       from under its floor up to where its roof is lowest, so that nobody on the roof is in it. docs/RESEARCH.md "The houses count inside".
 narrator	number	how	what	near	about
 Rauru	1	lists	-	15	the great stump on its hill
 Rauru	2	middle	B_Generator_A	9	the crystal refinery
@@ -109,13 +111,13 @@ Zelda	59	lists	-	15	the passage up to the plateau
 Zelda	60	official	-1127.7 1912.1	15	the mouth of the cave
 Zelda	61	middle	TwnObj_TempleOfTime_A_01	15	the Temple of Time
 Zelda	62	middle	FldObj_KingsTomb_A_01	7	the king's grave
-Zelda	63	middle	TwnObj_HunterHouse_A_01	7	the hut
+Zelda	63	middle	TwnObj_HunterHouse_A_01	in 192.5 197.0 -790.5,2250.2 -777.7,2250.2 -777.7,2261.9 -781.0,2262.1 -783.3,2261.0 -786.4,2260.4 -790.5,2260.3	the hut
 Zelda	64	lists	-	15	the pond
 Zelda	65	lists	-	15	the ruins
 Zelda	66	origin	Cave_CentralHyrule_0020	15	the hollow of the stump
 Zelda	67	origin	TwnObj_BaseCampShelter_A_01	15	the middle of Lookout Landing
 Zelda	68	lists	-	15	the tower (its axis 19 off)
-Zelda	69	origin	TwnObj_BaseCampObservatory_A_01	in -238.0 131.0 -156.3 -224.8 139.5 -145.5	the hall
+Zelda	69	origin	TwnObj_BaseCampObservatory_A_01	in 131.0 139.5 -238.0,-156.3 -224.8,-156.3 -224.8,-145.5 -238.0,-145.5	the hall
 Zelda	70	middle	FldObj_WoodStorage_A_01	7	the pallet of materials
 Zelda	71	lists	-	15	the ruins of the village
 Zelda	72	lists	-	15	the park
@@ -124,9 +126,9 @@ Zelda	74	middle	TwnObj_StableHostelTent_A_01	7	the troupe's tent
 Zelda	75	lists	-	15	the camp
 Zelda	76	lists	-	15	the road
 Zelda	77	lists	-	15	the city
-Zelda	78	middle	TwnObj_City_GoronHouse_A_02	9	the house
+Zelda	78	middle	TwnObj_City_GoronHouse_A_02	in 499.9 503.0 1704.6,-2395.1 1708.1,-2399.2 1712.4,-2399.1 1715.5,-2396.6 1718.1,-2392.7 1718.7,-2389.3 1716.6,-2385.3 1712.4,-2383.4 1708.4,-2383.7 1703.6,-2387.7 1701.9,-2393.7	the house
 Zelda	79	middle	TwnObj_City_GoronOreShopTable_A_01	7	the shop's counter
-Zelda	80	origin	TwnObj_City_GoronHouse_A_01	9	the smithy
+Zelda	80	origin	TwnObj_City_GoronHouse_A_01	in 501.8 508.8 1691.3,-2504.1 1691.6,-2505.5 1693.1,-2506.3 1690.2,-2508.6 1689.9,-2513.7 1692.3,-2517.1 1698.2,-2515.4 1701.5,-2510.9 1700.8,-2508.6 1702.9,-2505.7 1702.3,-2502.7 1698.1,-2501.6 1695.9,-2500.4	the smithy
 Zelda	81	lists	-	15	the view
 Zelda	82	lists	-	15	the volcano
 Zelda	83	middle	TwnObj_City_GoronYunStatue_B_01	7	the statue
@@ -150,8 +152,8 @@ Zelda	100	lists	-	15	the dam
 Zelda	101	middle	TwnObj_Village_ZoraBridge_A_02	7	the head of the bridge
 Zelda	102	middle	TwnObj_Village_Zora_Statue_B_01	7	the statue in the plaza
 Zelda	103	lists	-	15	the throne room
-Zelda	104	official	3333.7 -493.9	7	the smith's room
-Zelda	105	official	3299.3 -510.8	7	the inn
+Zelda	104	official	3333.7 -493.9	in 244.9 251.8 3327.0,-492.2 3327.3,-494.7 3329.1,-497.1 3331.3,-498.3 3333.7,-498.5 3336.5,-498.0 3338.3,-496.2 3339.6,-494.2 3340.0,-491.4 3338.9,-488.1 3336.3,-485.9 3333.2,-485.2 3330.8,-485.9 3328.8,-487.5	the smith's room
+Zelda	105	official	3299.3 -510.8	in 244.9 251.7 3290.7,-508.4 3292.2,-512.6 3293.3,-514.0 3296.3,-515.0 3299.4,-515.0 3301.5,-513.0 3303.1,-511.2 3303.7,-508.8 3303.4,-506.2 3302.6,-504.5 3301.2,-503.4 3296.9,-501.9 3292.5,-503.9	the inn
 Zelda	106	origin	TwnObj_Village_Zora_Retreat_B_01	15	the chamber
 Zelda	107	middle	TwnObj_Village_ZoraStatue_A_01	7	Mipha's statue
 Zelda	108	lists	-	15	the ruins of the village
@@ -184,16 +186,16 @@ Zelda	134	official	1868.3 954.0	15	the village
 Zelda	135	official	1929.1 890.8	15	the wood by the village
 Zelda	136	origin	FldObj_PlayerChapel_B_01	15	the spring's middle
 Zelda	137	lists	-	15	the village
-Zelda	138	middle	TwnObj_Village_HatenoTailor_A_01	7	the tailor's shop
+Zelda	138	middle	TwnObj_Village_HatenoTailor_A_01	in 225.5 230.3 3345.5,2125.7 3358.0,2120.6 3361.9,2131.3 3352.9,2135.1 3350.2,2129.1 3347.0,2130.3	the tailor's shop
 Zelda	139	middle	TwnObj_Village_HatenoHouseSet_A_L_02	9	the dye shop
 Zelda	140	official	3362.6 1993.1	15	before the school
 Zelda	141	official	3620.8 2090.5	15	the pasture
 Zelda	142	lists	-	15	the lab (20 off)
-Zelda	143	middle	TwnObj_AncientCivilLaboSet_B_03	7	the lab's upper room
+Zelda	143	middle	TwnObj_AncientCivilLaboSet_B_03	in 377.6 381.6 3780.6,2121.1 3787.4,2123.5 3785.0,2129.5 3778.3,2127.0	the lab's upper room
 Zelda	144	lists	-	15	the beach
 Zelda	145	official	3286.7 2197.5	15	the pond under the cliff
 Zelda	146	middle	TwnObj_Village_HatenoCaveRoom_A_01	7	the room in the well
-Zelda	147	middle	TwnObj_Village_HatenoHouse_A_L_03	8	her house
+Zelda	147	middle	TwnObj_Village_HatenoHouse_A_L_03	in 234.8 241.7 3309.5,2281.9 3324.5,2286.3 3321.3,2297.5 3306.2,2293.0	her house
 Zelda	148	official	881.8 -1897.8	15	the edge of the wood
 Zelda	149	lists	-	15	the Great Deku Tree
 Zelda	150	middle	TwnObj_MasterSwordBase_A_01	7	the sword's pedestal

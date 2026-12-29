@@ -54,25 +54,29 @@ def check_places():
           and all(len(r) == 4 and r[0] in ('middle', 'origin', 'all', 'at', 'official', 'lists') and r[3] for r in about.values()), (twice, set(about) ^ set(raw)))
     alone = {k for k, r in about.items() if r[0] == 'lists'}
     # How near each is found: the fountain on touching its round wall, 8.5 from its middle; what one walks up to at 7; the wide places as on the
-    # official app: the pasture at 14.6, before a stable at 10.8 and not at 15.0. The hall of Lookout Landing inside its room alone (check_hall).
+    # official app: the pasture at 14.6, before a stable at 10.8 and not at 15.0. What is told in a house inside it alone (check_hall, check_houses).
     near = {(r[0], r[1]): r[3] for r in rows}
-    rooms = {k: [float(v) for v in r[2].split()[1:]] for k, r in about.items() if r[2].startswith('in ')}
-    check('how near each is found: as its row says, from 7 to 15, but for the hall, whose room is told', list(rooms) == [('Zelda', 69)]
-          and near == {k: [rooms[k][:3], rooms[k][3:]] if k in rooms else int(r[2]) for k, r in about.items()}
+    rooms = {k: r[2].split()[1:] for k, r in about.items() if r[2].startswith('in ')}
+    rooms = {k: [[float(low), float(high)], *([float(v) for v in c.split(',')] for c in corners)] for k, (low, high, *corners) in rooms.items()}
+    check('how near each is found: as its row says, from 7 to 15, but for the nine told in a house, whose room is told',
+          sorted(rooms) == [('Zelda', n) for n in sorted([69, *HOUSES])]
+          and near == {k: rooms[k] if k in rooms else int(r[2]) for k, r in about.items()}
           and set(v for k, v in near.items() if k not in rooms) <= set(range(7, 16)), near)
     want = {('Zelda', 14): (8.5, 9.5), ('Zelda', 120): (7, 8), ('Zelda', 95): (7, 8), ('Zelda', 114): (14.6, 15.0), ('Zelda', 128): (10.8, 15.0),
             ('Zelda', 148): (13.3, 15.0), ('Kohga', 5): (12.5, 13.5)}
     check('... the fountain, the goddess statue, the pasture', all(lo <= near[k] <= hi for k, (lo, hi) in want.items()), {k: near[k] for k in want})
     # (a guide's coordinates must lead to it. One that stood on the thing itself, three units and more over the other: from below it)
     lost, idle = [], []
+    check('no room reaches farther from its place than the app looks for one', max(math.dist(r[2], (x, y, z)) for r in rows if (r[0], r[1]) in rooms
+                                                                                 for y in r[3][0] for x, z in r[3][1:]) <= vm.ROOM_REACH)
     for who, no, icon, reach, _, *stand in rows:
         a, b = raw[who, no]
         if math.hypot(a[0] - b[0], a[1] - b[1]) > 15:              # (one of the two has a slip: the other)
             a = b = min((a, b), key=lambda p: math.hypot(p[0] - icon[0], p[1] + icon[2]))
         low = min(a[2], b[2]) + 3
         guides = [(p[0], min(p[2], low) + 105.5, -p[1]) for p in (a, b)]
-        if isinstance(reach, list):                                # (a room: both guides stand in it)
-            off = max(max(lo - c, c - hi) for p in guides for lo, hi, c in zip(*reach, p))
+        if isinstance(reach, list):                                # (a room: both guides stand in its outline)
+            off = 0 if all(around(p[0], p[2], reach[1:]) for p in guides) else 99
         else:
             off = max(min(math.dist(s, p) - r for s, r in [(icon, reach), *((s, 7) for s in stand)]) for p in guides)
         if off > 0:
@@ -129,8 +133,18 @@ def check_places():
     # The repository is public and may have the places, never what is told there.
     check('nothing but narrator, number, place, distance, titles and areas', set(d) == {'about', 'languages', 'areas', 'memories'}
           and all([type(v) for v in r[:5]] == [str, int, list, list if (r[0], r[1]) in rooms else int, list] and len(r) < 7
-                  and all([type(v) for v in s] == [float] * 3 for s in (r[2], *r[5:], *(r[3] if (r[0], r[1]) in rooms else ()))) for r in rows)
+                  and all([type(v) for v in s] == [float] * 3 for s in (r[2], *r[5:]))
+                  and ((r[0], r[1]) not in rooms or all([type(v) for v in s] == [float] * 2 for s in r[3])) for r in rows)
           and max(len(s) for r in rows for s in r[4]) < 60)
+
+
+def around(x, z, corners):
+    """Whether an outline goes round (x, z): the angles its sides take there add up to a whole turn (the app counts crossings instead)."""
+    turn = 0
+    for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1]):
+        a, b = (ax - x, az - z), (bx - x, bz - z)
+        turn += math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])
+    return abs(turn) > math.pi
 
 
 def check_fountain():
@@ -183,6 +197,65 @@ def check_hall():
     check('... nor past a corner of the house in one step', along(a, b, step=9) is None)
     at = along((-225.5, 145.0, -149.0), (-225.5, 137.5, -149.0))
     check('... and by one who comes down to its gallery from above, before he is there', at and 138.5 <= at[1] <= 139.6, at)
+
+
+# The other houses a memory of Zelda's is told in: the height of the floor, where the roof over the room is lowest, two points on the way in, before
+# its door (or its open doorway) and behind it, and in 12 directions round the memory's place, clockwise from north, how far one can stand
+# in the house and how near to the place outside it. All read off the game's own models (2026-12-28): their walls between 0.6 and 1.5 over the floor,
+# the doors shut and an open doorway closed by the line across it, a body 0.3 round. None: other houses stand there.
+HOUSES = {
+    63: (193.5, 197.08, (-793.7, 2255.6), (-788.4, 2255.6), [6.7, 7.8, 7.9, 6.7, 6.8, 3.6, 2.9, 2.5, 2.5, 4.7, 6.2, 7.7],
+         [8.8, 9.7, 9.7, 8.5, 9.8, 8.3, 10.0, 10.1, 8.0, 6.4, 7.4, 10.0]),
+    78: (500.9, 503.14, (1704.0, -2399.5), (1707.9, -2396.0), [5.2, 5.5, 5.5, 6.9, 8.9, 9.5, 9.2, 7.7, 7.3, 6.9, 4.7, 5.1],
+         [13.0, 7.6, 7.2, 8.0, 10.6, 11.8, 11.7, 9.8, 10.5, 11.4, 8.0, 5.9]),
+    80: (502.8, 508.87, (1691.4, -2500.2), (1695.0, -2503.6), [12.7, 7.5, 6.2, 1.7, 0.8, 0.7, 1.2, 2.0, 2.2, 3.3, 5.1, 12.1],
+         [None, None, None, 12.1, 6.6, 7.1, 7.3, 4.6, 3.0, 4.5, 11.4, None]),
+    104: (245.9, 251.86, (3326.2, -488.6), (3329.4, -490.4), [2.9, 4.3, 3.4, 5.5, 5.5, 6.1, 6.7, 7.8, 6.6, 5.5, 3.9, 4.5],
+          [5.5, 5.8, 6.0, 6.8, 7.7, 8.7, 9.2, 9.1, 7.4, 7.4, 6.6, 5.9]),
+    105: (245.9, 251.82, (3299.9, -501.0), (3298.6, -504.6), [3.2, 2.8, 2.7, 3.3, 4.3, 6.2, 7.7, 8.8, 5.9, 4.5, 5.9, 3.8],
+          [4.8, 4.2, 4.1, 4.7, 5.9, 7.5, 8.5, 10.6, 10.5, 9.2, 7.3, 5.7]),
+    138: (226.5, 230.43, (3358.8, 2136.0), (3357.3, 2132.1), [4.5, 4.3, 3.5, 3.7, 5.6, 5.5, 5.5, 6.1, 4.9, 8.4, 5.1, 3.8],
+          [11.6, 12.2, 9.8, 12.3, 8.8, 6.9, 7.2, 9.2, 7.8, 11.4, 8.1, 6.5]),
+    143: (378.0, 381.67, (3777.5, 2123.3), (3780.6, 2124.5), [2.9, 2.8, 3.6, 3.3, 3.2, 4.0, 3.0, 2.8, 3.6, 3.2, 3.2, 4.2],
+          [4.2, 4.0, 5.0, 4.5, 4.4, 5.5, 4.2, 4.0, 5.0, 6.1, 4.2, 6.5]),
+    147: (235.8, 241.83, (3320.0, 2282.6), (3318.6, 2286.4), [4.1, 4.7, 6.7, 7.9, 7.4, 8.8, 6.3, 6.2, 3.2, 2.2, 7.7, 7.2],
+          [12.7, 6.3, 8.1, 10.4, 12.2, 10.5, 11.6, 11.8, 12.3, 13.0, 12.8, 16.2])}
+
+
+def check_houses():
+    """The memories told in a house, as shipped (the player, 2026-12-28: they count inside it, as the hall's does)."""
+    with open(vm.PLACES, encoding='utf-8') as f:
+        at = {m[1]: m[2] for m in json.load(f)['memories'] if m[0] == 'Zelda'}
+
+    def found(no, *way, step=0.22):
+        """A Link who goes along the points of way, a reading every 0.04 s: where this memory is found, or None."""
+        w = Walk()
+        w.m.reset()
+        for a, b in zip(way, way[1:] or way):
+            n = max(1, round(math.dist(a, b) / step))
+            for k in range(n + 1):
+                p = [x + (y - x) * k / n for x, y in zip(a, b)]
+                w.at(*p, after=0.04)
+                if f'zelda-{no}' in w.found:
+                    return tuple(round(c, 2) for c in p)
+        return None
+
+    for no, (floor, roof, before, behind, inner, outer) in HOUSES.items():
+        x, _, z = at[no]
+        side = [(math.sin(math.radians(g)), -math.cos(math.radians(g))) for g in range(0, 360, 30)]
+        out = {g * 30: found(no, (x + 25 * a, floor, z + 25 * b), (x + r * a, floor, z + r * b)) for g, ((a, b), r) in enumerate(zip(side, outer)) if r}
+        check(f'Zelda {no}: not from outside its house, up to its walls on every side', len(out) >= 7 and set(out.values()) == {None}, {g: p for g, p in out.items() if p})
+        lost = [g * 30 for g, ((a, b), r) in enumerate(zip(side, inner)) if not found(no, (x + r * a, floor, z + r * b))]
+        check('... anywhere one can stand in it', not lost, lost)
+        door = found(no, (before[0], floor, before[1]), (behind[0], floor, behind[1]))
+        long = math.dist(before, behind)
+        check('... and on the way in, at its door', door and 0.25 * long <= math.dist(before, (door[0], door[2])) <= 0.9 * long,
+              door and math.dist(before, (door[0], door[2])) / long)
+        up = [found(no, (x + dx, roof + 12, z + dz), (x + dx, roof, z + dz)) for dx in (-1, 0, 1) for dz in (-1, 0, 1)]
+        check('... and not by one who comes down on its roof', set(up) == {None}, up)
+    # (the lab's room lies over another: one who runs about below it, its floor at 373.5, and jumps)
+    x, _, z = at[143]
+    check('Zelda 143: nor from the room under it', found(143, (x - 6, 373.5, z), (x, 373.5, z), (x, 375.6, z), (x, 373.5, z), (x + 4, 373.5, z + 1)) is None)
 
 
 def check_areas():
@@ -388,7 +461,9 @@ def check_short_cut():
     """Between looks at every place Link goes as far as nothing can change: along random ways the answers are those of a
     plain look at every place at every reading, made here by the rule itself."""
     places = {f'{w.lower()}-{n}': p for w, n, p in MADE}
-    room = [[D[0] - 5, D[1] - 1, D[2] - 6], [D[0] + 8, D[1] + 11, D[2] + 5]]           # (one of them is in a room: he must be in it)
+    # (one of them is in a room of two wings: he must be in one of them)
+    wings = [[(D[0] - 5, D[0] + 8), (D[1] - 1, D[1] + 11), (D[2] - 6, D[2] + 5)], [(D[0] + 2, D[0] + 8), (D[1] - 1, D[1] + 11), (D[2] + 5, D[2] + 12)]]
+    room = [[D[1] - 1, D[1] + 11], [D[0] - 5, D[2] - 6], [D[0] + 8, D[2] - 6], [D[0] + 8, D[2] + 12], [D[0] + 2, D[2] + 12], [D[0] + 2, D[2] + 5], [D[0] - 5, D[2] + 5]]
     reach = {'zelda-1': 7, 'zelda-2': 13, 'zelda-3': 9, 'rauru-1': 15, 'kohga-1': room}
     rng = random.Random(5)
     w, near, entered = Walk(), 0, 0
@@ -410,7 +485,7 @@ def check_short_cut():
             a = was or pos
             for i, p in list(left.items()):
                 if reach[i] is room:
-                    if all(lo <= c <= hi for lo, hi, c in zip(*room, pos)):
+                    if any(all(lo <= c <= hi for (lo, hi), c in zip(wing, pos)) for wing in wings):
                         del left[i]
                         entered += 1
                     continue
@@ -629,6 +704,8 @@ with scratch() as tmp:
         check_fountain()
     with patched(appstate, VOICE_FILE=os.path.join(tmp, 'hall.json')):
         check_hall()
+    with patched(appstate, VOICE_FILE=os.path.join(tmp, 'houses.json')), patched(vm.Memories, save=lambda self, tries=20: setattr(self, 'unsaved', False)):
+        check_houses()
     made = os.path.join(tmp, 'places.json')
     with open(made, 'w', encoding='utf-8') as out:
         json.dump({'about': '', 'languages': ['en', 'de'], 'areas': {who: {'1': f'Area of {who}'} for who in ('Zelda', 'Rauru', 'Kohga')},

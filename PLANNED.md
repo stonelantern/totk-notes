@@ -334,8 +334,8 @@ player adds fixes and features.
       the graphics card when the game fills it"). Nothing tried in the app gets round it; a limit the game can hold does (90 here), and
       its Low Latency setting helps. The Frame rate's hint says so, and the report now tells how evenly the map is drawn.
    **1.5.1, next:** the fixes that are on main since (CHANGELOG "Unreleased"): the dark scroll bar of the update's popup, the fountain's voice memory
-   at its wall from every side, the survey team's inside its room alone. It waits for the player's word on the other houses ("Voice memories",
-   "Left"), so that it is one release and not two.
+   at its wall from every side, the nine told in a house inside it alone. It waits for the player's own try of the houses ("Voice memories",
+   "Left").
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
@@ -575,12 +575,10 @@ of the same day are fixed, each with a check that a planted fault makes fail.
   a door), walked in the game from a Travel Medallion the player had set before it. At its closed door it was not found, in the doorway it was; but
   also from the ledges outside its north and south walls, through them. It has its room now in place of a distance (`voicememories.beyond`,
   `spike/test_voice.py check_hall`): in the game found in the doorway, and from no ledge any more.
-- To decide, by the player (asked 2026-12-28): whether the other memories told in a house count inside it alone too. By the game's models six stand in a
-  house closed all round whose walls are nearer than their distance on some side, so that they are found from outside as well: Zelda 63 (The Hut's
-  Owner), 78 (A Familiar Visage), 138 (The Rumored Fashionista), 139 (Splash of Inspiration), 143 (Anti-Aging Secrets: from nearly every side) and 147
-  (Zelda's Home); and three in one that is open in part: 80 (Blacksmith on Retainer), 104 (A Maiden's Prayer) and 105 (Seabed Inn). Measured
-  with rays from each memory's place, not walked. The walls of Impa's house (130) were not found that way. To build: each house's room measured as the hall's
-  was; `voicememories.beyond` knows only rooms in line with the map's axes, so a house that stands askew needs its turn too.
+- DONE 2026-12-28, at the player's word: the other memories told in a house count inside it alone too (docs/RESEARCH.md "The houses count inside"): Zelda
+  63 (The Hut's Owner), 78 (A Familiar Visage), 80 (Blacksmith on Retainer), 104 (A Maiden's Prayer), 105 (Seabed Inn), 138 (The Rumored
+  Fashionista), 143 (Anti-Aging Secrets) and 147 (Zelda's Home). Left as they were: the dye shop (139, Splash of Inspiration), since both guides stood in
+  front of it, and Impa's house (130), as one of them stood before its door. Proven on the game's models, not walked in the game: the player tries them.
 - DONE 2026-12-28, at the player's word: who came to the fountain from the Kyononis Shrine found it 2.4 units before its wall, as the spot where the
   guides stand counted too, though both guides' own coordinates lie within its 9. Such a spot is kept only where it is needed now: 24 in place
   of 31 (Rauru 2 and Zelda 14, 31, 50, 83, 115 and 124 lost theirs). The walk replayed finds the fountain 0.5 before its wall on that side too;

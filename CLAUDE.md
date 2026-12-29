@@ -168,7 +168,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   subtitles), `voicemedia.js` (sound and pictures out of a film or a long recording, in pieces, with `mediabunny.min.mjs`, MPL-2.0,
   as published), `voicepic.js` (the picture of what a memory is about, cut out of the player's film and freed of its letters: docs/RESEARCH.md "The picture
   of what a memory is about"), `voiceimport.js` (the import's steps and its list) and `voicefix.js` (a memory put right by hand). How near a memory is found
-  is its own: 7 units from a thing, as far as a larger one reaches, 15 in a wide place; Zelda 69 only inside its room (`beyond`); for 24, which a guide's own coordinates would miss, also within 7 (`FOUND_NEAR`) of where the guides stand. The
+  is its own: 7 units from a thing, as far as a larger one reaches, 15 in a wide place; the nine told in a house with walls only inside it (`beyond`: an outline and two heights from the game's models); for 24, which a guide's own coordinates would miss, also within 7 (`FOUND_NEAR`) of where the guides stand. The
   sensor's two distances are the player's (40 and 100: `voicememories.SENSOR_NEAR`, `SENSOR_FAR`). The repository carries narrators, numbers, titles, places, areas, and
   of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound, pictures or words (nor codes of
   lines or words, which could be tried one by one); tests use made-up texts, and neither notes nor the app's wording say where

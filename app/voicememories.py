@@ -22,10 +22,12 @@ LAYERS = {'Zelda': 'surface', 'Rauru': 'sky', 'Kohga': 'depths'}
 # How near Link must be, in the game's units, is each memory's own (voice_memories.json, from spike/voice_subjects.tsv): 7 for a thing one
 # walks up to, as far as it reaches for a larger one (the fountain's round wall), 15 for a place all round him (a wood, a village, a view).
 # Straight through the air, for the height counts: in a recording of the official app Zelda 4, 45 above Zelda 5, is not found with it, and
-# Zelda 10, 130 above Zelda 9, only after an Ascend. The hall behind its door (Zelda 69) is found inside its walls alone (beyond), however
-# near he is outside them. Where the guides stand for a memory out of its reach (up to 14 from it, with a building between), it is found
-# within FOUND_NEAR of there too. docs/RESEARCH.md "Voice memories", "How near".
+# Zelda 10, 130 above Zelda 9, only after an Ascend. The nine told in a house (the hall of Lookout Landing, Zelda 69, was the first) are
+# found inside its walls alone (beyond), however near he is outside them. Where the guides stand for a memory out of its reach (up to 14
+# from it, with a building between), it is found within FOUND_NEAR of there too. docs/RESEARCH.md "Voice memories", "How near".
 FOUND_NEAR = 7.0
+# No room reaches farther than this from its memory's place (15.1 the farthest corner, Zelda 80): from farther off no wall is looked at.
+ROOM_REACH = 20.0
 # The sensor's two steps: one pulse a beat while a memory is in its reach, two once it is near. The step between them was
 # read off recordings of the official app as about 40 units (two pulses at 39, one at 47). Its outer reach is the player's
 # choice (2026-12-25; 200 before): no recording shows where the official one ends.
@@ -37,8 +39,8 @@ SILENT, FAR, NEAR = 0, 1, 2
 
 # Between two readings Link's way is taken as straight and the whole of it is looked at, so running past a place finds it
 # however fast he goes (the official app looks once every beat of its sensor, 2.5 s, and can miss one: the first of our
-# departures from it); but in a room he must stand himself (beyond). A longer step, or one after a longer silence, is a travel or a load, not a way he went: the live
-# readings come 4 to 13 ms apart, and nothing in the game carries him 60 units in one.
+# departures from it); but in a room he must stand himself (beyond). A longer step, or one after a longer silence, is a travel or a
+# load, not a way he went: the live readings come 4 to 13 ms apart, and nothing in the game carries him 60 units in one.
 STEP_LONGEST = 60.0
 STEP_SILENCE = 1.0
 # How long until voice.json is tried again where another program had it open (Memories.catch_up): a bound on the wait.
@@ -62,10 +64,21 @@ def way_off(p, a, b):
 
 def beyond(p, reach, pos, was=None):
     """How far Link at pos is from finding the memory at p: there, and nearer, he does (0 or less). reach: how near to it he must come, on
-    his straight way from was where that is told; or the room it is found in, as its lowest and its highest corner [[x, y, z], [x, y, z]]:
-    in it he must stand himself, as a way between two readings can cross a corner of the house from outside."""
+    his straight way from was where that is told; or the room it is found in, [[its lowest height, its highest], [x, z], [x, z], ...], the
+    corners of its outline on the map one after the other: in it he must stand himself, as a way between two readings can cross a corner of
+    the house from outside."""
     if isinstance(reach, list):
-        return math.hypot(*(max(lo - c, c - hi, 0.0) for lo, hi, c in zip(*reach, pos)))
+        far = math.dist(p, pos) - ROOM_REACH
+        if far > 0:
+            return far                                  # (at least so far: enough to know when to look again, at half the time)
+        (low, high), *walls = reach
+        x, y, z = pos
+        inside, off = False, math.inf
+        for a, b in zip(walls, walls[1:] + walls[:1]):
+            if (a[1] > z) != (b[1] > z) and x < a[0] + (z - a[1]) / (b[1] - a[1]) * (b[0] - a[0]):
+                inside = not inside                     # (a line from him to the east crosses the outline an odd number of times)
+            off = min(off, way_off((x, z), a, b))
+        return math.hypot(0.0 if inside else off, max(low - y, y - high, 0.0))
     return (math.dist(p, pos) if was is None else way_off(p, was, pos)) - reach
 
 

@@ -8,8 +8,9 @@ releases follow the pre-release audit of 2026-11-17 (its findings are not publis
 - **Fixed:** the voice memory of Castle Town's fountain is found when you reach its wall, from whichever side you come. If you came from
   the Kyononis Shrine, it was found a few steps too early. The same goes for six others: Fading Legacy, Revali's Landing, Memories of
   the Sand Seals, Yunobo Is Making the World Better, A Wish Realized and Dueling Peaks Memorial.
-- **Fixed:** the voice memory Assembling the Survey Team, up in Lookout Landing, is found when you go into its room. It was also found
-  through the wall, by anyone who climbed the house or walked on the ledge around it.
+- **Fixed:** voice memories that are told inside a house are found when you go in. They were also found through the wall, by anyone who walked
+  or climbed around the house: Assembling the Survey Team, The Hut's Owner, A Familiar Visage, Blacksmith on Retainer, A Maiden's Prayer,
+  Seabed Inn, The Rumored Fashionista, Anti-Aging Secrets and Zelda's Home.
 - **Fixed:** the scroll bar of the update's popup, and of the boxes where a voice memory's words are typed, was bright white. It is
   now the thin dark one of the rest of the app.
 

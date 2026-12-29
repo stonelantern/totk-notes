@@ -79,12 +79,13 @@ def listed():
 
 
 def reach_of(near):
-    """The near column of voice_subjects.tsv: a distance, or a room as its lowest and its highest corner (voicememories.beyond)."""
+    """The near column of voice_subjects.tsv: a distance, or a room as its heights and the corners of its outline (voicememories.beyond)."""
     if not near.startswith('in '):
         return float(near)
-    v = [float(c) for c in near.split()[1:]]
-    assert len(v) == 6 and all(lo < hi for lo, hi in zip(v[:3], v[3:])), f'not a room: {near}'
-    return [v[:3], v[3:]]
+    low, high, *corners = near.split()[1:]
+    room = [[float(low), float(high)], *([float(v) for v in c.split(',')] for c in corners)]
+    assert len(room) > 3 and room[0][0] < room[0][1] and all(len(c) == 2 for c in room), f'not a room: {near}'
+    return room
 
 
 def subjects():
@@ -205,8 +206,10 @@ def main():
 
         def short():
             """How far beyond the memory's reach the worse of the two lists' own coordinates is (whoever follows one that stood on the
-            thing comes to it below)."""
-            return max(min(voicememories.beyond(s, r, (p['x'], min(p['height'] + SEA, low + HEIGHTS_NEAR), -p['north'])) for s, r in zip(spots, reach)) for p in (a, b))
+            thing comes to it below; in a house, one that is under its floor or on its roof goes in by the door)."""
+            def off(p, s, r):
+                return voicememories.beyond(s, r, (p['x'], r[0][0] if isinstance(r, list) else min(p['height'] + SEA, low + HEIGHTS_NEAR), -p['north']))
+            return max(min(off(p, s, r) for s, r in zip(spots, reach)) for p in (a, b))
         moved = math.dist((x, y, z), listed_at)
         if how != 'lists':
             taken.append(moved)
@@ -225,7 +228,7 @@ def main():
           f'the lists\' place, most {max(taken):.1f}; {sum(len(r) > 5 for r in rows)} with a second spot')
     with open(OUT, 'w', encoding='utf-8', newline='\r\n') as f:
         f.write('{"about": "The voice memories of Zelda Notes: narrator, number, place [x, y, z] in the game\'s units, how near to it Link must come (or the room '
-                'it is found in, as its lowest and its highest corner), titles by language, and where one stands for it if that is farther; and the '
+                'it is found in: its lowest and highest height, then the corners [x, z] of its outline), titles by language, and where one stands for it if that is farther; and the '
                 'area each lies in, from that number on. Made by spike/voice_merge.py.",\n"languages": '
                 + json.dumps(langs) + ',\n"areas": ' + json.dumps(AREAS) + ',\n"memories": [\n')
         f.write(',\n'.join(json.dumps(r, ensure_ascii=False) for r in rows))
