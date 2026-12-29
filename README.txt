@@ -14,8 +14,8 @@ Start
 1. Unzip the whole folder anywhere (for example your Documents). Keep the files together.
 2. Open "TotK Notes.exe".
    - Windows may say "Windows protected your PC": the program is not signed. Click "More info", then "Run anyway".
-3. The first time, choose your game folder when asked (the folder with totk.exe and a romfs folder in it). If the
-   game is running, the app finds it by itself.
+3. The first time, choose your game's folder when asked: the one with the game's program in it (totk.exe, or
+   UltraTears.exe), or the folder that one is in. If the game is running, the app finds it by itself.
 4. The first start builds the map from your own game files: a minute or two. After that it opens in a few seconds.
 
 Use it beside the game, or on a second screen. The small "Compact window" (the button on the Link card) can stay on
@@ -24,6 +24,7 @@ top of the game. Everything else explains itself in the app; hover over anything
 What it changes
 ---------------
 - It only reads your game and your saves, except when you ask it to write:
+  - travelling to a place with the "Travel" button on its card,
   - placing or removing a stamp or pin from the map's Stamp Box (right click on the map), and
   - putting a build into the game from the Autobuild page.
   Those go into the running game's memory, as if you had done it in the game; your save changes only when the game
@@ -33,14 +34,17 @@ What it changes
   it asks GitHub whether a newer version is out. That request carries the app's version and nothing about you
   beyond what any web request shows (your internet address).
   Turn it off in the gear's TotK Notes card ("Check for updates"); the app works the same without internet.
+- If your Windows cannot read English text, the page where you add a recording of the voice memories offers to add
+  that to Windows. Windows itself then downloads it from Microsoft, and only if you press the button.
 
 Updates
 -------
-When a new version is out, the gear (top right of the panel) shows a dot, and its TotK Notes card an "Update"
-button: the app downloads the new version from its GitHub page, checks it, closes, puts it in place of the program
-folder and opens again. With "Auto Update" on (off at first), it does that without asking when it starts. Your data and settings stay. If anything goes wrong, the old version opens again and says
-why. The update replaces the whole program folder: it is refused while that folder holds files of your own,
-so keep TotK Notes in a folder of its own.
+When a new version is out, the app shows what is new in it, with an "Update to ..." button. (After "Later" you find
+the button in the gear's TotK Notes card, top right of the panel.) The app then downloads the new version from its
+GitHub page, checks it, closes, puts it in place of the program folder and opens again. Your data and settings stay.
+With "Auto Update" on (off at first), it does that without asking when it starts. If anything goes wrong, the old
+version opens again and says why. The update replaces the whole program folder: it is refused while that folder holds
+files of your own, so keep TotK Notes in a folder of its own.
 
 Where its files are
 -------------------

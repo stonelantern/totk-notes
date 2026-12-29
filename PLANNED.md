@@ -98,7 +98,8 @@ important first:
      signed zip in the workflow before the release job runs (not from build.py's output). Give the
      upload-artifact step an `id:` so SignPath's action can reference it.
 5. **The player's bulk test** (Features and Test Checklist.html) and the fixes it brings.
-6. **Running on another PC** (the last step, the player, 2026-11-16).
+6. **Running on another PC** (the last step, the player, 2026-11-16) DONE: the player has tried the app on other PCs, and it works (their word,
+   2026-12-28).
 Already in place: README.txt for the zip (start, the Windows warning, what the app writes), LICENSE and
 THIRD_PARTY_NOTICES.txt, the build's version in the Status report and the log, writes into the game only when the
 player asks.
@@ -336,19 +337,20 @@ player adds fixes and features.
       frame limit uses all of the graphics card, and Windows lets the program in front go first (docs/RESEARCH.md "The map waits for
       the graphics card when the game fills it"). Nothing tried in the app gets round it; a limit the game can hold does (90 here), and
       its Low Latency setting helps. The Frame rate's hint says so, and the report now tells how evenly the map is drawn.
-   **1.5.1, next:** the fixes that are on main since (CHANGELOG "Unreleased"): the dark scroll bar of the update's popup, the fountain's voice memory
-   at its wall from every side, the nine told in a house inside it alone. It waits for the player's own try of the houses ("Voice memories",
-   "Left").
+   **1.5.1, next** (the player, 2026-12-28: all of this in it, and 1.6.0 after it), CHANGELOG "Unreleased": the dark scroll bar of the update's popup,
+   the fountain's voice memory at its wall from every side, the nine told in a house inside it alone, the tour of the Voice Memories page, and the
+   button for a Windows that reads no English. The release waits for the player's own try of the houses ("Voice memories", "Left").
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
-   the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
+   the Autobuild share card; builds imported from another save (both were planned as 2.1.0); a tour for the Autobuild page, as the Voice
+   Memories page has one. To look at on the way: the app's put-in marks each build a favorite, also past the eight the game's menu
+   allows ("Favorites are full"), and the page then counts "9 / 8" (seen on the player's save, 2026-12-28: nine builds and a schematic).
 10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
 11. **3.0.0, an idea so far** (the player, 2026-12-22): a daily bonus of the app's own, more fun than Zelda Notes' one. Not designed;
    what the game has for it and what stands in the way: "Daily item bonuses" below.
-12. **When the player can walk in the game** (each ships in the next release after it is recorded): the collectibles
+12. **When the player can walk in the game** (held for later at their word, 2026-12-28; each ships in the next release after it is recorded): the collectibles
    without their found flags yet (Sage's Wills, Yiga schematics, schematic stones, paraglider fabrics), the Old Map
    spots, the icon rules to confirm (towers, lightroots), then the icons the game adds at run time (sages, Gibdo hives).
-Alongside, the player's: a run on another PC (a clean Windows user, the recomp in another folder: item 6 of the first
-release's list). Code signing is parked (the player, 2026-12-17: no free way the project qualifies for). Before the
+Code signing is parked (the player, 2026-12-17: no free way the project qualifies for). Before the
 app is promoted: PyInstaller's loader built from source and the program checked on VirusTotal again (2026-12-18:
 Microsoft's machine learning flags the 1.2.0 program, 3 of 69; item 4 of the first release's list); should Microsoft
 still flag the build to be promoted, the player sends it to Microsoft as a false positive (Microsoft's file
@@ -365,7 +367,9 @@ sampling read from the game's code; docs/RESEARCH.md "Pins on every layer"); the
 whose scaling is not the main one's (Windows now resizes the whole window there, its text too; found 2026-12-22,
 docs/RESEARCH.md "The canvas, pixel for pixel"); the Legend's and the cards' icon pictures made anew when the screen's
 scaling changes, as the map's are
-(they are kept by size alone; docs/RESEARCH.md "The icons kept as pictures, alike at every fraction of a pixel"); the stamina
+(they are kept by size alone; docs/RESEARCH.md "The icons kept as pictures, alike at every fraction of a pixel"); two small ones seen on
+2026-12-28: in a window narrower than about 1,180 pixels the panel's button lies over the layer bar's "Sky", and an app that opens in the
+game's very first second writes an error into its log, harmless (`fasttravel.recover`, before the game's memory is there); the stamina
 wheel's red sprint stretch, flash when full and the
 extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19, released with 1.4.0); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
@@ -560,12 +564,12 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 
 **Left:**
 - By the player: the rest of their test, begun on 2026-12-25. Bringing their recording in is DONE (all 240, the words of
-  each right to the letter), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer, a
+  each right to the letter; once more on 2026-12-28 for the pictures, which 238 of them have now: they asked whether these could be sharper, the
+  idea below), and what they asked for on the way is built: the ring's look everywhere, the sheet up a little longer, a
   ring that moves with the voice, the portraits under the other icons, a found icon's check mark that stays with it, places in the middle
   of what they are about, and a player that comes over an icon's card. The sensor's two distances are theirs (5 above). Not heard of
-  yet: the distances of each memory and the pictures (their recording was brought in before these: it has to be added once more), putting
-  one right on its page, and how the sound, the chimes and the subtitles are in the app's two windows (the checklist's "Voice
-  memories"). Claude's own checks ran without sound, or at 3% volume.
+  yet: the houses (1.5.1 waits for these) and the distances of the other memories, putting one right on its page, and how the sound, the
+  chimes and the subtitles are in the app's two windows (the checklist's "Voice memories"). Claude's own checks ran without sound, or at 3% volume.
 - DONE 2026-12-25, both asked for by the player: every icon's card and the search name the game's own area, where they named the nearest
   large name on the map (a neighbour's for 591 of 4,312; docs/RESEARCH.md "The area on an icon's card"), and that area is the right one now: the
   game's grid had been read at a wrong size since 1.0.0, so that Link's card and the Regions page, too, were wrong away from the middle
@@ -592,6 +596,14 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 - DONE 2026-12-28, at the player's word (the simplest way for who has it): a PC whose Windows cannot read English text says so on the import's first
   page, with a button that has Windows add it (`app/voiceocr.py`; docs/RESEARCH.md "A Windows that reads no English"). Checked on a made-up Windows; the
   real adding was not tried, as this PC has English and trying it would change its Windows.
+- An idea, the player's to decide (they asked on 2026-12-28 whether the pictures could be sharper than their film, made in the game instead): a memory's
+  picture from the player's own album. The film's are as good as the film: 340 x 158 pixels from 720 lines, about 490 across from 1,080, 600 at most
+  (`voicepic.js`), while the card and the found sheet show them 408 and 588 screen pixels wide at Windows' 150%. A photo taken with the game's own
+  camera is 1280 x 720, without the HUD (`album/` in the save's folder, which the app reads already): taken beside a memory that is found, the app
+  could offer it for that memory's card. It would be the player's own, stay on their PC and need no recording. Not taken: pictures made here and
+  shipped (the app ships nothing of the game's), a picture of the running game's window (the HUD and Link are in it), and drawing the places
+  from the game's files (no light, grass, water or sky as the game's). The game's files themselves hold no pictures of these places
+  (`UI/Tex`: items, the Compendium's, the profiles', 18 of the Adventure Log).
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).
@@ -1558,7 +1570,7 @@ and diff (needs Bool support in `gamedata.py`) around a use; (3) a manual "mark 
   time and the like, next to Link's coordinates, compactly; to be weighed against clutter once seen.
 
 ## Before release (a list of 2026-11-11; what is still open of it is in the Release roadmap)
-- Run on another PC and another recomp build; the offsets still taken from this build (Link's riding and warp/talk
+- Run on another PC (DONE by the player, 2026-12-28) and another recomp build; the offsets still taken from this build (Link's riding and warp/talk
   flags, his facing) found by the app itself. Tried 2026-11-11 on UltraTears 0.3.1 (same game version 1.4.3, globals at the
   same addresses, so nothing had to be relocated): position, facing and map worked; the riding word (+0x28CC) and the warp
   word (+0x2EE4) held 16 instead of 1 when set, so the app saw neither. Fixed by accepting 1 or 16 (server.py WORD_ON); then
