@@ -1,6 +1,7 @@
 """Checks the first-start tour (app/web/tour.js) against the page: every element a tip points at, and every panel tab it
 opens, is in index.html, so that renaming or moving one of them shows here, not as a tip pointing at nothing (the
-tour then shows its card in the middle without a ring, which is easy to miss).
+tour then shows its card in the middle without a ring, which is easy to miss). The tours of the book's pages point at
+what these draw: test_pagetour.js has them on the page itself.
 
   test_tour.py     runs every check; exit code 1 if one fails
 """
@@ -21,13 +22,15 @@ def main():
     page = open(os.path.join(WEB, 'index.html'), encoding='utf-8').read()
     ids = set(re.findall(r'\bid="([^"]+)"', page))
     panes = set(re.findall(r'data-pane="([^"]+)"', page))
-    targets = re.findall(r"\b(?:at|also): '([^']+)'", tour)
+    classes = {c for names in re.findall(r'\bclass="([^"]+)"', page) for c in names.split()}
+    first = tour[tour.index('start: { seen:'):tour.index('voice: { seen:')]
+    targets = re.findall(r"\b(?:at|also): '([^']+)'", first)
     check('the tour points at things', len(targets) >= 6, targets)
     for sel in targets:
-        want = re.findall(r'#([\w-]+)', sel)
-        check(f'{sel}: its element is in the page', all(i in ids for i in want), [i for i in want if i not in ids])
-        for p in re.findall(r'data-pane="(\w+)"', sel):
-            check(f'{sel}: its tab is in the page', p in panes, p)
+        # Each name of the selector: an id, a class, or an attribute with its value.
+        names = re.findall(r'#([\w-]+)', sel), re.findall(r'\.([a-z][\w-]*)', sel), re.findall(r'\[([\w-]+="[^"]+")\]', sel)
+        gone = [i for i in names[0] if i not in ids] + [c for c in names[1] if c not in classes] + [a for a in names[2] if a not in page]
+        check(f'{sel}: what it names is in the page', any(names) and not gone, gone)
     for p in re.findall(r"\bpane: '(\w+)'", tour):
         check(f'the tab a tip opens ({p}) is in the page', p in panes, p)
     check('the gear opens the tour again', 'tourbtn' in ids and "$('tourbtn')" in tour)

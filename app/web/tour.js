@@ -62,7 +62,7 @@ const TOURS = { start: { seen: 'totknotes.tourdone', steps: [
 const tour = { id: 'start', step: -1, pane: null, el: null };
 
 function tourStart(id = 'start') {
-  if (COMPACT || tour.el) return;
+  if (COMPACT || tour.el || !TOURS[id]) return;           // (no such tour: the ? pressed while the book turns to a page without one)
   closeReleasePop();
   tour.id = id;
   if (id === 'start') {
@@ -151,6 +151,7 @@ function tourEnd(seen = true) {
   if (!tour.el) return;
   tour.el.remove();
   tour.el = null;
+  loadUpdate();                                            // (the popup of a new version, or of one just put in, does not come over a tour: now it can)
   if (tour.id === 'start') setPane(tour.pane || 'f', false);
   if (!seen) return;
   try { localStorage.setItem(TOURS[tour.id].seen, '1'); } catch (e) { /* (not kept: shown again next time) */ }
@@ -189,14 +190,17 @@ $('booktour').onclick = () => tourStart(book.view);
 
 // The first start: once the map is drawn (its icons in), a moment after, so that the panel has filled. Not where the
 // map cannot be drawn (no WebGL2: the page says so instead), and not if the icons have not come in 2 minutes (the
-// page then shows its own error); the gear's link still opens it.
+// page then shows its own error); the gear's link still opens it. Who has the book open by then gets it once that is closed: it points at what the
+// book lies over.
 (function tourFirst() {
   if (tourSeen('start') || COMPACT || !GL_ON) return;
   const until = Date.now() + 120000;
+  let clear = 0;                                       // (looks in a row that found the map free: the fourth is 1.5 s after the first)
   const wait = setInterval(() => {
-    if (Date.now() > until) clearInterval(wait);
-    if (!state.markers.length || tour.el) return;      // (an empty list until /api/markers has answered; a page's tour, or the player's own press)
+    // (the icons' list is empty until /api/markers has answered; a new version's popup is read first)
+    clear = state.markers.length && !tour.el && $('book').hidden && !$('rnpop') ? clear + 1 : 0;
+    if (clear < 4 && Date.now() <= until) return;
     clearInterval(wait);
-    setTimeout(() => tourStart(), 1500);
+    if (clear && !tourSeen('start')) tourStart();      // (not where the player has had it meanwhile, from the gear)
   }, 500);
 })();

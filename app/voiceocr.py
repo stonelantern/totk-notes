@@ -20,8 +20,10 @@ OTHER_LETTERS = ('ja', 'ko', 'zh', 'ru', 'uk', 'bg', 'el', 'sr', 'ar', 'he', 'hi
 DISM = os.path.join(os.environ.get('SystemRoot') or r'C:\Windows', 'System32', 'Dism.exe')
 ENGLISH = '/Online /Add-Capability /CapabilityName:Language.OCR~~~en-US~0.0.1.0 /NoRestart'
 SETTINGS = 'ms-settings:regionlanguage'       # Windows' own page to add a language by hand, in Windows 10 and 11
-REFUSED = 1223                                # what Windows gives where the player answers its question with no (ERROR_CANCELLED)
-DONE = (0, 3010)                              # DISM's exit codes for done, and done but for a restart of Windows
+REFUSED = 1223                                # what Windows gives where its question is answered with no, or not at all (ERROR_CANCELLED)
+RESTART = 3010                                # DISM's answer for done, but for a restart of Windows; 0 is done
+# How it can end but well (state()'s error), as the page has a text for each and the log says it. What else went wrong is said in Windows' words.
+ENDS = {'refused': 'not allowed', 'restart': 'done, but Windows is to be restarted first', 'reopen': 'done, but not to be seen yet'}
 
 _LOCK = threading.Lock()
 _ADD = {'adding': False, 'error': ''}
@@ -37,8 +39,8 @@ def tag_for(lang):
 
 def state():
     """For the page: tag: what reads English here, None for nothing; own: whether that is the English one; can: whether this Windows has text
-    recognition at all; adding: whether Windows is adding it now; error: why it could not, in words, or 'restart' where the app sees it
-    only once it is started again."""
+    recognition at all; adding: whether Windows is adding it now; error: why it could not, in words, or one of ENDS: 'refused' where the player
+    (or who may not add to this Windows) said no, 'restart' where Windows wants a restart first, 'reopen' where this program does not see it yet."""
     tag = tag_for('en')
     with _LOCK:
         return {'tag': tag, 'own': bool(tag) and tag.lower().startswith('en'), 'can': voiceread.OcrEngine is not None, **_ADD}
@@ -58,13 +60,13 @@ def _add():
     error = 'nothing was heard of it'
     try:
         code = run('runas', DISM, ENGLISH)
-        error = '' if code in DONE else f'its answer was 0x{code & 0xFFFFFFFF:08X}'
+        error = '' if code in (0, RESTART) else f'its answer was 0x{code & 0xFFFFFFFF:08X}'
         if not error and not (tag_for('en') or '').lower().startswith('en'):
-            error = 'restart'
-        print(f"voice memories: Windows was asked to add its text recognition for English: {error or 'done'}")
+            error = 'restart' if code == RESTART else 'reopen'
     except OSError as e:
-        error = '' if e.winerror == REFUSED else e.strerror or str(e)
+        error = 'refused' if e.winerror == REFUSED else e.strerror or str(e)
     finally:
+        print(f"voice memories: Windows was asked to add its text recognition for English: {ENDS.get(error, error) or 'done'}")
         with _LOCK:
             _ADD.update(adding=False, error=error)
 
@@ -79,7 +81,7 @@ class _Execute(ctypes.Structure):
 
 def run(verb, program, args, show=1):
     """Runs a program as Windows' shell does (verb 'runas': as an administrator, which Windows asks the player for) and waits for its end: its
-    exit code. An OSError where it did not start, with winerror REFUSED where the player said no."""
+    exit code. An OSError where it did not start, with winerror REFUSED where the player said no, or where its end cannot be known."""
     shell, kernel = ctypes.WinDLL('shell32', use_last_error=True), ctypes.WinDLL('kernel32', use_last_error=True)
     ole = ctypes.WinDLL('ole32')
     began = ole.CoInitializeEx(None, 0x2 | 0x4) >= 0              # (as Microsoft asks for before the shell is used on a thread of one's own)
@@ -91,8 +93,8 @@ def run(verb, program, args, show=1):
             raise ctypes.WinError(ctypes.get_last_error())
         handle, code = wt.HANDLE(what.hProcess), wt.DWORD()
         try:
-            kernel.WaitForSingleObject(handle, wt.DWORD(0xFFFFFFFF))
-            kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+            if kernel.WaitForSingleObject(handle, wt.DWORD(0xFFFFFFFF)) or not kernel.GetExitCodeProcess(handle, ctypes.byref(code)):
+                raise ctypes.WinError(ctypes.get_last_error())
         finally:
             kernel.CloseHandle(handle)
         return code.value

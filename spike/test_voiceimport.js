@@ -969,8 +969,9 @@ async function windowsReads() {
 
   // The ways it can come to nothing.
   const ends = async (how) => { const x = await first({}); await x.click({ vi: 'ocradd' }); Object.assign(x.now, { adding: false }, how); await x.pc.run(2000); return x; };
-  r = await ends({});
-  check('the player said no to Windows: the button again, and no error', r.says().startsWith('<p><b>Windows cannot read English text on this PC yet.</b>') && same(r.buttons(), ['ocradd']), r.says());
+  r = await ends({ error: 'refused' });
+  check('the player said no to Windows, or may not add to it: said, how to do it by hand, and the button again', r.says().startsWith('<p><b>Windows cannot read English text on this PC yet.</b>') && r.says().includes('Nothing was added, as Windows was not given the permission.')
+    && r.says().includes('“Add a language”') && same(r.buttons(), ['ocradd', 'ocrsettings']), r.says());
   r = await ends({ error: 'its answer was 0x800F0954 <b>' });
   check('Windows could not: why, how to do it by hand, its settings, and the button again', r.says().startsWith('<p><b>Windows could not add it</b> (its answer was 0x800F0954 &#60;b&#62;).</p>') && r.says().includes('“Add a language”') && same(r.buttons(), ['ocrsettings', 'ocradd']), r.says());
   await r.click({ vi: 'ocrsettings' });
@@ -986,8 +987,10 @@ async function windowsReads() {
   r.w.fire('focus');
   await r.pc.run(100);
   check('... nothing is asked then where it is there, or with the page shut', r.gets() === seen, r.gets() - seen);
+  r = await ends({ error: 'reopen' });
+  check('added, but not seen by the app yet: it is to be opened again, and what to do if that does not help', r.says().includes('Close TotK Notes and open it again.') && !/Restart|recording/.test(r.says()) && r.says().includes('“Add a language”') && same(r.buttons(), ['ocrsettings']), r.says());
   r = await ends({ error: 'restart' });
-  check('added, but not seen by the app yet: it is to be opened again', r.says().includes('Close TotK Notes and open it again') && !r.buttons().length, r.says());
+  check('added, but for a restart of Windows: that, and not the app\'s alone', r.says().includes('Restart your PC and open TotK Notes again.') && !/Close TotK|recording/.test(r.says()) && r.says().includes('“Add a language”') && same(r.buttons(), ['ocrsettings']), r.says());
   r = reads({ error: 'x' }, { server: { reader: () => ({ ok: false, error: 'nothing opens that' }) } });
   r.w('voiceImportOpen')(null);
   await r.pc.run(100);
@@ -1041,6 +1044,41 @@ async function windowsReads() {
   check('... only what is not right is read anew, and not what the player has begun to write', same(again, ['zelda-2', 'zelda-4']) && r.w('vimp').words.get('zelda-3').typed === 'what I hear', again);
   r = await go(reads({ tag: 'es-MX' }, film(two)));
   check('... all right with Spanish: nothing of it', r.says() === '' && r.html().includes('The words of all of them are right to the letter.'), r.says());
+
+  // What the player wrote and had looked at, but is not right yet, is theirs too; what was only looked at once more, as it was read, is not.
+  const checks = async (id, text) => { if (text) await r.type(id, text); await r.click({ vi: 'check' }, { vilook: id }); await r.pc.run(200); };
+  r = await go(reads({ tag: 'es-MX' }, film(five)));
+  await checks('zelda-2', 'what I wrote');
+  await checks('zelda-4', '');
+  await r.click({ vi: 'ocradd' });
+  const upTo = r.of('picture').length;
+  Object.assign(r.now, HAS);
+  await r.pc.run(2000);
+  await r.click({ vi: 'ocrread' });
+  await r.pc.run(500);
+  const anew = [...new Set(r.of('picture').slice(upTo).map(([, p]) => p.id))].sort();
+  check('... what the player wrote and checked stays, though it is not right yet; what was checked as it was read is read anew', same(anew, ['zelda-3', 'zelda-4']) && r.w('vimp').words.get('zelda-2').text === 'what I wrote', [anew, r.w('vimp').words.get('zelda-2').text]);
+
+  // Added on the first page, and the film brought in after: it is read with English at once, and the list has nothing to say of it.
+  r = reads({}, film(five));
+  r.w('voiceImportOpen')(null);
+  await r.pc.run(100);
+  await r.click({ vi: 'ocradd' });
+  Object.assign(r.now, HAS);
+  await r.pc.run(2000);
+  const told1 = r.says();
+  Object.assign(r.looked, { reads: true, latin: true });           // (as the server says of a film that comes now)
+  await go(r);
+  check('added on the first page and then a film: its words are read with English, and the list says no more of it', told1 === '<p><b>Windows reads English now.</b></p>' && r.looks().length === 3 && r.says() === '', [told1, r.looks().length, r.says()]);
+
+  // On the list, a restart would lose it: said.
+  for (const [error, what] of [['restart', 'Restart your PC'], ['reopen', 'Close TotK Notes']]) {
+    r = await go(reads({}, film(two)));
+    await r.click({ vi: 'ocradd' });
+    Object.assign(r.now, { adding: false, error });
+    await r.pc.run(2000);
+    check(`on the list, added but not there yet (${error}): the sounds are to be added first, and the recording once more after`, r.says().includes(what) && r.says().includes('Add the sounds below before you do') && r.says().includes('add your recording once more') && same(r.buttons(), ['ocrsettings']), r.says());
+  }
 
   // Japanese alone.
   r = await go(reads({ tag: null }, { ...film(two, { lang: 'ja' }), look: { reads: true, latin: false } }));

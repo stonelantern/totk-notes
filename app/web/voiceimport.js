@@ -164,6 +164,7 @@ async function voiceImportRead(look, turn) {
                         rows: look.items.map((it) => ({ ...it, take: !!(it.id && it.sure), read: null, bad: '', found: [], part: null })) });
   vimp.cuts.clear();
   vimp.words.clear();
+  vocr.added = false;                                    // (that is told on the first page: this film is read with it)
   if (vimp.one) vimp.rows = vimp.rows.slice(0, 1);
   voiceImportStep(vimp.rows.length > 1 ? 'Opening each file' : 'Listening to it', vimp.rows.length);
   await voiceEach(turn, vimp.rows, async (r, onPart) => {
@@ -487,9 +488,10 @@ function voiceRuns(seen, talk, blocks) {
 // ---- their words: off a film's pictures, or from the texts that came with the sounds
 
 // vimp.words: memory -> {text, exact: whether these are its own words (null: that cannot be told), and off a film r, at: the moment of
-// the last picture that showed them, times: those there are, box: where in it they stood; typed: what the player is writing}.
+// the last picture that showed them, times: those there are, box: where in it they stood; typed: what the player is writing; mine: they are
+// what the player wrote, looked at already}.
 // left: the list is up already, and Windows has only now come to read English: those of the films that are not right yet.
-const voiceUnread = (id) => { const w = vimp.words.get(id); return !w || (w.typed == null && (w.exact === false || !w.text)); };          // (nor begun by the player)
+const voiceUnread = (id) => { const w = vimp.words.get(id); return !w || (w.typed == null && !w.mine && (w.exact === false || !w.text)); };          // (nor the player's)
 async function voiceImportWords(turn, rows, left = false) {
   const jobs = [], lots = [[]];
   for (const r of rows.filter((x) => x.read && !x.bad)) {
@@ -737,7 +739,7 @@ function voiceSumHtml(taken) {
 // ---- a Windows that reads no English (app/voiceocr.py): what is missing then, and one button that has Windows add it
 
 // What the server says: tag: what reads English here (null: nothing), own: whether that is the English text recognition, can: whether this Windows has
-// any, adding, error; and added: Windows has just added it.
+// any, adding, error (Windows' words, or 'refused', 'restart', 'reopen': voiceocr.py ENDS); and added: Windows has just added it.
 const vocr = { tag: 'en-US', own: true, can: true, adding: false, error: '', added: false };
 const VOCR_EACH = 1500;                // ms between two looks at how far Windows is
 let vocrTimer = 0;
@@ -766,13 +768,19 @@ function voiceOcrHtml(review) {
   }
   if (vocr.own || (review ? !films.length || (vocr.tag && !looks) : vocr.tag)) return '';
   if (vocr.adding) return box('<b>Windows is adding it.</b> It asks for your permission first (its question may be behind this window), then a window of its own shows how far it is. That can take a few minutes.');
-  if (vocr.error === 'restart') return box('<b>Windows has added it.</b> Close TotK Notes and open it again, and it reads English.');
+  const hand = 'in Windows’ language settings, press “Add a language”, choose English (United States) and install it. Windows stays in your own language if you leave “Set as my Windows display language” off.',
+    open = btn('ocrsettings', 'Open the language settings', vocr.error === 'refused' ? '' : ' gold');
+  if (['restart', 'reopen'].includes(vocr.error)) {
+    return box((vocr.error === 'restart' ? '<b>Windows has added it, but wants to be restarted first.</b> Restart your PC and open TotK Notes again.'
+      : '<b>Windows has added it, but TotK Notes does not see it yet.</b> Close TotK Notes and open it again.') +
+      (review ? ' Add the sounds below before you do: this list goes when TotK Notes closes. Then add your recording once more, and its words and pictures come too.' : ''),
+    `<p>If that does not help, you can add it yourself: ${hand}</p>`, `<p>${open}</p>`);
+  }
   const say = vocr.tag ? `<b>These words were read with Windows’ text recognition for ${voiceTongue(vocr.tag)}</b>, as it has none for English. With that one, fewer are left to look at.`
     : `<b>Windows cannot read English text on this PC yet.</b> ${review ? 'The sounds came in all the same, but no words (the subtitles) and no pictures.' : 'The sounds of a video come in all the same, but without their words (the subtitles) and pictures.'}`;
   if (!vocr.can) return box(say.replace(' yet.', '.'));
-  if (vocr.error) return box(`<b>Windows could not add it</b> (${escapeHtml(vocr.error)}).`,
-    '<p>You can add it yourself: in Windows’ language settings, press “Add a language”, choose English (United States) and install it. Windows stays in your own language if you leave “Set as my Windows display language” off.</p>',
-    `<p>${btn('ocrsettings', 'Open the language settings', ' gold')} ${btn('ocradd', 'Try again')}</p>`);
+  if (vocr.error === 'refused') return box(say, `<p>Nothing was added, as Windows was not given the permission. You can try again, or add it yourself: ${hand}</p>`, `<p>${btn('ocradd', 'Try again', ' gold')} ${open}</p>`);
+  if (vocr.error) return box(`<b>Windows could not add it</b> (${escapeHtml(vocr.error)}).`, `<p>You can add it yourself: ${hand}</p>`, `<p>${open} ${btn('ocradd', 'Try again')}</p>`);
   return box(say, `<p>${btn('ocradd', 'Add it to Windows', ' gold')}</p>`, '<p><small>Windows asks for your permission and downloads it from Microsoft. The language you use Windows in stays as it is.</small></p>');
 }
 const voiceTongue = (tag) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag.slice(0, 2)); } catch { return tag; } };
@@ -847,7 +855,7 @@ function voiceImportShut() {
 async function voiceLookTell(id, turn) {
   const w = vimp.words.get(id), got = await voicePost('correct', { n: vimp.n, id, text: w.typed == null ? w.text : w.typed });
   if (!got.ok) throw new Error(got.error);
-  if (turn === vimp.turn) Object.assign(w, { text: got.text, typed: null, exact: got.exact, fixed: got.exact, no: !got.exact, doubts: got.doubts });
+  if (turn === vimp.turn) Object.assign(w, { mine: w.mine || (w.typed != null && w.typed !== w.text), text: got.text, typed: null, exact: got.exact, fixed: got.exact, no: !got.exact, doubts: got.doubts });
 }
 async function voiceLookCheck(id) {
   const turn = vimp.turn;

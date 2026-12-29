@@ -66,12 +66,14 @@ def check_adding():
     check('... said while it runs, and pressed twice it runs once', (first, second) == (True, False) and during['adding'] and not during['own'], (first, during, second))
     check('... done: English is read', after == {'tag': 'en-US', 'own': True, 'can': True, 'adding': False, 'error': ''} and log == 'voice memories: Windows was asked to add its text recognition for English: done', (after, log))
     for name, end, have, want in (
-            ('done, but for a restart of Windows; English is read all the same', 3010, ('en-US',), ''), ('done, but this program does not see it yet', 0, (), 'restart'),
-            ('... with another language there', 0, ('es-MX',), 'restart'), ('... and Windows wants a restart', 3010, (), 'restart'), ('the player says no to Windows: no error', ctypes.WinError(1223), (), ''),
+            ('done, but for a restart of Windows; English is read all the same', 3010, ('en-US',), ''), ('done, but this program does not see it yet', 0, (), 'reopen'),
+            ('... with another language there', 0, ('es-MX',), 'reopen'), ('... and Windows wants a restart', 3010, (), 'restart'), ('the player says no to Windows, or nobody answers', ctypes.WinError(1223), (), 'refused'),
             ('a PC that may not get it from Microsoft', 0x800F0954, (), 'its answer was 0x800F0954'), ('... the same as a negative number', 0x800F0954 - (1 << 32), (), 'its answer was 0x800F0954'),
             ('no such tool: in Windows\' words', ctypes.WinError(2), (), ctypes.FormatError(2)), ('anything else', RuntimeError('x'), (), 'nothing was heard of it')):
         _, seen, log = added(end, have, have)
-        check(name, seen[3]['error'] == want and not seen[3]['adding'] and ('done' in log) == (end in (0, 3010) and not want), (seen[3], log))
+        said = {'': 'done', 'refused': 'not allowed', 'restart': 'done, but Windows is to be restarted first', 'reopen': 'done, but not to be seen yet'}.get(want, want)
+        check(name, seen[3]['error'] == want and not seen[3]['adding'], seen[3])
+        check('... and the log has it, for a player\'s report', log == f'voice memories: Windows was asked to add its text recognition for English: {said}', log)
     asked, seen, _ = added(0, ('en-US',))
     check('pressed again after an error: asked again, and that error is gone', len(asked) == 1 and seen[1]['error'] == '' and seen[3]['error'] == '', seen)
 
@@ -88,6 +90,16 @@ def check_run():
     except OSError as e:
         got = e.winerror
     check('... one there is none of: an error, and no window of Windows\' about it', got == 2, got)
+    real = ctypes.WinDLL
+
+    class Shell:                        # (says that it has started something, and gives nothing to wait for)
+        ShellExecuteExW = staticmethod(lambda what: 1)
+    with patched(ctypes, WinDLL=lambda name, **k: Shell if name == 'shell32' else real(name, **k)):
+        try:
+            got = voiceocr.run('open', cmd, '/c exit 0', 0)
+        except OSError as e:
+            got = e.winerror
+    check('... started, but its end cannot be known: an error, not "done"', got == 6, got)
     opened = []
     with patched(os, startfile=opened.append):
         voiceocr.settings()

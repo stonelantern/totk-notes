@@ -1,7 +1,7 @@
 // The tours (tour.js) in a hidden browser (gpukit.js; without one nothing is checked, and it says so): the app's page as index.html has it,
 // with its style, the book's own opening and drawing and the voice memories' scripts, and made-up memories. That a page's tour comes by itself
 // the first time the page opens and never again, that the ? brings it back and Esc ends it alone, and that each tip, of the first start's tour
-// too, lies in the window beside what it is about, in windows of several sizes. (What the first start's points at: test_tour.py.)
+// too, lies in the window beside what it is about, in windows of several sizes; and when the first start's comes. (What that points at: test_tour.py.)
 //
 //   node spike/test_pagetour.js
 'use strict';
@@ -11,7 +11,9 @@ const { check, done, cutParts } = require('./jskit');
 const { onCard } = require('./gpukit');
 
 const web = (name) => fs.readFileSync(path.join(__dirname, '..', 'app', 'web', name), 'utf8');
-const html = web('index.html'), notes = web('notes.js').replace(/\r\n/g, '\n');
+const html = web('index.html'), notes = web('notes.js').replace(/\r\n/g, '\n'), tours = web('tour.js');
+// (the first start's own wait, to be begun again: it runs once as the file loads)
+const first = tours.slice(tours.indexOf('(function tourFirst'), tours.indexOf('})();', tours.indexOf('(function tourFirst')) + 2);
 // (the book's keys, as notes.js has them)
 const keys = notes.slice(notes.indexOf("addEventListener('keydown'"), notes.indexOf('\n});', notes.indexOf("addEventListener('keydown'")) + 4);
 
@@ -21,6 +23,7 @@ const code = [
    var COMPACT = false, GL_ON = true, UI_FPS = 30, panes = [], kept = {}, asked = [];
    var $ = (id) => document.getElementById(id), toggleHealth = (on) => { panes.push(on); }, setSetup = () => {}, closeReleasePop = () => $('rnpop')?.remove();
    var getJSON = (url) => { asked.push(url); return Promise.reject(new Error('no server')); }, postJSON = async () => ({ ok: true });
+   var asks = [], loadUpdate = () => { asks.push(!!tour.el); }, setInterval = ((real) => (fn, ms) => real(fn, ms === 500 ? 50 : ms))(window.setInterval);      // (its looks at the map: ten times as often)
    var state = { markers: [], live: null, layer: 'surface', showUndiscovered: false, enabled: { voice: true }, running: false, cx: 0, cz: 0, scale: 1 };
    var canvas = document.createElement('canvas'), drag = null, card = { m: null }, mapView = { w: 1000, h: 600 }, focus = { icons: new Set() };
    var WARP_KINDS = { decide: { anim: 'DecideEffect', frames: 30, extra: {} } };
@@ -30,7 +33,7 @@ const code = [
   web('core.js').slice(web('core.js').indexOf('function escapeHtml'), web('core.js').indexOf('\n}', web('core.js').indexOf('function escapeHtml')) + 2),
   cutParts(['notes.js'], ['book', 'openBook', 'closeBook']), keys,
   cutParts(['book.js'], ['renderBook', 'bookDraw']), cutParts(['main.js'], ['PTAB_KEY', 'setPane']),
-  ...['voice.js', 'voiceplay.js', 'voicemedia.js', 'voicepic.js', 'voiceimport.js', 'voicefix.js', 'tour.js'].map(web),
+  ...['voice.js', 'voiceplay.js', 'voicemedia.js', 'voicepic.js', 'voiceimport.js', 'voicefix.js', 'tour.js'].map(web), `var firstStart = ${first};`,
 ].join('\n;');
 
 async function inPage() {
@@ -122,7 +125,7 @@ async function inPage() {
           $('tour').style.display = 'none';
           const top = el && document.elementFromPoint(x, y);
           $('tour').style.display = '';
-          out.spots.push({ at: `${w} x ${h}${full ? ', a recording in' : ''}, ${tour.id} ${i + 1}`, clear, small: w < 800,
+          out.spots.push({ at: `${w} x ${h}${full ? ', a recording in' : ''}, ${tour.id} ${i + 1}`, clear, small: w < 800, there: !s.at || !!el,
                            ring: !el || (r.left <= t.left && r.top <= t.top && r.right >= t.right && r.bottom >= t.bottom && (!!s.also || (r.width < t.width + 20 && r.height < t.height + 20))),
                            inside: c.left >= 0 && c.top >= 0 && c.right <= w && c.bottom <= h, whole: $('tourcard').scrollHeight <= $('tourcard').clientHeight + 1,
                            gap: el ? Math.max(c.left - r.right, r.left - c.right, c.top - r.bottom, r.top - c.bottom) : 0, shows: !el || (!!top && (el.contains(top) || top.contains(el))), top: top && `${top.tagName}.${top.className}` });
@@ -130,6 +133,27 @@ async function inPage() {
       }
     }
   }
+
+  // The ? pressed as the book turns to a page without a tour, whose own is not drawn yet. And a tour's end asks after a new version, whose popup waits for it.
+  if (tour.el) tourEnd(); await size(1400, 900); closeBook();
+  await open('voice'); if (tour.el) tourEnd();
+  book.view = 'album'; out.turning = await took(() => $('booktour').click());
+  book.view = 'voice'; closeBook();
+  asks.length = 0; tourEnd(); out.asks = [asks.length]; tourStart(); out.asks.push(asks.length); tourEnd(); out.asks.push(...asks);
+
+  // The first start's tour: once the icons are there and nothing lies over the map, however long that takes.
+  const up = () => (tour.el ? tour.id : ''), rest = async (ms) => { await nap(ms); return up(); }, till = async () => { for (let i = 0; i < 300 && up() !== 'start'; i++) await nap(10); return up(); };
+  const fresh = () => { if (tour.el) tourEnd(); $('rnpop')?.remove(); closeBook(); localStorage.clear(); };
+  fresh(); out.icons = [await rest(400)];
+  await open('voice'); state.markers = [{}]; out.icons.push(await rest(400));             // (the page's own tour is up as the icons come)
+  tourEnd(); out.icons.push(await rest(400));                                            // (... and the book still open after it)
+  closeBook(); out.icons.push(await rest(90), await till());
+  fresh(); firstStart(); await nap(130);                                                 // (the page is opened just before it would have come: the wait begins anew)
+  await open('voice'); out.late = [await rest(400)]; tourEnd(); closeBook(); out.late.push(await rest(120), await till());
+  fresh(); document.body.append(Object.assign(document.createElement('div'), { id: 'rnpop' }));
+  firstStart(); out.after = [await rest(400)]; $('rnpop')?.remove(); out.after.push(await till());
+  fresh(); firstStart(); tourStart(); tourEnd(); out.had = [await rest(500)];            // (taken from the gear meanwhile)
+  firstStart(); out.had.push(await rest(500));                                           // (seen at an earlier start)
   return out;
 }
 
@@ -164,10 +188,16 @@ async function inPage() {
   is('the page drawn anew with less above it: the ring goes along', got.moved, [true, true]);
   is('and with the window\'s size', got.resized, true);
   is('every tip was looked at', got.spots.length, 5 * (10 + 5 + 5));
-  for (const [what, says] of [['ring', 'the ring is round what the tip is about'], ['inside', 'the tip is in the window'], ['whole', 'its words are all to be seen'],
+  for (const [what, says] of [['there', 'what the tip is about is on the page'], ['ring', 'the ring is round what the tip is about'], ['inside', 'the tip is in the window'], ['whole', 'its words are all to be seen'],
                               ['clear', 'it does not hide what it is about'], ['shows', 'nor does anything else']]) {
     is(`in every window: ${says}`, got.spots.filter((s) => !s[what]).map((s) => `${s.at} (${s.top})`), []);
   }
+  is('the ? pressed while the book turns to a page without a tour: nothing', got.turning.tour, '');
+  is('a tour\'s end, and nothing else here, asks after a new version once it is gone', got.asks, [0, 0, false]);
+  is('the first start\'s tour: not without the icons, not over a page\'s own tour nor over the book, then a moment after', got.icons, ['', 'voice', '', '', 'start']);
+  is('... a page opened just before it: a moment after that', got.late, ['voice', '', 'start']);
+  is('... after a new version\'s popup', got.after, ['', 'start']);
+  is('... not again where the player had it, now or at an earlier start', got.had, ['', '']);
   is('and it lies right beside it, in all but the smallest', got.spots.filter((s) => !(s.gap >= 0 && s.gap <= 16) && !s.small).map((s) => `${s.at} ${s.gap}`), []);
   done();
 })();

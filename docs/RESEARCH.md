@@ -4839,13 +4839,15 @@ There the sounds came in without their words and pictures, and the app said why 
 It does not come with the app: Windows' own is not to be had apart from Windows, and a free one (Tesseract) would double the download for
 everybody. So the import's first page, and its list, have a button there. The app starts Windows' own tool for its parts (`DISM /Online
 /Add-Capability`, which takes it from Windows Update with what it depends on, as Microsoft's page on Features on Demand says) as an administrator,
-so Windows asks the player, and waits for its answer: 0, or 3010 (done, and a restart of Windows wanted); error 1223 from the shell where the player
-says no; else that number, with the way by hand through Windows' settings. The language Windows is shown in stays. Then the words that
-are not right yet are read, in the language the film's titles are in, and nothing else of the list is touched.
+so Windows asks the player, and waits for its answer: 0, or 3010 (done, and a restart of Windows wanted), else a number for what went wrong. Where
+English is not to be seen after a good answer, the page says to restart the PC (3010) or to open the app again (0), and on the import's list to add the
+sounds first, as that list goes with the app. Error 1223 from the shell: Windows' question was answered with no or not at all, or by an account that
+may not add to this Windows. After each of these the page has the way by hand through Windows' settings as well, and the log a line. The language
+Windows is shown in stays. Then the words that are not right yet are read, in the language the film's titles are in, and nothing else of the
+list is touched: not what the player has written either.
 
-Checked with a made-up Windows and a made-up tool (`spike/test_voiceocr.py`, `test_voicehttp.py`, `test_voiceimport.js`; 53 planted faults), and the
-start of a program by the shell with a real one. Not tried: the real adding, as this PC has English, and whether an app that is open sees it at once;
-where it does not, the page says to open it again.
+Checked with a made-up Windows and a made-up tool (`spike/test_voiceocr.py`, `test_voicehttp.py`, `test_voiceimport.js`; 71 planted faults), and the
+start of a program by the shell with a real one. Not tried: the real adding, as this PC has English, and whether an app that is open sees it at once.
 
 **By the title in the picture**, where the sound says nothing: another language, or a poor recording. The titles are known in the game's
 15 languages (`voicefiles.Titles`). What is said is first parted at the wholly silent pauses, as no memory reaches over one. Then one
