@@ -30,6 +30,7 @@ import appstate
 import voicecheck
 import voicematch
 import voicememories
+import voiceocr
 import voiceread
 
 # The kinds the window can play, by the file's ending, and what the server calls each (server.send_sound).
@@ -435,7 +436,7 @@ class Import:
         texts_left = self.other_words(match)
         have = mem.data['sounds']
         return {'n': self.n, 'other': self.other, 'texts_left': texts_left, 'order': self.order(mem), 'words': sorted(self.said),
-                'reads': bool(voiceread.languages()),
+                'reads': bool(voiceread.languages()), 'latin': voiceocr.tag_for('en') is not None,
                 'items': [{'i': it['i'], 'name': it['name'], 'size': it['size'], 'id': it['id'], 'sure': it['sure'], 'how': it['how'],
                            'who': it['who'], 'span': it['span'], 'note': it['note'], 'text': bool(it['text']),
                            'film': os.path.splitext(it['name'])[1].lower() in FILMS, 'held': it.get('held'), 'twice': it.get('twice'),
@@ -516,13 +517,6 @@ class Import:
 
     # ---- the words, off a film's pictures or out of a text
 
-    def tag(self, lang):
-        """What Windows reads a text of this language with: its own text recognition where it is there, for one in Latin letters else
-        another's of that kind (it misses more, which the memory's code then shows); None where there is none."""
-        tags = voiceread.languages()
-        own = [x for x in tags if x.lower().startswith(lang)]
-        return next(iter(own + [x for x in tags if lang not in OTHER_LETTERS and not x.lower().startswith(OTHER_LETTERS)]), None)
-
     def title(self, gray):
         """Which memory a picture shows, by the title in it: {'id', 'lang'}, both None where none is seen. Tried with what read the
         last one first, then with all Windows has, English before the others."""
@@ -547,10 +541,11 @@ class Import:
             self.english.add(id_)
             if w is None and (had := self.had(id_)):        # (nothing to read: they are known)
                 return {'text': spoken(lines_of(had[1], had[0])), 'exact': True, 'coded': True, 'more': False, 'box': None}
-        tag = self.tag(lang)
+        tag = voiceocr.tag_for(lang)
         if tag is None:
             raise ValueError(f'Windows cannot read that language here ({lang})')
-        if w is None:
+        # (what a language's own text recognition has come to be there for, voiceocr.add, is read anew with it)
+        if w is None or (w.tag != tag and not w.exact):
             w = self.reads[id_] = voiceread.Words(id_, tag, lang)
         before = len(w.rows)
         w.add(gray)
@@ -564,7 +559,7 @@ class Import:
         'titled': whether its title is seen there. None where the picture shows another memory's words, or two at once, as where a film blends
         one page into the next: its text is compared with what is known of the memory's."""
         self.here()
-        mem, tag = voicememories.MEMORIES.load(), self.tag(lang)
+        mem, tag = voicememories.MEMORIES.load(), voiceocr.tag_for(lang)
         got = voiceread.page(gray, tag) if tag and id_ in mem.by_id else None
         if got is None:
             return {'page': None}
@@ -754,11 +749,6 @@ class Import:
                 'scenes': len(pictures)}
 
 
-# The languages of the titles in voice_memories.json, as Windows names them; those whose letters are not Latin need Windows' text
-# recognition for their own.
-OTHER_LETTERS = ('ja', 'ko', 'zh', 'ru', 'uk', 'bg', 'el', 'sr', 'ar', 'he', 'hi', 'th')
-
-
 NEARLY = 0.88                       # how alike a line must be to a title: one letter in eight wrong is that
 TWINS = 0.94                        # so alike two titles are taken for the same
 
@@ -855,7 +845,9 @@ def log_line(req):
     def kind(of, key):
         v = of.get(key)
         return v if isinstance(v, str) and re.fullmatch(r'[a-z0-9.-]{1,12}', v) else ''
-    blind = '' if n(req, 'reads') else f" (no text recognition here{': ' if voiceread.MISSING else ''}{voiceread.MISSING or ''})"
+    tag = voiceocr.tag_for('en') or ''
+    blind = '' if tag.lower().startswith('en') else f' (read with {tag})' if tag else \
+        f" (no text recognition for English here{': ' if voiceread.MISSING else ''}{voiceread.MISSING or ''})"
     said = (f"voice memories: an import, {n(req, 'files')} files, {n(req, 'sure')} matched ({n(req, 'sound')} by sound), {n(req, 'broken')} that do not play; "
             f"words for {n(req, 'words')}, {n(req, 'exact')} exact{blind}")
     if n(req, 'wrong'):

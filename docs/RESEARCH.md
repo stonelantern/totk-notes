@@ -4830,6 +4830,23 @@ before the readings at several sizes and the code.) Two films as a phone held up
 (1080 x 2370 in H.264, 170 s; 720 x 1580 in VP9, 160 s): each whole memory found and its words to the letter, 10 of 10 and 9 of 9, in 3.5
 and 1.5 s; only those cut off at the films' ends were said to lack a piece.
 
+**A Windows that reads no English** (2026-12-28). Text recognition is a part of each of Windows' languages (`Language.OCR~~~en-US~0.0.1.0`, one of
+Microsoft's Features on Demand; its data are 0.2 MB). Windows puts in that of the language it was set up with and of those added since, and who
+makes an image of Windows may leave it out. That of any language in Latin letters reads English (the table's last column; `voiceocr.tag_for`), so
+what lacks it is a Windows in Japanese, Chinese, Korean, Russian and the like without English beside it, or one that parts were taken out of.
+There the sounds came in without their words and pictures, and the app said why only where there was no text recognition at all.
+
+It does not come with the app: Windows' own is not to be had apart from Windows, and a free one (Tesseract) would double the download for
+everybody. So the import's first page, and its list, have a button there. The app starts Windows' own tool for its parts (`DISM /Online
+/Add-Capability`, which takes it from Windows Update with what it depends on, as Microsoft's page on Features on Demand says) as an administrator,
+so Windows asks the player, and waits for its answer: 0, or 3010 (done, and a restart of Windows wanted); error 1223 from the shell where the player
+says no; else that number, with the way by hand through Windows' settings. The language Windows is shown in stays. Then the words that
+are not right yet are read, in the language the film's titles are in, and nothing else of the list is touched.
+
+Checked with a made-up Windows and a made-up tool (`spike/test_voiceocr.py`, `test_voicehttp.py`, `test_voiceimport.js`; 53 planted faults), and the
+start of a program by the shell with a real one. Not tried: the real adding, as this PC has English, and whether an app that is open sees it at once;
+where it does not, the page says to open it again.
+
 **By the title in the picture**, where the sound says nothing: another language, or a poor recording. The titles are known in the game's
 15 languages (`voicefiles.Titles`). What is said is first parted at the wholly silent pauses, as no memory reaches over one. Then one
 picture of each part is looked at, two of one of 18 to 50 s, where two memories have room (the two shortest are 9 and 11 s long, the

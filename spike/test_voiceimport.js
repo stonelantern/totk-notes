@@ -152,7 +152,7 @@ const PLAIN = { levels: flat([[0.5, 0], [4, 0.2], [0.5, 0]]) };
 // The official app's page, as the server says where it stands (voicefiles.Import.page).
 const PAGE = { left: 30, pitch: 36, first: 331, cross: [30, 14, 0.88], over: [], titled: true };
 function world({ memories = MEM, items = [], files = {}, look = {}, server = {}, sounds = {}, one = null, slow = 0, state = {}, ...more } = {}) {
-  const pc = desk({ memories, sounds, feed: 0 }), rows = ROWS(items), looked = { ok: true, n: 3, items: rows, order: null, words: [], other: 0, texts_left: 0, reads: true, ...look };
+  const pc = desk({ memories, sounds, feed: 0 }), rows = ROWS(items), looked = { ok: true, n: 3, items: rows, order: null, words: [], other: 0, texts_left: 0, reads: true, latin: true, ...look };
   const asked = [], drawn = [], open = { now: 0, all: 0 }, had = new Map(), blobs = [], cuts = [], film = (i) => files[rows[i].name] || PLAIN, lost = {};
   const gone = (what, i) => { lost[what + i] = (lost[what + i] || 0) + 1; return lost[what + i] <= (film(i).lost || 0); };
   let w = null, html = '', looks = [];
@@ -499,7 +499,7 @@ async function long() {
   t = r.take();
   const starts = whole.reduce((n, [s]) => [...n, n.at(-1) + s], [0]).filter((_, k) => k % 5 === 0);
   check('... each cut out where it is: the ones after the repeat too', t.length === 12 && t.every((p, k) => near(p.from, Math.max(0, starts[k > 3 ? k + 1 : k] - 0.25), 0.1)) && said(t) === memories.map((v) => `0:${v.id}`).join(' '), t.map((p) => [p.id, p.from]));
-  const told_ = (r_) => JSON.stringify(r_.of('heard')[0][1]), log = (more, one) => JSON.stringify({ files: 1, sure: 0, sound: 0, broken: 0, reads: 1, words: 0, exact: 0, wrong: 0, ...more, long: [{ secs: 0, film: 0, shows: '', lang: '', by: 'pauses', talk: 0, silent: 0, parts: 0, twice: 0, ...one }] });
+  const told_ = (r_) => JSON.stringify(r_.of('heard')[0][1]), log = (more, one) => JSON.stringify({ files: 1, sure: 0, sound: 0, broken: 0, words: 0, exact: 0, wrong: 0, ...more, long: [{ secs: 0, film: 0, shows: '', lang: '', by: 'pauses', talk: 0, silent: 0, parts: 0, twice: 0, ...one }] });
   check('... and the log is told what was made of it', r.of('heard').length === 1 && told_(r) === log({}, { secs: Math.round(starts.at(-1)), talk: 26, silent: 12, parts: 12, twice: 1 }), r.of('heard'));
   r = await all([...whole.slice(0, 15), ...whole.slice(15, 20), ...whole.slice(15)]);
   check('... three times: said so', r.html().includes('falls into 12 parts at its pauses, as many as there are memories. 2 more are the one before them again, and left out.') && r.of('heard')[0][1].long[0].twice === 2, r.html().slice(0, 500));
@@ -543,7 +543,7 @@ async function film() {
   // (Zelda 1's text has two halves, and the pictures from the middle and the end both show the second)
   check('... no more pictures than it takes: one where one is enough, all of them where the words are not right, and only the last told to be', of('kohga-1').length === 1 && of('zelda-1').length === 3 && of('rauru-1').length === 3 && same(of('rauru-1').map((p) => !!p.last), [false, false, true]) && pics.every((p) => p.lang === 'en' && p.w === '5' && p.h === '1'), pics);
   check('... opened once for each step, and closed again but for the picture of the one to look at', r.open.now === 1 && r.open.all === 4, r.open);
-  check('... and the log is told: numbers and kinds', same(r.of('heard')[0][1], { files: 1, sure: 0, sound: 0, broken: 0, reads: 1, words: 4, exact: 3, wrong: 0, long: [{ secs: 107, film: 1, shows: 'avc', lang: 'en', by: 'sound', talk: 0, silent: 0, parts: 4, twice: 1 }] }), r.of('heard')[0][1]);
+  check('... and the log is told: numbers and kinds', same(r.of('heard')[0][1], { files: 1, sure: 0, sound: 0, broken: 0, words: 4, exact: 3, wrong: 0, long: [{ secs: 107, film: 1, shows: 'avc', lang: 'en', by: 'sound', talk: 0, silent: 0, parts: 4, twice: 1 }] }), r.of('heard')[0][1]);
 
   // Put right by hand.
   const pic = () => r.looks()[0].at.pic;
@@ -610,8 +610,6 @@ async function film() {
   // Pictures that cannot be read: said once, with why.
   r = await review({ items: [{ name: 'a.mp4', film: true }, { name: 'b.mp4', film: true }], files: { 'a.mp4': { ...told(VIDEO.slice(0, 1)), film: 'hevc', blind: true }, 'b.mp4': { ...told([{ id: 'zelda-3', secs: 9 }]), film: 'av1', blind: true } } });
   check('films whose pictures cannot be seen here: known by their sound all the same, and why there are no words', said(r.take()) === '0:zelda-1 1:zelda-3' && r.html().includes('The pictures of 2 videos are of a kind that cannot be read here (hevc, av1), so no words could be read off them.') && r.html().includes('No words came with them.') && !r.of('title', 'picture').length, r.html().slice(0, 700));
-  r = await review({ items: [{ name: 'a.mp4', film: true }], look: { reads: false }, files: { 'a.mp4': { ...told(VIDEO.slice(0, 1)), film: 'avc' } } });
-  check('... where Windows has no text recognition: so too', said(r.take()) === '0:zelda-1' && r.html().includes('Windows has no text recognition here') && r.html().includes('No words came with it.') && !r.of('title', 'picture').length && r.of('heard')[0][1].reads === 0, r.html().slice(0, 700));
   r = await review({ items: [{ name: 'a.mp4', film: true }], files: { 'a.mp4': { broken: 'There is no sound in it.' } } });
   check('a film without sound: said as it is', r.html().includes('There is no sound in it.') && !r.take().length && r.open.now === 0, r.html().slice(0, 500));
 }
@@ -678,11 +676,13 @@ async function scenes() {
   r = await review({ items: [named('zelda-1')] });
   await r.click({ vi: 'keep' });
   const none = [r.of('page', 'seen').length];
-  r = await run({}, { look: { reads: false } });
-  none.push(r.of('page', 'seen').length);
+  for (const look of [{ reads: false, latin: false }, { latin: false }]) {
+    r = await run({}, { look });
+    none.push(r.of('page', 'seen').length);
+  }
   r = await run({ blind: true });
   none.push(r.of('page', 'seen').length);
-  check('sounds without pictures, a kind that cannot be seen here, or no text recognition in this Windows: none is looked for', same(none, [0, 0, 0]) && r.of('keep').length === 1, none);
+  check('sounds without pictures, a kind that cannot be seen here, or no text recognition for them in this Windows: none is looked for', same(none, [0, 0, 0, 0]) && r.of('keep').length === 1, none);
 
   // A film of a few memories: where all of them are scrolled a little by then, only an earlier look says how far. The pictures are not taken from there:
   // a film may still blend in from the memory before.
@@ -921,6 +921,134 @@ async function words() {
   r = await review({ items: [named('zelda-3', { text: true }), { name: 'all.mp3', text: true }], files: { 'all.mp3': rec }, server: { check: ({ rows }) => ({ ok: true, words: { ...check_({ rows }).words, 'zelda-3': { text: rows.some((x) => x.id === 'zelda-3') ? 'its own' : 'of another lot', exact: true }, 'zelda-6': { text: 'by itself', exact: null } } }) }, look: { words: ['zelda-6'] } });
   check('a recording with one text: its parts asked about together, each with where it is', same(r.of('check').map(([, b]) => b.rows), [[{ i: 0, id: 'zelda-3' }], [{ i: 1, id: 'zelda-1', from: 1.75, to: 22.5 }, { i: 1, id: 'zelda-2', from: 24.75, to: 45.5 }]]), r.of('check').map(([, b]) => b.rows));
   check('... what is said for another\'s is not taken; what came by itself is', r.words()['zelda-3'].text === 'its own' && r.words()['zelda-6'].text === 'by itself', r.words());
+}
+
+// ---- a Windows that reads no English, and the button that has it add that
+
+// The import's page on such a Windows. now: what the server says of it (voiceocr.py state); r.now: the same, to be changed; r.gets: how often the page asked.
+function reads(now, o = {}) {
+  const say = { tag: null, own: false, can: true, adding: false, error: '', ...now }, blind = !say.tag || /^ja/.test(say.tag);
+  let gets = 0;
+  const r = world({ look: { reads: !!say.tag, latin: !blind }, ...o,
+    getJSON: async (url) => { if (url !== '/api/voice/reader') return r.pc.public(); gets++; if (r.now.gone) throw new Error('gone'); return { ...r.now }; },
+    server: { reader: ({ do: what }) => { if (what === 'add') Object.assign(r.now, { adding: true, error: '' }); return { ok: true, ...r.now }; }, ...o.server } });
+  Object.assign(r, { now: say, gets: () => gets, says: () => (r.html().match(/<div class="viask viocr">(.*?)<\/div>/s) || [])[1] || '', buttons: () => [...r.says().matchAll(/data-vi="([^"]+)"/g)].map((m) => m[1]) });
+  return r;
+}
+const HAS = { tag: 'en-US', own: true, adding: false, error: '' };
+async function windowsReads() {
+  const first = async (now) => { const r = reads(now); r.w('voiceImportOpen')(null); await r.pc.run(100); return r; };
+  let r = await first(HAS);
+  const quiet = [r.says(), (await first({ tag: 'es-MX' })).says()];
+  check('the import\'s first page where Windows reads English, or Spanish, which will do: nothing of it', same(quiet, ['', '']) && r.html().includes('One video is enough'), quiet);
+  r = await first({});
+  check('... where it reads nothing: said there, with the button', r.says().startsWith('<p><b>Windows cannot read English text on this PC yet.</b> The sounds of a video come in all the same, but without their words') && same(r.buttons(), ['ocradd']) && r.html().indexOf('viocr') < r.html().indexOf('vidrop'), r.says());
+  check('... one that has no text recognition at all: said, and no button', await first({ can: false }).then((x) => x.says().startsWith('<p><b>Windows cannot read English text on this PC.</b>') && !x.buttons().length));
+
+  // The button, from the press to the end.
+  const asked = r.gets();
+  await r.click({ vi: 'ocradd' });
+  check('pressed: Windows is asked, and the page says what to expect', same(r.of('reader').map(([, x]) => x), [{ do: 'add' }]) && r.says().startsWith('<p><b>Windows is adding it.</b>') && !r.buttons().length, r.says());
+  await r.pc.run(4000);
+  const during = r.gets() - asked;
+  Object.assign(r.now, HAS);
+  await r.pc.run(2000);
+  const then = r.gets(), after = r.says();
+  await r.pc.run(9000);
+  check('... it is looked at again now and then until it is there, and then no more', during === 2 && then === asked + 3 && r.gets() === then && after === '<p><b>Windows reads English now.</b></p>', [during, then - asked, r.gets() - then, after]);
+  r.w('voiceImportOpen')(null);
+  await r.pc.run(100);
+  check('... opened again: nothing of it any more', r.says() === '', r.says());
+  r = await first({});
+  await r.click({ vi: 'ocradd' });
+  r.now.gone = true;                    // (a connection that comes to nothing meanwhile)
+  await r.pc.run(4000);
+  Object.assign(r.now, HAS, { gone: false });
+  await r.pc.run(2000);
+  check('... the server not heard for a moment: asked on', r.says() === '<p><b>Windows reads English now.</b></p>', r.says());
+
+  // The ways it can come to nothing.
+  const ends = async (how) => { const x = await first({}); await x.click({ vi: 'ocradd' }); Object.assign(x.now, { adding: false }, how); await x.pc.run(2000); return x; };
+  r = await ends({});
+  check('the player said no to Windows: the button again, and no error', r.says().startsWith('<p><b>Windows cannot read English text on this PC yet.</b>') && same(r.buttons(), ['ocradd']), r.says());
+  r = await ends({ error: 'its answer was 0x800F0954 <b>' });
+  check('Windows could not: why, how to do it by hand, its settings, and the button again', r.says().startsWith('<p><b>Windows could not add it</b> (its answer was 0x800F0954 &#60;b&#62;).</p>') && r.says().includes('“Add a language”') && same(r.buttons(), ['ocrsettings', 'ocradd']), r.says());
+  await r.click({ vi: 'ocrsettings' });
+  check('... its settings: opened, and the page stays as it is', same(r.of('reader').map(([, x]) => x.do), ['add', 'settings']) && same(r.buttons(), ['ocrsettings', 'ocradd']), r.of('reader'));
+  Object.assign(r.now, HAS);
+  r.w.fire('focus');
+  await r.pc.run(100);
+  check('... added there by hand: seen when the player comes back to the window', r.says() === '<p><b>Windows reads English now.</b></p>', r.says());
+  const seen = r.gets();
+  r.w.fire('focus');
+  r.w('vimp').open = false;
+  r.w('vocr').own = false;
+  r.w.fire('focus');
+  await r.pc.run(100);
+  check('... nothing is asked then where it is there, or with the page shut', r.gets() === seen, r.gets() - seen);
+  r = await ends({ error: 'restart' });
+  check('added, but not seen by the app yet: it is to be opened again', r.says().includes('Close TotK Notes and open it again') && !r.buttons().length, r.says());
+  r = reads({ error: 'x' }, { server: { reader: () => ({ ok: false, error: 'nothing opens that' }) } });
+  r.w('voiceImportOpen')(null);
+  await r.pc.run(100);
+  await r.click({ vi: 'ocrsettings' });
+  check('its settings cannot be opened: said', r.html().includes('<p class="vinote">That did not work: nothing opens that</p>'), r.html().slice(0, 300));
+
+  // On the list. (Nothing reads English while the film is looked at; r.go: that, as the page does it.)
+  const film = (list, o) => ({ items: [{ name: 'a.mp4', film: true }], files: { 'a.mp4': { ...told(list, o), film: 'avc' } } }), go = async (x) => { await x.w('voiceOcrAsk')(); const going = x.w('voiceImportRead')(x.looked, x.w('vimp').turn); await x.pc.run(200); await going; return x; };
+  const two = [{ id: 'zelda-1', secs: 20 }, { id: 'zelda-2', secs: 20 }];
+  r = await go(reads({}, film(two)));
+  check('a film where Windows reads nothing: its memories by their sound, no word looked for, and why', said(r.take()) === '0:zelda-1 0:zelda-2' && r.says().includes('The sounds came in all the same, but no words') && same(r.buttons(), ['ocradd']) && r.html().includes('No words came with them.') && !r.of('title', 'picture').length, [r.says(), r.html().slice(0, 500)]);
+  await r.click({ vi: 'ocradd' });
+  Object.assign(r.now, HAS);
+  await r.pc.run(2000);
+  check('... added: its words can be read now', r.says().startsWith('<p><b>Windows reads English now.</b></p>') && same(r.buttons(), ['ocrread']) && !r.of('picture').length, r.says());
+  await r.click({ vi: 'ocrread' });
+  await r.pc.run(500);
+  check('... and are, the list as it was but for them', r.says() === '' && r.html().includes('The words of all of them are right to the letter.') && said(r.take()) === '0:zelda-1 0:zelda-2' && r.words()['zelda-2'].exact && r.w('vimp').step === 'review' && r.open.now === 0, [r.says(), r.html().slice(0, 500)]);
+  check('... the film\'s titles say in which language they are', r.of('title').length === 2 && r.of('picture').every(([, p]) => p.lang === 'en'), [r.of('title').length, r.of('picture').map(([, p]) => p.lang).join()]);
+  r = await go(reads({}, film(two, { lang: 'de' })));
+  await r.click({ vi: 'ocradd' });
+  Object.assign(r.now, HAS);
+  await r.pc.run(2000);
+  await r.click({ vi: 'ocrread' });
+  await r.pc.run(500);
+  check('... one in German: read as that, not as English that is wrong', r.of('picture').length > 0 && r.of('picture').every(([, p]) => p.lang === 'de') && !r.html().includes('Words to look at') && r.html().includes('The words of all of them are as they were read'), [r.of('picture').map(([, p]) => p.lang).join(), r.html().slice(0, 400)]);
+
+  // A film of one memory, which the player says is another one than its title does.
+  r = await go(reads({}, film([{ id: 'zelda-1', secs: 20 }])));
+  await r.change({ viid: '' }, { value: 'Zelda 5' }, { vifile: '0' });
+  await r.click({ vi: 'ocradd' });
+  Object.assign(r.now, HAS);
+  await r.pc.run(2000);
+  await r.click({ vi: 'ocrread' });
+  await r.pc.run(500);
+  check('... what the player has put right on the list stays: its words are read as that one\'s', said(r.take()) === '0:zelda-5' && r.of('picture').length > 0 && r.of('picture').every(([, p]) => p.id === 'zelda-5'), [said(r.take()), r.of('picture').map(([, p]) => p.id).join()]);
+
+  // Read with Spanish: most of them right; of the others the player has begun to write one.
+  const five = ['zelda-1', 'zelda-2', 'zelda-3', 'zelda-4'].map((id, k) => ({ id, secs: 20, right: k === 0 }));
+  r = await go(reads({ tag: 'es-MX' }, film(five)));
+  check('read with Spanish, and three not right: said, with the button', r.says().startsWith('<p><b>These words were read with Windows’ text recognition for Spanish</b>') && same(r.buttons(), ['ocradd']) && r.looks().length === 3, r.says());
+  await r.type('zelda-3', 'what I hear');
+  await r.click({ vi: 'ocradd' });
+  const before = r.of('picture').length;
+  Object.assign(r.now, HAS);
+  await r.pc.run(2000);
+  check('... what the player was writing stays through it all', r.w('vimp').words.get('zelda-3').typed === 'what I hear' && r.html().includes('>what I hear</textarea>'), r.w('vimp').words.get('zelda-3'));
+  await r.click({ vi: 'ocrread' });
+  await r.pc.run(500);
+  const again = [...new Set(r.of('picture').slice(before).map(([, p]) => p.id))].sort();
+  check('... only what is not right is read anew, and not what the player has begun to write', same(again, ['zelda-2', 'zelda-4']) && r.w('vimp').words.get('zelda-3').typed === 'what I hear', again);
+  r = await go(reads({ tag: 'es-MX' }, film(two)));
+  check('... all right with Spanish: nothing of it', r.says() === '' && r.html().includes('The words of all of them are right to the letter.'), r.says());
+
+  // Japanese alone.
+  r = await go(reads({ tag: null }, { ...film(two, { lang: 'ja' }), look: { reads: true, latin: false } }));
+  check('a Windows in Japanese, and a film in Japanese: read, and nothing of it', r.says() === '' && r.of('picture').length > 0 && r.of('picture').every(([, p]) => p.lang === 'ja'), [r.says(), r.of('picture').length]);
+  r = await go(reads({ tag: null }, { ...film(two.map((x) => ({ ...x, title: false }))), look: { reads: true, latin: false } }));
+  check('... a film in English: known by its sound, no word tried, and the button', said(r.take()) === '0:zelda-1 0:zelda-2' && !r.of('picture').length && same(r.buttons(), ['ocradd']), [r.of('picture').length, r.says()]);
+  r = await go(reads({}, { items: [named('zelda-1')] }));
+  check('sounds alone: nothing of it, wherever', r.says() === '' && said(r.take()) === '0:zelda-1', r.says());
 }
 
 // ---- hearing them
@@ -1300,6 +1428,6 @@ async function meanwhile() {
   reading();
   cutting();
   silences();
-  for (const part of [small, list, which, long, film, scenes, titles, words, hearing, dropping, keeping, wrongs, single, meanwhile]) await part();
+  for (const part of [small, list, which, long, film, scenes, titles, words, windowsReads, hearing, dropping, keeping, wrongs, single, meanwhile]) await part();
   done();
 })();

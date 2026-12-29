@@ -1135,13 +1135,13 @@ def check_pictures():
         def lines(gray, tag, k=1.0):
             tried.append(tag)
             return shown((mem.titles['rauru-3'][langs.index('es')], 0, 200)) if tag == 'es-ES' and gray is not None else []
-        tags = {('en-US', 'es-ES'): {'en': 'en-US', 'es': 'es-ES', 'fr': 'en-US', 'ja': None}, ('ja', 'zh-Hans-CN'): {'ja': 'ja', 'zh': 'zh-Hans-CN', 'en': None}, (): {'en': None}}
-        for have, want in tags.items():
+        for have, want in {('en-US', 'es-ES'): (True, True), ('es-ES',): (True, True), ('ja', 'zh-Hans-CN'): (True, False), (): (False, False)}.items():
             with patched(voiceread, languages=lambda: list(have)):
                 imp = vf.start()
-                check(f'read with ({", ".join(have) or "nothing"})', {x: imp.tag(x) for x in want} == want, {x: imp.tag(x) for x in want})
-                if not have:
-                    check('... nothing to read with: said', 'cannot read' in (says(lambda: imp.picture('zelda-1', None)) or ''))
+                look = imp.look()
+                check(f'whether this Windows ({", ".join(have) or "nothing"}) reads pictures, and Latin letters: said with the list', (look['reads'], look['latin']) == want, (look['reads'], look['latin']))
+                if not want[1]:
+                    check('... nothing to read a memory\'s words with: said', 'cannot read' in (says(lambda: imp.picture('zelda-1', None)) or ''))
         with patched(voiceread, languages=lambda: ['es-ES', 'en-US'], lines=lines):
             imp = vf.start()
             got = imp.title('pic'), tried[:]
@@ -1156,6 +1156,7 @@ def check_pictures():
             def __init__(self, id_, tag, lang):
                 made.append((id_, tag, lang))
                 self.rows, self.text, self.exact, self.coded, self.box, self.over = [], '', False, lang == 'en', [1, 2, 3, 4], 0
+                self.tag = tag
 
             def add(self, gray):
                 self.rows += [gray] if gray not in self.rows else []
@@ -1172,6 +1173,16 @@ def check_pictures():
                 {'text': 'one two', 'exact': True, 'coded': True, 'more': True, 'box': [1, 2, 3, 4]}] and made == [('zelda-1', 'en-US', 'en')] and imp.reads['zelda-1'].over == 1, (got, made))
             imp.picture('zelda-2', 'x', 'es')
             check('... each memory its own, in its language', made[1:] == [('zelda-2', 'es-ES', 'es')] and imp.english == {'zelda-1'}, (made, imp.english))
+            # Windows' text recognition for English has come to be there while the list is up (voiceocr.add).
+            have = ['es-ES']
+            with patched(voiceread, languages=lambda: have):
+                imp = vf.start()
+                del made[:]
+                got = [imp.picture('zelda-1', 'one', last=True)['text'], imp.picture('zelda-2', 'uno', 'es')['text'], imp.picture('zelda-3', 'three')['text']]
+                have.insert(0, 'en-US')
+                got += [imp.picture('zelda-1', 'two')['text'], imp.picture('zelda-2', 'dos', 'es')['text'], imp.picture('zelda-3', 'four')['text'], imp.picture('zelda-3', 'five')['text']]
+            check('... Windows has come to read that language itself: read anew with that, but for what is right already or in another one', got == ['one', 'uno', 'three', 'one two', 'uno dos', 'four', 'four five']
+                  and made == [('zelda-1', 'es-ES', 'en'), ('zelda-2', 'es-ES', 'es'), ('zelda-3', 'es-ES', 'en'), ('zelda-3', 'en-US', 'en')], (got, made))
             check('... of no memory, or for an import that is over: refused', says(lambda: imp.picture('x', 'one')) is not None and [vf.start(), says(lambda: imp.picture('zelda-1', 'one'))][1] is not None)
 
     with fresh():

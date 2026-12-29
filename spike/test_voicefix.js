@@ -454,7 +454,7 @@ async function cut() {
     const p = world({ memories: [M('Zelda', 1, { sound: 0 }), M('Zelda', 2, { sound: 0 }), M('Zelda', 3, { sound: 0 }), M('Rauru', 1, { sound: 0 })], file: loud, ...more });
     const r = { i: 0, name: 'all.mp4', film: false, held: null, id: null, sure: false, take: false, found: [], part: null, read: { long: loud.length * 0.02, levels: loud, media: true, film: false } };
     const parts = [{ id: 'zelda-1', from: 1.75, to: 22.5, sure: true, take: true, wrong: [['end', 20.5, 3]] }, { id: 'zelda-3', from: 45.75, to: 61.5, sure: true, take: true, wrong: [] }], c = { r, by: 'sound', parts, sets: [], twice: 0, on: true };
-    Object.assign(p.w('vimp'), { open: true, step: 'review', n: 3, look: { reads: true, words: [], order: null, other: 0 }, rows: [r] });
+    Object.assign(p.w('vimp'), { open: true, step: 'review', n: 3, look: { reads: true, latin: true, words: [], order: null, other: 0 }, rows: [r] });
     p.w('vimp').cuts.set(0, c);
     p.w('book').view = 'voice';
     p.w.$('book').hidden = false;

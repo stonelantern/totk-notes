@@ -30,6 +30,8 @@ function voiceImportOpen(v) {
   if (!voiceFixFree(() => voiceImportOpen(v))) return;
   voiceImportEmpty();
   Object.assign(vimp, { open: true, step: 'choose', one: v ? v.id : null, sure: false });
+  vocr.added = false;
+  voiceOcrAsk();
   if (book.view !== 'voice' || $('book').hidden) openBook('voice'); else renderBook();
   $('bookbody').scrollTop = 0;
 }
@@ -211,7 +213,7 @@ function voiceImportHeard() {
                                                      talk: c.talk, silent: c.silent, parts: c.parts ? c.parts.length : 0, twice: c.twice }));
   const words = [...vimp.words.values()], wrong = [...vimp.rows, ...[...vimp.cuts.values()].flatMap((c) => c.parts || [])].filter(voiceOff).length;
   postJSON('/api/voice/import/heard', { files: vimp.rows.length, sure: vimp.rows.filter((r) => r.id && r.sure).length, sound: vimp.rows.filter((r) => r.how === 'sound').length,
-                                        broken: vimp.rows.filter((r) => r.bad).length, reads: vimp.look.reads ? 1 : 0, words: words.length, exact: words.filter((w) => w.exact).length, wrong, long }).catch(() => null);
+                                        broken: vimp.rows.filter((r) => r.bad).length, words: words.length, exact: words.filter((w) => w.exact).length, wrong, long }).catch(() => null);
 }
 
 // ---- which memories they are: by their sound, else by a film's pictures, else by a file's name, or a recording's pauses
@@ -304,10 +306,11 @@ const voiceInOrder = () => Object.keys(VOICE_WHO).flatMap((who) => voice.list.fi
 // A film shows a memory's title while it is told: that says which one it is where its sound does not (in another language), and in
 // which language the words are. Where a film holds many, its pictures are looked at wherever someone speaks and no memory was found
 // (voiceTitled).
+// left: the list is up already, and Windows has only now come to read English (voiceOcrRead): nothing but the language, where that is not known.
 const VOICE_READERS = 4, VOICE_TASTE = 40, VOICE_BREATH_MOST = 1.6, VOICE_REST = 2;
-async function voiceImportTitles(turn) {
-  const films = vimp.rows.filter((r) => r.read && r.read.film && vimp.look.reads);
-  const jobs = films.map((r) => ({ r, c: vimp.cuts.get(r.i) })).map((j) => ({ ...j, rests: j.c ? voiceRests(j.r, voiceSure(j.c)) : [] }));
+async function voiceImportTitles(turn, left = false) {
+  const films = vimp.rows.filter((r) => r.read && r.read.film && vimp.look.reads && !(left && r.lang));
+  const jobs = films.map((r) => ({ r, c: vimp.cuts.get(r.i) })).map((j) => ({ ...j, rests: j.c && !left ? voiceRests(j.r, voiceSure(j.c)) : [] }));
   if (jobs.length) voiceImportStep('Looking for the memories’ titles in the pictures', jobs.length);
   await voiceEachOpen(turn, jobs, async (m, { r, c, rests }) => {
     const said = new Map();
@@ -319,9 +322,10 @@ async function voiceImportTitles(turn) {
     };
     // (a moment whose picture is damaged says nothing: the others do)
     const all = async (times) => { const left = times.slice(); await Promise.all(Array.from({ length: VOICE_READERS }, async () => { while (left.length && turn === vimp.turn) await title(left.shift()).catch(() => null); })); };
-    if (c) await voiceTitlesIn(m, r, c, rests, said, all); else await voiceTitleOf(turn, m, r, said, all);
+    if (left) await voiceTongueIn(r, c ? voiceCutParts(c) : [r.part].filter((p) => p && p.to), said, all);
+    else if (c) await voiceTitlesIn(m, r, c, rests, said, all); else await voiceTitleOf(turn, m, r, said, all);
   }, 1);
-  for (const c of vimp.cuts.values()) if (!voiceSure(c).length && !c.sets.length) voiceCutByPauses(c);
+  if (!left) for (const c of vimp.cuts.values()) if (!voiceSure(c).length && !c.sets.length) voiceCutByPauses(c);
 }
 // A film of one memory: the title in it, and what is said while that is up (what comes before and after is the app's own page); with
 // more than one title in it, it holds as many memories. Where its sound says which it is, a title tells the language of its words, and
@@ -341,12 +345,16 @@ async function voiceTitleOf(turn, m, r, said, all) {
   if (vimp.one) r.other = p.id === vimp.one ? null : r.other || p.id;
   else Object.assign(r, { note: r.id && r.sure && r.id !== p.id ? `Its name says ${voiceNo(voice.byId.get(r.id))}, but this is the title in it.` : '', id: p.id, how: 'picture', sure: true, take: true });
 }
+// What language the words of a film are in, by the titles in a few of its parts.
+async function voiceTongueIn(r, parts, said, all) {
+  await all(parts.filter((p, k) => k % Math.ceil(parts.length / 5) === 0).map((p) => (p.from + p.to) / 2));
+  r.lang = voiceMost([...said.values()].map((x) => x.lang));
+}
 // A film of many.
 async function voiceTitlesIn(m, r, c, rests, said, all) {
-  // (in the parts found by their sound: what language their words are in, by a few of them)
+  // (in the parts found by their sound)
   const known = voiceSure(c);
-  await all(known.filter((p, k, list) => k % Math.ceil(list.length / 5) === 0).map((p) => (p.from + p.to) / 2));
-  r.lang = voiceMost([...said.values()].map((x) => x.lang));
+  await voiceTongueIn(r, known, said, all);
   const found = await voiceTitled(m, r, rests, said, all, known);
   if (found.length) voiceFilmHolds(c, known, found);
 }
@@ -480,12 +488,15 @@ function voiceRuns(seen, talk, blocks) {
 
 // vimp.words: memory -> {text, exact: whether these are its own words (null: that cannot be told), and off a film r, at: the moment of
 // the last picture that showed them, times: those there are, box: where in it they stood; typed: what the player is writing}.
-async function voiceImportWords(turn, rows) {
+// left: the list is up already, and Windows has only now come to read English: those of the films that are not right yet.
+const voiceUnread = (id) => { const w = vimp.words.get(id); return !w || (w.typed == null && (w.exact === false || !w.text)); };          // (nor begun by the player)
+async function voiceImportWords(turn, rows, left = false) {
   const jobs = [], lots = [[]];
   for (const r of rows.filter((x) => x.read && !x.bad)) {
     // (what says that a memory is the right one: the file, or its part of a recording)
     const c = vimp.cuts.get(r.i), parts = c ? (c.parts || []).map((p) => ({ id: p.id, p, own: p })) : r.id ? [{ id: r.id, p: r.part, own: r }] : [];
-    if (r.read.film && vimp.look.reads && !(c && c.by === 'pauses')) for (const x of parts) jobs.push({ r, ...x });
+    if (voiceReads(r) && !(c && c.by === 'pauses')) for (const x of parts) if (!left || voiceUnread(x.id)) jobs.push({ r, ...x });
+    if (left) continue;
     // (those with a text, and those whose words are in the app already: the server knows whether these still hold)
     const told = parts.filter(({ id }) => r.text || voice.byId.get(id).words);
     if (!told.length) continue;
@@ -498,7 +509,7 @@ async function voiceImportWords(turn, rows) {
     await voiceEachOpen(turn, jobs, (m, j) => voiceImportWordsOf(turn, m, j), VOICE_READERS);
   }
   // (in small lots, to show how far it is; the words that came by themselves are looked at with each)
-  if (lots.flat().length || vimp.look.words.length) {
+  if (lots.flat().length || (vimp.look.words.length && !left)) {
     voiceImportStepIf(turn, 'Checking the words');
     const all = new Set(lots.flat().map((x) => x.id));
     await voiceEach(turn, lots, async (lot) => {
@@ -625,7 +636,7 @@ async function voiceImportKeep() {
   const turn = ++vimp.turn, back = vimp.step === 'review' ? 'review' : 'choose', all = [...voiceImportTaken()].map(([id, { r, p }]) => ({ id, r, p }));
   const cut = all.filter((x) => x.p);
   // (all of a file is no part of it to voiceScenes: said before its sound is cut, which moves the part's ends)
-  const films = vimp.look.reads ? all.filter((x) => x.r.read.film).map((x) => (x.p && x.p.from === 0 && x.p.to === x.r.read.long ? { ...x, p: null } : x)) : [];
+  const films = all.some((x) => voiceReads(x.r)) ? all.filter((x) => voiceReads(x.r)).map((x) => (x.p && x.p.from === 0 && x.p.to === x.r.read.long ? { ...x, p: null } : x)) : [];
   vimpAudio.pause();
   voiceImportStep(cut.length ? 'Cutting them out' : 'Copying them into the app', cut.length);
   let res;
@@ -677,7 +688,7 @@ function voiceChooseHtml(one) {
     return `<div><img src="${voicePic(who, 'Icon')}" alt=""><b>${w.name}</b><span>${all.filter((v) => v.sound).length} of ${all.length}</span></div>`;
   }).join('');
   const any = voice.list.some((v) => v.sound);
-  return `<div class="vidrop"><b>${one ? 'Drop its file here' : 'Drop it here'}</b><span>${one ? 'a sound, or a video of it' : 'one video, sound files, a folder or a zip'}</span>
+  return `${voiceOcrHtml(false)}<div class="vidrop"><b>${one ? 'Drop its file here' : 'Drop it here'}</b><span>${one ? 'a sound, or a video of it' : 'one video, sound files, a folder or a zip'}</span>
       <div><button class="btn gold" data-vi="files">Choose ${one ? 'the file' : 'files'}…</button>${one ? '' : '<button class="btn" data-vi="folder">Choose a folder…</button>'}</div></div>
     ${one ? '' : `<p class="note"><b>One video is enough:</b> your own recording of the official app's screen while it tells your memories, one of them or all. Each is
       known by its sound and cut out by itself, and its words are read off the picture and checked, letter by letter.</p>
@@ -718,10 +729,66 @@ function voiceSumHtml(taken) {
                 none ? `${none === n ? 'No words came with ' + (n > 1 ? 'them' : 'it') : `${none} came without words`}.` : '',
                 again ? `${again === n ? (n > 1 ? 'They take' : 'It takes') : `${again} take${again > 1 ? '' : 's'}`} the place of the sound${again > 1 ? 's' : ''} you have.` : ''];
   // (a film whose pictures could not be read)
-  const blind = vimp.rows.filter((r) => r.read && r.read.shows && !(r.read.film && vimp.look.reads)), kinds = [...new Set(blind.map((r) => r.read.shows))].join(', ');
-  const why = !blind.length ? '' : vimp.look.reads ? `The pictures of ${blind.length > 1 ? `${blind.length} videos` : `“${escapeHtml(voiceBase(blind[0]))}”`} are of a kind that cannot be read here (${escapeHtml(kinds)}), so no words could be read off them.`
-    : 'Windows has no text recognition here, so no words could be read off the pictures. It comes with a language added in Windows’ settings (Time and language, Language).';
-  return `${n ? `<div class="visum"><b>${n === all ? `All ${all} memories found` : `${n} memor${n > 1 ? 'ies' : 'y'} found`}</b><p>${said.filter(Boolean).join(' ')}</p></div>` : ''}${why ? `<p class="note">${why}</p>` : ''}`;
+  const blind = vimp.rows.filter((r) => r.read && r.read.shows && !r.read.film), kinds = [...new Set(blind.map((r) => r.read.shows))].join(', ');
+  const why = !blind.length ? '' : `The pictures of ${blind.length > 1 ? `${blind.length} videos` : `“${escapeHtml(voiceBase(blind[0]))}”`} are of a kind that cannot be read here (${escapeHtml(kinds)}), so no words could be read off them.`;
+  return `${n ? `<div class="visum"><b>${n === all ? `All ${all} memories found` : `${n} memor${n > 1 ? 'ies' : 'y'} found`}</b><p>${said.filter(Boolean).join(' ')}</p></div>` : ''}${why ? `<p class="note">${why}</p>` : ''}${voiceOcrHtml(true)}`;
+}
+
+// ---- a Windows that reads no English (app/voiceocr.py): what is missing then, and one button that has Windows add it
+
+// What the server says: tag: what reads English here (null: nothing), own: whether that is the English text recognition, can: whether this Windows has
+// any, adding, error; and added: Windows has just added it.
+const vocr = { tag: 'en-US', own: true, can: true, adding: false, error: '', added: false };
+const VOCR_EACH = 1500;                // ms between two looks at how far Windows is
+let vocrTimer = 0;
+// Whether a film's words can be read: its text's own letters are Latin ones, but where its titles said that it is in another language.
+const VOICE_OTHER = /^(ja|ko|zh|ru)/;
+const voiceReads = (r) => !!(r.read && r.read.film && vimp.look.reads && (vimp.look.latin || VOICE_OTHER.test(r.lang || '')));
+async function voiceOcrAsk(doing = null) {
+  const was = { ...vocr }, got = await (doing ? postJSON('/api/voice/reader', { do: doing }) : getJSON('/api/voice/reader')).catch(() => null);
+  if (got && got.ok !== false) for (const k of ['tag', 'own', 'can', 'adding', 'error']) vocr[k] = got[k];
+  else if (doing) vimp.note = `That did not work: ${(got && got.error) || 'the app could not reach its server'}`;
+  clearTimeout(vocrTimer);
+  if (vocr.adding) vocrTimer = setTimeout(() => voiceOcrAsk(), VOCR_EACH);
+  if (!was.own && vocr.own) vocr.added = true;
+  if (vimp.look && vocr.tag) Object.assign(vimp.look, { reads: true, latin: true });
+  if ((doing || Object.keys(was).some((k) => was[k] !== vocr[k])) && vimp.step !== 'reading') voiceImportAgain();
+}
+// (added by hand in Windows' settings, it is there when the player comes back)
+addEventListener('focus', () => { if (vimp.open && !vocr.own && !vocr.adding) voiceOcrAsk(); });
+// review: on the import's list; else on its first page, where another language's text recognition is good enough.
+function voiceOcrHtml(review) {
+  const films = review ? vimp.rows.filter((r) => r.read && r.read.film && !VOICE_OTHER.test(r.lang || '')) : [], looks = films.length ? voiceImportLooks().length : 0;
+  const box = (say, ...more) => `<div class="viask viocr"><p>${say}</p>${more.join('')}</div>`, btn = (what, word, gold = '') => `<button class="btn${gold}" data-vi="${what}">${word}</button>`;
+  if (vocr.added) {
+    const some = films.some((r) => (vimp.cuts.has(r.i) ? voiceCutParts(vimp.cuts.get(r.i)) : [r]).some((x) => x.id && voiceUnread(x.id)));
+    return box('<b>Windows reads English now.</b>', some ? `<p>${btn('ocrread', 'Read the words', ' gold')}</p>` : '');
+  }
+  if (vocr.own || (review ? !films.length || (vocr.tag && !looks) : vocr.tag)) return '';
+  if (vocr.adding) return box('<b>Windows is adding it.</b> It asks for your permission first (its question may be behind this window), then a window of its own shows how far it is. That can take a few minutes.');
+  if (vocr.error === 'restart') return box('<b>Windows has added it.</b> Close TotK Notes and open it again, and it reads English.');
+  const say = vocr.tag ? `<b>These words were read with Windows’ text recognition for ${voiceTongue(vocr.tag)}</b>, as it has none for English. With that one, fewer are left to look at.`
+    : `<b>Windows cannot read English text on this PC yet.</b> ${review ? 'The sounds came in all the same, but no words (the subtitles) and no pictures.' : 'The sounds of a video come in all the same, but without their words (the subtitles) and pictures.'}`;
+  if (!vocr.can) return box(say.replace(' yet.', '.'));
+  if (vocr.error) return box(`<b>Windows could not add it</b> (${escapeHtml(vocr.error)}).`,
+    '<p>You can add it yourself: in Windows’ language settings, press “Add a language”, choose English (United States) and install it. Windows stays in your own language if you leave “Set as my Windows display language” off.</p>',
+    `<p>${btn('ocrsettings', 'Open the language settings', ' gold')} ${btn('ocradd', 'Try again')}</p>`);
+  return box(say, `<p>${btn('ocradd', 'Add it to Windows', ' gold')}</p>`, '<p><small>Windows asks for your permission and downloads it from Microsoft. The language you use Windows in stays as it is.</small></p>');
+}
+const voiceTongue = (tag) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag.slice(0, 2)); } catch { return tag; } };
+// The words of the films on the list, read now that they can be, and nothing else of it: what the player has put right there stays.
+async function voiceOcrRead() {
+  const turn = vimp.turn;
+  vocr.added = false;
+  voiceImportStep('Reading the words off the pictures');
+  let note = '';
+  try {
+    await voiceImportTitles(turn, true);
+    await voiceImportWords(turn, vimp.rows, true);
+  } catch (e) { note = String(e.message || e); }
+  if (turn !== vimp.turn) return;
+  Object.assign(vimp, { step: 'review', note });
+  voiceImportDraw();
 }
 
 // ---- memories whose words are not right yet: each with the picture they were read off, cut to where they stand
@@ -891,6 +958,8 @@ $('bookbody').addEventListener('click', async (e) => {
   if (act === 'back') voiceImportClose();
   else if (act === 'files' || act === 'folder') voiceImportPick(act);
   else if (act === 'again') voiceImportOpen(null);
+  else if (act === 'ocradd' || act === 'ocrsettings') { b.disabled = true; voiceOcrAsk(act.slice(3)).then(() => { b.disabled = false; }); }
+  else if (act === 'ocrread') voiceOcrRead();
   else if (act === 'try') { const r = vimp.rows.find((x) => x.i === +file.dataset.vifile); voiceImportPlay(`f${r.i}`, r, r.part); }
   else if (act === 'part') { e.preventDefault(); const c = vimp.cuts.get(+cut.dataset.vicut); voiceImportPlay(`c${c.r.i}-${b.dataset.k}`, c.r, c.parts[+b.dataset.k]); }
   else if (act === 'wrong' || act === 'fix') {
@@ -944,7 +1013,7 @@ $('bookbody').addEventListener('change', (e) => {
     // (where it was thought to sound like another, that one's place in it is none of this one's)
     Object.assign(r, { part: r.how === 'sound' && !(v && v.id === r.id) ? voiceWhole(r) : r.part, id: v ? v.id : null, how: '', hand: !!v, sure: !!v, take: !!v, wrong: null, note: v || !el.value.trim() ? '' : 'There is no memory of that name.' });
     // (its words are read, or compared, as this memory's now, and its sound too)
-    if (v && (r.text || (r.read.film && vimp.look.reads))) voiceImportWords(vimp.turn, [r]).then(voiceImportAgain, () => null);
+    if (v && (r.text || voiceReads(r))) voiceImportWords(vimp.turn, [r]).then(voiceImportAgain, () => null);
     if (v) voiceImportListen(vimp.turn, [r]).then(voiceImportAgain, () => null);
   }
   voiceImportAgain();

@@ -44,6 +44,8 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               memory is about; heard: what came of it, for the log; keep {"n",
                               "take"} copies what was agreed to; cancel. While it runs GET /api/voice/import/sound?n=&i=
                               gives one of its files
+  GET /api/voice/reader       what Windows reads English off a picture with here (voiceocr.py state); POST {"do": "add"} has
+                              Windows add it, which asks the player, and {"do": "settings"} opens Windows' page for it
   GET /tiles/<layer>/<zoom>/<col>-<row>.png?v=<variant>, /tiles/<layer>/0s/<col>-<row>-<i>-<j>.png?v=<variant>
       (zoom-0 pieces): the variant a save calls for (progress's "tiles"), decoded from the game's files on first use
       (tilestore.py); /assets/icons/<name>.png, /assets/fonts/<name>.otf, /assets/effects/<texture>.png (the Korok hints'),
@@ -87,6 +89,7 @@ import updates  # noqa: E402
 import voicecheck  # noqa: E402
 import voicefiles  # noqa: E402
 import voicememories  # noqa: E402
+import voiceocr  # noqa: E402
 import voiceread  # noqa: E402
 
 
@@ -628,6 +631,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({'ok': True, **voicefiles.mend(req.get('id'), req)})
             elif what == 'import/cancel':
                 voicefiles.cancel()
+            elif what == 'reader':
+                if req.get('do') not in ('add', 'settings'):
+                    raise ValueError('what to do is not said')
+                (voiceocr.add if req['do'] == 'add' else voiceocr.settings)()
+                return self.send_json({'ok': True, **voiceocr.state()})
             else:
                 return self.send_error(404)
         except (ValueError, TypeError, KeyError, OSError) as e:
@@ -768,6 +776,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/voice/about': 'get_voice_about',
         '/api/voice/scene': 'get_voice_scene',
         '/api/voice/chime': 'get_voice_chime',
+        '/api/voice/reader': 'get_voice_reader',
         '/api/voice/import/sound': 'get_voice_import_sound',
     }
     GET_PREFIXES = (
@@ -1041,6 +1050,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_voice(self, q, p):
         """GET /api/voice"""
         return self.send_json(voicememories.MEMORIES.public())
+
+    def get_voice_reader(self, q, p):
+        """GET /api/voice/reader"""
+        return self.send_json(voiceocr.state())
 
     def get_voice_sound(self, q, p):
         """GET /api/voice/sound"""

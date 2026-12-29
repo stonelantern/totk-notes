@@ -364,7 +364,7 @@ function voiceFixTake() {
   voiceFixShut();
   if (direct) { voiceImportKeep(); return; }
   // (its words, where they are not right yet: off the film's pictures of that stretch, or out of the recording's text)
-  const read = w && w.exact ? null : r.read.film && vimp.look.reads ? voiceEachOpen(now, [{ r, id, p: part, own: part }], (m, j) => voiceImportWordsOf(now, m, j), 1) : r.text ? voiceImportWords(now, [r]) : null;
+  const read = w && w.exact ? null : voiceReads(r) ? voiceEachOpen(now, [{ r, id, p: part, own: part }], (m, j) => voiceImportWordsOf(now, m, j), 1) : r.text ? voiceImportWords(now, [r]) : null;
   if (read) read.then(voiceImportAgain, () => null);
 }
 

@@ -21,6 +21,7 @@ import appstate
 import server
 import voicefiles
 import voicememories
+import voiceocr
 
 SOUND = bytes(range(256)) * 700            # (179,200 bytes: more than one piece of what the server sends at a time)
 
@@ -63,7 +64,7 @@ def routes(tmp, req):
             got = post(*a)
         return said.getvalue().strip(), got
 
-    for method, path in (('GET', '/api/voice'), ('GET', '/api/voice/sound?id=zelda-1'), ('GET', '/api/voice/scene?id=zelda-1'), ('POST', '/api/voice/reset'), ('POST', '/api/voice/import/file?n=1&name=x.mp3'), ('POST', '/api/voice/import/scene?n=1&id=zelda-1')):
+    for method, path in (('GET', '/api/voice'), ('GET', '/api/voice/sound?id=zelda-1'), ('GET', '/api/voice/scene?id=zelda-1'), ('GET', '/api/voice/reader'), ('POST', '/api/voice/reader'), ('POST', '/api/voice/reset'), ('POST', '/api/voice/import/file?n=1&name=x.mp3'), ('POST', '/api/voice/import/scene?n=1&id=zelda-1')):
         check(f'{method} {path} without the key: refused', req(method, path, {'Content-Type': 'application/json'}, b'{}' if method == 'POST' else b'')[0] == 403)
 
     st, h, b = get('/api/voice')
@@ -121,20 +122,42 @@ def routes(tmp, req):
     check('... and a piece of it', st == 206 and b == SOUND[1010:1020] and h['content-range'] == [f'bytes 1010-1019/{len(SOUND)}'], (st, h.get('content-range'), len(b)))
     for q in (f'n={n}&i=99', f'n={n}&i=-1', f'n={n + 1}&i=0', f'n={n}', 'n=x&i=0'):
         check(f'a file there is none of ({q}): 404', get('/api/voice/import/sound?' + q)[0] == 404)
-    said, (st, got) = logged('/api/voice/import/heard', {'files': 3, 'sure': 2, 'sound': 1, 'broken': 1, 'reads': 1, 'words': 239, 'exact': 238, 'long': [
-        {'secs': 5030, 'film': 1, 'shows': 'avc', 'by': 'sound', 'lang': 'en', 'parts': 240, 'twice': 1}, {'secs': 600, 'film': 0, 'shows': 'hevc', 'by': '', 'talk': 50, 'silent': 0, 'parts': 0, 'twice': 0}]})
+    def windows(*tags, why=''):
+        return patched(voicefiles.voiceread, languages=lambda: list(tags), MISSING=why)
+    with windows('en-US'):
+        said, (st, got) = logged('/api/voice/import/heard', {'files': 3, 'sure': 2, 'sound': 1, 'broken': 1, 'words': 239, 'exact': 238, 'long': [
+            {'secs': 5030, 'film': 1, 'shows': 'avc', 'by': 'sound', 'lang': 'en', 'parts': 240, 'twice': 1}, {'secs': 600, 'film': 0, 'shows': 'hevc', 'by': '', 'talk': 50, 'silent': 0, 'parts': 0, 'twice': 0}]})
     check('what the page made of an import: in the log', st == 200 and got == {'ok': True} and said == (
         'voice memories: an import, 3 files, 2 matched (1 by sound), 1 that do not play; words for 239, 238 exact; '
         'a film of 5030 s (avc): 240 memories by sound, 1 in it twice, its words in en; '
         'a recording of 600 s (hevc): 0 memories by nothing, 0 in it twice, 50 stretches of speech, 0 silences'), (st, said))
-    odd = [logged('/api/voice/import/heard', w) for w in ({'files': 'Zelda 1.mp3', 'sure': -1, 'broken': True, 'long': [{'secs': ['a'], 'parts': '\n2026', 'by': 'Zelda 2', 'shows': 'a\nb', 'lang': ['Zelda']}, 'x', None]}, {'long': 'all'}, {})]
+    with windows('ja'):
+        odd = [logged('/api/voice/import/heard', w) for w in ({'files': 'Zelda 1.mp3', 'sure': -1, 'broken': True, 'long': [{'secs': ['a'], 'parts': '\n2026', 'by': 'Zelda 2', 'shows': 'a\nb', 'lang': ['Zelda']}, 'x', None]}, {'long': 'all'}, {})]
     check('... numbers and the names of kinds alone are taken from it', [(o[1][0], o[0].count('\n')) for o in odd] == [(200, 0)] * 3
-          and all(o[0].startswith('voice memories: an import, 0 files, 0 matched (0 by sound), 0 that do not play; words for 0, 0 exact (no text recognition here)') for o in odd)
+          and all(o[0].startswith('voice memories: an import, 0 files, 0 matched (0 by sound), 0 that do not play; words for 0, 0 exact (no text recognition for English here)') for o in odd)
           and not any(w in o[0] for o in odd for w in ('Zelda', '2026', 'a]', 'True')), odd)
 
-    with patched(voicefiles.voiceread, MISSING='why it is'):
+    with windows('es-MX', 'ja'):
+        said, _ = logged('/api/voice/import/heard', {'files': 1})
+    check('... that English was read with another language\'s text recognition', said == 'voice memories: an import, 1 files, 0 matched (0 by sound), 0 that do not play; words for 0, 0 exact (read with es-MX)', said)
+    with windows(why='why it is'):
         said, _ = logged('/api/voice/import/heard', {'files': 1, 'sure': 1, 'sound': 1, 'wrong': 2})
-    check('... why nothing can be read, and in how many something is wrong with the sound', said == 'voice memories: an import, 1 files, 1 matched (1 by sound), 0 that do not play; words for 0, 0 exact (no text recognition here: why it is); something wrong in the sound of 2', said)
+    check('... why nothing can be read, and in how many something is wrong with the sound', said == 'voice memories: an import, 1 files, 1 matched (1 by sound), 0 that do not play; words for 0, 0 exact (no text recognition for English here: why it is); something wrong in the sound of 2', said)
+
+    # -- what Windows reads English with, and having it add that (voiceocr.py)
+    with windows('ja', 'es-MX'):
+        st, h, b = get('/api/voice/reader')
+        check('what reads English on this PC', st == 200 and json.loads(b) == voiceocr.state() == {'tag': 'es-MX', 'own': False, 'can': True, 'adding': False, 'error': ''}, (st, b))
+        done_ = []
+        with patched(voiceocr, add=lambda: done_.append('add') or True, settings=lambda: done_.append('settings')):
+            got = [post('/api/voice/reader', w) for w in ({'do': 'add'}, {'do': 'settings'}, {}, {'do': 'remove'})]
+        check('Windows asked to add it, or its settings opened; nothing else', done_ == ['add', 'settings'] and [st for st, _ in got] == [200, 200, 400, 400] and got[0][1] == {'ok': True, **voiceocr.state()} and not got[3][1]['ok'], (done_, got))
+
+        def none():
+            raise OSError(2, 'nothing opens that')
+        with patched(voiceocr, settings=none):
+            st, got = post('/api/voice/reader', {'do': 'settings'})
+        check('... its settings cannot be opened: said', st == 400 and got == {'ok': False, 'error': 'nothing opens that'}, (st, got))
 
     # -- what is known of them by their sound, off their pictures, and of their words
     post('/api/voice/import/held', {'n': n, 'name': 'C:\\Videos\\My film.mp4', 'size': 900 << 20, 'held': 0})

@@ -161,7 +161,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   into `voices/` and named in `voice.json`, both the player's own: no build of the data may touch them), `app/voicematch.py` (which
   memory a sound is, by its loudness, and whether a text is right to the letter: `voice_prints.json`, made by
   `spike/voice_prints.py`), `app/voicecheck.py` (what is wrong with a sound and where, one of which only a part is there, words perhaps
-  misread), `app/voiceread.py` (the words read off a film's picture with Windows' text recognition, through
+  misread), `app/voiceocr.py` (what Windows reads English with on this PC, and the button that has it add that), `app/voiceread.py` (the words read off a film's picture with Windows' text recognition, through
   `winrt`, and where the official app's page stands in it), `app/bwav.py` (the game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the
   line of the game's noise meter that the voice moves round its icon, the book's page), `voiceplay.js` (the player, one record both
   windows share through localStorage; how loud it is told at any moment, `voiceLoud`; the found sheet, the journey, the

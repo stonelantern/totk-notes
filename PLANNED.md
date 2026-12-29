@@ -585,7 +585,10 @@ of the same day are fixed, each with a check that a planted fault makes fail.
   not walked in the game anew.
 - Tried on 2026-12-28 with a second recording of all 240, a phone's: each known, and what was found on the way mended (docs/RESEARCH.md "A stutter is
   no fault", "The picture of what a memory is about"). Not tried, as there is none here: a recording in another language, a phone's in its own tall
-  shape (films of that shape were made from the ones here, and read), a PC without text recognition for English.
+  shape (films of that shape were made from the ones here, and read).
+- DONE 2026-12-28, at the player's word (the simplest way for who has it): a PC whose Windows cannot read English text says so on the import's first
+  page, with a button that has Windows add it (`app/voiceocr.py`; docs/RESEARCH.md "A Windows that reads no English"). Checked on a made-up Windows; the
+  real adding was not tried, as this PC has English and trying it would change its Windows.
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).
