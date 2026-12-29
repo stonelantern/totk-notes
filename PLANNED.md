@@ -333,6 +333,9 @@ player adds fixes and features.
       frame limit uses all of the graphics card, and Windows lets the program in front go first (docs/RESEARCH.md "The map waits for
       the graphics card when the game fills it"). Nothing tried in the app gets round it; a limit the game can hold does (90 here), and
       its Low Latency setting helps. The Frame rate's hint says so, and the report now tells how evenly the map is drawn.
+   **1.5.1, next:** the fixes that are on main since (CHANGELOG "Unreleased"): the dark scroll bar of the update's popup, the fountain's voice memory
+   at its wall from every side, the survey team's inside its room alone. It waits for the player's word on the other houses ("Voice memories",
+   "Left"), so that it is one release and not two.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0).
 10. **2.0.0:** the map on a phone or tablet (QR pairing): the app on a second device.
@@ -572,6 +575,12 @@ of the same day are fixed, each with a check that a planted fault makes fail.
   a door), walked in the game from a Travel Medallion the player had set before it. At its closed door it was not found, in the doorway it was; but
   also from the ledges outside its north and south walls, through them. It has its room now in place of a distance (`voicememories.beyond`,
   `spike/test_voice.py check_hall`): in the game found in the doorway, and from no ledge any more.
+- To decide, by the player (asked 2026-12-28): whether the other memories told in a house count inside it alone too. By the game's models six stand in a
+  house closed all round whose walls are nearer than their distance on some side, so that they are found from outside as well: Zelda 63 (The Hut's
+  Owner), 78 (A Familiar Visage), 138 (The Rumored Fashionista), 139 (Splash of Inspiration), 143 (Anti-Aging Secrets: from nearly every side) and 147
+  (Zelda's Home); and three in one that is open in part: 80 (Blacksmith on Retainer), 104 (A Maiden's Prayer) and 105 (Seabed Inn). Measured
+  with rays from each memory's place, not walked. The walls of Impa's house (130) were not found that way. To build: each house's room measured as the hall's
+  was; `voicememories.beyond` knows only rooms in line with the map's axes, so a house that stands askew needs its turn too.
 - DONE 2026-12-28, at the player's word: who came to the fountain from the Kyononis Shrine found it 2.4 units before its wall, as the spot where the
   guides stand counted too, though both guides' own coordinates lie within its 9. Such a spot is kept only where it is needed now: 24 in place
   of 31 (Rauru 2 and Zelda 14, 31, 50, 83, 115 and 124 lost theirs). The walk replayed finds the fountain 0.5 before its wall on that side too;
@@ -1037,8 +1046,8 @@ Done (`app/autobuild.py`, the Autobuild tab): the history read from the save in 
 a share code per build, and a code put into the running game as the history's first build, a favourite, in the slot of
 the build the menu lists last that is not a favourite (records, order and flags, both copies each, written in that
 order). Checked in the game by the user (2026-11-16): the menu lists it and it builds. Not done: the two 10-slot arrays
-(`0xC180ADF7`, `0xBBF85FD5`, empty unless Zelda Notes was used: probably its designs); a picture of a build (its 38
-floats per part and the glue links are not decoded).
+(`0xC180ADF7`, `0xBBF85FD5`, empty unless Zelda Notes was used: probably its designs). A picture of a build: DONE 2026-11-10, the
+game's own where it has drawn one, else drawn from its parts (`web/build3d.js`, docs/RESEARCH.md).
 
 ## Daily item bonuses
 
@@ -1375,8 +1384,8 @@ Left for later, in no particular order. The app should stay uncluttered: each fe
 already looks (a tab, a card) instead of adding to the map or its legend.
 
 ## Autobuild
-- **Draw the builds**: a small 3D picture of each build from its parts' placements (the 38 floats per part and the
-  glue links, still to decode), so a shared code shows what it holds before it is imported.
+- **Draw the builds** DONE 2026-11-10 (`web/build3d.js`, `app/partmodel.py`): a picture of each build from its parts' placements, so a shared
+  code shows what it holds before it is imported.
 - **Codes as pictures** DONE 2026-11-11 (autobuild.js abShowQr / abReadQr; web/qrcode.js, web/jsQR.js, loaded on first use):
   a build's code as a QR picture (each card's QR button: 81 x 81 modules for a 416-character code, error correction M,
   Save picture), and a build is read back from a QR picture opened (QR picture...), pasted or dropped on the Autobuild
