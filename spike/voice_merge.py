@@ -30,6 +30,7 @@ import dragonmodel      # noqa: E402
 import mapmarks         # noqa: E402
 import partmodel        # noqa: E402
 import totkfmt as t     # noqa: E402
+import voicememories    # noqa: E402
 
 LAYER = {'Rauru': 'sky', 'Zelda': 'surface', 'Kohga': 'depths'}
 FIELD = {'Rauru': 'MainField', 'Zelda': 'MainField', 'Kohga': 'MinusField'}
@@ -77,13 +78,22 @@ def listed():
     return out
 
 
+def reach_of(near):
+    """The near column of voice_subjects.tsv: a distance, or a room as its lowest and its highest corner (voicememories.beyond)."""
+    if not near.startswith('in '):
+        return float(near)
+    v = [float(c) for c in near.split()[1:]]
+    assert len(v) == 6 and all(lo < hi for lo, hi in zip(v[:3], v[3:])), f'not a room: {near}'
+    return [v[:3], v[3:]]
+
+
 def subjects():
     """{(narrator, number): (how, what, near)} of voice_subjects.tsv."""
     with open(os.path.join(ROOT, 'spike', 'voice_subjects.tsv'), encoding='utf-8') as f:
         rows = [line.rstrip('\n').split('\t') for line in f if not line.startswith('#')]
-    out = {(r[0], int(r[1])): (r[2], r[3], float(r[4])) for r in rows[1:]}
+    out = {(r[0], int(r[1])): (r[2], r[3], reach_of(r[4])) for r in rows[1:]}
     assert len(out) == len(rows) - 1, 'a memory stands there twice'
-    assert all(FOUND <= near <= FARTHEST for _, _, near in out.values()), 'a distance out of bounds'
+    assert all(isinstance(near, list) or FOUND <= near <= FARTHEST for _, _, near in out.values()), 'a distance out of bounds'
     return out
 
 
@@ -196,7 +206,7 @@ def main():
         def short():
             """How far beyond the memory's reach the worse of the two lists' own coordinates is (whoever follows one that stood on the
             thing comes to it below)."""
-            return max(min(math.dist(s, (p['x'], min(p['height'] + SEA, low + HEIGHTS_NEAR), -p['north'])) - r for s, r in zip(spots, reach)) for p in (a, b))
+            return max(min(voicememories.beyond(s, r, (p['x'], min(p['height'] + SEA, low + HEIGHTS_NEAR), -p['north'])) for s, r in zip(spots, reach)) for p in (a, b))
         moved = math.dist((x, y, z), listed_at)
         if how != 'lists':
             taken.append(moved)
@@ -205,17 +215,18 @@ def main():
             reach.append(FOUND)
         if '-v' in sys.argv:
             print(f'{who} {no} {names["en"]}: {moved:.1f} ({x - listed_at[0]:+.1f}, {y - listed_at[1]:+.1f}, {z - listed_at[2]:+.1f}) '
-                  f'{how} {what}, within {near:.0f}{", or where one stands for it" if spots[1:] else ""}')
+                  f'{how} {what}, {f"inside {near}" if isinstance(near, list) else f"within {near:.0f}"}{", or where one stands for it" if spots[1:] else ""}')
         if moved > REACH or (short() > 0 and (who, no) not in STEPS):
             raise SystemExit(f'{who} {no}: {what} is {moved:.1f} units from where the lists have it, one of them {short():.1f} beyond its reach')
         spots = [[round(v, 1) for v in s] for s in spots]
-        rows.append([who, no, spots[0], int(near), [names.get(k, '') for k in langs], *spots[1:]])
+        rows.append([who, no, spots[0], near if isinstance(near, list) else int(near), [names.get(k, '') for k in langs], *spots[1:]])
     print(f'{len(rows)} places; apart: median {statistics.median(apart):.1f}, most {max(apart):.1f}; '
           f'{off} not on the map\'s open ground; {len(taken)} at what they are about, median {statistics.median(taken):.1f} from '
           f'the lists\' place, most {max(taken):.1f}; {sum(len(r) > 5 for r in rows)} with a second spot')
     with open(OUT, 'w', encoding='utf-8', newline='\r\n') as f:
-        f.write('{"about": "The voice memories of Zelda Notes: narrator, number, place [x, y, z] in the game\'s units, how near to it Link must come, titles '
-                'by language, and where one stands for it if that is farther; and the area each lies in, from that number on. Made by spike/voice_merge.py.",\n"languages": '
+        f.write('{"about": "The voice memories of Zelda Notes: narrator, number, place [x, y, z] in the game\'s units, how near to it Link must come (or the room '
+                'it is found in, as its lowest and its highest corner), titles by language, and where one stands for it if that is farther; and the '
+                'area each lies in, from that number on. Made by spike/voice_merge.py.",\n"languages": '
                 + json.dumps(langs) + ',\n"areas": ' + json.dumps(AREAS) + ',\n"memories": [\n')
         f.write(',\n'.join(json.dumps(r, ensure_ascii=False) for r in rows))
         f.write('\n]}\n')

@@ -498,8 +498,9 @@ and built on 2026-12-28 from two ideas of theirs:
    told its voice is seen: the violet line of the game's own noise meter, which rises and falls with it until it is told or paused
    (the player, the same day, in place of a gold ring that was too like a pinned icon's; docs/RESEARCH.md "The noise meter, and
    the ring of a memory being told"). The portraits lie under the map's other icons (the player, the same day).
-5. A memory is found on reaching what it is about: within 7 units of a thing, as far as a larger one reaches (the fountain 9, at the door of
-   a hall), within 15 in a wide place (docs/RESEARCH.md "How near"). The rule is ours: it fits what the player saw in videos of the
+5. A memory is found on reaching what it is about: within 7 units of a thing, as far as a larger one reaches (the fountain 9), within 15 in a
+   wide place (docs/RESEARCH.md "How near"), and the survey team's (Zelda 69) only inside the hall's room, not through its walls (the player,
+   2026-12-28). The rule is ours: it fits what the player saw in videos of the
    official app and our own reading of one recording, but no recording shows the official distance of each. For 24 memories, which a guide's
    own coordinates would miss, the spot where the guides stand counts too. The sensor's distances are the player's (2026-12-25): two pulses within 40, as measured, and silent more than
    100 units from any memory, where no recording shows an end.
@@ -566,8 +567,11 @@ of the same day are fixed, each with a check that a planted fault makes fail.
   way a freeze of the whole app was found and mended that had been possible since 1.0.0, at a press of that button (docs/RESEARCH.md
   "The Compact window on top"). Checked on the real page and the real windows.
 - DONE 2026-12-28: the distances of each memory walked in the game, which played by itself (docs/RESEARCH.md "Each memory's own distance, walked"):
-  eleven memories, the fountain from four sides, every one found where the rules say. The hall's room (Zelda 69, up a stair and behind a door)
-  is left out for now, as the player wished.
+  eleven memories, the fountain from four sides, every one found where the rules say.
+- DONE 2026-12-28, at the player's word ("It should only activate when going inside the room"): the hall's room (Zelda 69, up a stair and behind
+  a door), walked in the game from a Travel Medallion the player had set before it. At its closed door it was not found, in the doorway it was; but
+  also from the ledges outside its north and south walls, through them. It has its room now in place of a distance (`voicememories.beyond`,
+  `spike/test_voice.py check_hall`): in the game found in the doorway, and from no ledge any more.
 - DONE 2026-12-28, at the player's word: who came to the fountain from the Kyononis Shrine found it 2.4 units before its wall, as the spot where the
   guides stand counted too, though both guides' own coordinates lie within its 9. Such a spot is kept only where it is needed now: 24 in place
   of 31 (Rauru 2 and Zelda 14, 31, 50, 83, 115 and 124 lost theirs). The walk replayed finds the fountain 0.5 before its wall on that side too;

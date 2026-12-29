@@ -9,6 +9,8 @@
 #      lists     the middle of what the two lists say (voice_places.tsv): there is no one thing, or it stands farther off than 14.6 units
 # near: 7 for a thing one walks up to; a larger one, a room or a house as far as it reaches round its middle, so that it is found on touching it
 #       or on walking in; 15 for a place that is all round Link (a view, a wood, a village, an island) and for whatever reaches as far.
+#       in x y z x y z: a room with a door, its lowest and its highest corner: found inside it alone, not through its walls (their inner faces in
+#       the game's model of it; from under its floor up to where its roof is lowest, so that nobody on the roof is in it).
 narrator	number	how	what	near	about
 Rauru	1	lists	-	15	the great stump on its hill
 Rauru	2	middle	B_Generator_A	9	the crystal refinery
@@ -113,7 +115,7 @@ Zelda	65	lists	-	15	the ruins
 Zelda	66	origin	Cave_CentralHyrule_0020	15	the hollow of the stump
 Zelda	67	origin	TwnObj_BaseCampShelter_A_01	15	the middle of Lookout Landing
 Zelda	68	lists	-	15	the tower (its axis 19 off)
-Zelda	69	origin	TwnObj_BaseCampObservatory_A_01	7	the hall
+Zelda	69	origin	TwnObj_BaseCampObservatory_A_01	in -238.0 131.0 -156.3 -224.8 139.5 -145.5	the hall
 Zelda	70	middle	FldObj_WoodStorage_A_01	7	the pallet of materials
 Zelda	71	lists	-	15	the ruins of the village
 Zelda	72	lists	-	15	the park

@@ -20,10 +20,11 @@ PLACES = os.path.join(HERE, 'voice_memories.json')
 LAYERS = {'Zelda': 'surface', 'Rauru': 'sky', 'Kohga': 'depths'}
 
 # How near Link must be, in the game's units, is each memory's own (voice_memories.json, from spike/voice_subjects.tsv): 7 for a thing one
-# walks up to, as far as it reaches for a larger one (the fountain's round wall, a room's door), 15 for a place all round him (a wood, a
-# village, a view). Straight through the air, for the height counts: in a recording of the official app Zelda 4, 45 above Zelda 5, is not
-# found with it, and Zelda 10, 130 above Zelda 9, only after an Ascend. Where the guides stand for a memory out of its reach (up to 14
-# from it, with a building between), it is found within FOUND_NEAR of there too. docs/RESEARCH.md "Voice memories", "How near".
+# walks up to, as far as it reaches for a larger one (the fountain's round wall), 15 for a place all round him (a wood, a village, a view).
+# Straight through the air, for the height counts: in a recording of the official app Zelda 4, 45 above Zelda 5, is not found with it, and
+# Zelda 10, 130 above Zelda 9, only after an Ascend. The hall behind its door (Zelda 69) is found inside its walls alone (beyond), however
+# near he is outside them. Where the guides stand for a memory out of its reach (up to 14 from it, with a building between), it is found
+# within FOUND_NEAR of there too. docs/RESEARCH.md "Voice memories", "How near".
 FOUND_NEAR = 7.0
 # The sensor's two steps: one pulse a beat while a memory is in its reach, two once it is near. The step between them was
 # read off recordings of the official app as about 40 units (two pulses at 39, one at 47). Its outer reach is the player's
@@ -36,7 +37,7 @@ SILENT, FAR, NEAR = 0, 1, 2
 
 # Between two readings Link's way is taken as straight and the whole of it is looked at, so running past a place finds it
 # however fast he goes (the official app looks once every beat of its sensor, 2.5 s, and can miss one: the first of our
-# departures from it). A longer step, or one after a longer silence, is a travel or a load, not a way he went: the live
+# departures from it); but in a room he must stand himself (beyond). A longer step, or one after a longer silence, is a travel or a load, not a way he went: the live
 # readings come 4 to 13 ms apart, and nothing in the game carries him 60 units in one.
 STEP_LONGEST = 60.0
 STEP_SILENCE = 1.0
@@ -59,6 +60,15 @@ def way_off(p, a, b):
     return math.dist(p, [x + k * c for x, c in zip(a, ab)])
 
 
+def beyond(p, reach, pos, was=None):
+    """How far Link at pos is from finding the memory at p: there, and nearer, he does (0 or less). reach: how near to it he must come, on
+    his straight way from was where that is told; or the room it is found in, as its lowest and its highest corner [[x, y, z], [x, y, z]]:
+    in it he must stand himself, as a way between two readings can cross a corner of the house from outside."""
+    if isinstance(reach, list):
+        return math.hypot(*(max(lo - c, c - hi, 0.0) for lo, hi, c in zip(*reach, pos)))
+    return (math.dist(p, pos) if was is None else way_off(p, was, pos)) - reach
+
+
 class Memories:
     """The places, what is found of them, and the sensor. File: appstate.VOICE_FILE, {"v": 1, "on": whether the sensor is
     on, "found": {id: when, Unix seconds}, "sounds": {id: the player's file for it (voicefiles.py)}}."""
@@ -66,7 +76,7 @@ class Memories:
     def __init__(self):
         self.lock = threading.RLock()
         self.all, self.titles, self.by_id, self.languages = [], {}, {}, []
-        self.spots = {}          # where each is found: {id: [(position, how near)]}, its own first
+        self.spots = {}          # where each is found: {id: [(position, how near, or the room)]} (beyond), its own first
         self.data = {'v': 1, 'on': False, 'found': {}, 'sounds': {}}
         self.loaded = self.error = None
         self.unread = False      # voice.json is there and could not be read yet: nothing is changed until it is
@@ -209,7 +219,7 @@ class Memories:
     def note(self, pos, where=None, loading=False, now=None):
         """What a live reading is told: [the sensor's state (None: off), the version]. pos: Link's position or None; where:
         the map he is on (livegame.map_name); loading: a loading screen is up. Marks what he came near to as found.
-        A look at every place takes 40 us; between looks Link must have gone as far as the nearest step of the sensor is
+        A look at every place takes 0.13 ms; between looks Link must have gone as far as the nearest step of the sensor is
         from him (self.seen), so nearly every one of the 250 readings a second costs one distance."""
         if self.loaded != appstate.VOICE_FILE or self.unread or self.unsaved:
             self.catch_up()
@@ -228,24 +238,25 @@ class Memories:
             if was and now - was[0] <= STEP_SILENCE and math.dist(was[1], pos) <= STEP_LONGEST:
                 start = was[1]
             found = self.data['found']
-            left = [m for m in self.all if m['id'] not in found]
-            near = [m for m in left if any(way_off(p, start, pos) <= r for p, r in self.spots[m['id']])]
+            # (each spot of those not found: how far it is, and how far he is from finding the memory there)
+            left = [(m['id'], math.dist(p, pos), beyond(p, r, pos), p, r) for m in self.all if m['id'] not in found for p, r in self.spots[m['id']]]
+            step = math.dist(start, pos)        # (one he is farther from than he went was not reached on the way either)
+            near = [i for i, _, off, p, r in left if off <= step and beyond(p, r, pos, start) <= 0]
             if near:
                 when = int(time.time())
-                for m in near:
-                    found[m['id']] = when
-                left = [m for m in left if m not in near]
+                for i in near:
+                    found[i] = when
+                left = [s for s in left if s[0] not in near]
                 self.changed()
                 self.unsaved = True
                 self.catch_up()
-            to = [(math.dist(p, pos), r) for m in left for p, r in self.spots[m['id']]]
-            gap = min((d for d, _ in to), default=math.inf)
+            gap = min((s[1] for s in left), default=math.inf)
             edges = [SENSOR_NEAR + (SENSOR_HOLD if self.state == NEAR else 0),
                      SENSOR_FAR + (SENSOR_HOLD if self.state >= FAR else 0)]
             self.state = NEAR if gap <= edges[0] else FAR if gap <= edges[1] else SILENT
             edges = [SENSOR_NEAR + (SENSOR_HOLD if self.state == NEAR else 0),
                      SENSOR_FAR + (SENSOR_HOLD if self.state >= FAR else 0)]
-            self.seen = (pos, min(*(abs(gap - e) for e in edges), *(d - r for d, r in to)) if left else math.inf)
+            self.seen = (pos, min(*(abs(gap - e) for e in edges), *(s[2] for s in left)) if left else math.inf)
             return [self.state, self.ver]
 
     # ---- what the page is sent

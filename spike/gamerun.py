@@ -27,6 +27,8 @@ To walk him somewhere (2026-12-28): a stick's direction goes by the camera, and 
 looking where he does. A turn, 20 s after the travel was asked for or later: the stick towards the new heading for 300 ms (x = 32767 sin a,
 y = 32767 cos a, a the angle from the camera's), then ZL for 30 frames, twice, which puts the camera behind him (held for 10 it was not taken 7
 times of 26); then the stick straight up, 5.54 units a second. Eight such turns in a row each ended within 3 units of the place meant.
+A door: A for 30 frames too, before it (held for 6 it stayed shut in one run of two); the game then walks him in. Give SCRIPT.txt and FOLDER whole, from
+the drive on: a path from here is not found, and the game stays at its title.
 A run saves into its copy: to begin at the same place again, copy the saves anew.
 
 An app under test reads the copy once its own config.json says so (never the player's):

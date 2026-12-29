@@ -4445,13 +4445,23 @@ has reached what it is about (`near` in `spike/voice_subjects.tsv`; `spike/voice
 
 The rule is ours. It fits these finds and the player's two; no recording shows the official distance of each memory.
 
+**The hall counts inside its room alone** (Zelda 69; the player, 2026-12-28: only when going inside the room). Within 7 of its middle lie not only the
+room but also, behind a wall, two ledges that run along the house outside at the height of its floor, from 6.0 off the middle on, on the north and the
+south side, and the outer walls for one who climbs them; and in the game it was found from both ledges (below). So it has no
+distance but a room, told by two corners (`voicememories.beyond`): x -238.0 to -224.8, z -156.3 to -145.5, the inner faces of the walls in the
+models `TwnObj_BaseCampObservatory_A_01` and `_A_04` (rays from the middle, 0.7 to 3 over the floor at seven places along each wall; the outer faces are 0.2 to
+1.3 farther out, and before the closed door his middle is 0.7 short of the room), and 131.0 to 139.5 high: from under its floor (which is 131.3 to 131.9) to where
+its roof is lowest (139.7, at the corners), so that nobody on the roof is in it. In a room where he stands counts, not his way: between two readings a way can
+cross a corner of the house from outside.
+
 **Height counts.** In the same recording Zelda 4, 45 above Zelda 5, is not found with it; Zelda 10, 130 above Zelda 9, is found
 only after an Ascend; and both dives find theirs near the ground. So the distance is the one through the air.
 
 **The app looks at Link's whole way.** The official app looks once a beat and can miss a place he runs past. The live readings
-come 4 to 13 ms apart, and between two of them the straight way is looked at (`voicememories.way_off`), unless it is longer
-than 60 units or a second (a travel, a load) or a loading screen is up. A look at every place takes 40 us; `Memories.seen`
-holds how far Link may go before anything can change, so a reading costs 1.1 us on average.
+come 4 to 13 ms apart, and between two of them the straight way is looked at (`voicememories.way_off`; not for a room, above), unless it is longer
+than 60 units or a second (a travel, a load) or a loading screen is up. A look at every place takes 0.13 ms (240
+memories, 2026-12-28); `Memories.seen` holds how far Link may go before anything can change, so a reading costs 0.7 us on average as he walks
+about Lookout Landing.
 
 ### The sensor: a beat of 2.5 s, one pulse or two
 
@@ -4709,7 +4719,13 @@ saves, `spike/gamerun.py`). Eleven memories, found 20 times in six runs; every f
   from it and from Rauru 2 and Zelda 31, 50, 83, 115 and 124, whose guides' coordinates all lie within their own distance (the closest calls:
   8.8 of 9, Rauru 2, and 14.7 of 15, Zelda 31 and 115; the HUD's numbers are whole, so a last step may be wanted there). The same walk replayed finds the
   fountain at 8.8, 0.5 before the wall, from the north-east too, and as before from the other three (`spike/test_voice.py check_fountain`, from 24 sides).
-- **Not walked:** the hall's room (Zelda 69), up a stair and behind a door. The ground under it is 7.4 to 9.4 below the memory, so it is not found from there.
+- **The hall's room** (Zelda 69: up a stair and behind a door; the player had set a Travel Medallion before that door). In front of the closed door Link's body
+  is stopped 7.7 from the middle: not found. The door opened (A), the game itself walks him 0.8 in, and it is found in that step, as he comes through the
+  frame at x -238.0; the reading before was 0.1 outside. With 7 for a distance, as in 1.5.0, it was also found from the ledges outside the north and the south wall,
+  at 6.6, where he was put by the medallion's own travel with another place given. With the room in its stead (the same day): from neither ledge, nor in the
+  attic over the room (its floor at 144.6); at the door as before, and on the room's gallery, 5.5 over its floor. Each of the 3,265 readings of the sensor in
+  these three runs is as the rule says, worked out apart from the app. The ground right under the room could not be tried, as the game puts him beside the house.
+  (A short press of A was not always taken there either: held for 30 frames it was.)
 
 ### The player's sound files
 
