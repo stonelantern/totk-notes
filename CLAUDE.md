@@ -64,7 +64,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   (`totknotes.compacttop`; by the hotkey always on top; `web/notes.js`, `spike/test_compactwindow.js`). An open window's property is never
   set through pywebview from another thread: `w.on_top = ...` could stop the whole app (docs/RESEARCH.md "The Compact window on top").
 - `app/updates.py`: the update in one click (2026-11-24) from the GitHub releases of `stonelantern/totk-notes`, and
-  `RELEASE`, the version's only number (build.py writes it into version.txt; README.md "Making a release"). Its
+  `RELEASE`, the version's only number (build.py writes it into version.txt; docs/RELEASING.md). Its
   docstring's contract between versions (the asset `TotK-Notes.zip` with its `.sha256`, `--finish-update <pid>
   <folder>` handled at the top of `totknotes.main`, `update/result.json`) is frozen from 1.0.0 on: the installed
   version runs the first half of every later update. `spike/test_updates.py` checks every case on a made-up
@@ -124,7 +124,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   id, 0x012EA343), the screen's entry, its animation controllers matched to the running game's own `pai1` data, each
   frame a float at +0x20 that rises 30 a second. The page starts each animation from the frame the game is at
   (`noteLoad`, `travelStep`); the map change is fitted into the screen's Out when the load ends early (`mapChange.squeeze`),
-  and starts 23.4 frames after the Warp where its own counter does not move. Read on 1.4.3, 1.2.1, 1.1.0 and Weeping of the
+  and starts 23.4 frames after the Warp where its own counter does not move. Read on 1.4.3 (UltraTears too), 1.2.1, 1.1.0 and Weeping of the
   Empire; a build whose class layouts differ is not read and says why in
   the report and the status row "Fast travel timing" (experimental), and is then timed from the moment the position
   jumps (web/travel.js TRAVEL: approximate, the Warp began 1.0 to 2.2 s after the screen opened while the jump comes
@@ -222,7 +222,9 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
 - `spike/`: research only, nothing of it ships: `xref.py` (offline disassembly of `cache/work/main.bin`), `gamerun.py`,
   `gamectl.py`, `snapdiff.py`, the `*_cli.py` research commands of memprobe, gamecode (`make`/`locate` the signatures) and dragonscan,
   `owndesktop.py` (test windows out of the player's way) and the tests. A research script that imports the app's modules puts `app/` on its path itself.
-- Documents: `README.md` (the front page, for contributors), `CHANGELOG.md`, `docs/RESEARCH.md` (the research
+- Documents: `README.md` (the front page: players first, then contributors; its pictures are in `docs/pictures/`, taken again by
+  `spike/readme_pictures.js` when a page they show has changed, and seen by the player before they are pushed), `docs/RELEASING.md` (how a
+  release is made, and how its text is written), `CHANGELOG.md`, `docs/RESEARCH.md` (the research
   record, dated; code comments cite its sections), `PLANNED.md` (the backlog). `.gitignore`
   keeps `cache/` (built from Nintendo's files: never publish it), `build/` and `dist/` out of the repository, and
   the files kept only on this PC: `Features and Test Checklist.html`, `AUDIT 2026-11-17.md` (2026-11-30, the user).
@@ -235,7 +237,7 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
 - `cache/`: data built from the user's game files (markers, icons, tiles, dragons); regenerable. `cache/work/`:
   `main.bin`/`main.json` (decompressed main, for xref.py), `names.tsv` (known field names), `gdl.pkl`.
 - `.github/workflows/build.yml`: the same build on GitHub's Windows machines (by hand, or a tag `v` + `RELEASE`, which
-  also makes a draft release; README.md "Making a release"). Code signing is parked (the player, 2026-12-17: no free
+  also makes a draft release; docs/RELEASING.md). Code signing is parked (the player, 2026-12-17: no free
   way the project qualifies for); were it added, what is signed must come from this build.
 - `build.py` → `dist/TotK Notes/` and `dist/TotK-Notes.zip` (the shared build; it keeps its data in
   `%LOCALAPPDATA%/TotK Notes`, built on first run from the recomp's game files).

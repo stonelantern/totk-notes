@@ -10,6 +10,7 @@ covers the part a script can see without reading prose: every release must leave
   says it was released.
 - CLAUDE.md "Where things stand (date)": the date is not older than RELEASE's date in CHANGELOG.md, and its
   "Released: ..." sentence lists RELEASE.
+- README.md, the public front page: each picture and link of it that is not a web address leads to a file here, or to one of its headings.
 
   check_notes.py        prints the problems found; exit code 1 if there is one
 """
@@ -94,8 +95,23 @@ def check(updates_py, changelog, planned, claude):
     return problems
 
 
+def there(path):
+    """Whether the repository has this file, its name spelled exactly so (GitHub tells capitals apart, Windows does not)."""
+    folder, name = os.path.split(os.path.join(ROOT, path))
+    return os.path.isdir(folder) and name in os.listdir(folder)
+
+
+def front_page(readme):
+    """The pictures and links of README.md that lead nowhere (a heading's address is its words, as GitHub makes it)."""
+    heads = {re.sub(r'[^\w\- ]', '', h.lower()).replace(' ', '-') for h in re.findall(r'^#+ (.+)$', readme, re.M)}
+    aims = re.findall(r'\]\(([^)\s]+)\)', readme) + re.findall(r'(?:src|href)="([^"]+)"', readme)
+    return [f'README.md: {a} leads nowhere' for a in aims
+            if not a.startswith('http') and (a[1:] not in heads if a[0] == '#' else not there(a.split('#')[0]))]
+
+
 if __name__ == '__main__':
     probs = check(read(os.path.join('app', 'updates.py')), read('CHANGELOG.md'), read('PLANNED.md'), read('CLAUDE.md'))
+    probs += front_page(read('README.md'))
     for p in probs:
         print(p)
     print(f'{len(probs)} problems' if probs else 'no problems')

@@ -19,7 +19,7 @@ important first:
    update leaves the old version running. The releases are published on GitHub, in the player's organization
    `stonelantern` (repository `totk-notes`; decided 2026-11-23), so the check is GitHub's public releases API (no
    account or key needed).
-   DONE 2026-11-24: `app/updates.py` (release 1.0.0, `RELEASE`; README.md "Making a release"), the gear's TotK Notes
+   DONE 2026-11-24: `app/updates.py` (release 1.0.0, `RELEASE`; docs/RELEASING.md), the gear's TotK Notes
    card, the dot on the gear. Checked: `spike/test_updates.py` (every case on a made-up release), and
    `spike/update_e2e.py` on two real builds (1.0.0 updated to 1.0.1 in a temporary folder: 26 MB downloaded and
    unzipped in 0.6 s, folders swapped, the new program started, leftovers removed; and with a 1.0.1 made to hang at
@@ -63,7 +63,7 @@ important first:
      `write_version_info`) and is never UPX-packed (`--noupx`): both are common causes of false alarms on PyInstaller
      programs.
    - `.github/workflows/build.yml` builds the program on GitHub's Windows machines (by hand, or from a tag `v` +
-     `RELEASE`, which also makes a draft release); README.md "Making a release". It has built every release since
+     `RELEASE`, which also makes a draft release); docs/RELEASING.md. It has built every release since
      1.0.0 (first run 2026-11-30, by hand, then each tag).
    Then (2026-12-17):
    - VirusTotal (about 70 scanners; an upload shares the program with security researchers, not any of the player's
@@ -124,7 +124,7 @@ player adds fixes and features.
   totknotes.py's update half are frozen since 1.0.0 (CLAUDE.md): a change there needs this test both ways.
 - `updates.RELEASE` raised, CHANGELOG.md's "Unreleased" turned into the version's section, the tag `v` + RELEASE pushed;
   GitHub Actions builds it and makes a draft; the draft's text written and published, not as a prerelease. The app shows it as the
-  update's popup, so it is written for players who have read nothing of ours: README.md "Making a release", step 3, has the
+  update's popup, so it is written for players who have read nothing of ours: docs/RELEASING.md, step 3, has the
   rule and an example (the player's own rewrite of 1.4.2's text, 2026-12-24). A text the player has edited is left as it is.
 - A fix that goes out while main holds work that must wait (1.4.2, with the voice memories on main): make the fix a commit of its own
   on main, cherry-pick it onto the last tag in a `git worktree`, release from there (push the tag alone), then raise `RELEASE` and the
@@ -132,6 +132,8 @@ player adds fixes and features.
 - The notes, in the release's own commit: the roadmap's item for the version says released and the Released list has
   it, CLAUDE.md "Where things stand" lists it, and nothing the release closed is still called left, untested or next
   anywhere (CLAUDE.md, "Notes never go stale"; `spike/check_notes.py` fails until the first two are done).
+- The front page: do README.md's pictures still show the app as it is? Where not, `spike/readme_pictures.js` takes them again, and the player
+  sees them before they are pushed.
 - VirusTotal: the zip's SHA-256 looked up (only the hash is sent). An upload, which the player makes, before the app
   is promoted and whenever the packaging changes (PyInstaller, its loader, build.py's options). Then the files inside
   looked up by their own SHA-256 (the program, `armwatch.dll`, `astc.dll`, `mc_decode.exe`): the zip's count of
@@ -339,7 +341,8 @@ player adds fixes and features.
       its Low Latency setting helps. The Frame rate's hint says so, and the report now tells how evenly the map is drawn.
    **1.5.1, next** (the player, 2026-12-28: all of this in it, and 1.6.0 after it), CHANGELOG "Unreleased": the dark scroll bar of the update's popup,
    the fountain's voice memory at its wall from every side, the nine told in a house inside it alone, the tour of the Voice Memories page, and the
-   button for a Windows that reads no English. The release waits for the player's own try of the houses ("Voice memories", "Left").
+   button for a Windows that reads no English. With it goes the front page made anew for players, with pictures (README.md, `docs/pictures/`),
+   which the player has seen and let go out (2026-12-28). The houses they take as working for now (the same day): Claude walks them in the game before the release.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0); a tour for the Autobuild page, as the Voice
    Memories page has one. To look at on the way: the app's put-in marks each build a favorite, also past the eight the game's menu
