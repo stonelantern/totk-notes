@@ -374,7 +374,8 @@ docs/RESEARCH.md "The canvas, pixel for pixel"); the Legend's and the cards' ico
 scaling changes, as the map's are
 (they are kept by size alone; docs/RESEARCH.md "The icons kept as pictures, alike at every fraction of a pixel"); two small ones seen on
 2026-12-28: in a window narrower than about 1,180 pixels the panel's button lies over the layer bar's "Sky", and an app that opens in the
-game's very first second writes an error into its log, harmless (`fasttravel.recover`, before the game's memory is there); the stamina
+game's very first second writes an error into its log, harmless (`fasttravel.recover`, before the game's memory is there); one more, 2026-12-30: while
+somebody talks to Link, Travel refuses with "Link is already travelling.", as `Live.warping` is true then too: it should name the talk; the stamina
 wheel's red sprint stretch, flash when full and the
 extra stamina's wheel (DONE in 1.4.0 c, checked on the game 2026-12-19, released with 1.4.0); driving the game for Claude's own in-game tests (the player, 2026-12-18: Claude runs
 them now) DONE 2026-12-18: this game has Jump on B and Put Away on X, so Left Shift jumps and Space held while moving
