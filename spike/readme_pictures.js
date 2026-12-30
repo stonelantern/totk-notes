@@ -131,9 +131,10 @@ const PICTURES = {
     await p.take('route');
     await unpin(p);
   } },
-  // Some found, all with a sound, and the sensor noticing one (`near`: what a reading says of it, 2 for close by). Without a film's pictures:
-  // the map stands in their place.
+  // Some found, all with a sound, and the sensor noticing one (`near`: what a reading says of it, 2 for close by). The pictures of what
+  // they are about are the ones the app fetches: the server has to have them already (`voice-pictures/` in its data folder).
   'voice-memories': { size: [1100, 820, 1], make: async (p) => {
+    if (!await p.run(() => voice.photos.set)) throw new Error('the server has no pictures of the memories yet');
     await undiscovered(p, false);
     await p.run(() => {
       Object.assign(voice, { on: true, near: 2, who: 'Zelda' });

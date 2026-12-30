@@ -26,3 +26,12 @@ A build to try without releasing: Actions, "Build", Run workflow (its zip is kep
 Every installed copy checks `releases/latest` and updates itself from it (`app/updates.py`). Its docstring holds the
 contract between versions (the asset's name and layout, the `--finish-update` arguments, `result.json`), which every
 later version must keep, since the version already installed does the first half of each update.
+
+## A new set of the voice memories' pictures
+
+They have a repository of their own, `stonelantern/totk-notes-pictures`, and releases of their own; the app fetches the one set that it names.
+
+1. There: put the new pictures into `pictures/` (960 x 540, WebP, all 240), run `python make_set.py <number>` (it says what the app has to be told), commit, and
+   push the tag `v<number>`. Its workflow makes the release with `voice-memory-pictures.zip`.
+2. Here: that line into `app/voicepictures.py` (`SET`), and a release of the app as above. Each copy then fetches the new set once and drops the older one.
+   A set that is out is never changed: the app checks its size and its SHA-256, and an older copy of the app may still ask for it.

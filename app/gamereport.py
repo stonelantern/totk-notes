@@ -14,6 +14,7 @@ import health  # noqa: E402
 import livedata  # noqa: E402
 import livegame  # noqa: E402
 import voicememories  # noqa: E402
+import voicepictures  # noqa: E402
 
 
 _SETUP_LOCK = threading.Lock()
@@ -282,7 +283,7 @@ def game_report():
         lines.append(f"  {r['state']:5} {r['label']}: {r['note']}")
     lines += played_report(appstate.STATE)
     try:
-        lines += voicememories.MEMORIES.report()
+        lines += voicememories.MEMORIES.report() + voicepictures.report()
     except Exception as e:      # noqa: BLE001 (a report must never be the thing that fails)
         lines.append(f'voice memories: could not be read ({type(e).__name__})')
     # Fast travel the app made itself (fasttravel.py): whether it is on offer and every attempt of this run, which

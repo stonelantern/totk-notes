@@ -18,8 +18,9 @@ const VOICE_WHO = {
 };
 const voiceOfLayer = (layer) => Object.keys(VOICE_WHO).find((who) => VOICE_WHO[who].layer === layer);
 const voicePic = (who, kind) => `/assets/profiles/${VOICE_WHO[who].pic}_${kind}.png`;
-// The picture of what a memory is about, out of the player's own film (voicepic.js): another one has another address. '' where there is none.
-const voiceSceneUrl = (v) => (v.scene ? `/api/voice/scene?id=${v.id}&v=${v.scene.split('.')[1]}` : '');
+// The picture of what a memory is about: the app's own, taken in the game and fetched once (app/voicepictures.py), else the one out of the
+// player's film (voicepic.js), and '' where there is neither. Another picture has another address.
+const voiceSceneUrl = (v) => (voice.photos.set ? `/api/voice/photo?id=${v.id}&v=${voice.photos.set}` : v.scene ? `/api/voice/scene?id=${v.id}&v=${v.scene.split('.')[1]}` : '');
 const voiceNo = (v) => `${VOICE_WHO[v.who].name} ${String(v.no).padStart(3, '0')}`;       // (three digits, as the official list)
 
 const voice = {
@@ -27,6 +28,7 @@ const voice = {
   list: [], byId: new Map(),         // the memories: {id, who, no, pos, layer, title, area, found: when or 0, sound, words}
   markers: [], asking: null,
   held: false, aside: [],            // the server's file of all this: open in another program; broken, and kept as these
+  photos: { set: 0 },                // the app's own pictures: which set of them is there (0: none yet), and how the fetching goes
   state: null, running: false,       // the sensor's: null while off, 0 nothing near, 1 one in reach, 2 near one; the game's
   beat: -Infinity, pulses: [],       // when its last beat began, and that beat's rings (seconds, performance.now)
   timer: 0,                          // the next one's
@@ -65,6 +67,7 @@ function takeVoice(res) {
   voice.on = res.on;
   voice.held = !!res.held;
   voice.aside = res.aside || [];
+  voice.photos = res.photos || { set: 0 };
   voice.list = res.memories;
   voice.byId = new Map(res.memories.map((v) => [v.id, v]));
   const told = voice.list.filter((v) => v.sound);
@@ -518,7 +521,7 @@ function voiceRender(body) {
     <div class="vmwhos">${tabs}</div>
     ${sounds || voice.held ? '' : `<p class="vmintro">TotK Notes knows the 240 places and their titles. The recordings are Nintendo's and are not in the app:
       add your own, one video or sound files, and each plays where it belongs. Finding them works without.</p>`}
-    ${voiceImportSaid()}${voiceTrouble()}
+    ${voiceImportSaid()}${voiceTrouble()}${voicePhotosHtml()}
     <div class="vmbar">
       <button class="btn" data-vm="journey" ${can ? '' : 'disabled'} title="Plays ${state.showUndiscovered ? 'every one that has a sound' : 'what you have found'} of ${VOICE_WHO[voice.who].name} in order, while the map goes to each place">Listen in order</button>
       <span class="seg"><span>Sort</span><button data-vmsort="number" class="${voice.sort === 'number' ? 'on' : ''}">Number</button><button data-vmsort="found" class="${voice.sort === 'found' ? 'on' : ''}">Newest found</button></span>
@@ -541,6 +544,15 @@ function voiceRender(body) {
   voiceDock();
 }
 
+// The app's own pictures are not here (voicepictures.py): the player wants no checks for updates, or GitHub could not be reached.
+function voicePhotosHtml() {
+  const p = voice.photos;
+  if (p.set || !p.mb) return '';
+  if (p.state === 'getting') return '<p class="note">Fetching the pictures of what they are about…</p>';
+  return `<p class="note">${p.state === 'failed' ? `The pictures of what they are about could not be fetched (${escapeHtml(p.error)}). <a data-vm="photos">Try again</a>`
+    : `The app has a picture of what each is about, taken in the game. <a data-vm="photos">Get them</a> (${p.mb} MB from GitHub, once)`}</p>`;
+}
+
 // What the player found and added is not all here (voicememories.Memories.load): why, and where it is.
 function voiceTrouble() {
   const text = voice.held ? "Another program has the app's file of your voice memories open, so what you have found and added is not shown yet. The app tries again every few seconds."
@@ -555,7 +567,7 @@ function voiceRow(v) {
   if (!voiceOpen(v)) return `<div class="vmrow shut"${voice.mend ? ` data-vmid="${v.id}"` : ''}><span class="vmpic"></span><span class="vmno">${no}</span><span class="vmname">${voice.mend ? `Not found yet<small class="vwarn">${what}</small>` : '???'}</span>${voice.mend ? fix : ''}</div>`;
   const when = v.found ? `Found ${new Date(v.found * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not found yet';
   return `<div class="vmrow${v.found ? '' : ' todo'}" data-vmid="${v.id}" title="${when}">
-    <button class="vmpic" data-vm="show" title="Show it on the map"${v.scene ? `><img src="${voiceSceneUrl(v)}" alt="" loading="lazy">` : ` style="${voiceMapCss(v, 96, 54, 2)}">`}</button>
+    <button class="vmpic" data-vm="show" title="Show it on the map"${voiceSceneUrl(v) ? `><img src="${voiceSceneUrl(v)}" alt="" loading="lazy">` : ` style="${voiceMapCss(v, 96, 54, 2)}">`}</button>
     <span class="vmno">${no}</span>
     <span class="vmname">${escapeHtml(v.title)}${voice.mend ? `<small class="vwarn">${what}</small>` : `<small>${escapeHtml(regionOf(v))}${v.found ? '' : ' · not found yet'}</small>`}</span>
     ${v.sound ? `<span class="vmacts">${fix}<button class="vpb" data-vm="play" title="Play"><i></i></button></span>` : '<button class="vmadd" data-vm="add" title="It has no sound file yet: choose one">No sound</button>'}</div>`;
@@ -591,6 +603,9 @@ async function voiceDo(act, id) {
     closeBook();
     voiceKindOn();
     voiceJourney(voice.list.filter((x) => x.who === voice.who && voiceOpen(x) && x.sound).map((x) => x.id));
+  } else if (act === 'photos') {
+    await postJSON('/api/voice/photos').catch(() => null);
+    await loadVoice();
   } else if (act === 'reset' || act === 'resetno') { voice.sure = act === 'reset'; voicePage(); }
   else if (act === 'resetyes') {
     voice.sure = false;

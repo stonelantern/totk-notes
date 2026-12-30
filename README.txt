@@ -7,7 +7,8 @@ and follows Link while you play.
 
 TotK Notes is a fan-made app. It is not affiliated with, endorsed or sponsored by Nintendo. The Legend of Zelda and
 Tears of the Kingdom are trademarks of Nintendo. Everything the map shows (pictures, icons, text) is built on your
-PC from your own copy of the game; the app ships none of the game's files.
+PC from your own copy of the game; the app ships none of the game's files. The pictures of the voice memories are
+photographs taken in the game for this app, which it downloads once.
 
 Start
 -----
@@ -30,10 +31,11 @@ What it changes
   Those go into the running game's memory, as if you had done it in the game; your save changes only when the game
   saves.
 - It never changes the game's files or your save files.
-- It talks to its own window on your PC (address 127.0.0.1), and goes online for one thing only: when it starts,
-  it asks GitHub whether a newer version is out. That request carries the app's version and nothing about you
-  beyond what any web request shows (your internet address).
-  Turn it off in the gear's TotK Notes card ("Check for updates"); the app works the same without internet.
+- It talks to its own window on your PC (address 127.0.0.1), and goes online for two things only, both on GitHub:
+  when it starts, it asks whether a newer version is out, and once it downloads the pictures of the voice memories
+  (about 13 MB). Those requests carry the app's version and nothing about you beyond what any web request shows
+  (your internet address).
+  Turn both off in the gear's TotK Notes card ("Check for updates"); the app works the same without internet.
 - If your Windows cannot read English text, the page where you add a recording of the voice memories offers to add
   that to Windows. Windows itself then downloads it from Microsoft, and only if you press the button.
 

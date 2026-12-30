@@ -620,7 +620,7 @@ async function scenes() {
   const three = [{ id: 'zelda-1', secs: 20 }, { id: 'rauru-1', secs: 10 }, { id: 'kohga-1', secs: 30 }], items = [{ name: 'My video.mp4', film: true }];
   // (ten memories: where a film has so many, one look at each is enough)
   const ten = three.concat(['zelda-2', 'zelda-3', 'zelda-4', 'zelda-5', 'zelda-6', 'rauru-2', 'kohga-2'].map((id) => ({ id, secs: 6 }))), memories = MEM.concat(M('Kohga', 2));
-  const run = async (more = {}, o = {}, list = ten) => { const r = await review({ items, memories, files: { 'My video.mp4': { ...told(list), film: 'avc', ...more } }, ...o }), before = r.of('page', 'scene', 'seen').length; await r.click({ vi: 'keep' }); await r.pc.run(3000); return Object.assign(r, { before }); };
+  const run = async (more = {}, o = {}, list = ten) => { const r = await review({ items, memories, files: { 'My video.mp4': { ...told(list), film: 'avc', ...more } }, ...o }), before = r.of('page', 'scene', 'seen').length; if (o.photos) r.w('voice').photos = o.photos; await r.click({ vi: 'keep' }); await r.pc.run(3000); return Object.assign(r, { before }); };
   // (what was asked of the first three, told from 2, 25 and 38 s on, and taken from a quarter second before that)
   const at = (r, what) => r.of(what).filter(([, p]) => three.some((x) => x.id === p.id)).map(([, p, b]) => [p.id, what === 'page' ? ((b[1] << 24) + (b[2] << 16) + (b[3] << 8) + b[4]) / 100 : b.of && b.of[1]].join(' '));
   const seen = (r) => r.of('seen').map(([, x]) => x);
@@ -629,6 +629,8 @@ async function scenes() {
   check('... each cut out of the picture its page was seen in, a JPEG, sent before what is agreed to is kept', r.of('scene').length === 10 && same(at(r, 'scene').sort(), ['kohga-1 39.05', 'rauru-1 26.05', 'zelda-1 3.05']) && r.of('scene').every(([, p, b]) => p.n === '3' && b.type === 'image/jpeg' && b.how > 0.8)
     && r.asked.findLastIndex(([k]) => k === 'scene') < r.asked.findIndex(([k]) => k === 'keep') && r.asked.findLastIndex(([k]) => k === 'part') < r.asked.findIndex(([k]) => k === 'page'), r.asked.map(([k]) => k).join(' '));
   check('... and said, with everything shut again', r.html().includes('10 sounds added, 10 pictures.') && r.open.now === 0 && !r.w('vimp').open, [r.html().slice(0, 300), r.open]);
+  { const own = await run({}, { photos: { set: 1 } });
+    check('none is looked for where the app has its own of every memory', !own.of('page', 'scene', 'seen').length && own.of('keep').length === 1 && own.html().includes('10 sounds added.'), [own.asked.map(([k]) => k).join(' '), own.html().slice(0, 300)]); }
   check('... by the layout its film\'s pages have in common', r.cuts.length === 10 && r.cuts.every(([p, l]) => l.first === 331 && l.pitch === 36 && same(l.edge, [10, 336]) && same(p.edge, [10, 336])), r.cuts[0]);
   check('... and the log is told what came of it', same(seen(r), [{ memories: 10, films: 1, looks: 10, pages: 10, laid: 10, cut: 10, sent: 10, error: '', why: '' }]), seen(r));
 
@@ -943,6 +945,11 @@ async function windowsReads() {
   check('the import\'s first page where Windows reads English, or Spanish, which will do: nothing of it', same(quiet, ['', '']) && r.html().includes('One video is enough'), quiet);
   r = await first({});
   check('... where it reads nothing: said there, with the button', r.says().startsWith('<p><b>Windows cannot read English text on this PC yet.</b> The sounds of a video come in all the same, but without their words') && same(r.buttons(), ['ocradd']) && r.html().indexOf('viocr') < r.html().indexOf('vidrop'), r.says());
+  r.w('voice').photos = { set: 1 };
+  r.w('voiceImportAgain')();
+  check('... where the app has its own pictures, none are said to be missing', r.says().includes('but without their words (the subtitles).') && !r.says().includes('picture'), r.says());
+  r.w('voice').photos = { set: 0 };
+  r.w('voiceImportAgain')();
   check('... one that has no text recognition at all: said, and no button', await first({ can: false }).then((x) => x.says().startsWith('<p><b>Windows cannot read English text on this PC.</b>') && !x.buttons().length));
 
   // The button, from the press to the end.

@@ -343,6 +343,8 @@ player adds fixes and features.
    the fountain's voice memory at its wall from every side, the nine told in a house inside it alone, the tour of the Voice Memories page, and the
    button for a Windows that reads no English. With it went the front page made anew for players, with pictures (README.md, `docs/pictures/`),
    which the player had seen. The houses they took as working; Claude had the game set Link down in all eight, and each was found.
+   **1.5.2, released 2026-12-30** (the player's decision of 2026-12-29): each voice memory with a picture of what it is about, without anything from the
+   player: "Voice memories" below, the DONE entry on the memories' pictures.
 9. **1.6.0 and on, before 2.0.0** (the player, 2026-12-22: any other new feature or need of the app comes before the phone):
    the Autobuild share card; builds imported from another save (both were planned as 2.1.0); a tour for the Autobuild page, as the Voice
    Memories page has one. To look at on the way: the app's put-in marks each build a favorite, also past the eight the game's menu
@@ -464,12 +466,18 @@ move, the Daily Bonus.
   each) and with a piece of a real film (three memories, their words and pictures), and update_e2e.py from a 1.5.0 build (built from its tag;
   every check, 13 s). updates.py and the update half of totknotes.py are those of 1.5.0. Not tried: the real adding of the text recognition by
   Windows, as this PC has it.
+- 1.5.2 (2026-12-30), from main at the tag v1.5.2: checked before the tag by run_tests.py (104 of 104), pyflakes, 43 planted faults in the
+  fetching and the page (each found), the reviewer on the code (its findings fixed), each of the 240 photographs looked at, the real fetch
+  from GitHub (2 s, all 240 as they were taken), the packaged program three times (on data without them: there as the page opens; started
+  again: nothing fetched; with "Check for updates" off: nothing fetched until "Get them"), and update_e2e.py from a 1.5.1 build (every
+  check, 15 s). updates.py (but for its docstring) and the update half of totknotes.py are those of 1.5.0.
 
 ## Voice memories (1.5.0; the player, 2026-12-22)
 
 Zelda Notes plays 240 voiced memories in TotK (Zelda 150 on the surface, Rauru 35 in the sky, Kohga 55 in the Depths) when Link
-reaches their places. None of it is in the game's files (1.4.3 looked through 2026-12-21). The app ships no sound, picture or
-script of them: the player supplies the sound files. How the official app behaves, and where every number comes from:
+reaches their places. None of it is in the game's files (1.4.3 looked through 2026-12-21). The app ships no sound and no
+script of them: the player supplies the sound files. The pictures of what they are about are photographs of our own, taken in the
+game (3 below). How the official app behaves, and where every number comes from:
 docs/RESEARCH.md "Voice memories" (read off players' recordings of it; no Switch 2 here).
 
 **Where it stands** (2026-12-28): RELEASED in 1.5.0; what is left of the player's own test is under "Left" below. The places, the sensor and
@@ -504,10 +512,12 @@ and built on 2026-12-28 from two ideas of theirs:
 1. Link's whole way is looked at, so running past a place finds it. The official app looks once every 2.5 s and can miss one.
 2. The sounds and the words come from the player's own recording or files. A memory without one is found all the same, and says it
    has no sound.
-3. The official app's picture of what a memory is about is not in this app either: it is cut out of the player's own film, its title and
-   letters taken off, and kept with their sounds (docs/RESEARCH.md "The picture of what a memory is about"). It is on the icon's card with
-   the narrator's face in its corner, on the sheet of one just found, and in the list. Where there is none (sound files) the narrator's
-   portrait stands on the card and the game's own map of the place on the sheet and in the list. The portraits are the game's Character
+3. The picture of what a memory is about is not the official app's: it is a photograph of our own, taken in the game from the same spot, and the
+   app downloads all 240 once (`app/voicepictures.py`; docs/RESEARCH.md "The memories' pictures, taken in the game"). It is on the icon's card with
+   the narrator's face in its corner, on the sheet of one just found, and in the list. Until it is there (no internet, or the player wants no
+   checks for updates) the picture cut out of the player's own film takes its place, its title and letters taken off (docs/RESEARCH.md "The picture of
+   what a memory is about"), and where there is none either, the narrator's
+   portrait on the card and the game's own map of the place on the sheet and in the list. The portraits are the game's Character
    Profiles'. One inside a temple or Hyrule Castle is on that one's own map, on its floor, as every marker here.
 4. The sensor's sounds are the game's Shrine Sensor's (Low far, High near, Mid when one is found); the official one is in no
    file here. It is off until turned on, and nothing is found while it is off; then it works whatever page is open, and
@@ -606,18 +616,12 @@ of the same day are fixed, each with a check that a planted fault makes fail.
 - DONE 2026-12-28, at the player's word (the simplest way for who has it): a PC whose Windows cannot read English text says so on the import's first
   page, with a button that has Windows add it (`app/voiceocr.py`; docs/RESEARCH.md "A Windows that reads no English"). Checked on a made-up Windows; the
   real adding was not tried, as this PC has English and trying it would change its Windows.
-- The player's to decide: **the memories' pictures without any from the player** (2026-12-28: "as close as possible" to the official ones, "but also want the
-  app to do it for the user"; they had asked before whether the pictures could be sharper than their film, whose own are 340 x 158 while the card and the
-  found sheet show them up to 588 screen pixels wide). Proposed, and tried on one place, the fountain (docs/RESEARCH.md "A picture the game takes itself"):
-  **the player's own game takes them.** The app starts it small, silent and in the background on a copy of the saves, as `spike/gamerun.py` does,
-  sets Link down behind the view, puts the game's camera where the official picture was taken from and takes a photo with the Purah Pad's camera:
-  1280 x 720, no HUD, no Link. About 18 seconds each by what the trials took (13 the travel, 5 the camera): an hour and a quarter for all 240, once, or
-  only those found. The app would bring 240 places and directions for the camera, numbers alone, worked out here by a search against the official pictures.
-  Open in it: the search is close but not exact yet; about 25 of the 238 pictures show a person, an animal or something that moves; the player cannot play
-  meanwhile; their save must have the Purah Pad's camera; only game 1.4.3 was tried.
-  A lighter form of it: the running game's view goes there for a moment when a memory is found, and the picture is taken then (Link and the HUD may be in it).
-  Not taken: pictures made here and shipped (the easiest for the player, but the app ships nothing of the game's); the places drawn from the game's files (no light,
-  grass, water or sky as the game's); the game's own pictures in its files (two of the 240 have one); the player's own photos (they want the app to do it).
+- DONE 2026-12-30, the player's decision of 2026-12-29: **the memories' pictures without any from the player** (2026-12-28: "as close as possible" to the official
+  ones, "but also want the app to do it for the user"). Two ways were tried on one place, the player's own game taking them while it plays by itself, and
+  photographs made here once: they chose the second ("Lets take the pictures ourselves in a separate github"). All 240 were taken here in the game, 191 of
+  them from the very spot of the official picture (0.44 of its 340 pixels off in the middle), the others by how alike the two are, or, where the official picture shows nothing sharp, by eye. They are in a repository of
+  their own, `stonelantern/totk-notes-pictures`: this one and the program hold none of them, and the app works without. A better photograph of one is a new set:
+  a release `v<number>` there, and `voicepictures.SET` here.
 - Known: words in Japanese, Korean, Russian and Chinese are drawn in Windows' font, as the app keeps the game's fonts for the
   Latin scripts only (docs/RESEARCH.md); Windows Media files (.wma) do not play in the app's window; the six titles of Kohga's
   "Education" differ only in a number, which the text recognition does not read surely (their sound tells them apart).

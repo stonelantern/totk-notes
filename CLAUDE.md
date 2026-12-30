@@ -161,17 +161,19 @@ how each thing was found) only for the section you need, and `PLANNED.md` for th
   into `voices/` and named in `voice.json`, both the player's own: no build of the data may touch them), `app/voicematch.py` (which
   memory a sound is, by its loudness, and whether a text is right to the letter: `voice_prints.json`, made by
   `spike/voice_prints.py`), `app/voicecheck.py` (what is wrong with a sound and where, one of which only a part is there, words perhaps
-  misread), `app/voiceocr.py` (what Windows reads English with on this PC, and the button that has it add that), `app/voiceread.py` (the words read off a film's picture with Windows' text recognition, through
+  misread), `app/voicepictures.py` (the app's own picture of what each is about: photographs taken in the game, in a repository of their own,
+  `stonelantern/totk-notes-pictures`, fetched once at the start; docs/RESEARCH.md "The memories' pictures, taken in the game"), `app/voiceocr.py` (what Windows
+  reads English with on this PC, and the button that has it add that), `app/voiceread.py` (the words read off a film's picture with Windows' text recognition, through
   `winrt`, and where the official app's page stands in it), `app/bwav.py` (the game's BWAV sounds, for the sensor's chimes). The page: `web/voice.js` (places, icons, sensor, the
   line of the game's noise meter that the voice moves round its icon, the book's page), `voiceplay.js` (the player, one record both
   windows share through localStorage; how loud it is told at any moment, `voiceLoud`; the found sheet, the journey, the
   subtitles), `voicemedia.js` (sound and pictures out of a film or a long recording, in pieces, with `mediabunny.min.mjs`, MPL-2.0,
   as published), `voicepic.js` (the picture of what a memory is about, cut out of the player's film and freed of its letters: docs/RESEARCH.md "The picture
-  of what a memory is about"), `voiceimport.js` (the import's steps and its list) and `voicefix.js` (a memory put right by hand). How near a memory is found
+  of what a memory is about"; shown only until the app's own are there), `voiceimport.js` (the import's steps and its list) and `voicefix.js` (a memory put right by hand). How near a memory is found
   is its own: 7 units from a thing, as far as a larger one reaches, 15 in a wide place; the nine told in a house with walls only inside it (`beyond`: an outline and two heights from the game's models); for 24, which a guide's own coordinates would miss, also within 7 (`FOUND_NEAR`) of where the guides stand. The
   sensor's two distances are the player's (40 and 100: `voicememories.SENSOR_NEAR`, `SENSOR_FAR`). The repository carries narrators, numbers, titles, places, areas, and
-  of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound, pictures or words (nor codes of
-  lines or words, which could be tried one by one); tests use made-up texts, and neither notes nor the app's wording say where
+  of each English memory a loudness curve and ONE code of its whole text, never Nintendo's sound or words (nor codes of
+  lines or words, which could be tried one by one), and no picture of a memory: ours are in the repository of their own, and the official app's nowhere; tests use made-up texts, and neither notes nor the app's wording say where
   recordings can be had, nor name a video something was measured from (the player, 2026-12-24). A minimised WebView2 window holds
   back its first sound file (`voiceWake` lifts it); test pages play aloud: mute `voiceAudio` and `vimpAudio`, and empty
   `voiceChime`, at each load. A hidden Chrome plays no sound without a click
@@ -358,12 +360,13 @@ build) before and after the user's in-game action, diff, and look the hashes up 
 Example: Travel Medallions = Vector3Array 0x636B4637 positions + IntArray 0xC6DC3B56 (-1 = not placed).
 `spike/snapdiff.py snap OUT.pkl` / `diff A.pkl B.pkl` does the snapshot and the diff for every scalar field (2026-11-11).
 
-## Where things stand (2026-12-28)
+## Where things stand (2026-12-30)
 - Released: 1.0.0 (2026-11-30), 1.1.0, 1.1.1, 1.2.0 (2026-12-07, fast travel from the map), 1.3.0 (2026-12-18, live
   first, the stamina wheel), 1.4.0 (2026-12-22, the pins and the stamina as the game's own, the map seamless and
   sharp), 1.4.1 (2026-12-22, a slow start's fix, the game's program in the Status tab), 1.4.2 (2026-12-24, on top of 1.4.1:
   the recomp 0.5.4, Travel from inside a shrine), 1.5.0 (2026-12-28, voice memories, Travel in UltraTears and on game 1.2.1, 1.1.0 and
-  1.0.0) and 1.5.1 (2026-12-28, a tour of the Voice Memories page, the memories told in a house found inside it alone). What is open, next and
+  1.0.0), 1.5.1 (2026-12-28, a tour of the Voice Memories page, the memories told in a house found inside it alone) and 1.5.2 (2026-12-30, a picture
+  of what each voice memory is about, taken in the game and fetched by the app). What is open, next and
   waiting on the player: `PLANNED.md` "Release roadmap" (next: the last of the player's own test of the voice memories; 1.6.0; 2.0.0, the map
   on a phone or tablet, comes after every other feature). Claude runs the in-game tests itself (the player, 2026-12-18). The audit (`AUDIT
   2026-11-17.md`) is done, all nine steps of its order of work (0.3); `app/` is clean under pyflakes (`requirements.txt`), keep it so.

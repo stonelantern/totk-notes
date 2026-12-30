@@ -53,7 +53,7 @@ const TOURS = { start: { seen: 'totknotes.tourdone', steps: [
           'have not found yet. To see all of them, turn on "Show undiscovered" in the Legend.' },
   { at: '[data-vm="files"]', title: 'The voices',
     text: 'The recordings are Nintendo\'s, so they are not in the app: you add your own. One video of the official app\'s screen is ' +
-          'enough. The app finds each memory in it, with its sound, its words and its picture. Finding the places works without it.' },
+          'enough. The app finds each memory in it, with its sound and its words. Finding the places works without it.' },
   { at: '[data-vm="journey"]', title: 'Listen in order',
     text: 'Plays the ones you have found one after another, while the map goes to each place. To see this tour again, press the ? at ' +
           'the top of this page.' },

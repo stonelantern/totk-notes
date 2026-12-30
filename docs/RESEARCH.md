@@ -4941,6 +4941,8 @@ a thing that always stands there. So the game can take them again, once its came
   millisecond, the view stands still where it is told, in play and in the Purah Pad's camera. The component is found by its shape: eye (+0xe8) and target
   (+0x110) as doubles near Link, a level up vector (+0x128), then 0.1, 25,000, 0.8727 (a view of 50 degrees) and 1.7778 as floats: two of them, in 4 to 6 s over
   2.4 GB. The same pose stands once more 0x78 before each: taken for a component too, the writes spoil the real one's near plane.
+  Its up vector (+0x128, three floats) is not always the world's: in some rooms and after some travels it leans, by 20 degrees in the hall of Lookout
+  Landing, and the picture with it. The game adds an offset to it (+0x200, three floats): up less that lean keeps the horizon level (2026-12-29).
 - **The photo.** The camera is on the ability wheel, one to the right of the top: L held, the right stick there. A takes the photo, A again keeps
   it: under a second later it is in the save's `album/`, 1280 x 720 whatever the window's size, without the HUD and without Link.
 - **The time of day** is in the save's UInt64 0xEF10B80F, whose lower half is a float, the seconds since midnight (83,874.43 = 23:17:54). The hour (Int
@@ -4955,9 +4957,108 @@ a thing that always stands there. So the game can take them again, once its came
   game's limit at 120 frames a second (84 to 183 with 60): read sooner, the picture is still the one before, which spoiled the first search.
 
 One place was tried, Castle Town's fountain (Zelda 14). The search came to the eye -252.5, 136.8, -401.3, looking 5.0 degrees west of north and 11.4 down, 1.2 times
-enlarged: the same picture at a glance, though not the very spot (the castle's gate behind stands a little higher in the official one). Left, should the player
-want it: a better last step (points of the two pictures matched, rather than their edges as a whole), the other places, dark ones and rooms among them, and other
-versions of the game.
+enlarged: the same picture at a glance, though not the very spot (the castle's gate behind stands a little higher in the official one). The next day's better way
+(the section below) has it: -255.8, 138.4, -392.4, looking 1.2 degrees east of north and 16.4 down through the game's own lens, 0.6 of the guide's pixels off.
+
+### The memories' pictures, taken in the game
+
+The player's decision of 2026-12-29: the app brings a picture of its own of what each of the 240 memories is about. They are photographs taken here, in the
+game, at the place, from where the official app's picture of that memory was taken: that one was the guide, and nothing of it is in them. They
+are in a repository of their own, `stonelantern/totk-notes-pictures`, with a table of where each was taken from (`cameras.tsv`); this repository and the
+program hold none. `app/voicepictures.py` fetches the set once, in the background, when the app starts (12.9 MB: one zip, whose number, size
+and SHA-256 are in `SET`), and keeps it in the data folder. Where it is not there yet the picture out of the player's own film shows as before, and the
+narrator's portrait where there is none either. A new set is a new number: a release `v<number>` there, and `SET` here.
+
+They were taken as the trial of the day before had it ("A picture the game takes itself"): the game played by itself on a copy of the saves, and everything was
+done from another process, with no change to its code.
+
+- **Where the camera stood.** Link is set down at the place by a travel. Then views round it go by, 30 a second (a view shows three or four of
+  the game's frames after it was written, so a picture is filed under its view by counting those frames), at first 230 of them, none from under the ground (the game's own heights), and each is compared
+  with the guide by the first stage of a learned matcher (RoMa, on the graphics card): how much of the guide is found in it, and whether it lies there as one picture would,
+  enlarged, moved and turned; fog, sky and grass are found anywhere, in no order. Where nothing is alike enough it climbs from the best eight, turned, moved and zoomed as the map between the two says.
+  From the view most like the guide the camera is worked out: more views of our own beside and above it, farther off by and by until most of what the guide shows is seen one or two degrees apart, give each of
+  its points a place in the world (our own sharp pictures match each other to a pixel, so one match with the guide's blurred one is enough), and
+  one camera alone sees those places where the guide has them (its place, direction and lens: P3P in random sets of points, then least
+  squares). The view is set there, compared again, and so on until the guide's points lie on ours, mostly in two or three steps: 0.44 of the guide's 340 pixels off in the middle
+  (median of 191 places), about 21 seconds a place, 13 to 15 of them the travel. The first way, which took the places from where the guide's own points were found in several of our views, failed on
+  every second blurred guide. The other 49: 14 were set by eye or worked out from what stands where in the game's files (a bird, a small thing far away, a picture whose guide shows nothing sharp), the rest mostly by the likeness of the pictures alone (below); for seven of them the points had fitted from a wrong place (a balloon or a maze alike from several sides, a
+  thing that stood elsewhere, somebody who moves), which only the eye and the likeness told.
+- **The lens.** The recomp's factor for the field of view (its settings page, +60) multiplies the game's own angle, and that is not always 50 degrees high: 55 in some rooms and corners, 35 while
+  someone speaks (a float of the camera component, at +0x13C). So what is held is an angle: the factor is worked out anew from the game's own whenever that changes. It was found late: nine of the first photographs were a tenth
+  too large or too small, their cameras having been worked out with Link at one spot and used with him at another.
+- **Alike from several sides.** A balloon (Kohga's 1) looks the same from each of its four ribs, and there are two: the points in its picture fit eight places. Views from all round both, aimed so that the balloon stands where the guide has it and
+  rated as below, told the right one (0.64; the next best 0.50, and 0.17 where the points had put it).
+  Two of the mazes are alike turned by half a circle but for a few walls: the points of the guide fitted from the wrong side as well (Rauru's 25, Zelda's 56), and a sunrise was taken for a sunset. The camera turned round
+  the maze's middle by 90, 180 and 270 degrees, and each side looked at at some hours, showed it (Rauru's 25 is 0.81 alike from the right side, 0.64 from the other, and the sun stands on the horizon where the guide has it). What gave it away was the horizon: other hills, and the sun where it could not be.
+- **Exact by the pictures themselves.** Laid on its guide, a photograph is rated by how alike the two are: the edges of both made even (what is brighter or darker than its surroundings, in units of how much that varies there), and
+  compared where the guide is sharp (its lower part mostly is not); 1 is the same, 0 nothing in common. That is what showed the lens. Where another size or place of the photograph was more alike, the camera was looked for once more by this measure alone:
+  70 views round where it stood, the best eighth of them say where to look next (its place, direction and lens; the world stood still, 30 views a second), half a minute a place. 41 places have their camera from it.
+- **A level camera.** The game's camera has an up vector of its own (+0x128 of the component), and in rooms and after some travels it leans by up to 20 degrees; the official pictures are level.
+  The offset at +0x200 is added to it: up less that vector, written while a view is held.
+- **The light.** After a jump of the clock the light follows slowly, through the hours between; but an arrival by a travel with the clock already set has
+  that hour's light at once (the same 0.1 and 10 s after it). So each hour tried is a travel. The clock is one float, the seconds since midnight, that everything else follows. The hour
+  of a guide is told by its colours: the change of the upper and the lower half's colours from noon to each hour was measured on eight views at the castle,
+  and tells for a photograph which hour would bring it nearest to its guide; that one is taken next, until they agree. The pink of the evening is 19:00 to 19:30.
+  The last pass went over the 122 places in the open whose light the clock changes, all hours of the day under a clear sky and under an overcast one, rated by light and likeness together: 39 got a photograph nearer to their guide by it. Where the light alone was to be tried, without a journey for each hour, the world's own speed (below, "What moves") brings it round: after the clock's jump, 20 times as fast for 0.8 s leaves half
+  a step of the 61.7 (of 255) that lie between the two hours' colours; at the usual speed it stays 3.6 behind, 60 times is worse, and 1.6 s at 20 once went 30 off. All hours of a place are one journey so. A guide's colours alone do not tell the morning from the evening: both halves of the day are tried, and the shadows' side decides. The sun goes behind clouds meanwhile, so the look nearest the guide is itself the photograph, not one taken again at that hour.
+- **The weather.** Each region's chances are in `Pack/Bootup.Nin_NX_NVN.pack.zs`, `WorldMgr/ResClimate/*.game__wm__ResClimate.bgyml` (52 climates;
+  the weather of 18 changes): in memory seven ints (`BlueskyRate`, `CloudyRate`, `HeavyRainRate`, `RainRate`, `StormRate`, `SuperHeavyRainRate`,
+  `ThunderRainRate`), `BlueSkyRainType` (a shower out of a blue sky) four bytes before them, and after them a byte each for `BloodyMoonBluesky`, `DayLockBlueSky`
+  and `NightLockBlueSky`. The chances count only when the weather is next drawn; the two last switches at 1 make every hour clear at once. Dragonhead Island's storm
+  (`RyutojimaSkyClimate`, thunder at 100) is left as it is: the official pictures have it too. With the rain's chance at 100 it snows where it is cold (Zelda's 24).
+- **The world as the official pictures have it.** They show Gerudo Desert without its sand shroud, Riju on her throne, and Lurelin rebuilt, which the copy of the save had not. What stands somewhere, and when, is said by the map files
+  themselves: an actor's `Presence` names a field or an expression (`BoolExp` in `GameData/GameDataList`, a little program: 1 and 12 read an enum, 0 a flag, 10 another expression, 2 is the value it is compared with, 3 and, 4 or,
+  5 not). So for Lurelin: `TauraChallenge001_IsCompleted_Exp` takes the pirates, their smoke and (with `UotoriPirateShip_Broken`) their ship away, the enum 0x21BDC7F0 at `Complete`; `Uotori_RevivePlan_Groundwork` and `Revive_Inn`, `_LeaderHouse`,
+  `_PrivateHouse`, `_Restaurant`, `_TreasureShop` put the houses up, `Uotori_RevivePlan_ActorCreateControl` and `Revive_FinaleEvent_Finish` the people. For the desert: the enum `Step_SageOfGerudo` at `Complete`, with the flags its story sets on the way
+  (`SageOfGerudo_ClearAfter`, `_PyramidBoot` and the like). All of them only in the copy.
+- **A quest's state, for one picture.** Some of what the pictures show is there only before, during or after one quest, and no save has it all at once. The
+  running copy's own fields are written instead (each found by its hash: "Finding a field"), while Link is far away: the game asks who and what is there when it
+  loads a square of the map, so he then travels in, the photograph is taken, and the fields are put back. Which field it is, is said by the same `Presence`, and where
+  that has none, by the square's own logic (`Logic/F-3_….logic.root.ainb` and the like: their strings name the actors they make and the fields they ask). What was needed: the golden horse
+  at its stable (Zelda's 26: the enum 0x19D011D4 at `NotReady`) and the smith's great sword (80: 0x7617E941, the same), both gone once their quests are done; the mud over the
+  Zora's reservoir (100: `SageOfZora_WashAroundVillageSlime` and `SageOfZora_WashZoraDungeonSlime` at 0); the snow on Hebra's mine (Kohga's 43: `Step_SageOfWind` at an early step,
+  `SageOfWind_IsRitoVillageSnow` 1); the isles in the storm (Rauru's 33 to 35: `GotoFironeZonauRemains_ZonauRemains_AppearsSkyIsland` 1, the enum 0x3D31691E at `Complete`, under a sky that
+  is always cloudy); a shrine that has shown but not been opened (Rauru's 23: its enum at `Appear`), a switch whose lamp is orange until the shrine it calls has come (Rauru's 30: `SkyIsland0015_DungeonAppeared` 0), two constructs folded up asleep at their forges, as nobody has woken them yet (Kohga's 10 and 33: `IsActivated_Minus0013_NPCZonauGolem` and `IsActivated_Minus0018_NPCZonauGolem` 0, with Link twenty units away: nearer, a green
+  circle comes up before them), the stone ring of a diving isle before
+  anyone told of it, with the green light in it that goes out once the isle has been used (Rauru's 28: `DivingSkyIsland_Explained`, `DivingSkyIsland_HeardAboutDedication` and `SkyIsland0001_Activated` 0), the stone figure in the hall where Mineru's body was put together (Kohga's 35: all
+  the `SageOfSoul_…` flags at 0), the gates of the horse race, which stand only while one is run (Zelda's 112: `MiniGame_HorseRace_CreateCheckPoint` 1), a postman out of the way of the well he stands before (43: `NpcRitoPostman008_Hide` 1), the white goats of Tabantha Bridge Stable, back with their keeper
+  (36: `Tribune03_Goat_Comeback` and `Tribune03_IsAfterTalkHatago006` 1, `Step_Tribune03` at `Complete`). The band at Woodland Stable (Zelda's 74) came with nine enums at `Complete`, its horn player and its drummer too; its leader alone with his
+  wagon, as the official picture has him, with no state of `Tribune16_*` that was tried.
+- **The Depths before their light.** Some of the official pictures of the Depths were taken with the Lightroots there still unlit: black behind the poes (Kohga's 3), a Lightroot closed over its glow in the dark (2). A root's enum
+  (`Close` or `Open`) written into the running copy changes the root's own model, but the ground round it stays as bright as it was, wherever Link is meanwhile: what is lit is worked out when a save is loaded. So the game was started once
+  more on a copy of the save with all 120 at `Close`, and all 55 places of the Depths were taken in it too; Kohga's 2, 3 and 30 are from there, the others from the lit Depths, as their guides are.
+- **Wind and haze** are in the same climates: `WindPower`, a float 564 bytes before the chances (at 30 a flag flies: Zelda's 65), and `FogType`, an int 580 bytes before them (`Mist` 0, `SandDust` 1 in ten of the 52;
+  found by comparing the climates' records with the files, 2026-12-30). 11 photographs were taken in the mist and 8 in the dust, as their guides were; the others in their region's own (the column `haze`). The haze is at its thickest right after an arrival: the sun rising over the desert (Zelda's 57, 4:02) threw its rays, and their flares into the lens, only
+  some four minutes of the game's time later (11 s at 20 times the speed).
+- **An overcast sky.** Many of the official pictures were taken under one: the light is even, and the far hills stand paler. The chance `CloudyRate` at 100 makes it, and the next journey arrives in it. 18 of the photographs were taken in it (the column `sky` of `cameras.tsv`).
+- **Who is spoken to.** Three look at whoever speaks to them (Zelda's 78, 134 and 138): Link speaks to them, standing beside the camera, and the view is held through the talk, whose text is left out with the HUD.
+  While someone speaks the game narrows its field of view by 1.43 on its own account (measured by matching a picture of the talk with one of before it; the component's angle says the same), so the held view is widened by as much.
+- **What Link puts down.** Two pictures show a Zonai device (Kohga's 27, a steering stick, and 37, a flame emitter at work). One that he takes out of his bag comes to stand ahead of him in the direction in which the
+  game's camera looks, not the way he faces, and is turned that way: the emitter's middle 2.47 units ahead, the stick's foot 3.32. A blow switches the emitter on. The blue ring of an arrival lies on the
+  ground for minutes after it, so he arrives outside the picture and walks there.
+- **What stood elsewhere.** Two of the official pictures show a Zonai balloon where the game does not put it: on its stand (Kohga's 19), and with the stand some two units from their places (15). There the camera is that of what cannot be moved, the rack
+  beside them: four corners of its grooves, their places in the world known from three of our own views, gave it (0.004 of the width off at most, the likeness then 0.63 where the balloon had led it astray at 0.05). The place of a thing is in memory some forty
+  times, alone and in matrices; all of them written anew while the world stands still put it elsewhere. A thing at rest is drawn there only once Link has travelled there again.
+- **What moves.** Dinraal over the Depths (Kohga's 45) was put where the official picture has it: of the four dragons' records ("Every marker's done flag, live (`gamedata.py read_many`, `server.py live_done`, 2026-11-06)": the
+  position, and the speed just after it) the speed is written anew each frame while Link is near, but stays as another process writes it while he is far.
+  So with Link far away the speed takes the dragon along its rail to a little before the place; then he travels there, and it flies past at its own
+  5 units a second. With Link near it throws balls of fire, which one vertex shader draws (its id begins 56): left out as the HUD is. With Link
+  far off there are none, but then the dragon is a coarser model. The doors of the castle's gate (Zelda's 1) are there only while he is near (87 units away they were missing), and he must not arrive between them: they fly off their hinges. The poes (Kohga's 3) stand where the map files have them (`MinusRupee_00`), so that camera was
+  first worked out from their places alone, then by the likeness (above) once they burned in the dark, and of 90 pictures the one was kept in which their flames stand as in the official one. What walks, flies or swims is stood still for its photograph by the
+  game's own speed of time: behind the frame-time object ("Link's stamina": [main+0x3ada848]) stand six pairs of floats from +0xB0, a speed and
+  a wish for it (NaN: none). Each frame the game puts the wish, or 1, into the speed, and multiplies the first three (+0xB0, +0xB8, +0xC0) into
+  the frame lengths that the world goes by (+0x20, +0x50 and +0x80; the first, +0x10, stays). A speed written over and over, faster than the
+  frames come, is what the world runs at: at 0.001 it stands still while the pictures go on being drawn and the camera can be moved
+  (found 2026-12-29, 1.4.3, by writing each of the twelve for an eighth of a second and reading the four lengths meanwhile). Of people, animals and machines that do something now and then a row of pictures was taken, and rated by the likeness above (the turning beams of Rauru's 10 and Kohga's 22 at the guide's angle; the golden horse of Zelda's 26, whose breath shows in the cold; the flower lady of Zelda's 110 shades her eyes every fifteen seconds or so, from 7 to 19 o'clock), of the animals two dozen each, and the best one kept; the deep fireflies of Kohga's 30 (`Animal_Insect_AI`) flee for good when Link comes near, and at their own place a deep Evermean wakes: they were taken where ten others gather, with Link 23 units away: the world stood still, the light of each
+  found in views from four places (rays that meet), and a ring of views taken round each, until one stood as in the official picture; a carp's leap (Zelda's 131) was
+  found by the white of its splash, looked for in every picture; the drifting balls of water at the Water Temple (Rauru's 18) and a stroke of lightning (34) were taken out of such a row of pictures too.
+- **The dark.** The official pictures of the Depths are brighter than the game's window shows the same place. So a photograph of the Depths is made brighter by one factor in linear light: the one
+  that brings the means of its 24 fields nearest to the guide's, where that is a tenth better than none (two, a bright thing before the dark, by eye), and never more than 3, but for a lake seen from high above it (Kohga's 52: 11; the column `brightened` of `cameras.tsv`). Four (Zelda's 131, Kohga's 14, 30 and 45) are a part cut out of a larger picture, whose camera could not be brought as near. Nothing else is done to any of them.
+- **What only shows with Link near.** The stone ring of Rauru's 23 is lit green only while he stands in the area round it (6 units from its middle): he stands beside the camera there. A Gibdo's wing that lay in Zelda's 48 was picked up by him first.
+- **What is left out of one.** The dead vines before the cave of Zelda's 60 are burnt away in the official picture, for good, as nothing in the save says: one vertex shader draws them (its id begins 94db4; found by leaving out a sixteenth of all shaders at a time,
+  then a sixteenth of that), and it is left out as the HUD is.
+- **What is not in them**: the HUD, left out by the recomp's own list of shaders to skip, and Link, who is set down behind the camera
+  (streaks of light stand where he arrived for more than a minute; where they would show he arrives elsewhere and walks up). They are the game's window at 1920 x 1080, drawn at twice that each way, made smaller to 960 x 540.
 
 ### What is wrong with a sound, and where
 

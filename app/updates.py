@@ -5,7 +5,7 @@ player's word, downloads it, checks it, and puts it in place of the program fold
 What goes out: one request to GitHub's public releases API (api.github.com, no account or key), when the gear's
 TotK Notes card first shows that the setting "Check for updates" is on (the default), or when the player presses
 "Check now". It carries the app's name and release number (its User-Agent) and nothing about the player. Only the
-packaged program checks: from the source, update with git.
+packaged program checks: from the source, update with git. (The app's one other request by itself: voicepictures.py.)
 
 The contract between versions. The running version does the first half and the NEW version's program the second, so
 every later version must keep all of this, as the 1.0.0 program will call it:
@@ -41,7 +41,7 @@ import zipfile
 # files for its own (PyInstaller's documentation; PYINSTALLER_RESET_ENVIRONMENT asks its loader to start afresh).
 START_ENV = {k: v for k, v in os.environ.items() if not k.upper().startswith(('_PYI', '_MEI'))}
 
-RELEASE = '1.5.1'               # this version: tag v1.5.1 on GitHub; build.py writes it into version.txt
+RELEASE = '1.5.2'               # this version: tag v1.5.2 on GitHub; build.py writes it into version.txt
 RELEASES = 'stonelantern/totk-notes'
 API = f'https://api.github.com/repos/{RELEASES}/releases/latest'
 DOWNLOADS = f'https://github.com/{RELEASES}/releases/download/'

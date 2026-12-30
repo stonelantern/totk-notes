@@ -383,6 +383,7 @@ def main():
     port = int(args[args.index('--port') + 1]) if '--port' in args else 0
     server.serve(port)
     updates.started()       # (an update's new program waits for this; the old folder is removed after it)
+    server.voicepictures.at_start(server.prefs)
     url = server.entry_url()
     if '--browser' not in args and '--chrome' not in args and webview_app(server):
         return ended(server)

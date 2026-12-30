@@ -430,7 +430,7 @@ function voiceCardHtml(m) {
   const v = voice.byId.get(m.vid);
   if (!v) return '';
   const wants = COMPACT ? [] : voiceWants(v), said = wants.join('; ');
-  return `${v.scene ? `<div class="vcard vscene"><img src="${voiceSceneUrl(v)}" alt=""><i class="vface">${voiceFaceHtml(v.who)}</i>` : `<div class="vcard"><img src="${voicePic(v.who, 'Icon')}" alt="">`}<span>${voiceNo(v)}</span>${v.sound && !COMPACT && !said ? voiceEditHtml(v) : ''}</div>` +
+  return `${voiceSceneUrl(v) ? `<div class="vcard vscene"><img src="${voiceSceneUrl(v)}" alt=""><i class="vface">${voiceFaceHtml(v.who)}</i>` : `<div class="vcard"><img src="${voicePic(v.who, 'Icon')}" alt="">`}<span>${voiceNo(v)}</span>${v.sound && !COMPACT && !said ? voiceEditHtml(v) : ''}</div>` +
     (v.sound ? voicePlayerHtml(v.id) + (said ? `<div class="cfact"><span class="vwarn">${escapeHtml(voiceSentence(said))}.</span> <a data-vfix="${v.id}">Put it right</a></div>` : '') : `<div class="cfact">No sound file for this one yet.${COMPACT ? '' : ` <a data-vadd="${v.id}">Add one</a>`}</div>`);
 }
 document.addEventListener('click', (e) => {
@@ -510,13 +510,13 @@ function voiceBar() {
   if (el.hidden) return;
   if (first) toFront(el);
   const found = vsheet.id === id, ready = !found || vsheet.ready, trip = vnow && vnow.id === id && vnow.trip;
-  const key = [id, v.sound, v.scene, found, ready, trip ? `${trip.k}/${trip.ids.length}` : '', vsheet.queue.length].join('|');
+  const key = [id, v.sound, voiceSceneUrl(v), found, ready, trip ? `${trip.k}/${trip.ids.length}` : '', vsheet.queue.length].join('|');
   if (el.dataset.key !== key) {
     el.dataset.key = key;
     el.classList.toggle('found', found);
     el.innerHTML = `<button class="vbx" data-vb="close" title="Close">×</button>` +
       (found && !ready ? `<div class="vbhead">${voiceSensorHtml()}<b>Voice memory located.</b></div>` : '') +
-      (found && !COMPACT ? (v.scene ? `<div class="vbpic vscene"><img src="${voiceSceneUrl(v)}" alt=""></div>` : `<div class="vbpic" style="${voiceMapCss(v, 390, 116, 1)}"><img src="${voiceIconUrl(v.who)}" alt=""></div>`) : '') +
+      (found && !COMPACT ? (voiceSceneUrl(v) ? `<div class="vbpic vscene"><img src="${voiceSceneUrl(v)}" alt=""></div>` : `<div class="vbpic" style="${voiceMapCss(v, 390, 116, 1)}"><img src="${voiceIconUrl(v.who)}" alt=""></div>`) : '') +
       `<div class="vbwho"><span class="vface">${voiceFaceHtml(v.who)}</span><div><b>${escapeHtml(v.title)}</b><small>${escapeHtml(voiceNo(v))} · ${escapeHtml(regionOf(v))}</small></div></div>` +
       (v.sound ? (ready ? voicePlayerHtml(id) : '') : '<p class="note">No sound file for this one yet.</p>') +
       (ready ? '<div class="vbacts">' + (trip

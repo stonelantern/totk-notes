@@ -638,7 +638,8 @@ async function voiceImportKeep() {
   const turn = ++vimp.turn, back = vimp.step === 'review' ? 'review' : 'choose', all = [...voiceImportTaken()].map(([id, { r, p }]) => ({ id, r, p }));
   const cut = all.filter((x) => x.p);
   // (all of a file is no part of it to voiceScenes: said before its sound is cut, which moves the part's ends)
-  const films = all.some((x) => voiceReads(x.r)) ? all.filter((x) => voiceReads(x.r)).map((x) => (x.p && x.p.from === 0 && x.p.to === x.r.read.long ? { ...x, p: null } : x)) : [];
+  // (nor is a picture looked for in a film where the app has its own of every memory: voiceSceneUrl)
+  const films = !voice.photos.set && all.some((x) => voiceReads(x.r)) ? all.filter((x) => voiceReads(x.r)).map((x) => (x.p && x.p.from === 0 && x.p.to === x.r.read.long ? { ...x, p: null } : x)) : [];
   vimpAudio.pause();
   voiceImportStep(cut.length ? 'Cutting them out' : 'Copying them into the app', cut.length);
   let res;
@@ -761,6 +762,7 @@ addEventListener('focus', () => { if (vimp.open && !vocr.own && !vocr.adding) vo
 // review: on the import's list; else on its first page, where another language's text recognition is good enough.
 function voiceOcrHtml(review) {
   const films = review ? vimp.rows.filter((r) => r.read && r.read.film && !VOICE_OTHER.test(r.lang || '')) : [], looks = films.length ? voiceImportLooks().length : 0;
+  const own = voice.photos.set;                 // (the app's own pictures are here: none are looked for in a film)
   const box = (say, ...more) => `<div class="viask viocr"><p>${say}</p>${more.join('')}</div>`, btn = (what, word, gold = '') => `<button class="btn${gold}" data-vi="${what}">${word}</button>`;
   if (vocr.added) {
     const some = films.some((r) => (vimp.cuts.has(r.i) ? voiceCutParts(vimp.cuts.get(r.i)) : [r]).some((x) => x.id && voiceUnread(x.id)));
@@ -773,11 +775,11 @@ function voiceOcrHtml(review) {
   if (['restart', 'reopen'].includes(vocr.error)) {
     return box((vocr.error === 'restart' ? '<b>Windows has added it, but wants to be restarted first.</b> Restart your PC and open TotK Notes again.'
       : '<b>Windows has added it, but TotK Notes does not see it yet.</b> Close TotK Notes and open it again.') +
-      (review ? ' Add the sounds below before you do: this list goes when TotK Notes closes. Then add your recording once more, and its words and pictures come too.' : ''),
+      (review ? ` Add the sounds below before you do: this list goes when TotK Notes closes. Then add your recording once more, and its words${own ? '' : ' and pictures'} come too.` : ''),
     `<p>If that does not help, you can add it yourself: ${hand}</p>`, `<p>${open}</p>`);
   }
   const say = vocr.tag ? `<b>These words were read with Windows’ text recognition for ${voiceTongue(vocr.tag)}</b>, as it has none for English. With that one, fewer are left to look at.`
-    : `<b>Windows cannot read English text on this PC yet.</b> ${review ? 'The sounds came in all the same, but no words (the subtitles) and no pictures.' : 'The sounds of a video come in all the same, but without their words (the subtitles) and pictures.'}`;
+    : `<b>Windows cannot read English text on this PC yet.</b> ${review ? `The sounds came in all the same, but no words (the subtitles)${own ? '' : ' and no pictures'}.` : `The sounds of a video come in all the same, but without their words (the subtitles)${own ? '' : ' and pictures'}.`}`;
   if (!vocr.can) return box(say.replace(' yet.', '.'));
   if (vocr.error === 'refused') return box(say, `<p>Nothing was added, as Windows was not given the permission. You can try again, or add it yourself: ${hand}</p>`, `<p>${btn('ocradd', 'Try again', ' gold')} ${open}</p>`);
   if (vocr.error) return box(`<b>Windows could not add it</b> (${escapeHtml(vocr.error)}).`, `<p>You can add it yourself: ${hand}</p>`, `<p>${open} ${btn('ocradd', 'Try again')}</p>`);

@@ -78,11 +78,12 @@ Status tab, press "Copy report" and paste it into [an issue](https://github.com/
 - The app reads your running game and your save. It never changes the game's files or your save files.
 - It writes into the running game only what you ask for: Travel, the stamps and pins you place, and an Autobuild build
   you put in. Before each it checks that it reads your game correctly.
-- What you do stays on your PC. The app goes online to ask GitHub whether a new version is out, and to download it when
-  you update. That request carries the app's version, and nothing about you beyond what any web request shows (your
-  internet address). You can turn the check off.
-- The app contains none of the game's files. Everything it shows is built on your PC from your own copy of the game and
-  drawn the way the game draws it.
+- What you do stays on your PC. The app goes online to ask GitHub whether a new version is out, to download it when you
+  update, and once for the pictures of the voice memories
+  ([photographs taken in the game](https://github.com/stonelantern/totk-notes-pictures)). Those requests carry the app's
+  version, and nothing about you beyond what any web request shows (your internet address). You can turn this off.
+- The app contains none of the game's files. Everything else it shows is built on your PC from your own copy of the game
+  and drawn the way the game draws it.
 
 TotK Notes is a fan-made app. It is not affiliated with, endorsed or sponsored by Nintendo. The Legend of Zelda and
 Tears of the Kingdom are trademarks of Nintendo, and the maps, icons and portraits in the pictures on this page are from

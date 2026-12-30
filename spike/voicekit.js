@@ -236,7 +236,7 @@ function desk({ memories, sounds = {}, feed = 50, on = true }) {
     page('takeVoice')(pc.public());
     return w;
   };
-  pc.public = () => ({ ver: pc.ver, on: pc.on, memories: pc.memories.map((m) => ({ ...m })) });
+  pc.public = () => ({ ver: pc.ver, on: pc.on, memories: pc.memories.map((m) => ({ ...m })), ...(pc.photos ? { photos: { ...pc.photos } } : {}) });
   return pc;
 }
 

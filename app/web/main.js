@@ -589,7 +589,9 @@ function renderUpdate(u) {
   }[u.state] || ['', '', check, ''];
   const done = !r ? '' : r.ok ? (r.release === u.release ? `<div class="gs">Updated to ${escapeHtml(r.release)}.</div>` : '')
     : `<div class="gp warn">The update to ${escapeHtml(r.release)} did not finish: ${escapeHtml(r.error)}</div>`;
-  const on = u.state !== 'source';
+  // (one setting for all that the app asks of GitHub by itself: from the source that is the pictures of the voice memories alone, voicepictures.py)
+  const on = u.state !== 'source', asks = on ? 'Check for updates<small>Asks GitHub for the newest version when the app starts, and gets the pictures of the voice memories from there, once.</small>'
+    : 'Pictures of the voice memories<small>Gets them from GitHub, once, when the app starts.</small>';
   let check1 = true, auto = false;
   try {
     check1 = localStorage.getItem(UPDATE_CHECK) !== '0';
@@ -597,9 +599,8 @@ function renderUpdate(u) {
   } catch (e) { /* (no storage: the defaults) */ }
   $('appcard').innerHTML = gameCard(u.state !== 'available' && u.state !== 'failed', 'TotK Notes', tag, false, `Version ${u.release}`, '',
     warn, buttons, more + done +
-    (on ? `<label class="sw gsw"><input type="checkbox" id="updatecheck"${check1 ? ' checked' : ''}><u></u><span>Check for updates` +
-          '<small>Asks GitHub for the newest version when the app starts.</small></span></label>' +
-          `<label class="sw gsw${check1 ? '' : ' off'}"><input type="checkbox" id="updateauto"${auto && check1 ? ' checked' : ''}${check1 ? '' : ' disabled'}><u></u>` +
+    `<label class="sw gsw"><input type="checkbox" id="updatecheck"${check1 ? ' checked' : ''}><u></u><span>${asks}</span></label>` +
+    (on ? `<label class="sw gsw${check1 ? '' : ' off'}"><input type="checkbox" id="updateauto"${auto && check1 ? ' checked' : ''}${check1 ? '' : ' disabled'}><u></u>` +
           '<span>Auto Update<small>When the app starts and finds a new version, it updates right away: it closes and opens ' +
           'again as the new version a few seconds later. Off: it asks you first.</small></span></label>' : '') +
     // (PLANNED.md "Before release", 3: the app's About, here)

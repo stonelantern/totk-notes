@@ -3,6 +3,13 @@
 What changed, newest first. The research behind each feature is in [docs/RESEARCH.md](docs/RESEARCH.md); these
 releases follow the pre-release audit of 2026-11-17 (its findings are not published).
 
+## 1.5.2 (2026-12-30)
+
+- **New:** every voice memory has its picture, with nothing to add from you: 240 photographs of what Zelda, Rauru and Master Kohga talk about,
+  taken in the game for this app. You see them on a memory's card on the map, on the sheet that opens when you find one, and in the list of the
+  Voice Memories page. The app downloads them once, by itself, the next time it starts (13 MB). If you have turned "Check for updates" off it
+  does not, and the Voice Memories page has a link to get them.
+
 ## 1.5.1 (2026-12-28)
 
 - **New:** the Voice Memories page has a short tour of its own. It opens by itself the first time you open the page: what the memories are,

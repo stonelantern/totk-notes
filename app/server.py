@@ -30,9 +30,11 @@ status list), gamereport (Game setup and the report) and gameassets, sharing app
                               now (HOTKEY)
   GET /api/voice              the voice memories (voicememories.py): places, titles, which are found and have a sound;
                               /api/voice/sound?id=zelda-67 the player's file (in parts: Range), /api/voice/about?id= its
-                              length, shape and words, /api/voice/scene?id= the picture of what it is about, out of the
-                              player's film, /api/voice/chime?k=low|mid|high the sensor's sounds, from the player's game
-  POST /api/voice/on {"on"}, /reset, /remove {"ids"}  the sensor's switch, all not found again, sounds taken away
+                              length, shape and words, /api/voice/photo?id= the picture of what it is about
+                              (voicepictures.py), /api/voice/scene?id= the one out of the player's film,
+                              /api/voice/chime?k=low|mid|high the sensor's sounds, from the player's game
+  POST /api/voice/on {"on"}, /reset, /remove {"ids"}, /photos  the sensor's switch, all not found again, sounds taken
+                              away, the pictures fetched
   POST /api/voice/import/...  bringing the player's sound files and films in (voicefiles.py): pick {"from": "files" |
                               "folder"} (Windows' dialog), or start, then file?n=&name= for each dropped one (its bytes
                               as the body) and held {"n", "name", "size", "held"} for a large one the page reads itself;
@@ -90,6 +92,7 @@ import voicecheck  # noqa: E402
 import voicefiles  # noqa: E402
 import voicememories  # noqa: E402
 import voiceocr  # noqa: E402
+import voicepictures  # noqa: E402
 import voiceread  # noqa: E402
 
 
@@ -105,7 +108,7 @@ GZIP_LEVEL = 5          # zlib's level: markers.json, 691 KB, to 134 KB in 9.8 m
 MIME = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
         '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css',
         '.png': 'image/png', '.json': 'application/json', '.svg': 'image/svg+xml', '.otf': 'font/otf',
-        '.jpg': 'image/jpeg', '.bin': 'application/octet-stream'}
+        '.jpg': 'image/jpeg', '.webp': 'image/webp', '.bin': 'application/octet-stream'}
 
 
 def init_data():
@@ -576,6 +579,8 @@ class Handler(BaseHTTPRequestHandler):
                 voicememories.MEMORIES.set_on(req.get('on') is True)
             elif what == 'reset':
                 voicememories.MEMORIES.reset()
+            elif what == 'photos':
+                voicepictures.start()
             elif what == 'remove':
                 ids = req.get('ids')
                 if ids != 'all' and not (isinstance(ids, list) and all(isinstance(i, str) for i in ids)):
@@ -775,6 +780,7 @@ class Handler(BaseHTTPRequestHandler):
         '/api/voice/sound': 'get_voice_sound',
         '/api/voice/about': 'get_voice_about',
         '/api/voice/scene': 'get_voice_scene',
+        '/api/voice/photo': 'get_voice_photo',
         '/api/voice/chime': 'get_voice_chime',
         '/api/voice/reader': 'get_voice_reader',
         '/api/voice/import/sound': 'get_voice_import_sound',
@@ -1049,7 +1055,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_voice(self, q, p):
         """GET /api/voice"""
-        return self.send_json(voicememories.MEMORIES.public())
+        return self.send_json({**voicememories.MEMORIES.public(), 'photos': voicepictures.state()})
 
     def get_voice_reader(self, q, p):
         """GET /api/voice/reader"""
@@ -1067,6 +1073,10 @@ class Handler(BaseHTTPRequestHandler):
     def get_voice_scene(self, q, p):
         """GET /api/voice/scene"""
         return self.send_file(voicefiles.scene(q.get('id', [''])[0]))
+
+    def get_voice_photo(self, q, p):
+        """GET /api/voice/photo"""
+        return self.send_file(voicepictures.path(q.get('id', [''])[0]))
 
     def get_voice_import_sound(self, q, p):
         """GET /api/voice/import/sound"""

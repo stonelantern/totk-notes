@@ -430,6 +430,45 @@ async function whatItIsAbout() {
   check('... one that comes meanwhile: shown', w.$('voicebar').innerHTML.includes('/api/voice/scene?id=zelda-3&v=12345678'), w.$('voicebar').innerHTML.slice(0, 300));
 }
 
+// The app's own pictures, taken in the game and fetched once (app/voicepictures.py): they are there for every memory, before the film's; and
+// what the book's page says while they are not.
+async function ownPictures() {
+  const memories = [M('Zelda', 1, [100, 200, 0], { found: 1700000000, sound: 1, scene: 'zelda-1.0a1b2c3d.jpg' }), M('Zelda', 2, [200, 200, 0], { sound: 1 }), M('Zelda', 3, [300, 200, 0], { found: 1700000001 })];
+  const pc = desk({ memories, feed: 0 }), w = pc.open(), list = () => { w('voice').who = 'Zelda'; w('voiceRender')(w.$('bookbody')); return w.$('bookbody').innerHTML; };
+  const said = async (photos) => { pc.photos = photos; w('takeVoice')(pc.public()); await pc.run(10); return list(); };
+  const url = (n, set) => `/api/voice/photo?id=zelda-${n}&v=${set}`;
+  let html = await said({ set: 4 });
+  check('the app\'s own pictures: of each memory in the list, before its film\'s, and where it has no sound', html.includes(`<img src="${url(1, 4)}" alt="" loading="lazy">`) && html.includes(url(3, 4)) && !html.includes('scene') && !html.includes('/tiles/'), html);
+  check('... not of one not found yet', !html.includes('zelda-2') && !/Get them|Try again|Fetching/.test(html), html);
+  check('... on the card', w('voiceCardHtml')({ vid: 'zelda-3' }).includes(`<div class="vcard vscene"><img src="${url(3, 4)}"`), w('voiceCardHtml')({ vid: 'zelda-3' }));
+  w('voicePrefs').auto = false;
+  w('voiceFound')(['zelda-3']);
+  await pc.run(100);
+  check('... and on the sheet of one just found', w.$('voicebar').innerHTML.includes(`<div class="vbpic vscene"><img src="${url(3, 4)}"`), w.$('voicebar').innerHTML);
+  w('takeVoice')({ ...pc.public(), photos: { set: 5 } });
+  w('voiceBar')();
+  check('... a newer set under another address, at once', w.$('voicebar').innerHTML.includes(url(3, 5)), w.$('voicebar').innerHTML);
+  w('voiceClose')();
+
+  html = await said({ set: 0, state: 'getting', error: '', mb: 14 });
+  check('while they are fetched: said so, and the film\'s meanwhile', html.includes('Fetching the pictures') && html.includes('/api/voice/scene?id=zelda-1') && html.includes('/tiles/surface/'), html);
+  html = await said({ set: 0, state: 'failed', error: 'no connection to GitHub', mb: 14 });
+  check('they could not be fetched: why, and a try again', html.includes('could not be fetched (no connection to GitHub). <a data-vm="photos">Try again</a>'), html);
+  html = await said({ set: 0, state: 'none', error: '', mb: 14 });
+  check('none fetched, as the player wants no checks for updates: how many MB they have, and from where', html.includes('<a data-vm="photos">Get them</a> (14 MB from GitHub, once)'), html);
+  html = await said({ set: 3, state: 'failed', error: 'x', mb: 14 });
+  check('an older set there, the newer not to be had: nothing is said, and the older shows', !/Get them|Try again|Fetching/.test(html) && html.includes(url(1, 3)), html);
+  html = await said({ set: 0, state: 'none', error: '', mb: 0 });
+  check('... nor where the app knows of none', !/Get them|Try again|Fetching/.test(html), html);
+  const asked = [];
+  w('globalThis').asked = asked;
+  w('postJSON = async (url) => { globalThis.asked.push(url); return { ok: true }; }');
+  const pressed = w('voiceDo')('photos');
+  await pc.run(500);
+  await pressed;
+  check('its button: they are fetched', asked.join() === '/api/voice/photos', asked);
+}
+
 async function whoSounds() {
   for (const lag of [0, 1, 3, 50]) {
     const pc = desk({ memories: made(), feed: 0 }), a = pc.open(), b = pc.open({ compact: true }), got = [];
@@ -458,6 +497,6 @@ async function whoSounds() {
 (async () => {
   picture();
   newInTheLegend();
-  for (const part of [onTheMap, inTheBook, around, whatItIsAbout, rings, whoSounds]) await part();
+  for (const part of [onTheMap, inTheBook, around, whatItIsAbout, ownPictures, rings, whoSounds]) await part();
   done();
 })();
